@@ -16,6 +16,7 @@ SELECT
     f.description, 
     f.capacity, 
     f.floor,
+    f.type AS facility_type,
     f.image,
     COALESCE(GROUP_CONCAT(DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
 FROM facilities f
@@ -77,55 +78,62 @@ if (!$result) {
 <!-- Full Page Layout -->
 <div class="h-screen flex flex-col">
 
-  <!-- Main Scrollable Content -->
-  <main class="flex-1 overflow-y-auto bg-gray-100">
-    <div id="facilitiesContainer" class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      <?php while($row = $result->fetch_assoc()): ?>
-      <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden">
-        
-        <!-- Image -->
-        <div class="relative h-52">
-          <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
-               alt="<?= htmlspecialchars($row['name']) ?>" 
-               class="w-full h-full object-cover">
-          <span class="absolute bottom-2 right-2 bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow">
-            Capacity: <?= $row['capacity'] ?>
-          </span>
+<!-- Main Scrollable Content -->
+<main class="flex-1 overflow-y-auto bg-gray-100">
+  <div id="facilitiesContainer" class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <?php while($row = $result->fetch_assoc()): 
+        // Set badge color by facility type
+        $typeClass = ($row['facility_type'] === 'Advanced') 
+            ? 'bg-purple-600 text-white' 
+            : 'bg-blue-600 text-white';
+    ?>
+    <div class="bg-white rounded-3xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden border border-gray-200">
+      
+      <!-- Image -->
+      <div class="relative h-56">
+        <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
+             alt="<?= htmlspecialchars($row['name']) ?>" 
+             class="w-full h-full object-cover rounded-t-3xl">
+        <div class="absolute top-3 left-3 bg-white bg-opacity-80 text-gray-800 text-xs font-semibold px-2 py-1 rounded-full shadow">
+          Floor: <?= htmlspecialchars($row['floor']) ?>
         </div>
-
-        <!-- Content -->
-        <div class="p-5 flex-1 flex flex-col">
-          <h2 class="text-lg font-bold text-gray-800 truncate"><?= htmlspecialchars($row['name']) ?></h2>
-          <p class="text-gray-600 text-sm mt-2 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
-          
-          <!-- Floor -->
-          <p class="text-sm text-blue-700 font-medium mt-2">
-            Floor: <?= htmlspecialchars($row['floor']) ?>
-          </p>
-
-          <!-- Action Buttons -->
-          <div class="mt-4 flex items-center justify-between">
-            <div class="flex gap-2 w-full">
-              <button class="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 transition"
-                      onclick="viewAvailability('<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['booked_dates'], ENT_QUOTES) ?>')">
-                <i data-lucide="calendar" class="w-4 h-4"></i> View
-              </button>
-              <button class="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition"
-                      onclick="openEditModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>', <?= $row['capacity'] ?>, '<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>')">
-                <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
-              </button>
-              <button class="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 transition"
-                      onclick="confirmDelete(<?= $row['id'] ?>)">
-                <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
-              </button>
-            </div>
-          </div>
+        <div class="absolute top-3 right-3 <?= $typeClass ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
+          <?= ucfirst(htmlspecialchars($row['facility_type'])) ?>
+        </div>
+        <div class="absolute bottom-3 right-3 bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow">
+          Capacity: <?= $row['capacity'] ?>
         </div>
       </div>
-      <?php endwhile; ?>
+
+      <!-- Content -->
+      <div class="p-5 flex-1 flex flex-col">
+        <h2 class="text-xl font-bold text-gray-800 mb-2 truncate"><?= htmlspecialchars($row['name']) ?></h2>
+        <p class="text-gray-600 text-sm mb-3 line-clamp-4"><?= htmlspecialchars($row['description']) ?></p>
+
+        <!-- Action Buttons -->
+        <div class="mt-auto flex flex-col sm:flex-row gap-2">
+          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition"
+                  onclick="viewAvailability('<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['booked_dates'], ENT_QUOTES) ?>')">
+            <i data-lucide="calendar" class="w-4 h-4"></i> View
+          </button>
+          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition"
+                  onclick="openEditModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>', <?= $row['capacity'] ?>, '<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>')">
+            <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
+          </button>
+          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition"
+                  onclick="confirmDelete(<?= $row['id'] ?>)">
+            <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
+          </button>
+        </div>
+      </div>
+
     </div>
-  </main>
-</div>
+    <?php endwhile; ?>
+  </div>
+</main>
+
+
+
 
 
 <!-- Edit Facility Modal -->
@@ -145,7 +153,7 @@ if (!$result) {
              class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
 
       <!-- Floor Selection -->
-      <select name="floor" id="edit_floor" required
+      <select name="floor" id="edit_floor"
               class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
         <option value="">Select Floor</option>
         <option value="Field">Field</option>
@@ -155,6 +163,14 @@ if (!$result) {
         <option value="4th Floor">4th Floor</option>
         <option value="5th Floor">5th Floor</option>
         <option value="6th Floor">6th Floor</option>
+      </select>
+
+      <!-- Facility Type -->
+      <select name="facility_type" id="edit_facility_type" required
+              class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+        <option value="">Select Facility Type</option>
+        <option value="Basic">Basic</option>
+        <option value="Advanced">Advanced</option>
       </select>
 
       <input type="file" name="image" accept="image/*">
@@ -167,6 +183,7 @@ if (!$result) {
     </form>
   </div>
 </div>
+
 
 <!-- Calendar Modal -->
 <div id="calendarModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
@@ -257,6 +274,14 @@ if (!$result) {
         <option value="5th Floor">5th Floor</option>
         <option value="6th Floor">6th Floor</option>
       </select>
+
+      <!-- Facility Type -->
+      <select name="facility_type" required
+              class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
+        <option value="" disabled selected>Select Facility Type</option>
+        <option value="Basic">Basic</option>
+        <option value="Advanced">Advanced</option>
+      </select>
       
       <!-- Upload Image -->
       <input type="file" name="image" accept="image/*" required>
@@ -269,7 +294,6 @@ if (!$result) {
     </form>
   </div>
 </div>
-
 
 <script>
 function openModal() {
@@ -407,11 +431,13 @@ document.addEventListener('mouseup', function() {
     calendarModal.style.cursor = 'grab';
 });
 
-function openEditModal(id, name, description, capacity, image) {
+function openEditModal(id, name, description, capacity, image, floor, facilityType) {
   document.getElementById('edit_id').value = id;
   document.getElementById('edit_name').value = name;
   document.getElementById('edit_description').value = description;
   document.getElementById('edit_capacity').value = capacity;
+  document.getElementById('edit_floor').value = floor;
+  document.getElementById('edit_facility_type').value = facilityType; // <-- New line for type
 
   document.getElementById('editFacilityModal').classList.remove('hidden');
   document.getElementById('editFacilityModal').classList.add('flex');
@@ -421,6 +447,7 @@ function closeEditModal() {
   document.getElementById('editFacilityModal').classList.add('hidden');
   document.getElementById('editFacilityModal').classList.remove('flex');
 }
+
 
 function confirmDelete(id) {
   Swal.fire({

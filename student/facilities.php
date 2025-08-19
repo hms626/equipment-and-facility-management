@@ -16,6 +16,7 @@ function getFacilities($conn, $search = null) {
             f.name,
             f.description,
             f.capacity,
+            f.type AS facility_type,
             f.image,
             COALESCE(COUNT(b.id), 0) AS booked_count,
             MAX(b.booking_date) AS latest_booking_date
@@ -90,32 +91,71 @@ $result = getFacilities($conn, $searchTerm);
   </div>
 
 <!-- Facilities List -->
-<div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+<div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 <?php while($row = $result->fetch_assoc()): 
     $available = max(0, (int)$row['capacity'] - (int)$row['booked_count']);
     $displayDate = !empty($row['latest_booking_date']) 
         ? date("F j, Y", strtotime($row['latest_booking_date'])) 
         : "No bookings yet";
+
+    // Badge color based on facility type
+    switch(strtolower($row['facility_type'])) {
+        case 'sports':
+            $typeBg = 'bg-blue-100 text-blue-800';
+            $typeIcon = '<i data-lucide="activity" class="w-3 h-3 inline-block mr-1"></i>';
+            break;
+        case 'classroom':
+            $typeBg = 'bg-green-100 text-green-800';
+            $typeIcon = '<i data-lucide="book" class="w-3 h-3 inline-block mr-1"></i>';
+            break;
+        case 'laboratory':
+            $typeBg = 'bg-purple-100 text-purple-800';
+            $typeIcon = '<i data-lucide="cpu" class="w-3 h-3 inline-block mr-1"></i>';
+            break;
+        default:
+            $typeBg = 'bg-gray-100 text-gray-800';
+            $typeIcon = '<i data-lucide="home" class="w-3 h-3 inline-block mr-1"></i>';
+    }
+
+    // Availability color
+    if ($available == 0) {
+        $availBg = 'bg-red-100 text-red-800';
+    } elseif ($available <= 5) {
+        $availBg = 'bg-yellow-100 text-yellow-800';
+    } else {
+        $availBg = 'bg-green-100 text-green-800';
+    }
 ?>
-    <div class="bg-white rounded-xl shadow hover:shadow-lg transition flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition flex flex-col overflow-hidden border border-gray-200">
         <!-- Image -->
-        <div class="relative w-full h-56 sm:h-52">
+        <div class="relative w-full h-56 sm:h-52 overflow-hidden rounded-t-2xl bg-gray-50 flex items-center justify-center">
             <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
                  alt="<?= htmlspecialchars($row['name']) ?>" 
-                 class="w-full h-full object-contain bg-gray-100 p-4">
+                 class="max-h-full max-w-full object-contain p-4">
+
+            <!-- Type Badge -->
+            <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
+                <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['facility_type'])) ?>
+            </span>
         </div>
 
         <!-- Content -->
         <div class="p-4 flex-1 flex flex-col justify-between">
             <div>
-                <h2 class="text-lg font-bold text-green-700"><?= htmlspecialchars($row['name']) ?></h2>
+                <h2 class="text-lg font-bold text-green-700 flex items-center gap-1">
+                    <?= $typeIcon ?> <?= htmlspecialchars($row['name']) ?>
+                </h2>
                 <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
                 <p class="text-sm text-gray-500 mt-2">Latest Booking: <?= $displayDate ?></p>
             </div>
-            <div class="flex justify-between items-center mt-3">
-                <span class="text-sm text-gray-500">Capacity: <?= $available ?> pax</span>
+            <div class="flex justify-between items-center mt-4">
+                <!-- Availability Badge -->
+                <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
+                    Capacity: <?= $available ?> pax
+                </span>
+
                 <a href="#" 
-                   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition"
+                   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
                    data-facility-id="<?= (int)$row['id'] ?>"
                    data-facility-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>">
                   + New Booking
@@ -125,6 +165,10 @@ $result = getFacilities($conn, $searchTerm);
     </div>
 <?php endwhile; ?>
 </div>
+
+<script>
+    lucide.createIcons(); // Initialize Lucide icons
+</script>
 
 
 <!-- Booking Modal (single instance) -->

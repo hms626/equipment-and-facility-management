@@ -10,7 +10,7 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
 
 $username = $_SESSION['username'];
 
-// Fetch fname from database if not already in session
+// Fetch first name if not already in session
 if (!isset($_SESSION['fname'])) {
     $stmt = $conn->prepare("SELECT fname FROM users WHERE username = ?");
     $stmt->bind_param("s", $_SESSION['username']);
@@ -19,7 +19,7 @@ if (!isset($_SESSION['fname'])) {
     if ($stmt->fetch()) {
         $_SESSION['fname'] = $fname;
     } else {
-        $_SESSION['fname'] = ''; // fallback
+        $_SESSION['fname'] = '';
     }
     $stmt->close();
 }
@@ -35,68 +35,29 @@ if ($stmt->fetch()) {
 }
 $stmt->close();
 
-// Initialize booking counts
-$pending = $approved = $rejected = 0;
-
-// Function to sum bookings per status
-function getBookingCounts($conn, $user_id, &$pending, &$approved, &$rejected, $table) {
-    $stmt = $conn->prepare("SELECT status, COUNT(*) AS count FROM $table WHERE user_id = ? GROUP BY status");
-    $stmt->bind_param("i", $user_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    while ($row = $result->fetch_assoc()) {
-        if ($row['status'] === 'Pending') $pending += $row['count'];
-        if ($row['status'] === 'Approved') $approved += $row['count'];
-        if ($row['status'] === 'Rejected') $rejected += $row['count'];
-    }
-    $stmt->close();
-}
-
-// Get counts from equipment and facility bookings
-getBookingCounts($conn, $user_id, $pending, $approved, $rejected, 'equipment_bookings');
-getBookingCounts($conn, $user_id, $pending, $approved, $rejected, 'facility_bookings');
-
-// Fetch latest booking status (from either table)
-$latestStatus = null;
-$latestDate = null;
-
-$query = "
-    (SELECT 'equipment' AS type, id, status, created_at FROM equipment_bookings WHERE user_id = ?)
-    UNION ALL
-    (SELECT 'facility' AS type, id, status, created_at FROM facility_bookings WHERE user_id = ?)
-    ORDER BY created_at DESC
-    LIMIT 1
-";
-$stmt = $conn->prepare($query);
-$stmt->bind_param("ii", $user_id, $user_id);
+// Fetch upcoming academic events
+$today = date('Y-m-d');
+$events = [];
+$stmt = $conn->prepare("
+    SELECT name, description, date_from, date_to, start_time, grade_level 
+    FROM event 
+    WHERE LOWER(event_type)='academic' 
+      AND (date_to >= ? OR date_to = '0000-00-00') 
+    ORDER BY date_from ASC
+");
+$stmt->bind_param("s", $today);
 $stmt->execute();
 $result = $stmt->get_result();
-if ($row = $result->fetch_assoc()) {
-    $latestStatus = $row['status'];
-    $latestDate = $row['created_at'];
-}
-$stmt->close();
-
-// Message based on latest booking status
-$notifMessage = "No bookings yet.";
-$notifColor = "blue";
-$notifIcon = "info";
-
-if ($latestStatus) {
-    if ($latestStatus === 'Pending') {
-        $notifMessage = "Your latest booking is pending approval ⏳ (submitted on " . date("M d, Y h:i A", strtotime($latestDate)) . ")";
-        $notifColor = "blue";
-        $notifIcon = "hourglass";
-    } elseif ($latestStatus === 'Approved') {
-        $notifMessage = "Great news! Your latest booking was approved ✅";
-        $notifColor = "green";
-        $notifIcon = "check-circle";
-    } elseif ($latestStatus === 'Rejected') {
-        $notifMessage = "Your latest booking was rejected ❌";
-        $notifColor = "red";
-        $notifIcon = "x-circle";
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        // Fix date_to if it's 0000-00-00 or empty
+        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
+            $row['date_to'] = $row['date_from'];
+        }
+        $events[] = $row;
     }
 }
+$stmt->close();
 ?>
 
 <!DOCTYPE html>
@@ -117,75 +78,61 @@ if ($latestStatus) {
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 bg-gray-100 min-h-screen p-5">
 
   <!-- Welcome & User Info -->
   <div class="mb-6 fade-in">
     <h1 class="text-3xl font-bold text-green-700">Welcome, <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h1>
-    <!--<p class="text-gray-600 mt-1">User ID: <?= htmlspecialchars($_SESSION['user_id'] ?? 'N/A') ?></p>-->
     <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
 
-<!-- Notification -->
-<div id="notificationBox" class="relative bg-<?= $notifColor ?>-50 border-l-4 border-<?= $notifColor ?>-500 text-<?= $notifColor ?>-700 p-4 rounded-xl shadow flex items-center gap-3 mb-6 hover:shadow-lg transition transform hover:-translate-y-1 fade-in">
-  <i data-lucide="<?= $notifIcon ?>" class="w-6 h-6 animate-pulse"></i>
-  <p><?= htmlspecialchars($notifMessage) ?></p>
-  <!-- Close Button -->
-  <button onclick="document.getElementById('notificationBox').style.display='none'" 
-          class="absolute top-2 right-2 text-<?= $notifColor ?>-700 hover:text-<?= $notifColor ?>-900">
-    <i data-lucide="x" class="w-5 h-5"></i>
-  </button>
-</div>
-
-
-
-  <!-- Quick Stats -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 fade-in">
-    <div class="bg-white rounded-xl shadow p-5 flex items-center gap-4 hover:shadow-lg transition transform hover:scale-105">
-      <div class="bg-blue-100 text-blue-700 p-3 rounded-full flex items-center justify-center">
-        <i class="lucide-calendar w-6 h-6"></i>
+  <!-- Upcoming Academic Events -->
+  <div class="fade-in">
+    <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
+    <?php if (!empty($events)): ?>
+    <div class="space-y-4">
+      <?php foreach($events as $event): ?>
+      <div class="flex flex-col md:flex-row bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition duration-300">
+        
+        <!-- Date section -->
+        <div class="bg-green-700 text-white px-4 py-4 flex flex-row md:flex-col items-center justify-center md:w-24 w-full">
+          <span class="text-xl font-bold md:text-xl mr-2 md:mr-0"><?= date('d', strtotime($event['date_from'])) ?></span>
+          <span class="text-sm uppercase"><?= date('M', strtotime($event['date_from'])) ?></span>
+        </div>
+        
+        <!-- Event details -->
+        <div class="flex-1 p-4">
+          <div class="flex items-center justify-between mb-1 flex-col sm:flex-row">
+            <h3 class="text-lg font-semibold text-gray-800"><?= htmlspecialchars($event['name']) ?></h3>
+            <span class="text-gray-500 text-sm mt-1 sm:mt-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
+          </div>
+          <p class="text-gray-600 text-sm mb-2"><?= htmlspecialchars($event['description']) ?></p>
+          <span class="text-gray-500 text-xs">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></span>
+        </div>
       </div>
-      <div>
-        <h2 class="text-xl font-bold"><?= $pending ?></h2>
-        <p class="text-gray-500 text-sm">Pending Bookings</p>
-      </div>
+      <?php endforeach; ?>
     </div>
-
-    <div class="bg-white rounded-xl shadow p-5 flex items-center gap-4 hover:shadow-lg transition transform hover:scale-105">
-      <div class="bg-green-100 text-green-700 p-3 rounded-full flex items-center justify-center">
-        <i class="lucide-check-square w-6 h-6"></i>
-      </div>
-      <div>
-        <h2 class="text-xl font-bold"><?= $approved ?></h2>
-        <p class="text-gray-500 text-sm">Approved Bookings</p>
-      </div>
-    </div>
-
-    <div class="bg-white rounded-xl shadow p-5 flex items-center gap-4 hover:shadow-lg transition transform hover:scale-105">
-      <div class="bg-yellow-100 text-yellow-700 p-3 rounded-full flex items-center justify-center">
-        <i class="lucide-x-square w-6 h-6"></i>
-      </div>
-      <div>
-        <h2 class="text-xl font-bold"><?= $rejected ?></h2>
-        <p class="text-gray-500 text-sm">Rejected Bookings</p>
-      </div>
-    </div>
+    <?php else: ?>
+      <p class="text-gray-500">No upcoming academic events.</p>
+    <?php endif; ?>
   </div>
 
 </main>
 
-<script src="https://unpkg.com/lucide@latest"></script>
 <script>
-  lucide.createIcons();
-
   function updateDateTime() {
     const now = new Date();
-    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute:'2-digit', second:'2-digit' };
+    const options = { 
+      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', 
+      hour: '2-digit', minute:'2-digit', second:'2-digit' 
+    };
     document.getElementById('datetime').textContent = now.toLocaleDateString('en-US', options);
   }
   updateDateTime();
   setInterval(updateDateTime, 1000);
 </script>
 
+<script src="https://unpkg.com/lucide@latest"></script>
+<script>lucide.createIcons();</script>
 </body>
 </html>

@@ -8,6 +8,9 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
+// Update current user last_activity
+$conn->query("UPDATE users SET last_activity = NOW() WHERE username = '{$_SESSION['username']}'");
+
 // --- Pagination setup ---
 $limit = 10; // logs per page
 $page = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
@@ -19,9 +22,14 @@ $totalRow = $totalResult->fetch_assoc();
 $totalLogs = $totalRow['total'];
 $totalPages = ceil($totalLogs / $limit);
 
-// Fetch logs with user full name, paginated
+// Fetch logs with user full name, paginated, and active status
 $stmt = $conn->prepare("
-    SELECT l.id, CONCAT(u.fname, ' ', u.mname, ' ', u.lname) AS fullname, l.role, l.action, l.created_at
+    SELECT l.id, CONCAT(u.fname, ' ', u.mname, ' ', u.lname) AS fullname,
+           l.role, l.action, l.created_at,
+           CASE 
+               WHEN u.last_activity >= NOW() - INTERVAL 10 MINUTE THEN 'Online'
+               ELSE 'Offline'
+           END AS status
     FROM user_logs l
     INNER JOIN users u ON l.user_id = u.id
     ORDER BY l.created_at DESC
@@ -69,6 +77,7 @@ $stmt->close();
                     <th class="p-3 text-left">Role</th>
                     <th class="p-3 text-left">Action</th>
                     <th class="p-3 text-left">Timestamp</th>
+                    <th class="p-3 text-left">Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -80,6 +89,11 @@ $stmt->close();
                             <td class="p-3 capitalize"><?= htmlspecialchars($log['role']) ?></td>
                             <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
                             <td class="p-3"><?= htmlspecialchars($log['created_at']) ?></td>
+                            <td class="p-3">
+                                <span class="<?= $log['status'] === 'Online' ? 'text-green-600 font-semibold' : 'text-gray-400' ?>">
+                                    <?= $log['status'] ?>
+                                </span>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>

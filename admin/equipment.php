@@ -80,67 +80,48 @@ if (!$result) {
         ? 'bg-orange-100 text-orange-700 border border-orange-300' 
         : 'bg-blue-100 text-blue-700 border border-blue-300';
 ?>
-    <div class="equipment-card bg-white rounded-2xl shadow-md hover:shadow-xl transition transform hover:-translate-y-1 flex flex-col overflow-hidden">
+    <div class="equipment-card bg-white rounded-3xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden border border-gray-200">
         
         <!-- Image -->
-        <div class="relative">
+        <div class="relative h-52">
             <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
                  alt="<?= htmlspecialchars($row['name']) ?>" 
-                 class="w-full h-44 object-cover">
+                 class="w-full h-full object-cover rounded-t-3xl">
             <span class="absolute top-3 right-3 text-xs px-3 py-1 rounded-full font-semibold <?= $typeClass ?>">
                 <?= htmlspecialchars($row['type']) ?>
+            </span>
+            <span class="absolute top-3 left-3 bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow">
+                Available: <?= $available ?>
             </span>
         </div>
 
         <!-- Content -->
-        <div class="p-4 flex flex-col justify-between flex-1">
-            <div>
-                <h2 class="equipment-name text-lg font-bold text-gray-800">
-                    <?= htmlspecialchars($row['name']) ?>
-                </h2>
-                <p class="equipment-desc text-gray-600 text-sm mt-2 line-clamp-3">
-                    <?= htmlspecialchars($row['description']) ?>
-                </p>
-            </div>
+        <div class="p-5 flex flex-col flex-1">
+            <h2 class="text-lg font-bold text-gray-800 mb-2 truncate"><?= htmlspecialchars($row['name']) ?></h2>
+            <p class="text-gray-600 text-sm mb-4 line-clamp-4"><?= htmlspecialchars($row['description']) ?></p>
 
-            <!-- Footer -->
-            <div class="flex justify-between items-center mt-4">
-                <span class="text-sm font-semibold text-green-700">
-                    Available: <?= $available ?>
-                </span>
-
-                <div class="flex gap-2">
-                    <!-- View -->
-                    <button class="bg-green-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-green-700 transition"
+            <!-- Action Buttons -->
+            <div class="mt-auto flex flex-col sm:flex-row gap-2">
+                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition"
                         onclick="viewAvailability('<?= addslashes($row['name']) ?>', '<?= $row['booked_dates'] ?>')">
-                        View
-                    </button>
+                    <i data-lucide="calendar" class="w-4 h-4"></i> View
+                </button>
 
-                    <!-- Edit -->
-<!-- Edit -->
-<button class="bg-blue-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-blue-700 transition"
-    onclick="editEquipment(
-        <?= $row['id'] ?>,
-        '<?= addslashes($row['name']) ?>',
-        '<?= addslashes($row['description']) ?>',
-        <?= $row['quantity'] ?>,
-        '<?= addslashes($row['type']) ?>'
-    )">
-    Edit
-</button>
+                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition"
+                        onclick="editEquipment(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', '<?= addslashes($row['description']) ?>', <?= $row['quantity'] ?>, '<?= addslashes($row['type']) ?>')">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
+                </button>
 
-
-                    <!-- Delete -->
-                    <button class="bg-red-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-red-700 transition"
+                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition"
                         onclick="deleteEquipment(<?= $row['id'] ?>)">
-                        Delete
-                    </button>
-                </div>
+                    <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
+                </button>
             </div>
         </div>
     </div>
 <?php endwhile; ?>
 </div>
+
 
 
 

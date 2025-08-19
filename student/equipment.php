@@ -15,6 +15,7 @@ SELECT
     e.name,
     e.description,
     e.quantity,
+    e.equipment_type,
     e.image,
     COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
     MAX(b.booking_date) AS booking_date,
@@ -42,6 +43,7 @@ function getEquipment($conn, $search = null) {
             e.name,
             e.description,
             e.quantity,
+            e.equipment_type,
             e.image,
             COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
             MAX(b.booking_date) AS booking_date,
@@ -119,42 +121,86 @@ if (!$result) {
 
 
 <!-- Equipment List -->
-<div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-  <?php while($row = $result->fetch_assoc()): 
+<div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+<?php while($row = $result->fetch_assoc()): 
     $available = max(0, (int)$row['quantity'] - (int)$row['booked_quantity']);
     $displayDate = !empty($row['booking_date']) 
         ? date("F j, Y", strtotime($row['booking_date'])) 
         : "No date set";
-  ?>
-    <div class="bg-white rounded-xl shadow hover:shadow-lg transition flex flex-col overflow-hidden">
-      <!-- Image -->
-      <div class="relative w-full h-56 sm:h-52">
-        <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
-             alt="<?= htmlspecialchars($row['name']) ?>" 
-             class="w-full h-full object-contain bg-gray-100 p-4">
-      </div>
 
-      <!-- Content -->
-      <div class="p-4 flex-1 flex flex-col justify-between">
-        <div>
-          <h2 class="text-lg font-bold text-green-700"><?= htmlspecialchars($row['name']) ?></h2>
-          <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
-          <p class="text-sm text-gray-500 mt-2">Booking Date: <?= $displayDate ?></p>
+    // Badge color based on type
+    switch(strtolower($row['equipment_type'])) {
+        case 'advanced':
+            $typeBg = 'bg-orange-100 text-orange-800';
+            $typeIcon = '<i data-lucide="cpu" class="w-3 h-3 inline-block mr-1"></i>';
+            break;
+        case 'basic':
+            $typeBg = 'bg-blue-100 text-blue-800';
+            $typeIcon = '<i data-lucide="hard-drive" class="w-3 h-3 inline-block mr-1"></i>';
+            break;
+        case 'premium':
+            $typeBg = 'bg-purple-100 text-purple-800';
+            $typeIcon = '<i data-lucide="star" class="w-3 h-3 inline-block mr-1"></i>';
+            break;
+        default:
+            $typeBg = 'bg-gray-100 text-gray-800';
+            $typeIcon = '<i data-lucide="tool" class="w-3 h-3 inline-block mr-1"></i>';
+    }
+
+    // Availability color
+    if ($available == 0) {
+        $availBg = 'bg-red-100 text-red-800';
+    } elseif ($available <= 2) {
+        $availBg = 'bg-yellow-100 text-yellow-800';
+    } else {
+        $availBg = 'bg-green-100 text-green-800';
+    }
+?>
+    <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition flex flex-col overflow-hidden border border-gray-200">
+        <!-- Image -->
+        <div class="relative w-full h-56 sm:h-52 overflow-hidden rounded-t-2xl bg-gray-50 flex items-center justify-center">
+            <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
+                 alt="<?= htmlspecialchars($row['name']) ?>" 
+                 class="max-h-full max-w-full object-contain p-4">
+
+            <!-- Type Badge -->
+            <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
+                <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['equipment_type'])) ?>
+            </span>
         </div>
-        <div class="flex justify-between items-center mt-3">
-          <span class="text-sm text-gray-500">Available: <?= $available ?></span>
-            <a href="#" 
-              class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition"
-              data-equipment-id="<?= (int)$row['id'] ?>"
-              data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
-              data-available="<?= max(0, $row['quantity'] - $row['booked_quantity']) ?>">
-              + New Booking
-            </a>
+
+        <!-- Content -->
+        <div class="p-4 flex-1 flex flex-col justify-between">
+            <div>
+                <h2 class="text-lg font-bold text-green-700 flex items-center gap-2">
+                    <?= $typeIcon ?> <?= htmlspecialchars($row['name']) ?>
+                </h2>
+                <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
+                <p class="text-sm text-gray-500 mt-2">Booking Date: <?= $displayDate ?></p>
+            </div>
+            <div class="flex justify-between items-center mt-4">
+                <!-- Availability Badge -->
+                <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
+                    Available: <?= $available ?>
+                </span>
+
+                <a href="#" 
+                   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+                   data-equipment-id="<?= (int)$row['id'] ?>"
+                   data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
+                   data-available="<?= $available ?>">
+                    + New Booking
+                </a>
+            </div>
         </div>
-      </div>
     </div>
-  <?php endwhile; ?>
+<?php endwhile; ?>
 </div>
+
+<script>
+  lucide.createIcons(); // Initialize Lucide icons
+</script>
+
 
 <!-- Booking Modal (single instance) -->
 <div id="bookingModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4 overflow-y-auto">

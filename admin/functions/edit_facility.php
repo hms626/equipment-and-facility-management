@@ -13,6 +13,7 @@ if (isset($_POST['edit_facility'])) {
     $description = trim($_POST['description']);
     $capacity = intval($_POST['capacity']);
     $floor = trim($_POST['floor']);
+    $facility_type = trim($_POST['facility_type']); // New field
 
     // Handle image upload
     if (!empty($_FILES['image']['name'])) {
@@ -25,11 +26,11 @@ if (isset($_POST['edit_facility'])) {
             exit();
         }
 
-        $stmt = $conn->prepare("UPDATE facilities SET name=?, description=?, capacity=?, floor=?, image=? WHERE id=?");
-        $stmt->bind_param("ssissi", $name, $description, $capacity, $floor, $image, $id);
+        $stmt = $conn->prepare("UPDATE facilities SET name=?, description=?, capacity=?, floor=?, type=?, image=? WHERE id=?");
+        $stmt->bind_param("ssisssi", $name, $description, $capacity, $floor, $facility_type, $image, $id);
     } else {
-        $stmt = $conn->prepare("UPDATE facilities SET name=?, description=?, capacity=?, floor=? WHERE id=?");
-        $stmt->bind_param("ssisi", $name, $description, $capacity, $floor, $id);
+        $stmt = $conn->prepare("UPDATE facilities SET name=?, description=?, capacity=?, floor=?, type=? WHERE id=?");
+        $stmt->bind_param("ssissi", $name, $description, $capacity, $floor, $facility_type, $id); // Fixed bind types
     }
 
     if ($stmt->execute()) {
@@ -37,7 +38,6 @@ if (isset($_POST['edit_facility'])) {
 
         // --- Add log for this action ---
         $action = "Edited facility: " . $name;
-        $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
 
         // Get user id from username
         $userId = 0;
@@ -48,6 +48,7 @@ if (isset($_POST['edit_facility'])) {
         $stmtUser->fetch();
         $stmtUser->close();
 
+        $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
         $logStmt->bind_param("iss", $userId, $_SESSION['username'], $action);
         $logStmt->execute();
         $logStmt->close();

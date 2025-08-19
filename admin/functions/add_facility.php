@@ -8,10 +8,18 @@ if (!isset($_SESSION['username'])) {
 }
 
 if (isset($_POST['add_facility'])) {
-    $name = $_POST['name'];
-    $description = $_POST['description'];
+    $name = trim($_POST['name']);
+    $description = trim($_POST['description']);
     $capacity = intval($_POST['capacity']);
-    $floor = $_POST['floor']; // <-- New floor field
+    $floor = $_POST['floor'];
+    $facility_type = $_POST['facility_type']; // ENUM: 'Basic' or 'Advanced'
+
+    // Validate facility_type
+    if (!in_array($facility_type, ['Basic', 'Advanced'])) {
+        $_SESSION['error'] = "Invalid facility type selected.";
+        header("Location: ../facilities.php");
+        exit();
+    }
 
     // Handle image upload
     if (isset($_FILES['image']) && $_FILES['image']['error'] == 0) {
@@ -21,16 +29,15 @@ if (isset($_POST['add_facility'])) {
         $uploadPath = $uploadDir . $filename;
 
         if (move_uploaded_file($_FILES['image']['tmp_name'], $uploadPath)) {
-            // Insert into DB (added floor column)
-            $stmt = $conn->prepare("INSERT INTO facilities (name, description, capacity, floor, image) VALUES (?, ?, ?, ?, ?)");
-            $stmt->bind_param("ssiss", $name, $description, $capacity, $floor, $filename);
-            
+            // Insert into DB
+            $stmt = $conn->prepare("INSERT INTO facilities (name, description, capacity, floor, type, image) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssisss", $name, $description, $capacity, $floor, $facility_type, $filename);
+
             if ($stmt->execute()) {
                 $_SESSION['success'] = "Facility added successfully!";
 
                 // --- Add log for this action ---
-                $action = "Added facility: " . $name;
-                $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
+                $action = "Added facility: $name (Type: $facility_type)";
 
                 // Get user id from username
                 $userId = 0;
@@ -41,9 +48,11 @@ if (isset($_POST['add_facility'])) {
                 $stmtUser->fetch();
                 $stmtUser->close();
 
+                $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
                 $logStmt->bind_param("iss", $userId, $_SESSION['username'], $action);
                 $logStmt->execute();
                 $logStmt->close();
+
             } else {
                 $_SESSION['error'] = "Database error: " . $stmt->error;
             }
