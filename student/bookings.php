@@ -52,27 +52,35 @@ $sql = "
             b.booking_date, 
             b.status,
             b.purpose,
-            b.quantity
+            b.quantity,
+            u_faculty.fname AS faculty_fname,
+            u_faculty.lname AS faculty_lname
         FROM equipment_bookings b
         JOIN equipment e ON b.equipment_id = e.id
-        JOIN users u ON b.user_id = u.id
-        WHERE u.username = ?
+        JOIN users u_student ON b.user_id = u_student.id
+        LEFT JOIN users u_faculty ON b.faculty_id = u_faculty.id
+        WHERE u_student.username = ?
+        
         UNION ALL
+        
         SELECT 
             'Facility' AS booking_type, 
             f.name AS item_name, 
             b.booking_date, 
             b.status,
             NULL AS purpose,
-            NULL AS quantity
+            NULL AS quantity,
+            NULL AS faculty_fname,
+            NULL AS faculty_lname
         FROM facility_bookings b
         JOIN facilities f ON b.facility_id = f.id
-        JOIN users u ON b.user_id = u.id
-        WHERE u.username = ?
+        JOIN users u_student ON b.user_id = u_student.id
+        WHERE u_student.username = ?
     ) AS all_bookings
     ORDER BY booking_date DESC
     LIMIT ? OFFSET ?
 ";
+
 
 $stmt = $conn->prepare($sql);
 if (!$stmt) {
@@ -108,59 +116,103 @@ $stmt->close();
   <!-- Top Bar -->
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-green-700">Your Bookings</h1>
-    <!--<a href="#" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition">+ New Booking</a>-->
   </div>
 
-<div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
-  <div class="min-w-[600px]">
-    <table class="w-full table-auto border-collapse">
-      <thead>
-        <tr class="bg-green-100 text-left">
-          <th class="p-3">#</th>
-          <th class="p-3">Booking Type</th>
-          <th class="p-3">Item / Facility</th>
-          <th class="p-3">Booking Date</th>
-          <th class="p-3">Purpose</th>
-          <th class="p-3">Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php $count = $offset + 1; foreach($bookingsData as $row): 
-            $status = $row['status'];
-            $statusClass = 'bg-gray-200 text-gray-700';
-            if($status == 'Approved') $statusClass = 'bg-green-100 text-green-700';
-            if($status == 'Pending') $statusClass = 'bg-yellow-100 text-yellow-700';
-            if($status == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
-        ?>
-        <tr class="border-b hover:bg-gray-50">
-          <td class="p-3"><?= $count++ ?></td>
-          <td class="p-3"><?= htmlspecialchars($row['booking_type']) ?></td>
-          <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
-          <td class="p-3"><?= date("F j, Y", strtotime($row['booking_date'])) ?></td>
-          <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
-          <td class="p-3">
-            <span class="px-3 py-1 rounded-full font-medium <?= $statusClass ?>"><?= $status ?></span>
-          </td>
-        </tr>
-        <?php endforeach; ?>
-        <?php if(count($bookingsData) === 0): ?>
-        <tr>
-          <td colspan="5" class="text-center p-4 text-gray-500">No bookings found.</td>
-        </tr>
-        <?php endif; ?>
-      </tbody>
-    </table>
+  <!-- Status Tabs -->
+  <div class="flex gap-3 mb-5">
+    <button data-status="All" class="status-tab active px-4 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 transition">All</button>
+    <button data-status="Pending" class="status-tab px-4 py-2 rounded-lg bg-yellow-100 text-yellow-700 font-medium hover:bg-yellow-200 transition">Pending</button>
+    <button data-status="Approved" class="status-tab px-4 py-2 rounded-lg bg-green-100 text-green-700 font-medium hover:bg-green-200 transition">Approved</button>
+    <button data-status="Rejected" class="status-tab px-4 py-2 rounded-lg bg-red-100 text-red-700 font-medium hover:bg-red-200 transition">Rejected</button>
   </div>
 
-  <!-- Pagination -->
-  <div class="flex justify-between mt-4">
-    <a href="?page=<?= max($page-1,1) ?>" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 <?= $page==1?'opacity-50 pointer-events-none':'' ?>">Previous</a>
-    <span class="px-4 py-2"><?= "Page $page of $totalPages" ?></span>
-    <a href="?page=<?= min($page+1,$totalPages) ?>" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 <?= $page==$totalPages?'opacity-50 pointer-events-none':'' ?>">Next</a>
-  </div>
-</div>
+  <!-- Bookings Table -->
+  <div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
+    <div class="min-w-[700px]">
+      <table class="w-full table-auto border-collapse">
+        <thead>
+          <tr class="bg-green-100 text-left text-sm">
+            <th class="p-3">#</th>
+            <th class="p-3">Booking Type</th>
+            <th class="p-3">Item / Facility</th>
+            <th class="p-3">Booking Date</th>
+            <th class="p-3">Purpose</th>
+            <th class="p-3">Faculty Name</th>
+            <th class="p-3">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php $count = $offset + 1; foreach($bookingsData as $row): 
+              $status = $row['status'];
+              $statusClass = 'bg-gray-200 text-gray-700';
+              if($status == 'Approved') $statusClass = 'bg-green-100 text-green-700';
+              if($status == 'Pending') $statusClass = 'bg-yellow-100 text-yellow-700';
+              if($status == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
+          ?>
+          <tr class="border-b hover:bg-gray-50 booking-row" data-status="<?= $status ?>">
+            <td class="p-3"><?= $count++ ?></td>
+            <td class="p-3"><?= htmlspecialchars($row['booking_type']) ?></td>
+            <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
+            <td class="p-3"><?= date("F j, Y", strtotime($row['booking_date'])) ?></td>
+            <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
+            <td class="p-3">
+                <?php if (!empty($row['faculty_fname'])): ?>
+                    <?= htmlspecialchars($row['faculty_fname'] . ' ' . $row['faculty_lname']) ?>
+                <?php else: ?>
+                    -
+                <?php endif; ?>
+            </td>
+            <td class="p-3">
+              <span class="px-3 py-1 rounded-full font-medium <?= $statusClass ?>"><?= $status ?></span>
+            </td>
+          </tr>
+          <?php endforeach; ?>
+          <?php if(count($bookingsData) === 0): ?>
+          <tr>
+            <td colspan="7" class="text-center p-4 text-gray-500">No bookings found.</td>
+          </tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
 
+    <!-- Pagination -->
+    <div class="flex justify-between mt-4">
+      <a href="?page=<?= max($page-1,1) ?>" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 <?= $page==1?'opacity-50 pointer-events-none':'' ?>">Previous</a>
+      <span class="px-4 py-2"><?= "Page $page of $totalPages" ?></span>
+      <a href="?page=<?= min($page+1,$totalPages) ?>" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 <?= $page==$totalPages?'opacity-50 pointer-events-none':'' ?>">Next</a>
+    </div>
+  </div>
 </main>
+
+<!-- Status Filter Script -->
+<script>
+document.querySelectorAll(".status-tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    const status = tab.getAttribute("data-status");
+
+    // Remove active from all tabs
+    document.querySelectorAll(".status-tab").forEach(t => t.classList.remove("active", "bg-green-600", "text-white"));
+    document.querySelectorAll(".status-tab").forEach(t => {
+      if (t.getAttribute("data-status") === status) {
+        t.classList.add("bg-green-600","text-white");
+      } else {
+        t.classList.remove("bg-green-600","text-white");
+      }
+    });
+
+    // Show / Hide rows
+    document.querySelectorAll(".booking-row").forEach(row => {
+      if (status === "All" || row.getAttribute("data-status") === status) {
+        row.style.display = "";
+      } else {
+        row.style.display = "none";
+      }
+    });
+  });
+});
+</script>
+
 
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>

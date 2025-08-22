@@ -184,13 +184,15 @@ if (!$result) {
                     Available: <?= $available ?>
                 </span>
 
-                <a href="#" 
-                   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
-                   data-equipment-id="<?= (int)$row['id'] ?>"
-                   data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
-                   data-available="<?= $available ?>">
-                    + New Booking
-                </a>
+            <a href="#" 
+              class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+              data-equipment-id="<?= (int)$row['id'] ?>"
+              data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
+              data-equipment-type="<?= strtolower($row['equipment_type']) ?>" 
+              data-available="<?= $available ?>">
+                + New Booking
+            </a>
+
             </div>
         </div>
     </div>
@@ -215,6 +217,7 @@ if (!$result) {
 
     <!-- Hidden: equipment id -->
     <input type="hidden" id="equipmentId">
+    <input type="hidden" id="equipmentType"> <!-- store equipment type here -->
 
     <!-- Borrow Date Picker -->
     <div class="mb-4">
@@ -260,6 +263,22 @@ if (!$result) {
       <textarea id="purpose" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Explain your purpose for borrowing"></textarea>
     </div>
 
+    <!-- Faculty Approval (only for advanced equipment) -->
+    <div id="facultyApprovalGroup" class="hidden mb-4">
+      <label class="block font-medium mb-1 text-gray-700">Request Faculty Approval</label>
+      <select id="facultyId" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+        <option value="">Select Faculty</option>
+        <?php
+          require '../db_connect.php';
+          $facultyQuery = $conn->query("SELECT id, fname, lname FROM users WHERE role = 'faculty'");
+          while ($faculty = $facultyQuery->fetch_assoc()) {
+              echo "<option value='{$faculty['id']}'>{$faculty['fname']} {$faculty['lname']}</option>";
+          }
+        ?>
+      </select>
+      <p class="text-xs text-gray-500 mt-1">Required for advanced equipment</p>
+    </div>
+
     <!-- Actions -->
     <div class="flex justify-end gap-3 mt-2">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
@@ -268,6 +287,7 @@ if (!$result) {
 
   </div>
 </div>
+
 
   <!-- Calendar Modal (your existing one) -->
   <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
@@ -426,6 +446,7 @@ document.addEventListener('mouseup', function() {
 const bookingModalEl = document.getElementById("bookingModal");
 const bookingForEl = document.getElementById("bookingFor");
 const equipmentIdInput = document.getElementById("equipmentId");
+const equipmentTypeInput = document.getElementById("equipmentType"); // hidden input for type
 const bookingDateInput = document.getElementById("bookingDate");
 const bookingTypeSelect = document.getElementById("bookingType");
 const timeReturnGroup = document.getElementById("timeReturnGroup");
@@ -434,10 +455,14 @@ const returnTimeInput = document.getElementById("returnTime");
 const returnDateInput = document.getElementById("returnDate");
 const closeModalBtn = document.getElementById("closeModal");
 const saveBookingBtn = document.getElementById("saveBooking");
-const purposeInput = document.getElementById("purpose"); // purpose field
-const quantityInput = document.getElementById("quantity"); // quantity field
-const availableQuantityInput = document.getElementById("availableQuantity"); // hidden available qty
-const quantityInfoEl = document.getElementById("quantityInfo"); // optional text display
+const purposeInput = document.getElementById("purpose"); 
+const quantityInput = document.getElementById("quantity"); 
+const availableQuantityInput = document.getElementById("availableQuantity"); 
+const quantityInfoEl = document.getElementById("quantityInfo"); 
+
+// Faculty approval elements
+const facultyApprovalGroup = document.getElementById("facultyApprovalGroup");
+const facultyIdSelect = document.getElementById("facultyId");
 
 // Optional UX: restrict past dates
 const todayISO = new Date().toISOString().split('T')[0];
@@ -455,22 +480,33 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
     e.preventDefault();
     const eqId = btn.getAttribute("data-equipment-id");
     const eqName = btn.getAttribute("data-equipment-name") || "";
+    const eqType = btn.getAttribute("data-equipment-type") || ""; // <-- must exist in button dataset
     const available = parseInt(btn.getAttribute("data-available")) || 0;
 
     equipmentIdInput.value = eqId;
+    equipmentTypeInput.value = eqType;
     bookingForEl.textContent = eqName ? `for ${eqName}` : "";
     availableQuantityInput.value = available;
     quantityInput.value = 1;
     quantityInfoEl.textContent = `Available: ${available}`;
 
-    // reset other fields
+    // reset fields
     bookingDateInput.value = "";
     returnTimeInput.value = "";
     returnDateInput.value = "";
     bookingTypeSelect.value = "";
     purposeInput.value = "";
+    facultyIdSelect.value = "";
     timeReturnGroup.classList.add("hidden");
     dateReturnGroup.classList.add("hidden");
+
+    // toggle faculty requirement
+    if (eqType.toLowerCase() === "advanced") {
+      facultyApprovalGroup.classList.remove("hidden");
+    } else {
+      facultyApprovalGroup.classList.add("hidden");
+    }
+
     bookingModalEl.classList.remove("hidden");
     bookingModalEl.classList.add("flex");
   });
@@ -486,9 +522,7 @@ closeModalBtn.addEventListener("click", () => {
 bookingTypeSelect.addEventListener("change", function() {
   const type = this.value;
   const selectedDate = bookingDateInput.value || todayISO;
-  // keep returnDate >= bookingDate for UX
   returnDateInput.setAttribute('min', selectedDate);
-  // Set max return date (3 days after borrow date)
   const maxReturn = new Date(selectedDate);
   maxReturn.setDate(maxReturn.getDate() + 3);
   returnDateInput.setAttribute('max', maxReturn.toISOString().split('T')[0]);
@@ -500,6 +534,7 @@ bookingTypeSelect.addEventListener("change", function() {
 saveBookingBtn.addEventListener("click", () => {
   const type = bookingTypeSelect.value;
   const equipment_id = equipmentIdInput.value;
+  const equipment_type = equipmentTypeInput.value.toLowerCase();
   const purpose = purposeInput.value.trim();
   const quantity = parseInt(quantityInput.value);
   const available = parseInt(availableQuantityInput.value);
@@ -525,7 +560,17 @@ saveBookingBtn.addEventListener("click", () => {
     return;
   }
 
-  let payload = { equipment_id, type, purpose, quantity };
+  // Require faculty if advanced
+  let faculty_id = null;
+  if (equipment_type === "advanced") {
+    faculty_id = facultyIdSelect.value;
+    if (!faculty_id) {
+      Swal.fire("Approval Needed", "Please select a faculty for approval.", "warning");
+      return;
+    }
+  }
+
+  let payload = { equipment_id, type, purpose, quantity, faculty_id };
 
   if (type === "single") {
     payload.date = bookingDateInput.value;

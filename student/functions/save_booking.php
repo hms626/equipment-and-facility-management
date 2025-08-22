@@ -9,24 +9,22 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
-// Get logged-in user ID
 $user_id = intval($_SESSION['user_id']);
 
 // Get POSTed JSON data
 $data = json_decode(file_get_contents("php://input"), true);
 
-// Sanitize equipment ID
 $equipment_id = isset($data['equipment_id']) ? intval($data['equipment_id']) : 0;
 if (!$equipment_id) {
     echo json_encode(['success' => false, 'message' => 'Invalid equipment ID']);
     exit;
 }
 
-// Get type, quantity, purpose
-$type = $data['type'] ?? '';
+$type     = $data['type'] ?? '';
 $quantity = isset($data['quantity']) ? intval($data['quantity']) : 1;
-$purpose = trim($data['purpose'] ?? '');
-$status = "Pending";
+$purpose  = trim($data['purpose'] ?? '');
+$status   = "Pending";
+$faculty_user_id = isset($data['faculty_id']) ? intval($data['faculty_id']) : null; // <-- selected faculty user ID
 
 // Validate quantity and purpose
 if ($quantity < 1) {
@@ -38,44 +36,53 @@ if (!$purpose) {
     exit;
 }
 
+// Validate selected faculty user_id
+if (!empty($faculty_user_id)) {
+    $checkFaculty = $conn->prepare("SELECT id FROM users WHERE id = ? AND role = 'faculty' LIMIT 1");
+    $checkFaculty->bind_param("i", $faculty_user_id);
+    $checkFaculty->execute();
+    $checkFaculty->store_result();
+    if ($checkFaculty->num_rows === 0) {
+        echo json_encode(['success' => false, 'message' => 'Invalid faculty selected.']);
+        exit;
+    }
+    $checkFaculty->close();
+}
+
 try {
     if ($type === 'single') {
-        // Single-day booking
         $booking_date = $data['date'] ?? '';
-        $return_time = $data['time'] ?? ''; // <-- return_time
+        $return_time  = $data['time'] ?? '';
         if (!$booking_date || !$return_time) throw new Exception('Please select booking date and return time.');
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
-            (equipment_id, user_id, booking_date, return_time, quantity, purpose, status) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (equipment_id, user_id, booking_date, return_time, quantity, purpose, status, faculty_id) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iississ", $equipment_id, $user_id, $booking_date, $return_time, $quantity, $purpose, $status);
+        $stmt->bind_param("iississi", $equipment_id, $user_id, $booking_date, $return_time, $quantity, $purpose, $status, $faculty_user_id);
 
     } elseif ($type === 'range') {
-        // Multi-day booking
         $from = $data['from'] ?? '';
         $to   = $data['to'] ?? '';
-
         if (!$from || !$to) throw new Exception('Please select both start and end dates.');
         if ($to < $from) throw new Exception('End date cannot be earlier than start date.');
 
         $stmt = $conn->prepare("
-            INSERT INTO equipment_bookings (equipment_id, user_id, booking_date, from_date, to_date, quantity, purpose, status) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO equipment_bookings 
+            (equipment_id, user_id, booking_date, from_date, to_date, quantity, purpose, status, faculty_id) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        // For display purposes, booking_date = from_date
-        $stmt->bind_param("iississs", $equipment_id, $user_id, $from, $from, $to, $quantity, $purpose, $status);
+        $stmt->bind_param("iississsi", $equipment_id, $user_id, $from, $from, $to, $quantity, $purpose, $status, $faculty_user_id);
 
     } else {
         throw new Exception('Invalid booking type.');
     }
 
     if ($stmt->execute()) {
-        // <-- Custom success message included here
         echo json_encode([
             'success' => true,
-            'message' => 'Booking saved! Wait for the admin approval. It takes 1-3 days within business time.'
+            'message' => 'Booking saved! Wait for faculty and admin approval.'
         ]);
     } else {
         echo json_encode(['success' => false, 'message' => $stmt->error]);
