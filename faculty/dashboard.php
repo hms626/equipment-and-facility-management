@@ -82,7 +82,7 @@ $stmt->close();
 
   <!-- Welcome & User Info -->
   <div class="mb-6 fade-in">
-    <h1 class="text-3xl font-bold text-green-700">Welcome, teacher <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h1>
+    <h1 class="text-3xl font-bold text-green-700">Welcome, Teacher <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h1>
     <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
 
