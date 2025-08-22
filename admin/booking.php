@@ -10,7 +10,7 @@ if (!isset($_SESSION['username'])) {
 
 $today = new DateTime();
 
-// --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days from created_at) ---
+// --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days) ---
 $tables = ['equipment_bookings', 'facility_bookings'];
 foreach ($tables as $table) {
     $expiredStmt = $conn->prepare("
@@ -36,12 +36,11 @@ foreach ($tables as $table) {
     $expiredStmt->close();
 }
 
-
-// --- HANDLE MANUAL APPROVE/REJECT ACTIONS ---
+// --- HANDLE MANUAL APPROVE/REJECT ---
 if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
     $id     = intval($_GET['id']);
-    $type   = $_GET['type'];       // 'Equipment' or 'Facility'
-    $action = $_GET['action'];     // 'approve' or 'reject'
+    $type   = $_GET['type'];       // Equipment or Facility
+    $action = $_GET['action'];     // approve or reject
     $note   = $_GET['note'] ?? null;
 
     $table = $type === 'Equipment' ? 'equipment_bookings' : 'facility_bookings';
@@ -62,36 +61,38 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
         $createdAt = new DateTime($booking['created_at']);
         $diffDays  = (int)$createdAt->diff($today)->days;
 
-        // Only approvals are restricted; rejections are always allowed
         $canApprove = false;
         if ($booking['role'] === 'faculty') {
             $canApprove = true;
         } elseif ($booking['role'] === 'student') {
-            // Allow approve only if strictly less than 3 days old
             if ($diffDays < 3) $canApprove = true;
         }
 
         if ($action === 'approve' && !$canApprove) {
             $_SESSION['alert'] = [
                 'type' => 'error',
-                'message' => 'Cannot approve: this request is not eligible for approval.'
+                'message' => 'Cannot approve: this request is too old.'
             ];
         } else {
-            $status = $action === 'approve' ? 'Approved' : 'Rejected';
-            if ($action === 'reject') {
-                // Save note if any
-                if ($note !== null) {
-                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
-                    $updateStmt->bind_param("ssi", $status, $note, $id);
-                } else {
-                    $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
-                    $updateStmt->bind_param("si", $status, $id);
-                }
-            } else {
-                // Approve path
+            if ($action === 'approve') {
+                $status = 'Approved';
                 $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
                 $updateStmt->bind_param("si", $status, $id);
+            } else {
+                $status = 'Rejected';
+                // Reject requires a reason
+                if ($note === null || trim($note) === '') {
+                    $_SESSION['alert'] = [
+                        'type' => 'error',
+                        'message' => 'Rejection reason required!'
+                    ];
+                    header("Location: action_result.php");
+                    exit();
+                }
+                $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
+                $updateStmt->bind_param("ssi", $status, $note, $id);
             }
+
             $updateStmt->execute();
             $updateStmt->close();
 
@@ -102,17 +103,24 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
         }
     }
 
-    header("Location: ".$_SERVER['PHP_SELF']);
+    header("Location: action_result.php");
     exit();
 }
 
-// Fetch bookings grouped by status
+// --- FETCH BOOKINGS BY STATUS ---
 $statuses = ['Pending', 'Approved', 'Rejected'];
 $bookingsByStatus = [];
 
 foreach ($statuses as $status) {
     $sql = "
-        SELECT b.id, u.username AS requester, u.role, b.created_at, 'Equipment' AS type, e.name AS item, b.booking_date AS date, b.status
+        SELECT b.id, 
+               CONCAT(
+                    u.fname, ' ',
+                    IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
+                    u.lname
+               ) AS requester,
+               u.role, b.created_at, 'Equipment' AS type, e.name AS item, 
+               b.booking_date AS date, b.status, b.faculty_approved
         FROM equipment_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN equipment e ON b.equipment_id = e.id
@@ -120,7 +128,14 @@ foreach ($statuses as $status) {
 
         UNION ALL
 
-        SELECT b.id, u.username AS requester, u.role, b.created_at, 'Facility' AS type, f.name AS item, b.booking_date AS date, b.status
+        SELECT b.id, 
+               CONCAT(
+                    u.fname, ' ',
+                    IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
+                    u.lname
+               ) AS requester,
+               u.role, b.created_at, 'Facility' AS type, f.name AS item, 
+               b.booking_date AS date, b.status, NULL
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN facilities f ON b.facility_id = f.id
@@ -132,7 +147,7 @@ foreach ($statuses as $status) {
     $bookingsByStatus[$status] = $result->fetch_all(MYSQLI_ASSOC);
 }
 
-// --- PAGINATION & FETCH BOOKINGS ---
+// --- PAGINATION ---
 $limit  = 5;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
 $offset = ($page - 1) * $limit;
@@ -148,15 +163,28 @@ $countResult = $conn->query($countSql);
 $totalRows   = $countResult->fetch_assoc()['total'];
 $totalPages  = ceil($totalRows / $limit);
 
+// Main paginated list
 $sql = "
-SELECT b.id, u.username AS requester, u.role, u.created_at, 'Equipment' AS type, e.name AS item, b.booking_date AS date, b.status
+SELECT b.id, 
+       CONCAT(
+            u.fname, ' ',
+            IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
+            u.lname
+       ) AS requester,
+       u.role, b.created_at, 'Equipment' AS type, e.name AS item, b.booking_date AS date, b.status, b.faculty_approved
 FROM equipment_bookings b
 JOIN users u ON b.user_id = u.id
 JOIN equipment e ON b.equipment_id = e.id
 
 UNION ALL
 
-SELECT b.id, u.username AS requester, u.role, u.created_at, 'Facility' AS type, f.name AS item, b.booking_date AS date, b.status
+SELECT b.id, 
+       CONCAT(
+            u.fname, ' ',
+            IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
+            u.lname
+       ) AS requester,
+       u.role, b.created_at, 'Facility' AS type, f.name AS item, b.booking_date AS date, b.status, NULL
 FROM facility_bookings b
 JOIN users u ON b.user_id = u.id
 JOIN facilities f ON b.facility_id = f.id
@@ -164,9 +192,11 @@ JOIN facilities f ON b.facility_id = f.id
 ORDER BY date DESC
 LIMIT $limit OFFSET $offset
 ";
+
 $result = $conn->query($sql);
 if (!$result) die("Query failed: " . $conn->error);
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -213,6 +243,7 @@ if (!$result) die("Query failed: " . $conn->error);
               <th class="p-3 text-left">Item/Facility</th>
               <th class="p-3 text-left">Date Request</th>
               <th class="p-3 text-left">Booked Date</th>
+              <th class="p-3 text-left">Approved by Faculty</th>
               <th class="p-3 text-left">Status</th>
               <th class="p-3 text-center">Actions</th>
             </tr>
@@ -257,6 +288,7 @@ if (!$result) die("Query failed: " . $conn->error);
                 <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
                 <td class="p-3"><?= htmlspecialchars($row['created_at']) ?></td>
                 <td class="p-3"><?= htmlspecialchars($row['date']) ?></td>
+                <td class="p-3"><?= htmlspecialchars($row['faculty_approved']) ?></td>
                 <td class="p-3">
                   <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
                 </td>

@@ -18,7 +18,13 @@ $type = $_GET['type'];
 if ($type === 'Equipment') {
     $sql = "
         SELECT b.id, b.equipment_id, e.name AS equipment_name, 
-               b.user_id, u.username, u.role, 
+               b.user_id,
+               CONCAT(
+                   u.fname, ' ',
+                   IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname, 1), '. '), ''),
+                   u.lname
+               ) AS fullname,
+               u.role, 
                b.booking_date, b.return_time, b.start_time, b.end_time, 
                b.from_date, b.to_date, b.quantity, b.purpose, 
                b.status, b.created_at, b.updated_at
@@ -31,7 +37,13 @@ if ($type === 'Equipment') {
 } else {
     $sql = "
         SELECT b.id, b.facility_id, f.name AS facility_name,
-               b.user_id, u.username, u.role,
+               b.user_id,
+               CONCAT(
+                   u.fname, ' ',
+                   IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname, 1), '. '), ''),
+                   u.lname
+               ) AS fullname,
+               u.role,
                b.booking_date, b.end_date, 
                b.status, b.created_at
         FROM facility_bookings b
@@ -70,9 +82,6 @@ if (!$booking) {
             Booking Details
         </h1>
         <div class="flex gap-2">
-            <!---<button onclick="window.print()" class="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 flex items-center gap-2">
-                <i data-lucide="printer" class="w-4 h-4"></i> Print
-            </button>-->
             <a href="../booking.php" class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 flex items-center gap-2">
                 <i data-lucide="arrow-left" class="w-4 h-4"></i> Back
             </a>
@@ -87,7 +96,7 @@ if (!$booking) {
         <div class="grid grid-cols-2 gap-4">
             <div>
                 <label class="block text-xs font-semibold text-gray-600">Requested By</label>
-                <input type="text" value="<?= htmlspecialchars($booking['username']) ?> (<?= ucfirst($booking['role']) ?>)" readonly class="w-full mt-1 p-2 border rounded-lg bg-gray-50">
+                <input type="text" value="<?= htmlspecialchars($booking['fullname']) ?> (<?= ucfirst($booking['role']) ?>)" readonly class="w-full mt-1 p-2 border rounded-lg bg-gray-50">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600">Booking ID</label>
