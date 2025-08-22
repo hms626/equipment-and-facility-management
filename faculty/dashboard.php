@@ -1,9 +1,8 @@
 <?php
 session_start();
-date_default_timezone_set('Asia/Manila'); // Set PH time
 require '../db_connect.php';
 
-// Redirect if not logged in or not a faculty
+// Redirect if not logged in or not a student
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
     header("Location: ../login.php");
     exit();
@@ -11,7 +10,7 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
 
 $username = $_SESSION['username'];
 
-// Fetch fname from database if not already in session
+// Fetch first name if not already in session
 if (!isset($_SESSION['fname'])) {
     $stmt = $conn->prepare("SELECT fname FROM users WHERE username = ?");
     $stmt->bind_param("s", $_SESSION['username']);
@@ -20,7 +19,7 @@ if (!isset($_SESSION['fname'])) {
     if ($stmt->fetch()) {
         $_SESSION['fname'] = $fname;
     } else {
-        $_SESSION['fname'] = ''; // fallback
+        $_SESSION['fname'] = '';
     }
     $stmt->close();
 }
@@ -36,39 +35,29 @@ if ($stmt->fetch()) {
 }
 $stmt->close();
 
-// Initialize booking counts
-$pending = $approved = $rejected = 0;
-
-// Function to sum bookings per status
-function getBookingCounts($conn, $user_id, &$pending, &$approved, &$rejected, $table) {
-    $stmt = $conn->prepare("SELECT status, COUNT(*) AS count FROM $table WHERE user_id = ? GROUP BY status");
-    $stmt->bind_param("i", $user_id);
-    $stmt->execute();
-    $result = $stmt->get_result();
-    while ($row = $result->fetch_assoc()) {
-        if ($row['status'] === 'Pending') $pending += $row['count'];
-        if ($row['status'] === 'Approved') $approved += $row['count'];
-        if ($row['status'] === 'Rejected') $rejected += $row['count'];
-    }
-    $stmt->close();
-}
-
-// Get counts from equipment and facility bookings
-getBookingCounts($conn, $user_id, $pending, $approved, $rejected, 'equipment_bookings');
-getBookingCounts($conn, $user_id, $pending, $approved, $rejected, 'facility_bookings');
-
-// Get latest booking
-$latestBookingStmt = $conn->prepare("
-    SELECT status, booking_date, 'Equipment' AS type FROM equipment_bookings WHERE user_id = ? 
-    UNION ALL
-    SELECT status, booking_date, 'Facility' AS type FROM facility_bookings WHERE user_id = ? 
-    ORDER BY booking_date DESC LIMIT 1
+// Fetch upcoming academic events
+$today = date('Y-m-d');
+$events = [];
+$stmt = $conn->prepare("
+    SELECT name, description, date_from, date_to, start_time, grade_level 
+    FROM event 
+    WHERE LOWER(event_type)='academic' 
+      AND (date_to >= ? OR date_to = '0000-00-00') 
+    ORDER BY date_from ASC
 ");
-$latestBookingStmt->bind_param("ii", $user_id, $user_id);
-$latestBookingStmt->execute();
-$latestBookingResult = $latestBookingStmt->get_result();
-$latestBooking = $latestBookingResult->fetch_assoc();
-$latestBookingStmt->close();
+$stmt->bind_param("s", $today);
+$stmt->execute();
+$result = $stmt->get_result();
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        // Fix date_to if it's 0000-00-00 or empty
+        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
+            $row['date_to'] = $row['date_from'];
+        }
+        $events[] = $row;
+    }
+}
+$stmt->close();
 ?>
 
 <!DOCTYPE html>
@@ -76,7 +65,7 @@ $latestBookingStmt->close();
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Faculty Dashboard | FEU Roosevelt Marikina</title>
+<title>Student Dashboard | FEU Roosevelt Marikina</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -89,95 +78,61 @@ $latestBookingStmt->close();
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 bg-gray-100 min-h-screen p-5">
 
   <!-- Welcome & User Info -->
   <div class="mb-6 fade-in">
-<?php
-$hour = (int)date('H'); // PH time
-if ($hour >= 5 && $hour < 12) {
-    $greeting = "Good Morning";
-} elseif ($hour >= 12 && $hour < 17) {
-    $greeting = "Good Afternoon";
-} else {
-    $greeting = "Good Evening";
-}
-?>
-<h1 class="text-3xl font-bold text-green-700">
-  <?= htmlspecialchars($greeting) ?> Teacher, <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!
-</h1>
-<p id="datetime" class="text-gray-600 mt-1"></p>
-</div>
+    <h1 class="text-3xl font-bold text-green-700">Welcome, teacher <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h1>
+    <p id="datetime" class="text-gray-600 mt-1"></p>
+  </div>
 
-  <!-- Notification -->
-  <?php if ($latestBooking): ?>
-    <div class="bg-blue-50 border-l-4 border-blue-500 text-blue-700 p-4 rounded-xl shadow flex items-center gap-3 mb-6 hover:shadow-lg transition transform hover:-translate-y-1 fade-in">
-      <i class="lucide-info w-6 h-6 animate-pulse"></i>
-      <?php if ($latestBooking['status'] === 'Pending'): ?>
-        <p>Reminder: Your latest <?= htmlspecialchars($latestBooking['type']) ?> booking on <?= htmlspecialchars($latestBooking['booking_date']) ?> is pending approval ⏳</p>
-      <?php elseif ($latestBooking['status'] === 'Approved'): ?>
-        <p>Good news! Your latest <?= htmlspecialchars($latestBooking['type']) ?> booking on <?= htmlspecialchars($latestBooking['booking_date']) ?> has been approved ✅</p>
-      <?php else: ?>
-        <p>Your latest <?= htmlspecialchars($latestBooking['type']) ?> booking on <?= htmlspecialchars($latestBooking['booking_date']) ?> was rejected ❌</p>
-      <?php endif; ?>
+  <!-- Upcoming Academic Events -->
+  <div class="fade-in">
+    <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
+    <?php if (!empty($events)): ?>
+    <div class="space-y-4">
+      <?php foreach($events as $event): ?>
+      <div class="flex flex-col md:flex-row bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition duration-300">
+        
+        <!-- Date section -->
+        <div class="bg-green-700 text-white px-4 py-4 flex flex-row md:flex-col items-center justify-center md:w-24 w-full">
+          <span class="text-xl font-bold md:text-xl mr-2 md:mr-0"><?= date('d', strtotime($event['date_from'])) ?></span>
+          <span class="text-sm uppercase"><?= date('M', strtotime($event['date_from'])) ?></span>
+        </div>
+        
+        <!-- Event details -->
+        <div class="flex-1 p-4">
+          <div class="flex items-center justify-between mb-1 flex-col sm:flex-row">
+            <h3 class="text-lg font-semibold text-gray-800"><?= htmlspecialchars($event['name']) ?></h3>
+            <span class="text-gray-500 text-sm mt-1 sm:mt-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
+          </div>
+          <p class="text-gray-600 text-sm mb-2"><?= htmlspecialchars($event['description']) ?></p>
+          <span class="text-gray-500 text-xs">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></span>
+        </div>
+      </div>
+      <?php endforeach; ?>
     </div>
-  <?php else: ?>
-    <div class="bg-green-50 border-l-4 border-green-500 text-green-700 p-4 rounded-xl shadow flex items-center gap-3 mb-6 fade-in">
-      <i class="lucide-check-circle w-6 h-6 animate-pulse"></i>
-      <p>You have no bookings yet. Start making a booking now! 📝</p>
-    </div>
-  <?php endif; ?>
-
-  <!-- Quick Stats -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 fade-in">
-    <div class="bg-white rounded-xl shadow p-5 flex items-center gap-4 hover:shadow-lg transition transform hover:scale-105">
-      <div class="bg-blue-100 text-blue-700 p-3 rounded-full flex items-center justify-center">
-        <i class="lucide-calendar w-6 h-6"></i>
-      </div>
-      <div>
-        <h2 class="text-xl font-bold"><?= $pending ?></h2>
-        <p class="text-gray-500 text-sm">Pending Bookings</p>
-      </div>
-    </div>
-
-    <div class="bg-white rounded-xl shadow p-5 flex items-center gap-4 hover:shadow-lg transition transform hover:scale-105">
-      <div class="bg-green-100 text-green-700 p-3 rounded-full flex items-center justify-center">
-        <i class="lucide-check-square w-6 h-6"></i>
-      </div>
-      <div>
-        <h2 class="text-xl font-bold"><?= $approved ?></h2>
-        <p class="text-gray-500 text-sm">Approved Bookings</p>
-      </div>
-    </div>
-
-    <div class="bg-white rounded-xl shadow p-5 flex items-center gap-4 hover:shadow-lg transition transform hover:scale-105">
-      <div class="bg-yellow-100 text-yellow-700 p-3 rounded-full flex items-center justify-center">
-        <i class="lucide-x-square w-6 h-6"></i>
-      </div>
-      <div>
-        <h2 class="text-xl font-bold"><?= $rejected ?></h2>
-        <p class="text-gray-500 text-sm">Rejected Bookings</p>
-      </div>
-    </div>
+    <?php else: ?>
+      <p class="text-gray-500">No upcoming academic events.</p>
+    <?php endif; ?>
   </div>
 
 </main>
 
-<script src="https://unpkg.com/lucide@latest"></script>
 <script>
-  lucide.createIcons();
-
   function updateDateTime() {
     const now = new Date();
     const options = { 
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', 
-      hour: '2-digit', minute:'2-digit', second:'2-digit', hour12: false, timeZone: 'Asia/Manila' 
+      hour: '2-digit', minute:'2-digit', second:'2-digit' 
     };
-    document.getElementById('datetime').textContent = now.toLocaleString('en-US', options);
+    document.getElementById('datetime').textContent = now.toLocaleDateString('en-US', options);
   }
   updateDateTime();
   setInterval(updateDateTime, 1000);
 </script>
 
+<script src="https://unpkg.com/lucide@latest"></script>
+<script>lucide.createIcons();</script>
 </body>
 </html>
