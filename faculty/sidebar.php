@@ -18,10 +18,11 @@
       <ul class="space-y-2">
         <?php
         $navItems = [
-          'dashboard.php' => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'green'],
-          'bookings.php' => ['icon' => 'calendar', 'label' => 'Bookings', 'color' => 'emerald'],
-          'equipment.php' => ['icon' => 'box', 'label' => 'Equipment', 'color' => 'teal'],
-          'facilities.php' => ['icon' => 'layout', 'label' => 'Facilities', 'color' => 'lime'],
+          'dashboard.php'       => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'green'],
+          'bookings.php'        => ['icon' => 'calendar', 'label' => 'My Bookings', 'color' => 'emerald'],
+          'approval_requests.php' => ['icon' => 'check-circle', 'label' => 'Approval Requests', 'color' => 'blue'],
+          'equipment.php'       => ['icon' => 'box', 'label' => 'Equipment', 'color' => 'teal'],
+          'facilities.php'      => ['icon' => 'layout', 'label' => 'Facilities', 'color' => 'lime'],
         ];
 
         foreach ($navItems as $file => $item) {
