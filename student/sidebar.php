@@ -22,6 +22,7 @@
           'bookings.php' => ['icon' => 'calendar', 'label' => 'Bookings', 'color' => 'green'],
           'equipment.php' => ['icon' => 'box', 'label' => 'Equipment', 'color' => 'green'],
           'facilities.php' => ['icon' => 'layout', 'label' => 'Facilities', 'color' => 'green'],
+          'settings.php' => ['icon' => 'user-round-cog', 'label' => 'Settings', 'color' => 'green'],
         ];
 
         foreach ($navItems as $file => $item) {

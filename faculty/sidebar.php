@@ -23,6 +23,7 @@
           'approval_requests.php' => ['icon' => 'check-circle', 'label' => 'Approval Requests', 'color' => 'blue'],
           'equipment.php'       => ['icon' => 'box', 'label' => 'Equipment', 'color' => 'teal'],
           'facilities.php'      => ['icon' => 'layout', 'label' => 'Facilities', 'color' => 'lime'],
+          'settings.php'        => ['icon' => 'user-round-cog', 'label' => 'Settings', 'color' => 'green'],
         ];
 
         foreach ($navItems as $file => $item) {
