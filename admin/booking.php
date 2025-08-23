@@ -41,7 +41,7 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
     $id     = intval($_GET['id']);
     $type   = $_GET['type'];       // Equipment or Facility
     $action = $_GET['action'];     // approve or reject
-    $note   = $_GET['note'] ?? null;
+    $note   = isset($_GET['note']) ? trim($_GET['note']) : null;
 
     $table = $type === 'Equipment' ? 'equipment_bookings' : 'facility_bookings';
 
@@ -76,12 +76,16 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
         } else {
             if ($action === 'approve') {
                 $status = 'Approved';
-                $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
-                $updateStmt->bind_param("si", $status, $id);
+                if ($type === 'Equipment') {
+                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, faculty_approved='Yes' WHERE id=?");
+                    $updateStmt->bind_param("si", $status, $id);
+                } else {
+                    $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
+                    $updateStmt->bind_param("si", $status, $id);
+                }
             } else {
                 $status = 'Rejected';
-                // Reject requires a reason
-                if ($note === null || trim($note) === '') {
+                if (!$note) {
                     $_SESSION['alert'] = [
                         'type' => 'error',
                         'message' => 'Rejection reason required!'
@@ -89,8 +93,13 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
                     header("Location: action_result.php");
                     exit();
                 }
-                $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
-                $updateStmt->bind_param("ssi", $status, $note, $id);
+                if ($type === 'Equipment') {
+                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, faculty_approved='No', note=? WHERE id=?");
+                    $updateStmt->bind_param("ssi", $status, $note, $id);
+                } else {
+                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
+                    $updateStmt->bind_param("ssi", $status, $note, $id);
+                }
             }
 
             $updateStmt->execute();
@@ -106,6 +115,7 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
     header("Location: action_result.php");
     exit();
 }
+
 
 // --- FETCH BOOKINGS BY STATUS ---
 $statuses = ['Pending', 'Approved', 'Rejected'];
