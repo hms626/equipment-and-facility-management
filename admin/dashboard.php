@@ -58,12 +58,26 @@ $totalEquipment = $equipmentResult->fetch_assoc()['total'] ?? 0;
 // Recent Bookings (latest 5)
 $recentBookingsResult = $conn->query("
     SELECT * FROM (
-        SELECT b.booking_date AS date, e.name AS item, u.username AS user, b.status
+        SELECT b.booking_date AS date, e.name AS item,
+            CONCAT(
+                u.fname, ' ',
+                IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1), '. '), ''),
+                u.lname
+            ) AS user,
+            b.status
         FROM equipment_bookings b
         JOIN equipment e ON b.equipment_id = e.id
         JOIN users u ON b.user_id = u.id
+
         UNION ALL
-        SELECT b.booking_date AS date, f.name AS item, u.username AS user, b.status
+
+        SELECT b.booking_date AS date, f.name AS item,
+            CONCAT(
+                u.fname, ' ',
+                IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1), '. '), ''),
+                u.lname
+            ) AS user,
+            b.status
         FROM facility_bookings b
         JOIN facilities f ON b.facility_id = f.id
         JOIN users u ON b.user_id = u.id
@@ -71,6 +85,7 @@ $recentBookingsResult = $conn->query("
     ORDER BY date DESC
     LIMIT 5
 ") or die("Recent bookings query failed: " . $conn->error);
+
 ?>
 
 
@@ -184,7 +199,7 @@ if ($hour >= 5 && $hour < 12) {
 <tr class="bg-green-100 text-left">
 <th class="p-3">Booking Date</th>
 <th class="p-3">Item</th>
-<th class="p-3">User</th>
+<th class="p-3">Requester</th>
 <th class="p-3">Status</th>
 </tr>
 </thead>
