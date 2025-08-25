@@ -90,7 +90,7 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
                         'type' => 'error',
                         'message' => 'Rejection reason required!'
                     ];
-                    header("Location: action_result.php");
+                    header("Location: bookings.php");
                     exit();
                 }
                 if ($type === 'Equipment') {
