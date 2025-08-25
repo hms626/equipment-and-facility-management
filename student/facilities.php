@@ -53,7 +53,6 @@ $searchTerm = $_GET['search'] ?? '';
 $result = getFacilities($conn, $searchTerm);
 ?>
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -74,7 +73,6 @@ $result = getFacilities($conn, $searchTerm);
   <!-- Top Bar -->
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-green-700">Facilities</h1>
-    <!--<a href="#" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition">+ New Booking</a>-->
   </div>
 
   <!-- Search Bar -->
@@ -98,7 +96,6 @@ $result = getFacilities($conn, $searchTerm);
         ? date("F j, Y", strtotime($row['latest_booking_date'])) 
         : "No bookings yet";
 
-    // Badge color based on facility type
     switch(strtolower($row['facility_type'])) {
         case 'sports':
             $typeBg = 'bg-blue-100 text-blue-800';
@@ -117,7 +114,6 @@ $result = getFacilities($conn, $searchTerm);
             $typeIcon = '<i data-lucide="home" class="w-3 h-3 inline-block mr-1"></i>';
     }
 
-    // Availability color
     if ($available == 0) {
         $availBg = 'bg-red-100 text-red-800';
     } elseif ($available <= 5) {
@@ -127,19 +123,16 @@ $result = getFacilities($conn, $searchTerm);
     }
 ?>
     <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition flex flex-col overflow-hidden border border-gray-200">
-        <!-- Image -->
         <div class="relative w-full h-56 sm:h-52 overflow-hidden rounded-t-2xl bg-gray-50 flex items-center justify-center">
             <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
                  alt="<?= htmlspecialchars($row['name']) ?>" 
                  class="max-h-full max-w-full object-contain p-4">
 
-            <!-- Type Badge -->
             <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
                 <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['facility_type'])) ?>
             </span>
         </div>
 
-        <!-- Content -->
         <div class="p-4 flex-1 flex flex-col justify-between">
             <div>
                 <h2 class="text-lg font-bold text-green-700 flex items-center gap-1">
@@ -149,7 +142,6 @@ $result = getFacilities($conn, $searchTerm);
                 <p class="text-sm text-gray-500 mt-2">Latest Booking: <?= $displayDate ?></p>
             </div>
             <div class="flex justify-between items-center mt-4">
-                <!-- Availability Badge -->
                 <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
                     Capacity: <?= $available ?> pax
                 </span>
@@ -167,25 +159,21 @@ $result = getFacilities($conn, $searchTerm);
 </div>
 
 <script>
-    lucide.createIcons(); // Initialize Lucide icons
+    lucide.createIcons();
 </script>
 
-
-<!-- Booking Modal (single instance) -->
+<!-- Booking Modal -->
 <div id="bookingModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
   <div class="bg-white p-6 rounded-lg shadow-lg w-full max-w-md">
     <h2 class="text-xl font-bold mb-4">
       New Booking <span id="bookingFor" class="text-green-700"></span>
     </h2>
 
-    <!-- Hidden: facility id -->
     <input type="hidden" id="facilityId">
 
-    <!-- Date Picker -->
     <label class="block font-medium mb-1">Booking Date</label>
     <input type="date" id="bookingDate" class="w-full border px-3 py-2 rounded-lg mb-4">
 
-    <!-- Booking Type -->
     <label class="block font-medium mb-1">Booking Type</label>
     <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-4">
       <option value="">Select Type</option>
@@ -193,13 +181,27 @@ $result = getFacilities($conn, $searchTerm);
       <option value="range">Multiple Days</option>
     </select>
     
-    <!-- Return Date (for multi-day) -->
     <div id="dateReturnGroup" class="hidden mb-4">
       <label class="block font-medium mb-1">End Date</label>
       <input type="date" id="returnDate" class="w-full border px-3 py-2 rounded-lg">
     </div>
-    
-    <!-- Actions -->
+
+    <!-- Purpose -->
+    <label class="block font-medium mb-1">Purpose / Reason</label>
+    <textarea id="purpose" class="w-full border px-3 py-2 rounded-lg mb-4" rows="3" placeholder="Enter purpose..."></textarea>
+
+    <!-- Faculty -->
+    <label class="block font-medium mb-1">Select Faculty for Approval</label>
+    <select id="facultyId" class="w-full border px-3 py-2 rounded-lg mb-4">
+      <option value="">-- Select Faculty --</option>
+      <?php
+        $facultyRes = $conn->query("SELECT id, fname, lname FROM users WHERE role='faculty'");
+        while($f = $facultyRes->fetch_assoc()):
+      ?>
+        <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['fname']." ".$f['lname']) ?></option>
+      <?php endwhile; ?>
+    </select>
+
     <div class="flex justify-end gap-3">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 rounded-lg">Cancel</button>
       <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">Submit</button>
@@ -208,11 +210,6 @@ $result = getFacilities($conn, $searchTerm);
 </div>
 
 </main>
-
-<script>
-  lucide.createIcons();
-  // Booking Modal & calendar logic can be reused similarly
-</script>
 
 <script>
 // ====== Booking Modal Logic ======
@@ -233,13 +230,13 @@ returnDateInput.setAttribute('min', todayISO);
 document.querySelectorAll(".bookNowBtn").forEach(btn => {
   btn.addEventListener("click", e => {
     e.preventDefault();
-    const fId = btn.getAttribute("data-facility-id");
-    const fName = btn.getAttribute("data-facility-name") || "";
-    facilityIdInput.value = fId;
-    bookingForEl.textContent = fName ? `for ${fName}` : "";
+    facilityIdInput.value = btn.getAttribute("data-facility-id");
+    bookingForEl.textContent = `for ${btn.getAttribute("data-facility-name")}`;
     bookingDateInput.value = "";
     returnDateInput.value = "";
     bookingTypeSelect.value = "";
+    document.getElementById("purpose").value = "";
+    document.getElementById("facultyId").value = "";
     dateReturnGroup.classList.add("hidden");
     bookingModalEl.classList.remove("hidden");
     bookingModalEl.classList.add("flex");
@@ -259,11 +256,15 @@ bookingTypeSelect.addEventListener("change", function() {
 saveBookingBtn.addEventListener("click", () => {
   const type = bookingTypeSelect.value;
   const facility_id = facilityIdInput.value;
+  const purpose = document.getElementById("purpose").value.trim();
+  const faculty_id = document.getElementById("facultyId").value;
 
   if (!facility_id) return Swal.fire("Error", "Missing facility id.", "error");
   if (!type) return Swal.fire("Hold up", "Please select a booking type.", "warning");
+  if (!purpose) return Swal.fire("Hold up", "Please enter the purpose.", "warning");
+  if (!faculty_id) return Swal.fire("Hold up", "Please select a faculty for approval.", "warning");
 
-  let payload = { facility_id, type };
+  let payload = { facility_id, type, purpose, faculty_id };
 
   if (type === "single") {
     payload.date = bookingDateInput.value;
@@ -300,4 +301,3 @@ saveBookingBtn.addEventListener("click", () => {
 
 </body>
 </html>
-

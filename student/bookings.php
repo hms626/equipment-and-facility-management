@@ -43,7 +43,7 @@ $totalBookings = (int)$countResult['total'];
 $totalPages = max(1, (int)ceil($totalBookings / $limit));
 $countStmt->close();
 
-// Fetch bookings with pagination, including purpose/quantity/equipment_status
+// Fetch bookings with pagination, now including faculty + purpose for facility
 $sql = "
     SELECT * FROM (
         SELECT 
@@ -51,7 +51,6 @@ $sql = "
             e.name AS item_name, 
             b.booking_date, 
             b.status,
-            -- show equipment_status only meaningful for equipment; you can still hide in UI for non-approved
             b.equipment_status,
             b.purpose,
             b.quantity,
@@ -70,14 +69,15 @@ $sql = "
             f.name AS item_name, 
             b.booking_date, 
             b.status,
-            'Not Applicable' AS equipment_status,      -- facilities don’t have equipment_status
-            NULL AS purpose,                            -- facility_bookings has no purpose column
+            'Not Applicable' AS equipment_status,   -- facilities don’t use equipment_status
+            b.purpose,
             NULL AS quantity,
-            'Not Applicable' AS faculty_fname,          -- display-friendly default
-            NULL AS faculty_lname
+            u_faculty.fname AS faculty_fname,
+            u_faculty.lname AS faculty_lname
         FROM facility_bookings b
         JOIN facilities f ON b.facility_id = f.id
         JOIN users u_student ON b.user_id = u_student.id
+        LEFT JOIN users u_faculty ON b.faculty_id = u_faculty.id
         WHERE u_student.username = ?
     ) AS all_bookings
     ORDER BY booking_date DESC

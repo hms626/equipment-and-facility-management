@@ -83,7 +83,6 @@ if (!$result) {
 }
 ?>
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -184,14 +183,15 @@ if (!$result) {
                     Available: <?= $available ?>
                 </span>
 
-            <a href="#" 
-              class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
-              data-equipment-id="<?= (int)$row['id'] ?>"
-              data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
-              data-equipment-type="<?= strtolower($row['equipment_type']) ?>" 
-              data-available="<?= $available ?>">
-                + New Booking
-            </a>
+<a href="#" 
+   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+   data-equipment-id="<?= (int)$row['id'] ?>"
+   data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
+   data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
+   data-available="<?= $available ?>">
+   + New Booking
+</a>
+
 
             </div>
         </div>
@@ -221,7 +221,7 @@ if (!$result) {
 
     <!-- Borrow Date Picker -->
     <div class="mb-4">
-      <label class="block font-medium mb-1 text-gray-700">Booking Date</label>
+      <label class="block font-medium mb-1 text-gray-700">From Date</label>
       <input type="date" id="bookingDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
       <p class="text-xs text-gray-500 mt-1">Max 2 weeks ahead</p>
     </div>
@@ -250,12 +250,14 @@ if (!$result) {
       <input type="time" id="returnTime" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
     </div>
 
-    <!-- Return Date (for multi-day) -->
-    <div id="dateReturnGroup" class="hidden mb-4">
-      <label class="block font-medium mb-1 text-gray-700">Return Date</label>
-      <input type="date" id="returnDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
-      <p class="text-xs text-gray-500 mt-1">Max 3 days after booking date</p>
-    </div>
+<!-- To Date (for multi-day) -->
+<div id="dateReturnGroup" class="hidden mb-4">
+  <label class="block font-medium mb-1 text-gray-700">To Date</label>
+  <input type="date" id="returnDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+  <p class="text-xs text-gray-500 mt-1">Max 3 days after from date</p>
+</div>
+
+
 
     <!-- Purpose Field -->
     <div class="mb-4">
@@ -560,22 +562,23 @@ saveBookingBtn.addEventListener("click", () => {
     return;
   }
 
-  // Require faculty if advanced
-  let faculty_id = null;
+  // Build payload
+  let payload = { equipment_id, type, purpose, quantity };
+
+  // Require faculty only if advanced
   if (equipment_type === "advanced") {
-    faculty_id = facultyIdSelect.value;
+    const faculty_id = facultyIdSelect.value;
     if (!faculty_id) {
       Swal.fire("Approval Needed", "Please select a faculty for approval.", "warning");
       return;
     }
+    payload.faculty_id = faculty_id; // only include if advanced
   }
 
-  let payload = { equipment_id, type, purpose, quantity, faculty_id };
-
   if (type === "single") {
-    payload.date = bookingDateInput.value;
+    payload.from = bookingDateInput.value;   // ✅ fixed: must send "from"
     payload.time = returnTimeInput.value;
-    if (!payload.date || !payload.time) {
+    if (!payload.from || !payload.time) {
       Swal.fire("Incomplete", "Please select booking date and return time.", "warning");
       return;
     }
@@ -607,17 +610,17 @@ saveBookingBtn.addEventListener("click", () => {
   .then(res => res.json())
   .then(data => {
     if (data.success) {
-    Swal.fire({
-      icon: "success",
-      title: "Booking saved!",
-      text: "Wait for the admin approval, it takes 1-3 days within business hours.",
-      timer: 3000,
-      showConfirmButton: false
-    });
+      Swal.fire({
+        icon: "success",
+        title: "Booking saved!",
+        text: "Wait for the admin approval, it takes 1-3 days within business hours.",
+        timer: 3000,
+        showConfirmButton: false
+      });
 
-    bookingModalEl.classList.add("hidden");
-    bookingModalEl.classList.remove("flex");
-    setTimeout(() => location.reload(), 1500);
+      bookingModalEl.classList.add("hidden");
+      bookingModalEl.classList.remove("flex");
+      setTimeout(() => location.reload(), 1500);
     } else {
       Swal.fire("Error", data.message || "Failed to save booking.", "error");
     }
@@ -627,6 +630,7 @@ saveBookingBtn.addEventListener("click", () => {
     Swal.fire("Error", "Request failed. Please try again.", "error");
   });
 });
+
 // Quantity input: prevent exceeding available stock
 quantityInput.addEventListener("input", () => {
   const available = parseInt(availableQuantityInput.value) || 0;
@@ -640,7 +644,6 @@ quantityInput.addEventListener("input", () => {
   if (qty < 1) qty = 1; // prevent negative or zero
   quantityInput.value = qty;
 });
-
 
 </script>
 

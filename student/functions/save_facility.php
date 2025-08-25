@@ -16,8 +16,10 @@ $data = json_decode(file_get_contents("php://input"), true);
 
 // Sanitize facility ID
 $facility_id = isset($data['facility_id']) ? intval($data['facility_id']) : 0;
-$type = $data['type'] ?? '';
-$status = "Pending";
+$type        = $data['type'] ?? '';
+$faculty_id  = isset($data['faculty_id']) ? intval($data['faculty_id']) : 0;
+$purpose     = isset($data['purpose']) ? trim($data['purpose']) : '';
+$status      = "Pending";
 
 if (!$facility_id || !$type) {
     echo json_encode(['success' => false, 'message' => 'Missing facility ID or booking type']);
@@ -33,10 +35,10 @@ try {
         $end_date = $booking_date; // same day
 
         $stmt = $conn->prepare("
-            INSERT INTO facility_bookings (user_id, facility_id, booking_date, end_date, status) 
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO facility_bookings (user_id, facility_id, faculty_id, purpose, booking_date, end_date, status) 
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iisss", $user_id, $facility_id, $booking_date, $end_date, $status);
+        $stmt->bind_param("iiissss", $user_id, $facility_id, $faculty_id, $purpose, $booking_date, $end_date, $status);
 
     } elseif ($type === 'range') {
         // Multi-day booking
@@ -50,10 +52,10 @@ try {
 
         // booking_date = from date, end_date = to date
         $stmt = $conn->prepare("
-            INSERT INTO facility_bookings (user_id, facility_id, booking_date, end_date, status) 
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO facility_bookings (user_id, facility_id, faculty_id, purpose, booking_date, end_date, status) 
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iisss", $user_id, $facility_id, $from, $to, $status);
+        $stmt->bind_param("iiissss", $user_id, $facility_id, $faculty_id, $purpose, $from, $to, $status);
 
     } else {
         throw new Exception('Invalid booking type');

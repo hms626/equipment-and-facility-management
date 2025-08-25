@@ -112,10 +112,9 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
         }
     }
 
-    header("Location: action_result.php");
+    header("Location: booking.php");
     exit();
 }
-
 
 // --- FETCH BOOKINGS BY STATUS ---
 $statuses = ['Pending', 'Approved', 'Rejected'];
@@ -129,8 +128,8 @@ foreach ($statuses as $status) {
                     IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
                     u.lname
                ) AS requester,
-               u.role, b.created_at, 'Equipment' AS type, e.name AS item, 
-               b.booking_date AS date, b.status, b.faculty_approved
+               u.role, b.created_at, b.from_date, 'Equipment' AS type, e.name AS item, 
+               b.booking_date AS date, b.status, b.purpose, b.faculty_approved
         FROM equipment_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN equipment e ON b.equipment_id = e.id
@@ -144,8 +143,8 @@ foreach ($statuses as $status) {
                     IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
                     u.lname
                ) AS requester,
-               u.role, b.created_at, 'Facility' AS type, f.name AS item, 
-               b.booking_date AS date, b.status, NULL
+               u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, 
+               b.booked_date AS date, b.status, b.purpose, b.faculty_approved
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN facilities f ON b.facility_id = f.id
@@ -181,7 +180,7 @@ SELECT b.id,
             IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
             u.lname
        ) AS requester,
-       u.role, b.created_at, 'Equipment' AS type, e.name AS item, b.booking_date AS date, b.status, b.faculty_approved
+       u.role, b.created_at, b.from_date, 'Equipment' AS type, e.name AS item, b.booking_date AS date, b.status, b.purpose, b.faculty_approved
 FROM equipment_bookings b
 JOIN users u ON b.user_id = u.id
 JOIN equipment e ON b.equipment_id = e.id
@@ -194,7 +193,7 @@ SELECT b.id,
             IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
             u.lname
        ) AS requester,
-       u.role, b.created_at, 'Facility' AS type, f.name AS item, b.booking_date AS date, b.status, NULL
+       u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, b.booked_date AS date, b.status, b.purpose, b.faculty_approved
 FROM facility_bookings b
 JOIN users u ON b.user_id = u.id
 JOIN facilities f ON b.facility_id = f.id
@@ -206,7 +205,6 @@ LIMIT $limit OFFSET $offset
 $result = $conn->query($sql);
 if (!$result) die("Query failed: " . $conn->error);
 ?>
-
 
 <!DOCTYPE html>
 <html lang="en">
@@ -240,116 +238,119 @@ if (!$result) die("Query failed: " . $conn->error);
     <?php endforeach; ?>
   </div>
 
-  <?php foreach ($statuses as $i => $status): ?>
-    <div id="content-<?php echo strtolower($status); ?>" class="<?php echo $i === 0 ? '' : 'hidden'; ?>">
-      <div class="overflow-x-auto overflow-y-auto bg-white rounded-lg shadow max-h-[600px]">
-        <table class="w-full border-collapse">
-          <thead class="bg-green-700 text-white sticky top-0">
-            <tr>
-              <th class="p-3 text-left">#</th>
-              <th class="p-3 text-left">Requester</th>
-              <th class="p-3 text-left">Role</th>
-              <th class="p-3 text-left">Type</th>
-              <th class="p-3 text-left">Item/Facility</th>
-              <th class="p-3 text-left">Date Request</th>
-              <th class="p-3 text-left">Booked Date</th>
-              <th class="p-3 text-left">Approved by Faculty</th>
-              <th class="p-3 text-left">Status</th>
-              <th class="p-3 text-center">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php
-            $counter = 1;
-            $result->data_seek(0); // reset pointer
-            while($row = $result->fetch_assoc()):
-              if ($row['status'] !== $status) continue; // filter by tabbed status
+<?php foreach ($statuses as $i => $status): ?>
+  <div id="content-<?php echo strtolower($status); ?>" class="<?php echo $i === 0 ? '' : 'hidden'; ?>">
+    <div class="overflow-x-auto overflow-y-auto bg-white rounded-lg shadow max-h-[600px]">
+      <table class="w-full border-collapse">
+        <thead class="bg-green-700 text-white sticky top-0">
+          <tr>
+            <th class="p-3 text-left">#</th>
+            <th class="p-3 text-left">Requester</th>
+            <th class="p-3 text-left">Role</th>
+            <th class="p-3 text-left">Type</th>
+            <th class="p-3 text-left">Item/Facility</th>
+            <th class="p-3 text-left">Purpose</th> 
+            <th class="p-3 text-left">Date Booked</th>
+            <th class="p-3 text-left">Booked Date</th>
+            <th class="p-3 text-left">Approved by Faculty</th>
+            <th class="p-3 text-left">Status</th>
+            <th class="p-3 text-center">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php
+          $counter = 1;
+          $result->data_seek(0); // reset pointer
+          while($row = $result->fetch_assoc()):
+            if ($row['status'] !== $status) continue; // filter by tabbed status
 
-              // Badge colors
-              $statusClass = 'bg-gray-200 text-gray-700';
-              if($row['status'] == 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
-              if($row['status'] == 'Approved') $statusClass = 'bg-green-100 text-green-700';
-              if($row['status'] == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
+            // Badge colors
+            $statusClass = 'bg-gray-200 text-gray-700';
+            if($row['status'] == 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
+            if($row['status'] == 'Approved') $statusClass = 'bg-green-100 text-green-700';
+            if($row['status'] == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
 
-              // Expiry logic
-              $createdAt = new DateTime($row['created_at']);
-              $diffDays = (int)$createdAt->diff($today)->days;
-              $isExpiredStudent = ($row['role'] === 'student' && $diffDays > 3);
-              $isPending = ($row['status'] === 'Pending');
+            // Expiry logic
+            $createdAt = new DateTime($row['created_at']);
+            $diffDays = (int)$createdAt->diff($today)->days;
+            $isExpiredStudent = ($row['role'] === 'student' && $diffDays > 3);
+            $isPending = ($row['status'] === 'Pending');
 
-              // Priority text
-              if ($isPending) {
-                  if ($row['role'] === 'faculty') {
-                      $priorityText = 'Priority - Can Approve Anytime';
-                  } elseif (!$isExpiredStudent) {
-                      $priorityText = 'Within 3 Days - Can Approve';
-                  } else {
-                      $priorityText = 'Expired - Auto Rejected';
-                  }
-              } else {
-                  $priorityText = $isExpiredStudent ? 'Expired - Auto Rejected' : ('Already ' . $row['status']);
-              }
-            ?>
-              <tr class="border-b hover:bg-gray-50">
-                <td class="p-3"><?= $counter ?></td>
-                <td class="p-3"><?= htmlspecialchars($row['requester']) ?></td>
-                <td class="p-3"><?= htmlspecialchars(ucfirst($row['role'])) ?></td>
-                <td class="p-3"><?= htmlspecialchars($row['type']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($row['created_at']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($row['date']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($row['faculty_approved']) ?></td>
-                <td class="p-3">
-                  <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
-                </td>
-                <td class="p-3 flex flex-col justify-center gap-1 items-center">
-                  <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
-                  <div class="flex gap-2 mt-1">
-                    <?php if ($isPending): ?>
-                      <?php if ($row['role'] === 'faculty' || !$isExpiredStudent): ?>
-                        <!-- Approve -->
-                        <a href="?action=approve&id=<?= $row['id'] ?>&type=<?= $row['type'] ?>"
-                          onclick="approveToast(this); return false;"
-                          class="p-2 rounded text-white bg-green-500 hover:bg-green-600"
-                          title="Approve">
-                          <i data-lucide="check" class="w-4 h-4"></i>
-                        </a>
-                      <?php endif; ?>
-                      <!-- Reject (only if not expired auto-rejected) -->
-                      <a href="?action=reject&id=<?= $row['id'] ?>&type=<?= $row['type'] ?>&note=PLACEHOLDER"
-                        onclick="rejectToast(this); return false;"
-                        class="p-2 rounded text-white bg-red-500 hover:bg-red-600"
-                        title="Reject">
-                        <i data-lucide="x" class="w-4 h-4"></i>
-                      </a>
-                    <?php else: ?>
-                      <!-- Already Approved or Rejected -> disable buttons -->
-                      <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
+            // Priority text
+            if ($isPending) {
+                if ($row['role'] === 'faculty') {
+                    $priorityText = 'Priority - Can Approve Anytime';
+                } elseif (!$isExpiredStudent) {
+                    $priorityText = 'Within 3 Days - Can Approve';
+                } else {
+                    $priorityText = 'Expired - Auto Rejected';
+                }
+            } else {
+                $priorityText = $isExpiredStudent ? 'Expired - Auto Rejected' : ('Already ' . $row['status']);
+            }
+          ?>
+            <tr class="border-b hover:bg-gray-50">
+              <td class="p-3"><?= $counter ?></td>
+              <td class="p-3"><?= htmlspecialchars($row['requester']) ?></td>
+              <td class="p-3"><?= htmlspecialchars(ucfirst($row['role'])) ?></td>
+              <td class="p-3"><?= htmlspecialchars($row['type']) ?></td>
+              <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
+              <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td> <!-- ✅ Display Purpose -->
+              <td class="p-3"><?= date("F j", strtotime($row['created_at'])) ?></td>
+              <td class="p-3"><?= date("F j", strtotime($row['from_date'])) ?></td>
+              <td class="p-3"><?= htmlspecialchars($row['faculty_approved']) ?></td>
+              <td class="p-3">
+                <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
+              </td>
+              <td class="p-3 flex flex-col justify-center gap-1 items-center">
+                <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
+                <div class="flex gap-2 mt-1">
+                  <?php if ($isPending): ?>
+                    <?php if ($row['role'] === 'faculty' || !$isExpiredStudent): ?>
+                      <!-- Approve -->
+                      <a href="?action=approve&id=<?= $row['id'] ?>&type=<?= $row['type'] ?>"
+                        onclick="approveToast(this); return false;"
+                        class="p-2 rounded text-white bg-green-500 hover:bg-green-600"
+                        title="Approve">
                         <i data-lucide="check" class="w-4 h-4"></i>
                       </a>
-                      <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
-                        <i data-lucide="x" class="w-4 h-4"></i>
-                      </a>
                     <?php endif; ?>
-
-                    <!-- View -->
-                    <a href="functions/view-booking.php?id=<?= $row['id'] ?>&type=<?= $row['type'] ?>"
-                      class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                      title="View">
-                      <i data-lucide="eye" class="w-4 h-4"></i>
+                    <!-- Reject -->
+                    <a href="?action=reject&id=<?= $row['id'] ?>&type=<?= $row['type'] ?>&note=PLACEHOLDER"
+                      onclick="rejectToast(this); return false;"
+                      class="p-2 rounded text-white bg-red-500 hover:bg-red-600"
+                      title="Reject">
+                      <i data-lucide="x" class="w-4 h-4"></i>
                     </a>
-                  </div>
-                </td>
-              </tr>
-            <?php
-              $counter++;
-            endwhile;
-            ?>
-          </tbody>
-        </table>
-      </div>
+                  <?php else: ?>
+                    <!-- Disabled Approve/Reject -->
+                    <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
+                      <i data-lucide="check" class="w-4 h-4"></i>
+                    </a>
+                    <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
+                      <i data-lucide="x" class="w-4 h-4"></i>
+                    </a>
+                  <?php endif; ?>
+
+                  <!-- View -->
+                  <a href="functions/view-booking.php?id=<?= $row['id'] ?>&type=<?= $row['type'] ?>"
+                    class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                    title="View">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </a>
+                </div>
+              </td>
+            </tr>
+          <?php
+            $counter++;
+          endwhile;
+          ?>
+        </tbody>
+      </table>
     </div>
-  <?php endforeach; ?>
+  </div>
+<?php endforeach; ?>
+
 
   <!-- Pagination (global) -->
   <div class="mt-4 flex justify-center items-center gap-4">

@@ -9,20 +9,24 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $bookingId = (int)($_POST['booking_id'] ?? 0);
-    $action    = $_POST['action'] ?? '';
-    $reason    = $_POST['rejection_reason'] ?? null;
-    $page      = isset($_POST['page']) ? (int)$_POST['page'] : 1;
+    $bookingId    = (int)($_POST['booking_id'] ?? 0);
+    $action       = $_POST['action'] ?? '';
+    $reason       = $_POST['rejection_reason'] ?? null;
+    $page         = isset($_POST['page']) ? (int)$_POST['page'] : 1;
+    $bookingType  = $_POST['booking_type'] ?? 'equipment'; // default
 
     if ($bookingId <= 0 || !in_array($action, ['approve', 'reject'])) {
         header("Location: ../approval_requests.php?page=$page&msg=Invalid+request&type=error");
         exit();
     }
 
+    // Choose correct table
+    $table = ($bookingType === "facility") ? "facility_bookings" : "equipment_bookings";
+
     if ($action === "approve") {
         $stmt = $conn->prepare("
-            UPDATE equipment_bookings
-            SET faculty_approved = 'yes', status = 'Pending'
+            UPDATE $table
+            SET faculty_approved = 'yes', status = 'Pending', rejection_reason = NULL
             WHERE id = ?
         ");
         $stmt->bind_param("i", $bookingId);
@@ -32,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($success) {
             header("Location: ../approval_requests.php?page=$page&msg=Booking+approved!+Awaiting+admin+approval.&type=success");
         } else {
-            header("Location: ../pproval_requests.php?page=$page&msg=Failed+to+approve&type=error");
+            header("Location: ../approval_requests.php?page=$page&msg=Failed+to+approve&type=error");
         }
 
     } elseif ($action === "reject") {
@@ -42,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $stmt = $conn->prepare("
-            UPDATE equipment_bookings
+            UPDATE $table
             SET faculty_approved = 'no', status = 'Rejected', rejection_reason = ?
             WHERE id = ?
         ");
