@@ -54,6 +54,7 @@ $sql = "
             b.equipment_status,
             b.purpose,
             b.quantity,
+            b.from_date,
             u_faculty.fname AS faculty_fname,
             u_faculty.lname AS faculty_lname
         FROM equipment_bookings b
@@ -71,6 +72,7 @@ $sql = "
             b.status,
             'Not Applicable' AS equipment_status,   -- facilities don’t use equipment_status
             b.purpose,
+            b.from_date,
             NULL AS quantity,
             u_faculty.fname AS faculty_fname,
             u_faculty.lname AS faculty_lname
@@ -137,7 +139,7 @@ $stmt->close();
           <th class="p-3">#</th>
           <th class="p-3">Booking Type</th>
           <th class="p-3">Item / Facility</th>
-          <th class="p-3">Booking Date</th>
+          <th class="p-3">Booked Date</th>
           <th class="p-3">Purpose</th>
           <th class="p-3">Faculty Name</th>
           <th class="p-3">Status</th>
@@ -157,7 +159,7 @@ $stmt->close();
           <td class="p-3"><?= $count++ ?></td>
           <td class="p-3"><?= htmlspecialchars($row['booking_type']) ?></td>
           <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
-          <td class="p-3"><?= date("F j, Y", strtotime($row['booking_date'])) ?></td>
+          <td class="p-3"><?= date("F j, Y", strtotime($row['from_date'])) ?></td>
           <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
 
           <!-- Faculty Name -->

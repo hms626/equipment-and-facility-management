@@ -93,6 +93,9 @@ if (!$result) {
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
   <style> body { font-family: 'Poppins', sans-serif; } </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -183,7 +186,7 @@ if (!$result) {
                     Available: <?= $available ?>
                 </span>
 
-<a href="#" 
+<a href="#"
    class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
    data-equipment-id="<?= (int)$row['id'] ?>"
    data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
@@ -192,7 +195,53 @@ if (!$result) {
    + New Booking
 </a>
 
+<script>
+document.querySelectorAll(".bookNowBtn").forEach(btn => {
+  btn.addEventListener("click", function(e) {
+    e.preventDefault();
 
+    const equipmentId = this.dataset.equipmentId;
+    const equipmentName = this.dataset.equipmentName;
+
+    // Show name in modal
+    document.getElementById("bookingFor").textContent = equipmentName;
+    document.getElementById("equipmentId").value = equipmentId;
+
+    // Fetch booked dates
+    fetch(`getBookedDates.php?equipment_id=${equipmentId}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          const bookedDates = data.booked_dates; // array of YYYY-MM-DD
+          console.log("Fully booked from_dates:", bookedDates);
+
+          const fromInput = document.getElementById("bookingDate");
+          fromInput.value = "";
+
+          // validation on change
+          fromInput.onchange = function() {
+            if (bookedDates.includes(this.value)) {
+              alert("❌ This date is already fully booked. Please choose another.");
+              this.value = "";
+            }
+          };
+
+          // optional: restrict to max 2 weeks ahead
+          const today = new Date();
+          const maxDate = new Date();
+          maxDate.setDate(today.getDate() + 14);
+
+          fromInput.min = today.toISOString().split("T")[0];
+          fromInput.max = maxDate.toISOString().split("T")[0];
+        }
+      })
+      .catch(err => console.error("Error:", err));
+
+    // Show modal
+    document.getElementById("bookingModal").classList.remove("hidden");
+  });
+});
+</script>
             </div>
         </div>
     </div>
@@ -219,12 +268,13 @@ if (!$result) {
     <input type="hidden" id="equipmentId">
     <input type="hidden" id="equipmentType"> <!-- store equipment type here -->
 
-    <!-- Borrow Date Picker -->
-    <div class="mb-4">
-      <label class="block font-medium mb-1 text-gray-700">From Date</label>
-      <input type="date" id="bookingDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
-      <p class="text-xs text-gray-500 mt-1">Max 2 weeks ahead</p>
-    </div>
+<!-- Borrow Date Picker -->
+<div class="mb-4">
+  <label class="block font-medium mb-1 text-gray-700">From Date</label>
+  <input type="date" id="bookingDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+  <p class="text-xs text-gray-500 mt-1">Max 2 weeks ahead</p>
+</div>
+
 
     <!-- Booking Type -->
     <div class="mb-4">
@@ -333,6 +383,31 @@ if (!$result) {
 <script>
   // Initialize Lucide icons
   lucide.createIcons();
+
+  // Fetch booked dates for selected equipment
+function loadBookedDates(equipmentId) {
+  fetch(`functions/getBookedDates.php?equipment_id=${equipmentId}`)
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        const bookedDates = data.booked_dates || [];
+        disableBookedDates(bookedDates);
+      }
+    })
+    .catch(err => console.error("Error loading booked dates:", err));
+}
+
+// Disable booked dates in <input type="date">
+function disableBookedDates(bookedDates) {
+  bookingDateInput.addEventListener("input", () => {
+    const selected = bookingDateInput.value;
+    if (bookedDates.includes(selected)) {
+      Swal.fire("Unavailable", "This date is already fully booked.", "warning");
+      bookingDateInput.value = ""; // reset
+    }
+  });
+}
+
 </script>
 
 <script>
@@ -674,6 +749,9 @@ Swal.fire({
 });
 </script>
 <?php unset($_SESSION['error']); endif; ?>
+
+<!-- Flatpickr JS -->
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
 </body>
 </html>
