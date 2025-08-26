@@ -8,77 +8,49 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
-// Fetch equipment and latest approved booking per equipment
-$sql = "
-SELECT 
-    e.id,
-    e.name,
-    e.description,
-    e.quantity,
-    e.image,
-    COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
-    MAX(b.booking_date) AS booking_date,
-    MAX(b.from_date) AS from_date,
-    MAX(b.to_date) AS to_date
-FROM equipment e
-LEFT JOIN equipment_bookings b ON e.id = b.equipment_id
-GROUP BY e.id, e.name, e.description, e.quantity, e.image
-ORDER BY e.name ASC
-";
-
-// Execute query safely
-$result = $conn->query($sql);
-
-if (!$result) {
-    // Do not expose raw SQL errors in production
-    error_log("Query failed: " . $conn->error);
-    die("An error occurred while fetching equipment.");
-}
-
 function getEquipment($conn, $search = null) {
-    $sql = "
-        SELECT 
-            e.id,
-            e.name,
-            e.description,
-            e.quantity,
-            e.image,
-            COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
-            MAX(b.booking_date) AS booking_date,
-            MAX(b.from_date) AS from_date,
-            MAX(b.to_date) AS to_date
-        FROM equipment e
-        LEFT JOIN equipment_bookings b ON e.id = b.equipment_id
-    ";
-
-    // Add search filter if provided
+    // Fetch all equipment
+    $sql = "SELECT id, name, description, quantity, equipment_type, image FROM equipment";
     if (!empty($search)) {
-        $sql .= " WHERE e.name LIKE ? OR e.description LIKE ? ";
+        $sql .= " WHERE name LIKE ? OR description LIKE ? ";
     }
-
-    $sql .= " GROUP BY e.id, e.name, e.description, e.quantity, e.image
-              ORDER BY e.name ASC";
+    $sql .= " ORDER BY name ASC";
 
     $stmt = $conn->prepare($sql);
     if (!empty($search)) {
-        $searchParam = "%" . $search . "%";
-        $stmt->bind_param("ss", $searchParam, $searchParam);
+        $param = "%$search%";
+        $stmt->bind_param("ss", $param, $param);
+    }
+    $stmt->execute();
+    $equipmentResult = $stmt->get_result();
+
+    $equipmentList = [];
+    while ($row = $equipmentResult->fetch_assoc()) {
+        $equipmentId = (int)$row['id'];
+
+        // Sum all approved bookings for this equipment
+        $stmtBooked = $conn->prepare(
+            "SELECT SUM(quantity) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status='Approved'"
+        );
+        $stmtBooked->bind_param("i", $equipmentId);
+        $stmtBooked->execute();
+        $resBooked = $stmtBooked->get_result();
+        $bookedQty = 0;
+        if ($resBooked && $resBooked->num_rows) {
+            $bookedQty = (int)$resBooked->fetch_assoc()['total_booked'];
+        }
+
+        // Calculate available quantity
+        $row['available'] = max(0, (int)$row['quantity'] - $bookedQty);
+
+        $equipmentList[] = $row;
     }
 
-    $stmt->execute();
-    return $stmt->get_result();
+    return $equipmentList;
 }
 
-// Get search term from GET parameter
 $searchTerm = $_GET['search'] ?? '';
-
-// Fetch equipment using the function
-$result = getEquipment($conn, $searchTerm);
-
-if (!$result) {
-    error_log("Query failed: " . $conn->error);
-    die("An error occurred while fetching equipment.");
-}
+$equipmentList = getEquipment($conn, $searchTerm);
 ?>
 
 
@@ -102,59 +74,80 @@ if (!$result) {
   <!-- Top Bar -->
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-green-700">Equipments</h1>
-    <!--<a href="#" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition">+ New Booking</a>-->
   </div>
 
-<div class="p-5">
-  <form method="GET" class="flex flex-col sm:flex-row gap-3">
-    <input type="text" name="search" placeholder="Search equipment..." 
-      class="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none"
-      value="<?= htmlspecialchars($_GET['search'] ?? '', ENT_QUOTES) ?>">
-    <button type="submit" 
-      class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
-      <i data-lucide="search" class="w-5 h-5"></i> Search
-    </button>
-  </form>
-</div>
-
+  <div class="p-5">
+    <form method="GET" class="flex flex-col sm:flex-row gap-3">
+      <input type="text" name="search" placeholder="Search equipment..." 
+        class="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none"
+        value="<?= htmlspecialchars($_GET['search'] ?? '', ENT_QUOTES) ?>">
+      <button type="submit" 
+        class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
+        <i data-lucide="search" class="w-5 h-5"></i> Search
+      </button>
+    </form>
+  </div>
 
 <!-- Equipment List -->
-<div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-  <?php while($row = $result->fetch_assoc()): 
-    $available = max(0, (int)$row['quantity'] - (int)$row['booked_quantity']);
-    $displayDate = !empty($row['booking_date']) 
-        ? date("F j, Y", strtotime($row['booking_date'])) 
+<div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+<?php foreach($equipmentList as $row): 
+    $available = $row['available'];
+    $displayDate = !empty($row['from_date']) 
+        ? date("F j, Y", strtotime($row['from_date'])) 
         : "No date set";
-  ?>
-    <div class="bg-white rounded-xl shadow hover:shadow-lg transition flex flex-col overflow-hidden">
-      <!-- Image -->
-      <div class="relative w-full h-56 sm:h-52">
-        <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
-             alt="<?= htmlspecialchars($row['name']) ?>" 
-             class="w-full h-full object-contain bg-gray-100 p-4">
-      </div>
 
-      <!-- Content -->
-      <div class="p-4 flex-1 flex flex-col justify-between">
-        <div>
-          <h2 class="text-lg font-bold text-green-700"><?= htmlspecialchars($row['name']) ?></h2>
-          <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
-          <p class="text-sm text-gray-500 mt-2">Booking Date: <?= $displayDate ?></p>
+    // Badge color based on type
+    switch(strtolower($row['equipment_type'])) {
+        case 'advanced': $typeBg='bg-orange-100 text-orange-800'; $typeIcon='<i data-lucide="cpu" class="w-3 h-3 inline-block mr-1"></i>'; break;
+        case 'basic': $typeBg='bg-blue-100 text-blue-800'; $typeIcon='<i data-lucide="hard-drive" class="w-3 h-3 inline-block mr-1"></i>'; break;
+        case 'premium': $typeBg='bg-purple-100 text-purple-800'; $typeIcon='<i data-lucide="star" class="w-3 h-3 inline-block mr-1"></i>'; break;
+        default: $typeBg='bg-gray-100 text-gray-800'; $typeIcon='<i data-lucide="tool" class="w-3 h-3 inline-block mr-1"></i>';
+    }
+
+    // Availability color
+    if ($available == 0) $availBg='bg-red-100 text-red-800';
+    elseif ($available <= 2) $availBg='bg-yellow-100 text-yellow-800';
+    else $availBg='bg-green-100 text-green-800';
+?>
+    <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition flex flex-col overflow-hidden border border-gray-200">
+        <div class="relative w-full h-56 sm:h-52 overflow-hidden rounded-t-2xl bg-gray-50 flex items-center justify-center">
+            <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
+                 alt="<?= htmlspecialchars($row['name']) ?>" 
+                 class="max-h-full max-w-full object-contain p-4">
+
+            <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
+                <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['equipment_type'])) ?>
+            </span>
         </div>
-        <div class="flex justify-between items-center mt-3">
-          <span class="text-sm text-gray-500">Available: <?= $available ?></span>
-            <a href="#" 
-              class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition"
-              data-equipment-id="<?= (int)$row['id'] ?>"
-              data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
-              data-available="<?= max(0, $row['quantity'] - $row['booked_quantity']) ?>">
-              + New Booking
-            </a>
+
+        <div class="p-4 flex-1 flex flex-col justify-between">
+            <div>
+                <h2 class="text-lg font-bold text-green-700 flex items-center gap-2">
+                    <?= $typeIcon ?> <?= htmlspecialchars($row['name']) ?>
+                </h2>
+                <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
+                <p class="text-sm text-gray-500 mt-2">Booking Date: <?= $displayDate ?></p>
+            </div>
+            <div class="flex justify-between items-center mt-4">
+                <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
+                    Available: <?= $available ?>
+                </span>
+
+                <a href="#"
+                   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+                   data-equipment-id="<?= (int)$row['id'] ?>"
+                   data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
+                   data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
+                   data-available="<?= $available ?>">
+                   + New Booking
+                </a>
+            </div>
         </div>
-      </div>
     </div>
-  <?php endwhile; ?>
+<?php endforeach; ?>
 </div>
+
+</main>
 
 <!-- Booking Modal (single instance) -->
 <div id="bookingModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4 overflow-y-auto">
@@ -170,12 +163,22 @@ if (!$result) {
     <!-- Hidden: equipment id -->
     <input type="hidden" id="equipmentId">
 
-    <!-- Borrow Date Picker -->
-    <div class="mb-4">
-      <label class="block font-medium mb-1 text-gray-700">Borrow Date</label>
-      <input type="date" id="bookingDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
-      <p class="text-xs text-gray-500 mt-1">Max 1 semester ahead</p>
-    </div>
+<!-- Borrow Date Picker (with custom calendar) -->
+<div class="mb-4">
+  <label class="block font-medium mb-1 text-gray-700">From Date</label>
+  
+  <!-- Readonly input that opens calendar -->
+  <input 
+    type="text" 
+    id="bookingDate" 
+    readonly
+    placeholder="Select a date"
+    class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
+    onclick="openCalendar()"
+  >
+  
+  <p class="text-xs text-gray-500 mt-1">Max 1 semester ahead</p>
+</div>
 
     <!-- Booking Type -->
     <div class="mb-4">
@@ -224,69 +227,75 @@ if (!$result) {
 </div>
 
 
-  <!-- Calendar Modal (your existing one) -->
-  <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
-    <div id="calendarContainer" 
-        class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative cursor-grab transition-all duration-200 ease-in-out">
-      <!-- Close Button -->
-      <button onclick="closeCalendar()" 
-        class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
-        <i data-lucide="x" class="w-6 h-6"></i>
-      </button>
+<!-- Calendar Modal (for selecting From Date) -->
+<div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
+  <div id="calendarContainer" 
+    class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
 
-      <!-- Month Navigation -->
-      <div class="flex items-center justify-center gap-3 mb-4">
-        <button id="prevMonthBtn" onclick="prevMonth()" 
-          class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          disabled>
-          <i data-lucide="chevron-left" class="w-5 h-5 sm:w-6 sm:h-6"></i>
-        </button>
-        <h2 id="calendarTitle" class="text-lg sm:text-xl font-bold text-green-600 text-center min-w-[120px]"></h2>
-        <button onclick="nextMonth()" 
-          class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
-          <i data-lucide="chevron-right" class="w-5 h-5 sm:w-6 sm:h-6"></i>
-        </button>
-      </div>
+    <!-- Drag Handle (better UX) -->
+    <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
 
-      <!-- Weekdays -->
-      <div class="grid grid-cols-7 text-center font-semibold text-gray-500 mb-2 text-xs sm:text-sm">
-        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div>
-        <div>Thu</div><div>Fri</div><div>Sat</div>
-      </div>
+    <!-- Close Button -->
+    <button onclick="closeCalendar()" 
+      class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
 
-      <!-- Dates -->
-      <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2 text-sm sm:text-base">
-        <!-- Dates go here -->
-      </div>
+<!-- Month Navigation -->
+<div class="flex items-center justify-center gap-3 mb-4">
+  <button id="prevMonthBtn" onclick="prevMonth()" 
+    class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+    <i data-lucide="chevron-left" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+  </button>
+  <h2 id="calendarTitle" class="text-lg sm:text-xl font-bold text-green-600 text-center min-w-[120px]"></h2>
+  <button onclick="nextMonth()" 
+    class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
+    <i data-lucide="chevron-right" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+  </button>
+</div>
+
+
+    <!-- Weekdays -->
+    <div class="grid grid-cols-7 text-center font-semibold text-gray-500 mb-2 text-xs sm:text-sm">
+      <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div>
+      <div>Thu</div><div>Fri</div><div>Sat</div>
+    </div>
+
+    <!-- Dates -->
+    <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2 text-sm sm:text-base">
+      <!-- Dates go here -->
     </div>
   </div>
-
-</main>
+</div>
 
 <script>
-  // Initialize Lucide icons
-  lucide.createIcons();
+  lucide.createIcons(); // Initialize Lucide icons
 </script>
 
 <script>
-// ====== Calendar Logic (unchanged except names kept unique) ======
-let currentFacility = '';
-let bookedDatesArray = [];
+
+let bookedDatesArray = []; // Will be filled from backend
 let currentMonth, currentYear;
 let today = new Date();
 const startMonth = today.getMonth();
 const startYear = today.getFullYear();
 
-function viewAvailability(facilityName, bookedDatesStr) {
-  const calModal = document.getElementById('calendarModal');
-  currentFacility = facilityName;
-  bookedDatesArray = bookedDatesStr ? bookedDatesStr.split(',') : [];
+// Max booking date = 1 semester ahead (~4 months)
+let maxDate = new Date(today);
+maxDate.setMonth(maxDate.getMonth() + 4);
 
-  currentMonth = today.getMonth();
-  currentYear = today.getFullYear();
-
-  renderCalendar();
-  calModal.classList.remove('hidden');
+// Open calendar modal and fetch booked dates per equipment
+function openCalendar(equipmentId) {
+  fetch(`functions/get_booked_dates.php?equipment_id=${equipmentId}`)
+    .then(res => res.json())
+    .then(data => {
+      bookedDatesArray = data.map(d => d); // array of booked dates
+      currentMonth = today.getMonth();
+      currentYear = today.getFullYear();
+      renderCalendar();
+      document.getElementById('calendarModal').classList.remove('hidden');
+    })
+    .catch(err => console.error("Error fetching booked dates:", err));
 }
 
 function closeCalendar() {
@@ -300,82 +309,107 @@ function renderCalendar() {
 
   title.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default', { month: 'long' })} ${currentYear}`;
 
-  // Disable prev month button if before current month
+  // Disable prev button before today
   const prevBtn = document.getElementById('prevMonthBtn');
-  if (currentYear < startYear || (currentYear === startYear && currentMonth <= startMonth)) {
-      prevBtn.disabled = true;
-  } else {
-      prevBtn.disabled = false;
-  }
+  prevBtn.disabled = (currentYear < startYear || (currentYear === startYear && currentMonth <= startMonth));
 
-  // First day of the month
   const firstDay = new Date(currentYear, currentMonth, 1).getDay();
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
-  // Empty slots
-  for (let i = 0; i < firstDay; i++) {
-      const emptyDiv = document.createElement('div');
-      grid.appendChild(emptyDiv);
-  }
+  for (let i = 0; i < firstDay; i++) grid.appendChild(document.createElement('div'));
 
-  // Render days
   for (let day = 1; day <= daysInMonth; day++) {
-      const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-      const isBooked = bookedDatesArray.includes(dateStr);
+    const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const thisDate = new Date(currentYear, currentMonth, day);
 
-      const dayDiv = document.createElement('div');
-      dayDiv.textContent = day;
-      dayDiv.className = `py-2 rounded-lg text-center cursor-default text-sm ${
-          isBooked ? 'bg-red-500 text-white' : 'bg-green-100 text-green-700'
-      }`;
-      grid.appendChild(dayDiv);
+    const isBooked = bookedDatesArray.includes(dateStr);
+    const isPast = thisDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const isBeyondLimit = thisDate > maxDate;
+
+    const dayDiv = document.createElement('div');
+    dayDiv.textContent = day;
+
+    if (isPast || isBeyondLimit) {
+      dayDiv.className = "py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
+    } else if (isBooked) {
+      dayDiv.className = "py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
+    } else {
+      dayDiv.className = "py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
+      dayDiv.addEventListener('click', () => {
+        const bookingDateInput = document.getElementById('bookingDate');
+        bookingDateInput.value = dateStr;
+
+        // Set min and max for returnDate (max 1 week ahead)
+        const returnDateInput = document.getElementById('returnDate');
+        returnDateInput.setAttribute('min', dateStr);
+        let maxReturn = new Date(thisDate);
+        maxReturn.setDate(maxReturn.getDate() + 7); // max 1 week
+        if (maxReturn > maxDate) maxReturn = maxDate; // don't exceed semester
+        returnDateInput.setAttribute('max', maxReturn.toISOString().split('T')[0]);
+
+        closeCalendar();
+      });
+    }
+
+    if (day === today.getDate() && currentMonth === today.getMonth() && currentYear === today.getFullYear()) {
+      dayDiv.classList.add("ring-2", "ring-yellow-400", "font-bold");
+    }
+
+    grid.appendChild(dayDiv);
   }
 }
 
 function prevMonth() {
   if(currentYear > startYear || (currentYear === startYear && currentMonth > startMonth)){
-      currentMonth--;
-      if (currentMonth < 0) {
-          currentMonth = 11;
-          currentYear--;
-      }
-      renderCalendar();
+    currentMonth--;
+    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+    renderCalendar();
   }
 }
-
 function nextMonth() {
   currentMonth++;
-  if (currentMonth > 11) {
-      currentMonth = 0;
-      currentYear++;
-  }
+  if (currentMonth > 11) { currentMonth = 0; currentYear++; }
   renderCalendar();
 }
 
-// Draggable calendar
-const calendarContainerEl = document.getElementById('calendarContainer');
-let isDragging = false;
-let offsetX, offsetY;
+// ===== Draggable Modal =====
+const calendarContainer = document.getElementById("calendarContainer");
+const dragHandle = document.getElementById("dragHandle");
 
-calendarContainerEl.addEventListener('mousedown', function(e) {
+let isDragging = false, offsetX, offsetY;
+
+dragHandle.addEventListener("mousedown", startDrag);
+dragHandle.addEventListener("touchstart", startDrag);
+
+function startDrag(e) {
   isDragging = true;
-  offsetX = e.clientX - calendarContainerEl.offsetLeft;
-  offsetY = e.clientY - calendarContainerEl.offsetTop;
-  calendarContainerEl.style.cursor = 'grabbing';
-});
+  const rect = calendarContainer.getBoundingClientRect();
+  offsetX = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  offsetY = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
 
-document.addEventListener('mousemove', function(e) {
-  if (isDragging) {
-      calendarContainerEl.style.left = `${e.clientX - offsetX}px`;
-      calendarContainerEl.style.top = `${e.clientY - offsetY}px`;
-      calendarContainerEl.style.position = 'absolute';
-  }
-});
+  document.addEventListener("mousemove", drag);
+  document.addEventListener("mouseup", stopDrag);
+  document.addEventListener("touchmove", drag);
+  document.addEventListener("touchend", stopDrag);
+}
 
-document.addEventListener('mouseup', function() {
+function drag(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+  const x = (e.touches ? e.touches[0].clientX : e.clientX) - offsetX;
+  const y = (e.touches ? e.touches[0].clientY : e.clientY) - offsetY;
+  calendarContainer.style.position = "absolute";
+  calendarContainer.style.left = `${x}px`;
+  calendarContainer.style.top = `${y}px`;
+}
+
+function stopDrag() {
   isDragging = false;
-  calendarContainerEl.style.cursor = 'grab';
-});
+  document.removeEventListener("mousemove", drag);
+  document.removeEventListener("mouseup", stopDrag);
+  document.removeEventListener("touchmove", drag);
+  document.removeEventListener("touchend", stopDrag);
+}
 
 // ====== Booking Modal Logic (faculty rules) ======
 const bookingModalEl = document.getElementById("bookingModal");
@@ -399,7 +433,7 @@ const todayISO = new Date().toISOString().split('T')[0];
 bookingDateInput.setAttribute('min', todayISO);
 returnDateInput.setAttribute('min', todayISO);
 
-// Set max borrow date (1 semester ≈ 6 months)
+// Max borrow date (1 semester ≈ 6 months)
 const maxBorrowDate = new Date();
 maxBorrowDate.setMonth(maxBorrowDate.getMonth() + 6);
 bookingDateInput.setAttribute('max', maxBorrowDate.toISOString().split('T')[0]);
@@ -408,9 +442,9 @@ bookingDateInput.setAttribute('max', maxBorrowDate.toISOString().split('T')[0]);
 document.querySelectorAll(".bookNowBtn").forEach(btn => {
   btn.addEventListener("click", (e) => {
     e.preventDefault();
-    const eqId = btn.getAttribute("data-equipment-id");
-    const eqName = btn.getAttribute("data-equipment-name") || "";
-    const available = parseInt(btn.getAttribute("data-available")) || 0;
+    const eqId = btn.dataset.equipmentId;
+    const eqName = btn.dataset.equipmentName || "";
+    const available = parseInt(btn.dataset.available) || 0;
 
     equipmentIdInput.value = eqId;
     bookingForEl.textContent = eqName ? `for ${eqName}` : "";
@@ -418,7 +452,7 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
     quantityInput.value = 1;
     quantityInfoEl.textContent = `Available: ${available}`;
 
-    // reset other fields
+    // Reset fields
     bookingDateInput.value = "";
     returnTimeInput.value = "";
     returnDateInput.value = "";
@@ -437,14 +471,13 @@ closeModalBtn.addEventListener("click", () => {
   bookingModalEl.classList.remove("flex");
 });
 
-// Toggle fields by type
+// Toggle fields by booking type
 bookingTypeSelect.addEventListener("change", function() {
   const type = this.value;
   const selectedDate = bookingDateInput.value || todayISO;
 
+  // Update min/max for return date
   returnDateInput.setAttribute('min', selectedDate);
-
-  // Set max return date (2 weeks after borrow date)
   const maxReturn = new Date(selectedDate);
   maxReturn.setDate(maxReturn.getDate() + 14);
   returnDateInput.setAttribute('max', maxReturn.toISOString().split('T')[0]);
@@ -470,20 +503,20 @@ saveBookingBtn.addEventListener("click", () => {
   let payload = { equipment_id, type, purpose, quantity };
 
   if (type === "single") {
-    payload.date = bookingDateInput.value;
+    payload.from = bookingDateInput.value;
     payload.time = returnTimeInput.value;
-    if (!payload.date || !payload.time) {
+
+    if (!payload.from || !payload.time) {
       return Swal.fire("Incomplete", "Please select booking date and return time.", "warning");
     }
   } else if (type === "range") {
     payload.from = bookingDateInput.value;
     payload.to = returnDateInput.value;
+
     if (!payload.from || !payload.to) return Swal.fire("Incomplete", "Please select both start and end dates.", "warning");
     if (payload.to < payload.from) return Swal.fire("Invalid dates", "Return date cannot be earlier than booking date.", "error");
 
-    const fromDate = new Date(payload.from);
-    const toDate = new Date(payload.to);
-    const diffDays = (toDate - fromDate) / (1000 * 60 * 60 * 24);
+    const diffDays = (new Date(payload.to) - new Date(payload.from)) / (1000 * 60 * 60 * 24);
     if (diffDays > 14) return Swal.fire("Invalid duration", "Booking cannot exceed 2 weeks.", "error");
   }
 
@@ -492,28 +525,27 @@ saveBookingBtn.addEventListener("click", () => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   })
-.then(res => res.json())
-.then(data => {
-  if (data.success) {
-    Swal.fire({
-      icon: "success",
-      title: "Booking saved!",
-      text: "Your booking request is prioritized and will be approved within the same day or the next business day.",
-      showConfirmButton: true,  // show OK button
-      confirmButtonText: "OK",  // optional custom text
-    }).then(() => {
-      bookingModalEl.classList.add("hidden");
-      bookingModalEl.classList.remove("flex");
-      location.reload();
-    });
-  } else {
-    Swal.fire("Error", data.message || "Failed to save booking.", "error");
-  }
-})
-.catch(err => {
-  console.error(err);
-  Swal.fire("Error", "Request failed. Please try again.", "error");
-});
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      Swal.fire({
+        icon: "success",
+        title: data.message,
+        showConfirmButton: true,
+        confirmButtonText: "OK",
+      }).then(() => {
+        bookingModalEl.classList.add("hidden");
+        bookingModalEl.classList.remove("flex");
+        location.reload();
+      });
+    } else {
+      Swal.fire("Error", data.message || "Failed to save booking.", "error");
+    }
+  })
+  .catch(err => {
+    console.error(err);
+    Swal.fire("Error", "Request failed. Please try again.", "error");
+  });
 });
 
 // Quantity input validation
@@ -525,7 +557,6 @@ quantityInput.addEventListener("input", () => {
     qty = available;
     Swal.fire("Unavailable", `Only ${available} item(s) available.`, "warning");
   }
-
   if (qty < 1) qty = 1;
   quantityInput.value = qty;
 });
