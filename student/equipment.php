@@ -94,6 +94,8 @@ if (!$result) {
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://unpkg.com/lucide@latest"></script>
+
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
   <style> body { font-family: 'Poppins', sans-serif; } </style>
@@ -194,54 +196,6 @@ if (!$result) {
    data-available="<?= $available ?>">
    + New Booking
 </a>
-
-<script>
-document.querySelectorAll(".bookNowBtn").forEach(btn => {
-  btn.addEventListener("click", function(e) {
-    e.preventDefault();
-
-    const equipmentId = this.dataset.equipmentId;
-    const equipmentName = this.dataset.equipmentName;
-
-    // Show name in modal
-    document.getElementById("bookingFor").textContent = equipmentName;
-    document.getElementById("equipmentId").value = equipmentId;
-
-    // Fetch booked dates
-    fetch(`getBookedDates.php?equipment_id=${equipmentId}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) {
-          const bookedDates = data.booked_dates; // array of YYYY-MM-DD
-          console.log("Fully booked from_dates:", bookedDates);
-
-          const fromInput = document.getElementById("bookingDate");
-          fromInput.value = "";
-
-          // validation on change
-          fromInput.onchange = function() {
-            if (bookedDates.includes(this.value)) {
-              alert("❌ This date is already fully booked. Please choose another.");
-              this.value = "";
-            }
-          };
-
-          // optional: restrict to max 2 weeks ahead
-          const today = new Date();
-          const maxDate = new Date();
-          maxDate.setDate(today.getDate() + 14);
-
-          fromInput.min = today.toISOString().split("T")[0];
-          fromInput.max = maxDate.toISOString().split("T")[0];
-        }
-      })
-      .catch(err => console.error("Error:", err));
-
-    // Show modal
-    document.getElementById("bookingModal").classList.remove("hidden");
-  });
-});
-</script>
             </div>
         </div>
     </div>
@@ -268,10 +222,20 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
     <input type="hidden" id="equipmentId">
     <input type="hidden" id="equipmentType"> <!-- store equipment type here -->
 
-<!-- Borrow Date Picker -->
+<!-- Borrow Date Picker (with custom calendar) -->
 <div class="mb-4">
   <label class="block font-medium mb-1 text-gray-700">From Date</label>
-  <input type="date" id="bookingDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+  
+  <!-- Readonly input that opens calendar -->
+  <input 
+    type="text" 
+    id="bookingDate" 
+    readonly
+    placeholder="Select a date"
+    class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
+    onclick="openCalendar()"
+  >
+  
   <p class="text-xs text-gray-500 mt-1">Max 2 weeks ahead</p>
 </div>
 
@@ -340,95 +304,71 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
   </div>
 </div>
 
+<!-- Calendar Modal (for selecting From Date) -->
+<div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
+  <div id="calendarContainer" 
+    class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
 
-  <!-- Calendar Modal (your existing one) -->
-  <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
-    <div id="calendarContainer" 
-        class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative cursor-grab transition-all duration-200 ease-in-out">
-      <!-- Close Button -->
-      <button onclick="closeCalendar()" 
-        class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
-        <i data-lucide="x" class="w-6 h-6"></i>
-      </button>
+    <!-- Drag Handle (better UX) -->
+    <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
 
-      <!-- Month Navigation -->
-      <div class="flex items-center justify-center gap-3 mb-4">
-        <button id="prevMonthBtn" onclick="prevMonth()" 
-          class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          disabled>
-          <i data-lucide="chevron-left" class="w-5 h-5 sm:w-6 sm:h-6"></i>
-        </button>
-        <h2 id="calendarTitle" class="text-lg sm:text-xl font-bold text-green-600 text-center min-w-[120px]"></h2>
-        <button onclick="nextMonth()" 
-          class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
-          <i data-lucide="chevron-right" class="w-5 h-5 sm:w-6 sm:h-6"></i>
-        </button>
-      </div>
+    <!-- Close Button -->
+    <button onclick="closeCalendar()" 
+      class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
 
-      <!-- Weekdays -->
-      <div class="grid grid-cols-7 text-center font-semibold text-gray-500 mb-2 text-xs sm:text-sm">
-        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div>
-        <div>Thu</div><div>Fri</div><div>Sat</div>
-      </div>
+<!-- Month Navigation -->
+<div class="flex items-center justify-center gap-3 mb-4">
+  <button id="prevMonthBtn" onclick="prevMonth()" 
+    class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+    <i data-lucide="chevron-left" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+  </button>
+  <h2 id="calendarTitle" class="text-lg sm:text-xl font-bold text-green-600 text-center min-w-[120px]"></h2>
+  <button onclick="nextMonth()" 
+    class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors">
+    <i data-lucide="chevron-right" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+  </button>
+</div>
 
-      <!-- Dates -->
-      <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2 text-sm sm:text-base">
-        <!-- Dates go here -->
-      </div>
+
+    <!-- Weekdays -->
+    <div class="grid grid-cols-7 text-center font-semibold text-gray-500 mb-2 text-xs sm:text-sm">
+      <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div>
+      <div>Thu</div><div>Fri</div><div>Sat</div>
+    </div>
+
+    <!-- Dates -->
+    <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2 text-sm sm:text-base">
+      <!-- Dates go here -->
     </div>
   </div>
-
-</main>
-
-<script>
-  // Initialize Lucide icons
-  lucide.createIcons();
-
-  // Fetch booked dates for selected equipment
-function loadBookedDates(equipmentId) {
-  fetch(`functions/getBookedDates.php?equipment_id=${equipmentId}`)
-    .then(res => res.json())
-    .then(data => {
-      if (data.success) {
-        const bookedDates = data.booked_dates || [];
-        disableBookedDates(bookedDates);
-      }
-    })
-    .catch(err => console.error("Error loading booked dates:", err));
-}
-
-// Disable booked dates in <input type="date">
-function disableBookedDates(bookedDates) {
-  bookingDateInput.addEventListener("input", () => {
-    const selected = bookingDateInput.value;
-    if (bookedDates.includes(selected)) {
-      Swal.fire("Unavailable", "This date is already fully booked.", "warning");
-      bookingDateInput.value = ""; // reset
-    }
-  });
-}
-
-</script>
+</div>
 
 <script>
-// ====== Calendar Logic (unchanged except names kept unique) ======
-let currentFacility = '';
-let bookedDatesArray = [];
+let bookedDatesArray = []; // Will be filled from backend
 let currentMonth, currentYear;
 let today = new Date();
 const startMonth = today.getMonth();
 const startYear = today.getFullYear();
 
-function viewAvailability(facilityName, bookedDatesStr) {
-  const calModal = document.getElementById('calendarModal');
-  currentFacility = facilityName;
-  bookedDatesArray = bookedDatesStr ? bookedDatesStr.split(',') : [];
+let maxDate = new Date(today);
+maxDate.setDate(today.getDate() + 14);
 
+// 🔹 Fetch booked dates from backend
+fetch("get_booked_dates.php")
+  .then(res => res.json())
+  .then(data => {
+    bookedDatesArray = data;
+    // optional: console.log(bookedDatesArray); // check in console
+  })
+  .catch(err => console.error("Error fetching booked dates:", err));
+
+function openCalendar() {
   currentMonth = today.getMonth();
   currentYear = today.getFullYear();
-
   renderCalendar();
-  calModal.classList.remove('hidden');
+  document.getElementById('calendarModal').classList.remove('hidden');
 }
 
 function closeCalendar() {
@@ -442,82 +382,97 @@ function renderCalendar() {
 
   title.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default', { month: 'long' })} ${currentYear}`;
 
-  // Disable prev month button if before current month
+  // Disable prev button before today
   const prevBtn = document.getElementById('prevMonthBtn');
-  if (currentYear < startYear || (currentYear === startYear && currentMonth <= startMonth)) {
-      prevBtn.disabled = true;
-  } else {
-      prevBtn.disabled = false;
-  }
+  prevBtn.disabled = (currentYear < startYear || (currentYear === startYear && currentMonth <= startMonth));
 
-  // First day of the month
   const firstDay = new Date(currentYear, currentMonth, 1).getDay();
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
-  // Empty slots
-  for (let i = 0; i < firstDay; i++) {
-      const emptyDiv = document.createElement('div');
-      grid.appendChild(emptyDiv);
-  }
+  for (let i = 0; i < firstDay; i++) grid.appendChild(document.createElement('div'));
 
-  // Render days
   for (let day = 1; day <= daysInMonth; day++) {
-      const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-      const isBooked = bookedDatesArray.includes(dateStr);
+    const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const thisDate = new Date(currentYear, currentMonth, day);
 
-      const dayDiv = document.createElement('div');
-      dayDiv.textContent = day;
-      dayDiv.className = `py-2 rounded-lg text-center cursor-default text-sm ${
-          isBooked ? 'bg-red-500 text-white' : 'bg-green-100 text-green-700'
-      }`;
-      grid.appendChild(dayDiv);
+    const isBooked = bookedDatesArray.includes(dateStr);
+    const isPast = thisDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const isBeyondLimit = thisDate > maxDate;
+
+    const dayDiv = document.createElement('div');
+    dayDiv.textContent = day;
+
+    if (isPast || isBeyondLimit) {
+      dayDiv.className = "py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
+    } else if (isBooked) {
+      dayDiv.className = "py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
+    } else {
+      dayDiv.className = "py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
+      dayDiv.addEventListener('click', () => {
+        document.getElementById('bookingDate').value = dateStr;
+        closeCalendar();
+      });
+    }
+
+    if (day === today.getDate() && currentMonth === today.getMonth() && currentYear === today.getFullYear()) {
+      dayDiv.classList.add("ring-2", "ring-yellow-400", "font-bold");
+    }
+
+    grid.appendChild(dayDiv);
   }
 }
 
 function prevMonth() {
   if(currentYear > startYear || (currentYear === startYear && currentMonth > startMonth)){
-      currentMonth--;
-      if (currentMonth < 0) {
-          currentMonth = 11;
-          currentYear--;
-      }
-      renderCalendar();
+    currentMonth--;
+    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+    renderCalendar();
   }
 }
-
 function nextMonth() {
   currentMonth++;
-  if (currentMonth > 11) {
-      currentMonth = 0;
-      currentYear++;
-  }
+  if (currentMonth > 11) { currentMonth = 0; currentYear++; }
   renderCalendar();
 }
 
-// Draggable calendar
-const calendarContainerEl = document.getElementById('calendarContainer');
-let isDragging = false;
-let offsetX, offsetY;
+// ===== Draggable Modal =====
+const calendarContainer = document.getElementById("calendarContainer");
+const dragHandle = document.getElementById("dragHandle");
 
-calendarContainerEl.addEventListener('mousedown', function(e) {
+let isDragging = false, offsetX, offsetY;
+
+dragHandle.addEventListener("mousedown", startDrag);
+dragHandle.addEventListener("touchstart", startDrag);
+
+function startDrag(e) {
   isDragging = true;
-  offsetX = e.clientX - calendarContainerEl.offsetLeft;
-  offsetY = e.clientY - calendarContainerEl.offsetTop;
-  calendarContainerEl.style.cursor = 'grabbing';
-});
+  const rect = calendarContainer.getBoundingClientRect();
+  offsetX = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  offsetY = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
 
-document.addEventListener('mousemove', function(e) {
-  if (isDragging) {
-      calendarContainerEl.style.left = `${e.clientX - offsetX}px`;
-      calendarContainerEl.style.top = `${e.clientY - offsetY}px`;
-      calendarContainerEl.style.position = 'absolute';
-  }
-});
+  document.addEventListener("mousemove", drag);
+  document.addEventListener("mouseup", stopDrag);
+  document.addEventListener("touchmove", drag);
+  document.addEventListener("touchend", stopDrag);
+}
 
-document.addEventListener('mouseup', function() {
+function drag(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+  const x = (e.touches ? e.touches[0].clientX : e.clientX) - offsetX;
+  const y = (e.touches ? e.touches[0].clientY : e.clientY) - offsetY;
+  calendarContainer.style.position = "absolute";
+  calendarContainer.style.left = `${x}px`;
+  calendarContainer.style.top = `${y}px`;
+}
+
+function stopDrag() {
   isDragging = false;
-  calendarContainerEl.style.cursor = 'grab';
-});
+  document.removeEventListener("mousemove", drag);
+  document.removeEventListener("mouseup", stopDrag);
+  document.removeEventListener("touchmove", drag);
+  document.removeEventListener("touchend", stopDrag);
+}
 
 // ====== Booking Modal Logic (clean + no redeclarations) ======
 const bookingModalEl = document.getElementById("bookingModal");
@@ -752,6 +707,10 @@ Swal.fire({
 
 <!-- Flatpickr JS -->
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+  lucide.createIcons(); // This makes all <i data-lucide> render properly
+</script>
 
 </body>
 </html>

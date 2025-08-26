@@ -29,33 +29,32 @@ if (!$facility_id || !$type) {
 try {
     if ($type === 'single') {
         // Single-day booking
-        $booking_date = $data['date'] ?? '';
+        $booking_date = $data['from_date'] ?? '';
         if (!$booking_date) throw new Exception('Booking date is required');
 
         $end_date = $booking_date; // same day
 
         $stmt = $conn->prepare("
-            INSERT INTO facility_bookings (user_id, facility_id, faculty_id, purpose, booking_date, end_date, status) 
+            INSERT INTO facility_bookings (user_id, facility_id, faculty_id, purpose, from_date, end_date, status) 
             VALUES (?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->bind_param("iiissss", $user_id, $facility_id, $faculty_id, $purpose, $booking_date, $end_date, $status);
 
     } elseif ($type === 'range') {
-        // Multi-day booking
-        $from = $data['from'] ?? '';
-        $to   = $data['to'] ?? '';
-        if (!$from || !$to) throw new Exception('Both start and end dates are required');
+    $from = $data['from_date'] ?? $data['from'] ?? '';
+    $to   = $data['to_date'] ?? $data['to'] ?? '';
 
-        $start = new DateTime($from);
-        $end   = new DateTime($to);
-        if ($end < $start) throw new Exception('End date cannot be before start date');
+    if (!$from || !$to) throw new Exception('Both start and end dates are required');
 
-        // booking_date = from date, end_date = to date
-        $stmt = $conn->prepare("
-            INSERT INTO facility_bookings (user_id, facility_id, faculty_id, purpose, booking_date, end_date, status) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->bind_param("iiissss", $user_id, $facility_id, $faculty_id, $purpose, $from, $to, $status);
+    $start = new DateTime($from);
+    $end   = new DateTime($to);
+    if ($end < $start) throw new Exception('End date cannot be before start date');
+
+    $stmt = $conn->prepare("
+        INSERT INTO facility_bookings (user_id, facility_id, faculty_id, purpose, from_date, end_date, status) 
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    ");
+    $stmt->bind_param("iiissss", $user_id, $facility_id, $faculty_id, $purpose, $from, $to, $status);
 
     } else {
         throw new Exception('Invalid booking type');
