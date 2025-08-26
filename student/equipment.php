@@ -53,8 +53,6 @@ $searchTerm = $_GET['search'] ?? '';
 $equipmentList = getEquipment($conn, $searchTerm);
 ?>
 
-
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
