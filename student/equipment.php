@@ -8,97 +8,66 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
-// Fetch equipment and latest approved booking per equipment
-$sql = "
-SELECT 
-    e.id,
-    e.name,
-    e.description,
-    e.quantity,
-    e.equipment_type,
-    e.image,
-    COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
-    MAX(b.booking_date) AS booking_date,
-    MAX(b.from_date) AS from_date,
-    MAX(b.to_date) AS to_date
-FROM equipment e
-LEFT JOIN equipment_bookings b ON e.id = b.equipment_id
-GROUP BY e.id, e.name, e.description, e.quantity, e.image
-ORDER BY e.name ASC
-";
-
-// Execute query safely
-$result = $conn->query($sql);
-
-if (!$result) {
-    // Do not expose raw SQL errors in production
-    error_log("Query failed: " . $conn->error);
-    die("An error occurred while fetching equipment.");
-}
-
 function getEquipment($conn, $search = null) {
-    $sql = "
-        SELECT 
-            e.id,
-            e.name,
-            e.description,
-            e.quantity,
-            e.equipment_type,
-            e.image,
-            COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
-            MAX(b.booking_date) AS booking_date,
-            MAX(b.from_date) AS from_date,
-            MAX(b.to_date) AS to_date
-        FROM equipment e
-        LEFT JOIN equipment_bookings b ON e.id = b.equipment_id
-    ";
-
-    // Add search filter if provided
+    // Fetch all equipment
+    $sql = "SELECT id, name, description, quantity, equipment_type, image FROM equipment";
     if (!empty($search)) {
-        $sql .= " WHERE e.name LIKE ? OR e.description LIKE ? ";
+        $sql .= " WHERE name LIKE ? OR description LIKE ? ";
     }
-
-    $sql .= " GROUP BY e.id, e.name, e.description, e.quantity, e.image
-              ORDER BY e.name ASC";
+    $sql .= " ORDER BY name ASC";
 
     $stmt = $conn->prepare($sql);
     if (!empty($search)) {
-        $searchParam = "%" . $search . "%";
-        $stmt->bind_param("ss", $searchParam, $searchParam);
+        $param = "%$search%";
+        $stmt->bind_param("ss", $param, $param);
+    }
+    $stmt->execute();
+    $equipmentResult = $stmt->get_result();
+
+    $equipmentList = [];
+    while ($row = $equipmentResult->fetch_assoc()) {
+        $equipmentId = (int)$row['id'];
+
+        // Sum all approved bookings for this equipment
+        $stmtBooked = $conn->prepare(
+            "SELECT SUM(quantity) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status='Approved'"
+        );
+        $stmtBooked->bind_param("i", $equipmentId);
+        $stmtBooked->execute();
+        $resBooked = $stmtBooked->get_result();
+        $bookedQty = 0;
+        if ($resBooked && $resBooked->num_rows) {
+            $bookedQty = (int)$resBooked->fetch_assoc()['total_booked'];
+        }
+
+        // Calculate available quantity
+        $row['available'] = max(0, (int)$row['quantity'] - $bookedQty);
+
+        $equipmentList[] = $row;
     }
 
-    $stmt->execute();
-    return $stmt->get_result();
+    return $equipmentList;
 }
 
-// Get search term from GET parameter
 $searchTerm = $_GET['search'] ?? '';
-
-// Fetch equipment using the function
-$result = getEquipment($conn, $searchTerm);
-
-if (!$result) {
-    error_log("Query failed: " . $conn->error);
-    die("An error occurred while fetching equipment.");
-}
+$equipmentList = getEquipment($conn, $searchTerm);
 ?>
+
+
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Bookings | FEU Roosevelt Marikina</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bookings | FEU Roosevelt Marikina</title>
+<script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
-
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-
-  <style> body { font-family: 'Poppins', sans-serif; } </style>
+<style> body { font-family: 'Poppins', sans-serif; } </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
@@ -108,72 +77,52 @@ if (!$result) {
   <!-- Top Bar -->
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-green-700">Equipments</h1>
-    <!--<a href="#" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition">+ New Booking</a>-->
   </div>
 
-<div class="p-5">
-  <form method="GET" class="flex flex-col sm:flex-row gap-3">
-    <input type="text" name="search" placeholder="Search equipment..." 
-      class="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none"
-      value="<?= htmlspecialchars($_GET['search'] ?? '', ENT_QUOTES) ?>">
-    <button type="submit" 
-      class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
-      <i data-lucide="search" class="w-5 h-5"></i> Search
-    </button>
-  </form>
-</div>
-
+  <div class="p-5">
+    <form method="GET" class="flex flex-col sm:flex-row gap-3">
+      <input type="text" name="search" placeholder="Search equipment..." 
+        class="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none"
+        value="<?= htmlspecialchars($_GET['search'] ?? '', ENT_QUOTES) ?>">
+      <button type="submit" 
+        class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
+        <i data-lucide="search" class="w-5 h-5"></i> Search
+      </button>
+    </form>
+  </div>
 
 <!-- Equipment List -->
 <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-<?php while($row = $result->fetch_assoc()): 
-    $available = max(0, (int)$row['quantity'] - (int)$row['booked_quantity']);
-    $displayDate = !empty($row['booking_date']) 
-        ? date("F j, Y", strtotime($row['booking_date'])) 
+<?php foreach($equipmentList as $row): 
+    $available = $row['available'];
+    $displayDate = !empty($row['from_date']) 
+        ? date("F j, Y", strtotime($row['from_date'])) 
         : "No date set";
 
     // Badge color based on type
     switch(strtolower($row['equipment_type'])) {
-        case 'advanced':
-            $typeBg = 'bg-orange-100 text-orange-800';
-            $typeIcon = '<i data-lucide="cpu" class="w-3 h-3 inline-block mr-1"></i>';
-            break;
-        case 'basic':
-            $typeBg = 'bg-blue-100 text-blue-800';
-            $typeIcon = '<i data-lucide="hard-drive" class="w-3 h-3 inline-block mr-1"></i>';
-            break;
-        case 'premium':
-            $typeBg = 'bg-purple-100 text-purple-800';
-            $typeIcon = '<i data-lucide="star" class="w-3 h-3 inline-block mr-1"></i>';
-            break;
-        default:
-            $typeBg = 'bg-gray-100 text-gray-800';
-            $typeIcon = '<i data-lucide="tool" class="w-3 h-3 inline-block mr-1"></i>';
+        case 'advanced': $typeBg='bg-orange-100 text-orange-800'; $typeIcon='<i data-lucide="cpu" class="w-3 h-3 inline-block mr-1"></i>'; break;
+        case 'basic': $typeBg='bg-blue-100 text-blue-800'; $typeIcon='<i data-lucide="hard-drive" class="w-3 h-3 inline-block mr-1"></i>'; break;
+        case 'premium': $typeBg='bg-purple-100 text-purple-800'; $typeIcon='<i data-lucide="star" class="w-3 h-3 inline-block mr-1"></i>'; break;
+        default: $typeBg='bg-gray-100 text-gray-800'; $typeIcon='<i data-lucide="tool" class="w-3 h-3 inline-block mr-1"></i>';
     }
 
     // Availability color
-    if ($available == 0) {
-        $availBg = 'bg-red-100 text-red-800';
-    } elseif ($available <= 2) {
-        $availBg = 'bg-yellow-100 text-yellow-800';
-    } else {
-        $availBg = 'bg-green-100 text-green-800';
-    }
+    if ($available == 0) $availBg='bg-red-100 text-red-800';
+    elseif ($available <= 2) $availBg='bg-yellow-100 text-yellow-800';
+    else $availBg='bg-green-100 text-green-800';
 ?>
     <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition flex flex-col overflow-hidden border border-gray-200">
-        <!-- Image -->
         <div class="relative w-full h-56 sm:h-52 overflow-hidden rounded-t-2xl bg-gray-50 flex items-center justify-center">
             <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
                  alt="<?= htmlspecialchars($row['name']) ?>" 
                  class="max-h-full max-w-full object-contain p-4">
 
-            <!-- Type Badge -->
             <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
                 <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['equipment_type'])) ?>
             </span>
         </div>
 
-        <!-- Content -->
         <div class="p-4 flex-1 flex flex-col justify-between">
             <div>
                 <h2 class="text-lg font-bold text-green-700 flex items-center gap-2">
@@ -183,24 +132,26 @@ if (!$result) {
                 <p class="text-sm text-gray-500 mt-2">Booking Date: <?= $displayDate ?></p>
             </div>
             <div class="flex justify-between items-center mt-4">
-                <!-- Availability Badge -->
                 <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
                     Available: <?= $available ?>
                 </span>
 
-<a href="#"
-   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
-   data-equipment-id="<?= (int)$row['id'] ?>"
-   data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
-   data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
-   data-available="<?= $available ?>">
-   + New Booking
-</a>
+                <a href="#"
+                   class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+                   data-equipment-id="<?= (int)$row['id'] ?>"
+                   data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
+                   data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
+                   data-available="<?= $available ?>">
+                   + New Booking
+                </a>
             </div>
         </div>
     </div>
-<?php endwhile; ?>
+<?php endforeach; ?>
 </div>
+
+</main>
+
 
 <script>
   lucide.createIcons(); // Initialize Lucide icons
