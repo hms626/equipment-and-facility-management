@@ -1,3 +1,9 @@
+<?php
+// connect to db
+require 'db_connect.php'; // adjust path if needed
+?>
+
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -118,19 +124,64 @@ btn.addEventListener('click', () => {
     <p class="text-center text-gray-600 max-w-2xl mx-auto mb-12">
       Stay updated with campus-wide academic and social events.
     </p>
-    <div class="grid gap-8 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-      <div class="event-card bg-white rounded-xl shadow-md p-6 hover:shadow-xl transition">
-        <h3 class="text-xl font-bold feu-text-green mb-2">Orientation Week</h3>
-        <p class="text-gray-600">Aug 25–30, 2025</p>
-      </div>
-      <div class="event-card bg-white rounded-xl shadow-md p-6 hover:shadow-xl transition">
-        <h3 class="text-xl font-bold feu-text-green mb-2">Founders’ Day</h3>
-        <p class="text-gray-600">Sept 12, 2025</p>
-      </div>
-      <div class="event-card bg-white rounded-xl shadow-md p-6 hover:shadow-xl transition">
-        <h3 class="text-xl font-bold feu-text-green mb-2">Intramurals</h3>
-        <p class="text-gray-600">Oct 5–10, 2025</p>
-      </div>
+
+    <!-- Grid for Events -->
+    <div class="grid gap-6 sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 justify-items-center">
+      <?php
+        $sql = "SELECT id, name, description, date, start_time
+                FROM event 
+                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
+                ORDER BY date ASC 
+                LIMIT 10";
+        $result = $conn->query($sql);
+
+        if ($result && $result->num_rows > 0):
+          while($row = $result->fetch_assoc()):
+            $eventDate = (!empty($row['date']) && $row['date'] != "0000-00-00")
+                        ? date("M d, Y", strtotime($row['date']))
+                        : "Date to be announced";
+            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
+      ?>
+        <!-- Event Card -->
+        <div class="w-full max-w-sm bg-white rounded-xl shadow p-6 hover:shadow-lg transition">
+          <!-- Date Box -->
+          <div class="flex items-center mb-4">
+            <?php if (!empty($row['date']) && $row['date'] != "0000-00-00"): ?>
+              <div class="bg-green-600 text-white rounded-xl px-4 py-2 text-center mr-4">
+                <div class="text-2xl font-bold">
+                  <?= date("d", strtotime($row['date'])) ?>
+                </div>
+                <div class="uppercase text-sm">
+                  <?= date("M", strtotime($row['date'])) ?>
+                </div>
+              </div>
+            <?php else: ?>
+              <div class="bg-gray-400 text-white rounded-xl px-4 py-2 text-center mr-4">
+                <div class="text-sm">TBA</div>
+              </div>
+            <?php endif; ?>
+
+            <!-- Title & Time -->
+            <div>
+              <h3 class="text-lg font-bold feu-text-green">
+                <?= htmlspecialchars($row['name']) ?>
+              </h3>
+              <p class="text-gray-600 text-sm"><?= $eventDate ?> <?= $eventTime ? " | $eventTime" : "" ?></p>
+            </div>
+          </div>
+
+          <?php if (!empty($row['description'])): ?>
+            <p class="text-gray-500 text-sm">
+              <?= htmlspecialchars(substr($row['description'], 0, 120)) ?>...
+            </p>
+          <?php endif; ?>
+        </div>
+      <?php
+          endwhile;
+        else:
+      ?>
+        <p class="text-center text-gray-500 col-span-3">No upcoming non-academic events.</p>
+      <?php endif; ?>
     </div>
   </div>
 </section>
