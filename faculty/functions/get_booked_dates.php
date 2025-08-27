@@ -1,13 +1,63 @@
 <?php
 require '../../db_connect.php';
 
-$dates = [];
-
-// Get all equipment bookings
-$sql1 = "SELECT from_date FROM equipment_bookings";
-$result1 = $conn->query($sql1);
-while ($row = $result1->fetch_assoc()) {
-    $dates[] = $row['from_date'];
+if (!isset($_GET['equipment_id'])) {
+    echo json_encode([]);
+    exit;
 }
 
-echo json_encode($dates);
+$equipmentId = intval($_GET['equipment_id']);
+
+// 1. Get total stock for this equipment
+$totalStmt = $conn->prepare("SELECT quantity FROM equipment WHERE id = ?");
+$totalStmt->bind_param("i", $equipmentId);
+$totalStmt->execute();
+$totalResult = $totalStmt->get_result();
+$totalRow = $totalResult->fetch_assoc();
+$totalQuantity = $totalRow ? (int)$totalRow['quantity'] : 0;
+
+// 2. Get all approved bookings for this equipment
+$stmt = $conn->prepare("
+    SELECT from_date, to_date, quantity 
+    FROM equipment_bookings 
+    WHERE equipment_id = ? AND status = 'Approved'
+");
+$stmt->bind_param("i", $equipmentId);
+$stmt->execute();
+$result = $stmt->get_result();
+
+$booked = [];
+
+while ($row = $result->fetch_assoc()) {
+    $from = $row['from_date'];
+    $to   = $row['to_date'];
+
+    // Handle invalid or empty to_date
+    if ($to === "0000-00-00" || empty($to)) {
+        $to = $from;
+    }
+
+    $start = new DateTime($from);
+    $end   = new DateTime($to);
+
+    while ($start <= $end) {
+        $day = $start->format("Y-m-d");
+
+        if (!isset($booked[$day])) {
+            $booked[$day] = 0;
+        }
+
+        $booked[$day] += (int)$row['quantity'];
+        $start->modify("+1 day");
+    }
+}
+
+// 3. Return only the dates that are FULLY BOOKED
+$fullyBookedDates = [];
+foreach ($booked as $date => $count) {
+    if ($count >= $totalQuantity) {
+        $fullyBookedDates[] = $date;
+    }
+}
+
+echo json_encode($fullyBookedDates);
