@@ -3,7 +3,7 @@ session_start();
 require '../../db_connect.php';
 header('Content-Type: application/json');
 
-// Use the correct session key for user ID
+// Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
     echo json_encode(['success' => false, 'message' => 'Not logged in']);
     exit;
@@ -14,7 +14,7 @@ $user_id = intval($_SESSION['user_id']);
 // Get POSTed JSON
 $data = json_decode(file_get_contents("php://input"), true);
 
-// Sanitize facility ID
+// Sanitize inputs
 $facility_id = isset($data['facility_id']) ? intval($data['facility_id']) : 0;
 $type        = $data['type'] ?? '';
 $purpose     = trim($data['purpose'] ?? '');
@@ -27,7 +27,6 @@ if (!$facility_id || !$type) {
 
 try {
     if ($type === 'single') {
-        // Single-day booking with time slots
         $from_date  = $data['from_date'] ?? '';
         $start_time = $data['start_time'] ?? '';
         $end_time   = $data['end_time'] ?? '';
@@ -35,19 +34,31 @@ try {
         if (!$from_date) throw new Exception('Booking date is required');
         if (!$start_time || !$end_time) throw new Exception('Start and end time are required');
 
-        // Save same day for booking_date and end_date
+        // Check for overlapping bookings
+        $sql = "SELECT start_time, end_time 
+                FROM facility_bookings 
+                WHERE facility_id = ? AND from_date = ? AND status='Approved'";
+        $stmtCheck = $conn->prepare($sql);
+        $stmtCheck->bind_param("is", $facility_id, $from_date);
+        $stmtCheck->execute();
+        $res = $stmtCheck->get_result();
+        while ($row = $res->fetch_assoc()) {
+            if (!(strtotime($end_time) <= strtotime($row['start_time']) || strtotime($start_time) >= strtotime($row['end_time']))) {
+                throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
+            }
+        }
+
+        // Save booking
         $stmt = $conn->prepare("
             INSERT INTO facility_bookings 
-                (user_id, facility_id, booking_date, end_date, start_time, end_time, purpose, status) 
+                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->bind_param("iissssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status);
 
     } elseif ($type === 'range') {
-        // Multi-day booking
         $from = $data['from_date'] ?? '';
         $to   = $data['to'] ?? '';
-
         if (!$from || !$to) throw new Exception('Both start and end dates are required');
 
         $start = new DateTime($from);
@@ -56,7 +67,7 @@ try {
 
         $stmt = $conn->prepare("
             INSERT INTO facility_bookings 
-                (user_id, facility_id, booking_date, end_date, purpose, status) 
+                (user_id, facility_id, from_date, to_date, purpose, status) 
             VALUES (?, ?, ?, ?, ?, ?)
         ");
         $stmt->bind_param("iissss", $user_id, $facility_id, $from, $to, $purpose, $status);

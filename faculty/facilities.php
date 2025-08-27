@@ -160,10 +160,6 @@ $result = getFacilities($conn, $searchTerm);
 <?php endwhile; ?>
 </div>
 
-<script>
-lucide.createIcons();
-</script>
-
 <!-- Booking Modal -->
 <div id="bookingModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
   <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
@@ -260,246 +256,297 @@ lucide.createIcons();
 <script>
 lucide.createIcons();
 
-let bookedDatesArray = [];
+// =====================
+// Calendar & Booking Data
+// =====================
+let bookedDatesArray = []; // JSON from PHP
+let activeFacilityId = null;
 let currentMonth, currentYear;
-let today = new Date();
+const today = new Date();
 const startMonth = today.getMonth();
 const startYear = today.getFullYear();
-let maxDate = new Date(today); 
+let maxDate = new Date(today);
 maxDate.setDate(today.getDate() + 14);
 
-// Open booking modal
-document.querySelectorAll('.bookNowBtn').forEach(btn => {
-  btn.addEventListener('click', async function(e){
-    e.preventDefault();
-    const facilityId = this.dataset.facilityId;
-    const facilityName = this.dataset.facilityName;
-
-    document.getElementById('bookingFor').textContent = facilityName;
-    document.getElementById('facilityId').value = facilityId;
-
-    document.getElementById('fromDate').value = '';
-    document.getElementById('toDate').value = '';
-    document.getElementById('dateReturnGroup').classList.add('hidden');
-    document.getElementById('bookingType').value = '';
-
-    // Fetch booked dates for this facility
-    try {
-      const res = await fetch(`get_facility_booked_dates.php?id=${facilityId}`);
-      const bookedDates = await res.json();
-      bookedDatesArray = bookedDates;
-    } catch(err) {
-      console.error("Error fetching booked dates:", err);
-      bookedDatesArray = [];
-    }
-
-    document.getElementById('bookingModal').classList.remove('hidden');
-  });
-});
-
-// Open calendar when input clicked
+// Inputs
 const fromDateInput = document.getElementById('fromDate');
-fromDateInput.addEventListener('click', () => {
-  currentMonth = today.getMonth();
-  currentYear = today.getFullYear();
-  renderCalendar();
-  document.getElementById('calendarModal').classList.remove('hidden');
-});
-
-// Close modals
-document.getElementById('closeModal').addEventListener('click', () => document.getElementById('bookingModal').classList.add('hidden'));
-function closeCalendar(){ document.getElementById('calendarModal').classList.add('hidden'); }
-
-// Toggle return date
+const returnDateInput = document.getElementById('toDate');
 const bookingTypeSelect = document.getElementById('bookingType');
 const dateReturnGroup = document.getElementById('dateReturnGroup');
-const returnDateInput = document.getElementById('toDate');
-bookingTypeSelect.addEventListener('change', function(){
-  if(this.value==='range'){
-    dateReturnGroup.classList.remove('hidden');
-  } else {
-    dateReturnGroup.classList.add('hidden'); 
-    returnDateInput.value='';
-  }
-});
-
-// ===== Calendar Rendering =====
-function renderCalendar(){
-  const title = document.getElementById('calendarTitle');
-  const grid = document.getElementById('calendarGrid');
-  grid.innerHTML = '';
-  title.textContent = `${new Date(currentYear,currentMonth).toLocaleString('default',{month:'long'})} ${currentYear}`;
-  document.getElementById('prevMonthBtn').disabled = (currentYear<startYear||(currentYear===startYear && currentMonth<=startMonth));
-  const firstDay = new Date(currentYear,currentMonth,1).getDay();
-  const daysInMonth = new Date(currentYear,currentMonth+1,0).getDate();
-  for(let i=0;i<firstDay;i++) grid.appendChild(document.createElement('div'));
-  for(let day=1;day<=daysInMonth;day++){
-    const dateStr=`${currentYear}-${String(currentMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-    const thisDate=new Date(currentYear,currentMonth,day);
-    const dayDiv=document.createElement('div'); dayDiv.textContent=day;
-    const isBooked=bookedDatesArray.includes(dateStr);
-    const isPast=thisDate<new Date(today.getFullYear(),today.getMonth(),today.getDate());
-    const isBeyondLimit=thisDate>maxDate;
-    if(isPast||isBeyondLimit){ 
-      dayDiv.className="py-2 rounded-lg text-center text-gray-300 cursor-not-allowed"; 
-    }
-    else if(isBooked){ 
-      dayDiv.className="py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed"; 
-    }
-    else { 
-      dayDiv.className="py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
-      dayDiv.addEventListener('click',()=>{
-        fromDateInput.value=dateStr; 
-        if(bookingTypeSelect.value==='range') returnDateInput.setAttribute('min', dateStr);
-        closeCalendar();
-      }); 
-    }
-    if(day===today.getDate() && currentMonth===today.getMonth() && currentYear===today.getFullYear()){ 
-      dayDiv.classList.add("ring-2","ring-yellow-400","font-bold"); 
-    }
-    grid.appendChild(dayDiv);
-  }
-}
-
-function prevMonth(){ 
-  if(currentYear>startYear||(currentYear===startYear && currentMonth>startMonth)){ 
-    currentMonth--; 
-    if(currentMonth<0){currentMonth=11;currentYear--;} 
-    renderCalendar(); 
-  }
-}
-function nextMonth(){ 
-  currentMonth++; 
-  if(currentMonth>11){currentMonth=0;currentYear++;} 
-  renderCalendar(); 
-}
-
-// ===== Draggable =====
-const calendarContainer=document.getElementById("calendarContainer");
-const dragHandle=document.getElementById("dragHandle");
-let isDragging=false,offsetX,offsetY;
-dragHandle.addEventListener("mousedown",startDrag);
-dragHandle.addEventListener("touchstart",startDrag);
-function startDrag(e){
-  isDragging=true;
-  const rect=calendarContainer.getBoundingClientRect();
-  offsetX=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
-  offsetY=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;
-  document.addEventListener("mousemove",drag);
-  document.addEventListener("mouseup",stopDrag);
-  document.addEventListener("touchmove",drag);
-  document.addEventListener("touchend",stopDrag);
-}
-function drag(e){
-  if(!isDragging) return;
-  e.preventDefault();
-  const x=(e.touches?e.touches[0].clientX:e.clientX)-offsetX;
-  const y=(e.touches?e.touches[0].clientY:e.clientY)-offsetY;
-  calendarContainer.style.position="absolute";
-  calendarContainer.style.left=`${x}px`;
-  calendarContainer.style.top=`${y}px`;
-}
-function stopDrag(){
-  isDragging=false;
-  document.removeEventListener("mousemove",drag);
-  document.removeEventListener("mouseup",stopDrag);
-  document.removeEventListener("touchmove",drag);
-  document.removeEventListener("touchend",stopDrag);
-}
-
-// ====== Booking Modal Logic ======
+const timeGroup = document.getElementById('timeGroup');
 const bookingModalEl = document.getElementById("bookingModal");
-const bookingForEl = document.getElementById("bookingFor");
-const facilityIdInput = document.getElementById("facilityId");
+const purposeInput = document.getElementById("purpose");
 const saveBookingBtn = document.getElementById("saveBooking");
 
-const todayISO = new Date().toISOString().split('T')[0];
-fromDateInput.setAttribute('min', todayISO);
-returnDateInput.setAttribute('min', todayISO);
+// =====================
+// Fetch Booked Dates
+// =====================
+async function fetchBookedDatesForFacility(facilityId){
+    if(!facilityId){ bookedDatesArray=[]; activeFacilityId=null; return []; }
+    activeFacilityId = facilityId;
 
-document.querySelectorAll(".bookNowBtn").forEach(btn => {
-  btn.addEventListener("click", e => {
-    e.preventDefault();
-    facilityIdInput.value = btn.getAttribute("data-facility-id");
-    bookingForEl.textContent = `for ${btn.getAttribute("data-facility-name")}`;
-    fromDateInput.value = "";
-    returnDateInput.value = "";
-    bookingTypeSelect.value = "";
-    document.getElementById("purpose").value = "";
-    document.getElementById("facultyId").value = "";
-    dateReturnGroup.classList.add("hidden");
-    bookingModalEl.classList.remove("hidden");
-    bookingModalEl.classList.add("flex");
-  });
-});
-
-document.getElementById("closeModal").addEventListener("click", () => {
-  bookingModalEl.classList.add("hidden");
-  bookingModalEl.classList.remove("flex");
-});
-
-bookingTypeSelect.addEventListener("change", function() {
-  dateReturnGroup.classList.toggle("hidden", this.value !== "range");
-  document.getElementById("timeGroup").classList.toggle("hidden", this.value !== "single");
-  returnDateInput.setAttribute('min', fromDateInput.value || todayISO);
-});
-
-saveBookingBtn.addEventListener("click", () => {
-  const type = bookingTypeSelect.value;
-  const facility_id = facilityIdInput.value;
-  const purpose = document.getElementById("purpose").value.trim();
-
-  if (!facility_id) return Swal.fire("Error", "Missing facility id.", "error");
-  if (!type) return Swal.fire("Hold up", "Please select a booking type.", "warning");
-  if (!purpose) return Swal.fire("Hold up", "Please enter the purpose.", "warning");
-
-  let payload = { facility_id, type, purpose };
-
-  if (type === "single") {
-    payload.from_date = fromDateInput.value;
-    payload.start_time = document.getElementById("startTime").value;
-    payload.end_time = document.getElementById("endTime").value;
-
-    if (!payload.from_date) return Swal.fire("Incomplete", "Please select booking date.", "warning");
-    if (!payload.start_time || !payload.end_time) return Swal.fire("Incomplete", "Please select start and end time.", "warning");
-
-    // check max 8 hrs
-    const start = new Date(`1970-01-01T${payload.start_time}:00`);
-    const end = new Date(`1970-01-01T${payload.end_time}:00`);
-    const diffHrs = (end - start) / (1000 * 60 * 60);
-
-    if (diffHrs <= 0) return Swal.fire("Invalid", "End time must be after start time.", "error");
-    if (diffHrs > 8) return Swal.fire("Invalid", "Maximum booking is 8 hours.", "error");
-
-  } else if (type === "range") {
-    payload.from_date = fromDateInput.value;
-    payload.to = returnDateInput.value;
-    if (!payload.from_date || !payload.to) return Swal.fire("Incomplete", "Select start and end dates.", "warning");
-    if (payload.to < payload.from_date) return Swal.fire("Invalid dates", "Return date cannot be earlier.", "error");
-  }
-
-  fetch("functions/save_facility.php", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  })
-  .then(res => res.json())
-  .then(data => {
-    if (data.success) {
-      Swal.fire({ icon: "success", title: "Booking saved!", timer: 1400, showConfirmButton: false });
-      bookingModalEl.classList.add("hidden");
-      bookingModalEl.classList.remove("flex");
-      setTimeout(() => location.reload(), 1500);
-    } else {
-      Swal.fire("Error", data.message || "Failed to save booking.", "error");
+    try{
+        const res = await fetch(`functions/get_facility_booked_dates.php?facility_id=${facilityId}`);
+        if(!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        bookedDatesArray = Array.isArray(data) ? data.map(d => ({
+            date: d.date,
+            booked_hours: Array.isArray(d.booked_hours) ? d.booked_hours : []
+        })) : [];
+        return bookedDatesArray;
+    } catch(err){
+        console.error("Error fetching booked dates:", err);
+        bookedDatesArray = [];
+        return [];
     }
-  })
-  .catch(err => {
-    console.error(err);
-    Swal.fire("Error", "Request failed. Please try again.", "error");
-  });
+}
+
+// =====================
+// Open Booking Modal
+// =====================
+document.querySelectorAll('.bookNowBtn').forEach(btn => {
+    btn.addEventListener('click', async function(e){
+        e.preventDefault();
+        const facilityId = this.dataset.facilityId;
+        const facilityName = this.dataset.facilityName;
+
+        document.getElementById('bookingFor').textContent = facilityName;
+        document.getElementById('facilityId').value = facilityId;
+
+        // Reset fields
+        fromDateInput.value = '';
+        returnDateInput.value = '';
+        bookingTypeSelect.value = '';
+        timeGroup.classList.add('hidden');
+        dateReturnGroup.classList.add('hidden');
+        document.getElementById('startTime').value = '';
+        document.getElementById('endTime').value = '';
+        purposeInput.value = '';
+
+        await fetchBookedDatesForFacility(facilityId);
+
+        bookingModalEl.classList.remove('hidden');
+        bookingModalEl.classList.add('flex');
+    });
 });
 
+// Close Booking Modal
+document.getElementById('closeModal').addEventListener('click', () => {
+    bookingModalEl.classList.add('hidden');
+    bookingModalEl.classList.remove('flex');
+});
+
+// =====================
+// Calendar Rendering
+// =====================
+fromDateInput.addEventListener('click', () => {
+    currentMonth = today.getMonth();
+    currentYear = today.getFullYear();
+    renderCalendar();
+    document.getElementById('calendarModal').classList.remove('hidden');
+});
+
+function renderCalendar(){
+    const title = document.getElementById('calendarTitle');
+    const grid = document.getElementById('calendarGrid');
+    grid.innerHTML = '';
+    title.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default',{month:'long'})} ${currentYear}`;
+
+    document.getElementById('prevMonthBtn').disabled = (currentYear<startYear || (currentYear===startYear && currentMonth<=startMonth));
+
+    const firstDay = new Date(currentYear, currentMonth,1).getDay();
+    const daysInMonth = new Date(currentYear,currentMonth+1,0).getDate();
+
+    for(let i=0;i<firstDay;i++) grid.appendChild(document.createElement('div'));
+
+    for(let day=1;day<=daysInMonth;day++){
+        const dayDiv = document.createElement('div');
+        dayDiv.textContent = day;
+        const monthStr = String(currentMonth+1).padStart(2,'0');
+        const dayStr = String(day).padStart(2,'0');
+        const dateStr = `${currentYear}-${monthStr}-${dayStr}`;
+        const thisDate = new Date(currentYear,currentMonth,day);
+
+        let bookingForDay = bookedDatesArray.find(d=>d.date===dateStr);
+        let totalHours = 0;
+        if(bookingForDay && Array.isArray(bookingForDay.booked_hours)){
+            bookingForDay.booked_hours.forEach(slot=>{
+                const [sh,sm,ss] = slot.start.split(':').map(Number);
+                const [eh,em,es] = slot.end.split(':').map(Number);
+                const startDate = new Date(currentYear,currentMonth,day,sh,sm,ss);
+                const endDate = new Date(currentYear,currentMonth,day,eh,em,es);
+                totalHours += (endDate-startDate)/(1000*60*60);
+            });
+        }
+
+        const isPast = thisDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        const isBeyondLimit = thisDate > maxDate;
+
+        if(isPast || isBeyondLimit){
+            dayDiv.className="py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
+        } else if(totalHours>=8){
+            dayDiv.className="py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
+            dayDiv.title = `Fully booked (${totalHours.toFixed(1)}h)`;
+        } else if(totalHours>0){
+            dayDiv.className="py-2 rounded-lg text-center bg-yellow-300 text-gray-800 hover:bg-yellow-400 cursor-pointer";
+            dayDiv.title=`Booked: ${totalHours.toFixed(1)}h, Remaining: ${(8-totalHours).toFixed(1)}h`;
+            dayDiv.addEventListener('click', ()=> selectDate(dateStr));
+        } else {
+            dayDiv.className="py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
+            dayDiv.title="Available";
+            dayDiv.addEventListener('click', ()=> selectDate(dateStr));
+        }
+
+        if(day===today.getDate() && currentMonth===today.getMonth() && currentYear===today.getFullYear()){
+            dayDiv.classList.add("ring-2","ring-yellow-400","font-bold");
+        }
+
+        grid.appendChild(dayDiv);
+    }
+}
+
+function selectDate(dateStr){
+    fromDateInput.value = dateStr;
+    if(bookingTypeSelect.value==='range') returnDateInput.setAttribute('min', dateStr);
+
+    if(bookingTypeSelect.value==='single'){
+        timeGroup.classList.remove('hidden');
+        const startInput = document.getElementById('startTime');
+        const endInput = document.getElementById('endTime');
+        startInput.value = '';
+        endInput.value = '';
+
+        let bookingForDay = bookedDatesArray.find(d=>d.date===dateStr);
+        let freeSlots = [{start:'00:00',end:'23:59'}];
+
+        if(bookingForDay){
+            bookingForDay.booked_hours.forEach(slot=>{
+                const [sh,sm] = slot.start.split(':').map(Number);
+                const [eh,em] = slot.end.split(':').map(Number);
+                const slotStartMin = sh*60+sm;
+                const slotEndMin = eh*60+em;
+                let newFree = [];
+                freeSlots.forEach(f=>{
+                    const [fsH, fsM] = f.start.split(':').map(Number);
+                    const [feH, feM] = f.end.split(':').map(Number);
+                    const fStartMin = fsH*60+fsM;
+                    const fEndMin = feH*60+feM;
+
+                    if(slotEndMin <= fStartMin || slotStartMin >= fEndMin){
+                        newFree.push(f);
+                    } else {
+                        if(fStartMin < slotStartMin){
+                            newFree.push({start: f.start, end: `${String(Math.floor(slotStartMin/60)).padStart(2,'0')}:${String(slotStartMin%60).padStart(2,'0')}`});
+                        }
+                        if(fEndMin > slotEndMin){
+                            newFree.push({start: `${String(Math.floor(slotEndMin/60)).padStart(2,'0')}:${String(slotEndMin%60).padStart(2,'0')}`, end: f.end});
+                        }
+                    }
+                });
+                freeSlots = newFree;
+            });
+        }
+
+        // Restrict start/end dynamically
+        startInput.addEventListener('input', ()=>{
+            const val = startInput.value;
+            if(!val) return;
+            const [h,m] = val.split(':').map(Number);
+            const minutes = h*60+m;
+            const slot = freeSlots.find(f=>{
+                const [fsH, fsM] = f.start.split(':').map(Number);
+                const [feH, feM] = f.end.split(':').map(Number);
+                const fStartMin = fsH*60+fsM;
+                const fEndMin = feH*60+feM;
+                return minutes >= fStartMin && minutes < fEndMin;
+            });
+            if(!slot){
+                Swal.fire("Invalid","This time is already booked.","error");
+                startInput.value = '';
+                endInput.value = '';
+                return;
+            }
+            endInput.setAttribute('min', val);
+            endInput.setAttribute('max', slot.end);
+        });
+    }
+
+    closeCalendar();
+}
+
+function prevMonth(){ if(currentYear>startYear||(currentYear===startYear && currentMonth>startMonth)){ currentMonth--; if(currentMonth<0){currentMonth=11;currentYear--;} renderCalendar(); } }
+function nextMonth(){ currentMonth++; if(currentMonth>11){currentMonth=0;currentYear++;} renderCalendar(); }
+function closeCalendar(){ document.getElementById('calendarModal').classList.add('hidden'); }
+
+// =====================
+// Booking Type Toggle
+// =====================
+bookingTypeSelect.addEventListener('change', function(){
+    dateReturnGroup.classList.toggle('hidden', this.value!=='range');
+    timeGroup.classList.toggle('hidden', this.value!=='single');
+    if(this.value==='range') returnDateInput.setAttribute('min', fromDateInput.value || today.toISOString().split('T')[0]);
+});
+
+// =====================
+// Save Booking
+// =====================
+saveBookingBtn.addEventListener("click", () => {
+    const type = bookingTypeSelect.value;
+    const facility_id = document.getElementById("facilityId").value;
+    const purpose = purposeInput.value.trim();
+
+    if(!facility_id) return Swal.fire("Error","Missing facility id.","error");
+    if(!type) return Swal.fire("Hold up","Please select a booking type.","warning");
+    if(!purpose) return Swal.fire("Hold up","Please enter the purpose.","warning");
+
+    let payload = { facility_id, type, purpose };
+
+    if(type==='single'){
+        payload.from_date = fromDateInput.value;
+        payload.start_time = document.getElementById("startTime").value;
+        payload.end_time = document.getElementById("endTime").value;
+
+        if(!payload.from_date) return Swal.fire("Incomplete","Please select booking date.","warning");
+        if(!payload.start_time || !payload.end_time) return Swal.fire("Incomplete","Please select start and end time.","warning");
+
+        const start = new Date(`1970-01-01T${payload.start_time}:00`);
+        const end = new Date(`1970-01-01T${payload.end_time}:00`);
+        const diffHrs = (end - start)/(1000*60*60);
+
+        if(diffHrs<=0) return Swal.fire("Invalid","End time must be after start time.","error");
+        if(diffHrs>8) return Swal.fire("Invalid","Maximum booking is 8 hours.","error");
+    } else if(type==='range'){
+        payload.from_date = fromDateInput.value;
+        payload.to = returnDateInput.value;
+
+        if(!payload.from_date || !payload.to) return Swal.fire("Incomplete","Select start and end dates.","warning");
+
+        if(payload.to<payload.from_date) return Swal.fire("Invalid dates","Return date cannot be earlier.","error");
+
+        const fromDate = new Date(payload.from_date);
+        const toDate = new Date(payload.to);
+        const diffDays = (toDate-fromDate)/(1000*60*60*24)+1;
+        if(diffDays>3) return Swal.fire("Limit Exceeded","You can only book up to 3 consecutive days.","error");
+    }
+
+    fetch("functions/save_facility.php",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify(payload)
+    }).then(res=>res.json())
+    .then(data=>{
+        if(data.success){
+            Swal.fire({icon:"success",title:"Booking saved!",timer:1400,showConfirmButton:false});
+            bookingModalEl.classList.add("hidden");
+            setTimeout(()=>location.reload(),1500);
+        }else{
+            Swal.fire("Error",data.message||"Failed to save booking.","error");
+        }
+    }).catch(err=>{
+        console.error(err);
+        Swal.fire("Error","Request failed. Please try again.","error");
+    });
+});
 </script>
 
 
