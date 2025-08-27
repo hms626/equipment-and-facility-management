@@ -16,8 +16,9 @@ $data = json_decode(file_get_contents("php://input"), true);
 
 // Sanitize facility ID
 $facility_id = isset($data['facility_id']) ? intval($data['facility_id']) : 0;
-$type = $data['type'] ?? '';
-$status = "Pending";
+$type        = $data['type'] ?? '';
+$purpose     = trim($data['purpose'] ?? '');
+$status      = "Pending";
 
 if (!$facility_id || !$type) {
     echo json_encode(['success' => false, 'message' => 'Missing facility ID or booking type']);
@@ -26,34 +27,39 @@ if (!$facility_id || !$type) {
 
 try {
     if ($type === 'single') {
-        // Single-day booking
-        $booking_date = $data['date'] ?? '';
-        if (!$booking_date) throw new Exception('Booking date is required');
+        // Single-day booking with time slots
+        $from_date  = $data['from_date'] ?? '';
+        $start_time = $data['start_time'] ?? '';
+        $end_time   = $data['end_time'] ?? '';
 
-        $end_date = $booking_date; // same day
+        if (!$from_date) throw new Exception('Booking date is required');
+        if (!$start_time || !$end_time) throw new Exception('Start and end time are required');
 
+        // Save same day for booking_date and end_date
         $stmt = $conn->prepare("
-            INSERT INTO facility_bookings (user_id, facility_id, booking_date, end_date, status) 
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO facility_bookings 
+                (user_id, facility_id, booking_date, end_date, start_time, end_time, purpose, status) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iisss", $user_id, $facility_id, $booking_date, $end_date, $status);
+        $stmt->bind_param("iissssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status);
 
     } elseif ($type === 'range') {
         // Multi-day booking
-        $from = $data['from'] ?? '';
+        $from = $data['from_date'] ?? '';
         $to   = $data['to'] ?? '';
+
         if (!$from || !$to) throw new Exception('Both start and end dates are required');
 
         $start = new DateTime($from);
         $end   = new DateTime($to);
         if ($end < $start) throw new Exception('End date cannot be before start date');
 
-        // booking_date = from date, end_date = to date
         $stmt = $conn->prepare("
-            INSERT INTO facility_bookings (user_id, facility_id, booking_date, end_date, status) 
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO facility_bookings 
+                (user_id, facility_id, booking_date, end_date, purpose, status) 
+            VALUES (?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iisss", $user_id, $facility_id, $from, $to, $status);
+        $stmt->bind_param("iissss", $user_id, $facility_id, $from, $to, $purpose, $status);
 
     } else {
         throw new Exception('Invalid booking type');

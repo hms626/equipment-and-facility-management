@@ -59,6 +59,8 @@ $result = getFacilities($conn, $searchTerm);
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Facilities | FEU Roosevelt Marikina</title>
+<link rel="icon" type="image/png" href="../assets/logo.png">
+
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -163,7 +165,7 @@ lucide.createIcons();
 </script>
 
 <!-- Booking Modal -->
-<div id="bookingModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
+<div id="bookingModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
   <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
 
     <!-- Drag Handle -->
@@ -180,12 +182,10 @@ lucide.createIcons();
 
     <input type="hidden" id="facilityId">
 
-    <label class="block font-medium mb-1">Booking Date</label>
-<label class="block font-medium mb-1">From Date</label>
-<input type="text" id="fromDate" readonly 
-       class="w-full border px-3 py-2 rounded-lg mb-4 cursor-pointer"
-       placeholder="Select a booking date">
-
+    <label class="block font-medium mb-1">From Date</label>
+    <input type="text" id="fromDate" readonly 
+           class="w-full border px-3 py-2 rounded-lg mb-4 cursor-pointer"
+           placeholder="Select a booking date">
 
     <label class="block font-medium mb-1">Booking Type</label>
     <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-4">
@@ -193,31 +193,29 @@ lucide.createIcons();
       <option value="single">Within the Day</option>
       <option value="range">Multiple Days</option>
     </select>
-    
-<div id="dateReturnGroup" class="mb-4">
-  <label class="block font-medium mb-1">To Date</label>
-  <input type="date" id="toDate" class="w-full border px-3 py-2 rounded-lg">
-</div>
 
+    <div id="timeGroup" class="hidden mb-4">
+      <label class="block font-medium mb-1">Start Time</label>
+      <input type="time" id="startTime" class="w-full border px-3 py-2 rounded-lg mb-2">
+
+      <label class="block font-medium mb-1">End Time</label>
+      <input type="time" id="endTime" class="w-full border px-3 py-2 rounded-lg">
+    </div>
+
+    <div id="dateReturnGroup" class="mb-4">
+      <label class="block font-medium mb-1">To Date</label>
+      <input type="date" id="toDate" class="w-full border px-3 py-2 rounded-lg">
+    </div>
 
     <label class="block font-medium mb-1">Purpose / Reason</label>
     <textarea id="purpose" class="w-full border px-3 py-2 rounded-lg mb-4" rows="3" placeholder="Enter purpose..."></textarea>
-
-    <label class="block font-medium mb-1">Select Faculty for Approval</label>
-    <select id="facultyId" class="w-full border px-3 py-2 rounded-lg mb-4">
-      <option value="">-- Select Faculty --</option>
-      <?php
-        $facultyRes = $conn->query("SELECT id, fname, lname FROM users WHERE role='faculty'");
-        while($f = $facultyRes->fetch_assoc()):
-      ?>
-        <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['fname']." ".$f['lname']) ?></option>
-      <?php endwhile; ?>
-    </select>
 
     <div class="flex justify-end gap-3">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 rounded-lg">Cancel</button>
       <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">Submit</button>
     </div>
+  </div>
+</div>
 
     <!-- Calendar inside modal -->
     <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
@@ -442,6 +440,7 @@ document.getElementById("closeModal").addEventListener("click", () => {
 
 bookingTypeSelect.addEventListener("change", function() {
   dateReturnGroup.classList.toggle("hidden", this.value !== "range");
+  document.getElementById("timeGroup").classList.toggle("hidden", this.value !== "single");
   returnDateInput.setAttribute('min', fromDateInput.value || todayISO);
 });
 
@@ -449,18 +448,29 @@ saveBookingBtn.addEventListener("click", () => {
   const type = bookingTypeSelect.value;
   const facility_id = facilityIdInput.value;
   const purpose = document.getElementById("purpose").value.trim();
-  const faculty_id = document.getElementById("facultyId").value;
 
   if (!facility_id) return Swal.fire("Error", "Missing facility id.", "error");
   if (!type) return Swal.fire("Hold up", "Please select a booking type.", "warning");
   if (!purpose) return Swal.fire("Hold up", "Please enter the purpose.", "warning");
-  if (!faculty_id) return Swal.fire("Hold up", "Please select a faculty for approval.", "warning");
 
-  let payload = { facility_id, type, purpose, faculty_id };
+  let payload = { facility_id, type, purpose };
 
   if (type === "single") {
     payload.from_date = fromDateInput.value;
+    payload.start_time = document.getElementById("startTime").value;
+    payload.end_time = document.getElementById("endTime").value;
+
     if (!payload.from_date) return Swal.fire("Incomplete", "Please select booking date.", "warning");
+    if (!payload.start_time || !payload.end_time) return Swal.fire("Incomplete", "Please select start and end time.", "warning");
+
+    // check max 8 hrs
+    const start = new Date(`1970-01-01T${payload.start_time}:00`);
+    const end = new Date(`1970-01-01T${payload.end_time}:00`);
+    const diffHrs = (end - start) / (1000 * 60 * 60);
+
+    if (diffHrs <= 0) return Swal.fire("Invalid", "End time must be after start time.", "error");
+    if (diffHrs > 8) return Swal.fire("Invalid", "Maximum booking is 8 hours.", "error");
+
   } else if (type === "range") {
     payload.from_date = fromDateInput.value;
     payload.to = returnDateInput.value;
@@ -489,6 +499,7 @@ saveBookingBtn.addEventListener("click", () => {
     Swal.fire("Error", "Request failed. Please try again.", "error");
   });
 });
+
 </script>
 
 
