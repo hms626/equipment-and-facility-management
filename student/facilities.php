@@ -59,6 +59,8 @@ $result = getFacilities($conn, $searchTerm);
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>Facilities | FEU Roosevelt Marikina</title>
+<link rel="icon" type="image/png" href="../assets/logo.png">
+
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -164,60 +166,73 @@ lucide.createIcons();
 
 <!-- Booking Modal -->
 <div id="bookingModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
-  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
-
-    <!-- Drag Handle -->
-    <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
-
-    <!-- Close Button -->
-    <button id="closeModalBtn" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
-      <i data-lucide="x" class="w-6 h-6"></i>
-    </button>
-
-    <h2 class="text-xl font-bold mb-4">
-      New Booking <span id="bookingFor" class="text-green-700"></span>
-    </h2>
-
-    <input type="hidden" id="facilityId">
-
-    <label class="block font-medium mb-1">Booking Date</label>
-<label class="block font-medium mb-1">From Date</label>
-<input type="text" id="fromDate" readonly 
-       class="w-full border px-3 py-2 rounded-lg mb-4 cursor-pointer"
-       placeholder="Select a booking date">
-
-
-    <label class="block font-medium mb-1">Booking Type</label>
-    <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-4">
-      <option value="">Select Type</option>
-      <option value="single">Within the Day</option>
-      <option value="range">Multiple Days</option>
-    </select>
+  <!-- Outer wrapper to center -->
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg relative transition-all duration-200 ease-in-out select-none max-h-[90vh] flex flex-col">
     
-<div id="dateReturnGroup" class="mb-4">
-  <label class="block font-medium mb-1">To Date</label>
-  <input type="date" id="toDate" class="w-full border px-3 py-2 rounded-lg">
-</div>
+    <!-- Scrollable Content -->
+    <div class="overflow-y-auto p-4 sm:p-6">
+      <!-- Drag Handle -->
+      <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
 
+      <!-- Close Button -->
+      <button id="closeModalBtn" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
+        <i data-lucide="x" class="w-6 h-6"></i>
+      </button>
 
-    <label class="block font-medium mb-1">Purpose / Reason</label>
-    <textarea id="purpose" class="w-full border px-3 py-2 rounded-lg mb-4" rows="3" placeholder="Enter purpose..."></textarea>
+      <h2 class="text-xl font-bold mb-4">
+        New Booking <span id="bookingFor" class="text-green-700"></span>
+      </h2>
 
-    <label class="block font-medium mb-1">Select Faculty for Approval</label>
-    <select id="facultyId" class="w-full border px-3 py-2 rounded-lg mb-4">
-      <option value="">-- Select Faculty --</option>
-      <?php
-        $facultyRes = $conn->query("SELECT id, fname, lname FROM users WHERE role='faculty'");
-        while($f = $facultyRes->fetch_assoc()):
-      ?>
-        <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['fname']." ".$f['lname']) ?></option>
-      <?php endwhile; ?>
-    </select>
+      <input type="hidden" id="facilityId">
 
-    <div class="flex justify-end gap-3">
+      <label class="block font-medium mb-1">From Date</label>
+      <input type="text" id="fromDate" readonly 
+            class="w-full border px-3 py-2 rounded-lg mb-4 cursor-pointer"
+            placeholder="Select a booking date">
+
+      <label class="block font-medium mb-1">Booking Type</label>
+      <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-4">
+        <option value="">Select Type</option>
+        <option value="single">Within the Day (max 4 hours)</option>
+        <option value="range">Multiple Days</option>
+      </select>
+
+      <!-- Show only if bookingType = single -->
+      <div id="timeGroup" class="hidden mb-4">
+        <label class="block font-medium mb-1">Start Time</label>
+        <input type="time" id="startTime" class="w-full border px-3 py-2 rounded-lg mb-2">
+
+        <label class="block font-medium mb-1">End Time</label>
+        <input type="time" id="endTime" class="w-full border px-3 py-2 rounded-lg">
+      </div>
+
+      <div id="dateReturnGroup" class="mb-4">
+        <label class="block font-medium mb-1">To Date</label>
+        <input type="date" id="toDate" class="w-full border px-3 py-2 rounded-lg">
+      </div>
+
+      <label class="block font-medium mb-1">Purpose / Reason</label>
+      <textarea id="purpose" class="w-full border px-3 py-2 rounded-lg mb-4" rows="3" placeholder="Enter purpose..."></textarea>
+
+      <label class="block font-medium mb-1">Select Faculty for Approval</label>
+      <select id="facultyId" class="w-full border px-3 py-2 rounded-lg mb-4">
+        <option value="">-- Select Faculty --</option>
+        <?php
+          $facultyRes = $conn->query("SELECT id, fname, lname FROM users WHERE role='faculty'");
+          while($f = $facultyRes->fetch_assoc()):
+        ?>
+          <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['fname']." ".$f['lname']) ?></option>
+        <?php endwhile; ?>
+      </select>
+    </div>
+
+    <!-- Sticky Footer -->
+    <div class="flex justify-end gap-3 p-4 border-t bg-white rounded-b-2xl">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 rounded-lg">Cancel</button>
       <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">Submit</button>
     </div>
+  </div>
+</div>
 
     <!-- Calendar inside modal -->
     <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
@@ -441,7 +456,10 @@ document.getElementById("closeModal").addEventListener("click", () => {
 });
 
 bookingTypeSelect.addEventListener("change", function() {
+  // toggle date return group
   dateReturnGroup.classList.toggle("hidden", this.value !== "range");
+  // toggle time group
+  document.getElementById("timeGroup").classList.toggle("hidden", this.value !== "single");
   returnDateInput.setAttribute('min', fromDateInput.value || todayISO);
 });
 
@@ -460,12 +478,36 @@ saveBookingBtn.addEventListener("click", () => {
 
   if (type === "single") {
     payload.from_date = fromDateInput.value;
+    const startTime = document.getElementById("startTime").value;
+    const endTime = document.getElementById("endTime").value;
+
     if (!payload.from_date) return Swal.fire("Incomplete", "Please select booking date.", "warning");
+    if (!startTime || !endTime) return Swal.fire("Incomplete", "Please select start and end times.", "warning");
+
+    // convert times to minutes for comparison
+    const [sh, sm] = startTime.split(":").map(Number);
+    const [eh, em] = endTime.split(":").map(Number);
+    const startMinutes = sh * 60 + sm;
+    const endMinutes = eh * 60 + em;
+
+    if (endMinutes <= startMinutes) {
+      return Swal.fire("Invalid Time", "End time must be after start time.", "error");
+    }
+
+    const diff = endMinutes - startMinutes;
+    if (diff > 240) { // 4 hours = 240 minutes
+      return Swal.fire("Limit Exceeded", "Students can only book up to 4 hours.", "warning");
+    }
+
+    payload.start_time = startTime;
+    payload.end_time = endTime;
+
   } else if (type === "range") {
     payload.from_date = fromDateInput.value;
-    payload.to = returnDateInput.value;
-    if (!payload.from_date || !payload.to) return Swal.fire("Incomplete", "Select start and end dates.", "warning");
-    if (payload.to < payload.from_date) return Swal.fire("Invalid dates", "Return date cannot be earlier.", "error");
+    payload.to_date = returnDateInput.value;
+
+    if (!payload.from_date || !payload.to_date) return Swal.fire("Incomplete", "Select start and end dates.", "warning");
+    if (payload.to_date < payload.from_date) return Swal.fire("Invalid dates", "Return date cannot be earlier.", "error");
   }
 
   fetch("functions/save_facility.php", {
@@ -489,6 +531,7 @@ saveBookingBtn.addEventListener("click", () => {
     Swal.fire("Error", "Request failed. Please try again.", "error");
   });
 });
+
 </script>
 
 
