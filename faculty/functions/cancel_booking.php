@@ -12,7 +12,7 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
 $username = $_SESSION['username'];
 
 $bookingType = $_POST['booking_type'] ?? '';
-$bookingDate = $_POST['booking_date'] ?? '';
+$bookingDate = $_POST['from_date'] ?? '';
 $reason = $_POST['reason'] ?? '';
 
 if(!$bookingType || !$bookingDate || !$reason){
@@ -35,7 +35,7 @@ $stmt = $conn->prepare("
     UPDATE $table b
     JOIN users u ON b.user_id=u.id
     SET b.status='Cancelled', b.cancellation_reason=?
-    WHERE u.username=? AND b.booking_date=? AND b.status='Pending'
+    WHERE u.username=? AND b.from_date=? AND b.status='Pending'
 ");
 
 if(!$stmt){

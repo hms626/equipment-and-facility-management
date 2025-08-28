@@ -126,7 +126,7 @@ $stmt->close();
             <th class="p-3">#</th>
             <th class="p-3">Booking Type</th>
             <th class="p-3">Item / Facility</th>
-            <th class="p-3">Booking Date</th>
+            <th class="p-3">Booked Date</th>
             <th class="p-3">Purpose</th>
             <th class="p-3">Status / Action</th>
           </tr>
@@ -151,7 +151,7 @@ $stmt->close();
     <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
     
     <!-- Booking Date -->
-    <td class="p-3"><?= date("F j, Y", strtotime($row['booking_date'])) ?></td>
+    <td class="p-3"><?= date("F j, Y", strtotime($row['from_date'])) ?></td>
     
     <!-- Purpose -->
     <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>

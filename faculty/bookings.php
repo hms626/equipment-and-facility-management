@@ -2,7 +2,7 @@
 session_start();
 require '../db_connect.php';
 
-// Redirect if not logged in or not a student
+// Redirect if not logged in or not a faculty
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
     header("Location: ../login.php");
     exit();
@@ -43,14 +43,14 @@ $totalBookings = $countResult['total'];
 $totalPages = ceil($totalBookings / $limit);
 $countStmt->close();
 
-// Fetch bookings with pagination, including purpose and quantity
-// Fetch bookings with pagination, including purpose, quantity, and cancellation reason
+// Fetch bookings with pagination (columns aligned in both SELECTs)
 $sql = "
     SELECT * FROM (
         SELECT 
             'Equipment' AS booking_type, 
             e.name AS item_name, 
-            b.booking_date, 
+            b.booking_date,
+            b.from_date,
             b.status,
             b.purpose,
             b.quantity,
@@ -65,7 +65,8 @@ $sql = "
         SELECT 
             'Facility' AS booking_type, 
             f.name AS item_name, 
-            b.booking_date, 
+            b.booking_date,
+            b.from_date,
             b.status,
             b.purpose,
             NULL AS quantity,
@@ -93,6 +94,7 @@ while ($row = $result->fetch_assoc()) {
 }
 $stmt->close();
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -124,7 +126,7 @@ $stmt->close();
             <th class="p-3">#</th>
             <th class="p-3">Booking Type</th>
             <th class="p-3">Item / Facility</th>
-            <th class="p-3">Booking Date</th>
+            <th class="p-3">Booked Date</th>
             <th class="p-3">Purpose</th>
             <th class="p-3">Status / Action</th>
           </tr>
@@ -149,7 +151,7 @@ $stmt->close();
     <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
     
     <!-- Booking Date -->
-    <td class="p-3"><?= date("F j, Y", strtotime($row['booking_date'])) ?></td>
+    <td class="p-3"><?= date("F j, Y", strtotime($row['from_date'])) ?></td>
     
     <!-- Purpose -->
     <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
@@ -165,7 +167,7 @@ $stmt->close();
           <button 
               class="cancelBookingBtn ml-2 px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
               data-type="<?= htmlspecialchars($row['booking_type']) ?>"
-              data-date="<?= $row['booking_date'] ?>"
+              data-date="<?= $row['from_date'] ?>"
           >Cancel</button>
       <?php endif; ?>
 
@@ -225,7 +227,7 @@ document.querySelectorAll('.cancelBookingBtn').forEach(btn => {
             try{
                 const formData = new FormData();
                 formData.append('booking_type', bookingType);
-                formData.append('booking_date', bookingDate);
+                formData.append('from_date', bookingDate);
                 formData.append('reason', reason);
 
                 const res = await fetch('functions/cancel_booking.php', {
