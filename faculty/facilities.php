@@ -19,11 +19,9 @@ function getFacilities($conn, $search = null) {
             f.type AS facility_type,
             f.image,
             COALESCE(COUNT(b.id), 0) AS booked_count,
-            MAX(b.from_date) AS latest_booking_date
+            MAX(b.booking_date) AS latest_booking_date
         FROM facilities f
-LEFT JOIN facility_bookings b 
-  ON f.id = b.facility_id 
-  AND b.status IN ('Approved', 'Pending')
+        LEFT JOIN facility_bookings b ON f.id = b.facility_id AND b.status='Approved'
     ";
 
     // Add search filter
@@ -143,7 +141,6 @@ $result = getFacilities($conn, $searchTerm);
                     <?= $typeIcon ?> <?= htmlspecialchars($row['name']) ?>
                 </h2>
                 <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
-                <p class="text-sm text-gray-500 mt-2">Latest Booking: <?= $displayDate ?></p>
             </div>
             <div class="flex justify-between items-center mt-4">
                 <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
@@ -537,20 +534,13 @@ saveBookingBtn.addEventListener("click", () => {
         body: JSON.stringify(payload)
     }).then(res=>res.json())
     .then(data=>{
-if (data.success) {
-    Swal.fire({
-        icon: "success",
-        title: "Booking saved!",
-        text: "Your booking is priority and will be approved within this day or next day.",
-        timer: 2500,
-        showConfirmButton: false
-    });
-    bookingModalEl.classList.add("hidden");
-    setTimeout(() => location.reload(), 2600);
-} else {
-    Swal.fire("Error", data.message || "Failed to save booking.", "error");
-}
-
+        if(data.success){
+            Swal.fire({icon:"success",title:"Booking saved!",timer:1400,showConfirmButton:false});
+            bookingModalEl.classList.add("hidden");
+            setTimeout(()=>location.reload(),1500);
+        }else{
+            Swal.fire("Error",data.message||"Failed to save booking.","error");
+        }
     }).catch(err=>{
         console.error(err);
         Swal.fire("Error","Request failed. Please try again.","error");
