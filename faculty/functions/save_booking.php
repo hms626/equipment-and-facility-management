@@ -131,13 +131,15 @@ if ($type === 'single') {
 
 // Execute booking
 if ($stmt->execute()) {
-    $msg = ($status === "Approved") 
-        ? 'Booking saved and automatically approved!' 
-        : 'Booking saved! Wait for approval.';
-    echo json_encode(['success' => true, 'message' => $msg]);
+    echo json_encode([
+        'success' => true,
+        'message' => 'Your booking is priority and will be approved within this day or next day.'
+    ]);
 } else {
     echo json_encode(['success' => false, 'message' => $stmt->error]);
 }
+
+
 
 $stmt->close();
 $conn->close();

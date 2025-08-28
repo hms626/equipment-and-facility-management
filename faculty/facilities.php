@@ -535,13 +535,20 @@ saveBookingBtn.addEventListener("click", () => {
         body: JSON.stringify(payload)
     }).then(res=>res.json())
     .then(data=>{
-        if(data.success){
-            Swal.fire({icon:"success",title:"Booking saved!",timer:1400,showConfirmButton:false});
-            bookingModalEl.classList.add("hidden");
-            setTimeout(()=>location.reload(),1500);
-        }else{
-            Swal.fire("Error",data.message||"Failed to save booking.","error");
-        }
+if (data.success) {
+    Swal.fire({
+        icon: "success",
+        title: "Booking saved!",
+        text: "Your booking is priority and will be approved within this day or next day.",
+        timer: 2500,
+        showConfirmButton: false
+    });
+    bookingModalEl.classList.add("hidden");
+    setTimeout(() => location.reload(), 2600);
+} else {
+    Swal.fire("Error", data.message || "Failed to save booking.", "error");
+}
+
     }).catch(err=>{
         console.error(err);
         Swal.fire("Error","Request failed. Please try again.","error");

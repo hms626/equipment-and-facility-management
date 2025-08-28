@@ -16,11 +16,11 @@ $totalResult = $totalStmt->get_result();
 $totalRow = $totalResult->fetch_assoc();
 $totalQuantity = $totalRow ? (int)$totalRow['quantity'] : 0;
 
-// 2. Get all approved bookings for this equipment
+// 2. Get all approved or pending bookings for this equipment
 $stmt = $conn->prepare("
     SELECT from_date, to_date, quantity 
     FROM equipment_bookings 
-    WHERE equipment_id = ? AND status = 'Approved'
+    WHERE equipment_id = ? AND status IN ('Approved', 'Pending')
 ");
 $stmt->bind_param("i", $equipmentId);
 $stmt->execute();

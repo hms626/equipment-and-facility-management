@@ -590,14 +590,21 @@ saveBookingBtn.addEventListener("click", () => {
   })
   .then(res => res.json())
   .then(data => {
-    if (data.success) {
-      Swal.fire({
-        icon: "success",
-        title: "Booking saved!",
-        text: "Wait for the admin approval, it takes 1-3 days within business hours.",
-        timer: 3000,
-        showConfirmButton: false
-      });
+if (data.success) {
+  Swal.fire({
+    icon: "success",
+    title: "Booking saved!",
+    text: data.message, // 👈 now coming from PHP
+    timer: 3000,
+    showConfirmButton: false
+  });
+  bookingModalEl.classList.add("hidden");
+  setTimeout(() => location.reload(), 3100);
+} else {
+  Swal.fire("Error", data.message || "Failed to save booking.", "error");
+}
+
+
 
       bookingModalEl.classList.add("hidden");
       bookingModalEl.classList.remove("flex");

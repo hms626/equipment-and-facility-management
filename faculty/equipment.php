@@ -27,10 +27,12 @@ function getEquipment($conn, $search = null) {
     while ($row = $equipmentResult->fetch_assoc()) {
         $equipmentId = (int)$row['id'];
 
-        // Sum all approved bookings for this equipment (simple global availability)
-        $stmtBooked = $conn->prepare(
-            "SELECT SUM(quantity) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status='Approved'"
-        );
+        // Sum all approved + pending bookings for this equipment
+        $stmtBooked = $conn->prepare("
+            SELECT SUM(quantity) as total_booked 
+            FROM equipment_bookings 
+            WHERE equipment_id = ? AND status IN ('Approved','Pending')
+        ");
         $stmtBooked->bind_param("i", $equipmentId);
         $stmtBooked->execute();
         $resBooked = $stmtBooked->get_result();
@@ -51,6 +53,8 @@ function getEquipment($conn, $search = null) {
 $searchTerm = $_GET['search'] ?? '';
 $equipmentList = getEquipment($conn, $searchTerm);
 ?>
+
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -245,7 +249,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
 
 <script>
 /** ---------- Calendar / Booking State ---------- **/
-let bookedDatesArray = [];      // dates that are fully booked for the active equipment
+let bookedDatesArray = [];      // dates fully booked for the active equipment (Approved + Pending)
 let activeEquipmentId = null;   // currently selected equipment
 let currentMonth, currentYear;
 let today = new Date();
@@ -264,15 +268,21 @@ function fetchBookedDatesForEquipment(equipmentId) {
     return Promise.resolve(bookedDatesArray);
   }
   activeEquipmentId = equipmentId;
+
   return fetch(`functions/get_booked_dates.php?equipment_id=${equipmentId}`)
     .then(res => {
-      if (!res.ok) return res.text().then(t => { console.error("Get booked dates error:", t); throw new Error("Fetch failed"); });
+      if (!res.ok) {
+        return res.text().then(t => {
+          console.error("Get booked dates error:", t);
+          throw new Error("Fetch failed");
+        });
+      }
       return res.json();
     })
     .then(data => {
+      // server should now return dates where total booked (Approved + Pending) = full qty
       bookedDatesArray = Array.isArray(data) ? data : [];
-      // ensure unique
-      bookedDatesArray = Array.from(new Set(bookedDatesArray));
+      bookedDatesArray = Array.from(new Set(bookedDatesArray)); // ensure unique
       return bookedDatesArray;
     })
     .catch(err => {
@@ -285,7 +295,8 @@ function fetchBookedDatesForEquipment(equipmentId) {
 /** ---------- Calendar ---------- **/
 function openCalendar(equipmentId) {
   if (!equipmentId) return Swal.fire("Error", "Missing equipment id for calendar.", "error");
-  // If we already have data for the same equipment, just render
+
+  // If already loaded for same equipment
   if (activeEquipmentId === equipmentId && bookedDatesArray.length) {
     currentMonth = today.getMonth();
     currentYear = today.getFullYear();
@@ -325,7 +336,7 @@ function renderCalendar() {
     const dateStr  = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
     const thisDate = new Date(currentYear, currentMonth, day);
 
-    const isBooked      = bookedDatesArray.includes(dateStr);
+    const isBooked      = bookedDatesArray.includes(dateStr); // now includes Pending
     const isPast        = thisDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const isBeyondLimit = thisDate > maxDate;
 
@@ -335,8 +346,10 @@ function renderCalendar() {
     if (isPast || isBeyondLimit) {
       dayDiv.className = "py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
     } else if (isBooked) {
+      // fully booked (either pending OR approved) → red
       dayDiv.className = "py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
     } else {
+      // available
       dayDiv.className = "py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
       dayDiv.addEventListener('click', () => {
         const bookingDateInput = document.getElementById('bookingDate');
@@ -361,6 +374,7 @@ function renderCalendar() {
     grid.appendChild(dayDiv);
   }
 }
+
 
 function prevMonth() {
   if (currentYear > startYear || (currentYear === startYear && currentMonth > startMonth)) {

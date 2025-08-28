@@ -77,7 +77,10 @@ try {
     }
 
     if ($stmt->execute()) {
-        echo json_encode(['success' => true]);
+        echo json_encode([
+            'success' => true,
+            'message' => 'Booking submitted! Our team will review it within 24 hours.'
+        ]);
     } else {
         echo json_encode(['success' => false, 'message' => $stmt->error]);
     }
