@@ -19,7 +19,7 @@ function getFacilities($conn, $search = null) {
             f.type AS facility_type,
             f.image,
             COALESCE(COUNT(b.id), 0) AS booked_count,
-            MAX(b.booking_date) AS latest_booking_date
+            MAX(b.from_date) AS latest_booking_date
         FROM facilities f
         LEFT JOIN facility_bookings b ON f.id = b.facility_id AND b.status='Approved'
     ";
