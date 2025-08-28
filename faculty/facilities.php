@@ -258,7 +258,7 @@ lucide.createIcons();
 // =====================
 // Calendar & Booking Data
 // =====================
-let bookedDatesArray = []; // JSON from PHP
+let bookedDatesArray = []; 
 let activeFacilityId = null;
 let currentMonth, currentYear;
 const today = new Date();
@@ -345,64 +345,67 @@ fromDateInput.addEventListener('click', () => {
     document.getElementById('calendarModal').classList.remove('hidden');
 });
 
-function renderCalendar(){
+function renderCalendar() {
     const title = document.getElementById('calendarTitle');
     const grid = document.getElementById('calendarGrid');
     grid.innerHTML = '';
     title.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default',{month:'long'})} ${currentYear}`;
 
-    document.getElementById('prevMonthBtn').disabled = (currentYear<startYear || (currentYear===startYear && currentMonth<=startMonth));
+    document.getElementById('prevMonthBtn').disabled = (currentYear < startYear || (currentYear === startYear && currentMonth <= startMonth));
 
-    const firstDay = new Date(currentYear, currentMonth,1).getDay();
-    const daysInMonth = new Date(currentYear,currentMonth+1,0).getDate();
+    const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
 
-    for(let i=0;i<firstDay;i++) grid.appendChild(document.createElement('div'));
+    for (let i = 0; i < firstDay; i++) grid.appendChild(document.createElement('div'));
 
-    for(let day=1;day<=daysInMonth;day++){
+    for (let day = 1; day <= daysInMonth; day++) {
         const dayDiv = document.createElement('div');
         dayDiv.textContent = day;
-        const monthStr = String(currentMonth+1).padStart(2,'0');
-        const dayStr = String(day).padStart(2,'0');
-        const dateStr = `${currentYear}-${monthStr}-${dayStr}`;
-        const thisDate = new Date(currentYear,currentMonth,day);
+        const monthStr = String(currentMonth + 1).padStart(2, '0');
+        const dayStr = String(day).padStart(2, '0');
+        const dateStr = `${currentYear}-${monthStr}-${dayStr}`; // YYYY-MM-DD format
 
-        let bookingForDay = bookedDatesArray.find(d=>d.date===dateStr);
+        const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+        const maxDateStr = `${maxDate.getFullYear()}-${String(maxDate.getMonth()+1).padStart(2,'0')}-${String(maxDate.getDate()).padStart(2,'0')}`;
+
+        // Calculate total booked hours for the day
         let totalHours = 0;
-        if(bookingForDay && Array.isArray(bookingForDay.booked_hours)){
-            bookingForDay.booked_hours.forEach(slot=>{
-                const [sh,sm,ss] = slot.start.split(':').map(Number);
-                const [eh,em,es] = slot.end.split(':').map(Number);
-                const startDate = new Date(currentYear,currentMonth,day,sh,sm,ss);
-                const endDate = new Date(currentYear,currentMonth,day,eh,em,es);
-                totalHours += (endDate-startDate)/(1000*60*60);
-            });
-        }
+        bookedDatesArray.forEach(booking => {
+            if (booking.date === dateStr) {
+                booking.booked_hours.forEach(slot => {
+                    const [sh, sm, ss] = slot.start.split(':').map(Number);
+                    const [eh, em, es] = slot.end.split(':').map(Number);
+                    const startDate = new Date(currentYear, currentMonth, day, sh, sm, ss);
+                    const endDate = new Date(currentYear, currentMonth, day, eh, em, es);
+                    totalHours += (endDate - startDate) / (1000 * 60 * 60); // hours
+                });
+            }
+        });
 
-        const isPast = thisDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const isBeyondLimit = thisDate > maxDate;
-
-        if(isPast || isBeyondLimit){
-            dayDiv.className="py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
-        } else if(totalHours>=8){
-            dayDiv.className="py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
+        if (dateStr < todayStr || dateStr > maxDateStr) {
+            dayDiv.className = "py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
+        } else if (totalHours >= 8) {
+            dayDiv.className = "py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
             dayDiv.title = `Fully booked (${totalHours.toFixed(1)}h)`;
-        } else if(totalHours>0){
-            dayDiv.className="py-2 rounded-lg text-center bg-yellow-300 text-gray-800 hover:bg-yellow-400 cursor-pointer";
-            dayDiv.title=`Booked: ${totalHours.toFixed(1)}h, Remaining: ${(8-totalHours).toFixed(1)}h`;
-            dayDiv.addEventListener('click', ()=> selectDate(dateStr));
+        } else if (totalHours > 0 && totalHours < 8) {
+            dayDiv.className = "py-2 rounded-lg text-center bg-yellow-300 text-gray-800 hover:bg-yellow-400 cursor-pointer";
+            dayDiv.title = `Partially booked (${totalHours.toFixed(1)}h), Remaining: ${(8 - totalHours).toFixed(1)}h`;
+            dayDiv.addEventListener('click', () => selectDate(dateStr));
         } else {
-            dayDiv.className="py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
-            dayDiv.title="Available";
-            dayDiv.addEventListener('click', ()=> selectDate(dateStr));
+            dayDiv.className = "py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
+            dayDiv.title = "Available";
+            dayDiv.addEventListener('click', () => selectDate(dateStr));
         }
 
-        if(day===today.getDate() && currentMonth===today.getMonth() && currentYear===today.getFullYear()){
-            dayDiv.classList.add("ring-2","ring-yellow-400","font-bold");
+        if (dateStr === todayStr) {
+            dayDiv.classList.add("ring-2", "ring-yellow-400", "font-bold");
         }
 
         grid.appendChild(dayDiv);
     }
 }
+
+
 
 function selectDate(dateStr){
     fromDateInput.value = dateStr;
@@ -472,6 +475,7 @@ function selectDate(dateStr){
 
     closeCalendar();
 }
+
 
 function prevMonth(){ if(currentYear>startYear||(currentYear===startYear && currentMonth>startMonth)){ currentMonth--; if(currentMonth<0){currentMonth=11;currentYear--;} renderCalendar(); } }
 function nextMonth(){ currentMonth++; if(currentMonth>11){currentMonth=0;currentYear++;} renderCalendar(); }

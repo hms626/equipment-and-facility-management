@@ -1,63 +1,49 @@
 <?php
 require '../../db_connect.php';
 
-if (!isset($_GET['equipment_id'])) {
-    echo json_encode([]);
-    exit;
-}
+$facility_id = intval($_GET['facility_id']);
 
-$equipmentId = intval($_GET['equipment_id']);
+$sql = "
+    SELECT from_date, to_date, start_time, end_time
+    FROM facility_bookings
+    WHERE facility_id = $facility_id
+      AND status IN ('Approved', 'Pending')
+";
+$result = $conn->query($sql);
 
-// 1. Get total stock for this equipment
-$totalStmt = $conn->prepare("SELECT quantity FROM equipment WHERE id = ?");
-$totalStmt->bind_param("i", $equipmentId);
-$totalStmt->execute();
-$totalResult = $totalStmt->get_result();
-$totalRow = $totalResult->fetch_assoc();
-$totalQuantity = $totalRow ? (int)$totalRow['quantity'] : 0;
+$bookedDates = [];
 
-// 2. Get all approved or pending bookings for this equipment
-$stmt = $conn->prepare("
-    SELECT from_date, to_date, quantity 
-    FROM equipment_bookings 
-    WHERE equipment_id = ? AND status IN ('Approved', 'Pending')
-");
-$stmt->bind_param("i", $equipmentId);
-$stmt->execute();
-$result = $stmt->get_result();
+while($row = $result->fetch_assoc()) {
+    $from_date = $row['from_date'];
+    $to_date   = $row['to_date'] ?: $from_date; // handle null or empty
+    $start_time = $row['start_time'] ?: '00:00:00';
+    $end_time   = $row['end_time'] ?: '23:59:59';
 
-$booked = [];
+    $currentDate = strtotime($from_date);
+    $endDate = strtotime($to_date);
 
-while ($row = $result->fetch_assoc()) {
-    $from = $row['from_date'];
-    $to   = $row['to_date'];
+    while ($currentDate <= $endDate) {
+        $dateStr = date('Y-m-d', $currentDate);
 
-    // Handle invalid or empty to_date
-    if ($to === "0000-00-00" || empty($to)) {
-        $to = $from;
-    }
-
-    $start = new DateTime($from);
-    $end   = new DateTime($to);
-
-    while ($start <= $end) {
-        $day = $start->format("Y-m-d");
-
-        if (!isset($booked[$day])) {
-            $booked[$day] = 0;
+        // Merge if already exists
+        $found = false;
+        foreach($bookedDates as &$d) {
+            if($d['date'] === $dateStr){
+                $d['booked_hours'][] = ['start'=>$start_time,'end'=>$end_time];
+                $found = true;
+                break;
+            }
+        }
+        if(!$found){
+            $bookedDates[] = [
+                'date' => $dateStr,
+                'booked_hours' => [['start'=>$start_time,'end'=>$end_time]]
+            ];
         }
 
-        $booked[$day] += (int)$row['quantity'];
-        $start->modify("+1 day");
+        $currentDate = strtotime('+1 day', $currentDate);
     }
 }
 
-// 3. Return only the dates that are FULLY BOOKED
-$fullyBookedDates = [];
-foreach ($booked as $date => $count) {
-    if ($count >= $totalQuantity) {
-        $fullyBookedDates[] = $date;
-    }
-}
-
-echo json_encode($fullyBookedDates);
+echo json_encode($bookedDates);
+?>
