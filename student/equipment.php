@@ -28,9 +28,12 @@ function getEquipment($conn, $search = null) {
     while ($row = $equipmentResult->fetch_assoc()) {
         $equipmentId = (int)$row['id'];
 
-        // Sum all approved bookings for this equipment
+        // ✅ Sum all Approved + Pending bookings for this equipment
         $stmtBooked = $conn->prepare(
-            "SELECT SUM(quantity) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status='Approved'"
+            "SELECT SUM(quantity) as total_booked 
+             FROM equipment_bookings 
+             WHERE equipment_id = ? 
+               AND status IN ('Approved','Pending')"
         );
         $stmtBooked->bind_param("i", $equipmentId);
         $stmtBooked->execute();
@@ -40,7 +43,7 @@ function getEquipment($conn, $search = null) {
             $bookedQty = (int)$resBooked->fetch_assoc()['total_booked'];
         }
 
-        // Calculate available quantity
+        // ✅ Calculate available quantity
         $row['available'] = max(0, (int)$row['quantity'] - $bookedQty);
 
         $equipmentList[] = $row;
@@ -48,6 +51,7 @@ function getEquipment($conn, $search = null) {
 
     return $equipmentList;
 }
+
 
 $searchTerm = $_GET['search'] ?? '';
 $equipmentList = getEquipment($conn, $searchTerm);
@@ -297,7 +301,8 @@ $equipmentList = getEquipment($conn, $searchTerm);
 </div>
 
 <script>
-let bookedDatesArray = []; // Will be filled from backend
+let bookedDatesArray = []; // Will hold [{date, status}, ...]
+
 let currentMonth, currentYear;
 let today = new Date();
 const startMonth = today.getMonth();
@@ -310,8 +315,15 @@ maxDate.setDate(today.getDate() + 14);
 fetch("get_booked_dates.php")
   .then(res => res.json())
   .then(data => {
-    bookedDatesArray = data;
-    // optional: console.log(bookedDatesArray); // check in console
+    // Flatten data into { date, status }
+    bookedDatesArray = [];
+    data.forEach(entry => {
+      bookedDatesArray.push({
+        date: entry.date,
+        status: entry.status || "Approved" // fallback if missing
+      });
+    });
+    // console.log(bookedDatesArray);
   })
   .catch(err => console.error("Error fetching booked dates:", err));
 
@@ -346,7 +358,8 @@ function renderCalendar() {
     const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
     const thisDate = new Date(currentYear, currentMonth, day);
 
-    const isBooked = bookedDatesArray.includes(dateStr);
+    // 🔹 Find booking info for this date
+    const bookedEntry = bookedDatesArray.find(b => b.date === dateStr);
     const isPast = thisDate < new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const isBeyondLimit = thisDate > maxDate;
 
@@ -355,8 +368,12 @@ function renderCalendar() {
 
     if (isPast || isBeyondLimit) {
       dayDiv.className = "py-2 rounded-lg text-center text-gray-300 cursor-not-allowed";
-    } else if (isBooked) {
-      dayDiv.className = "py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed";
+    } else if (bookedEntry) {
+      if (bookedEntry.status === "Pending") {
+        dayDiv.className = "py-2 rounded-lg text-center bg-yellow-400 text-white cursor-not-allowed"; // Pending
+      } else {
+        dayDiv.className = "py-2 rounded-lg text-center bg-red-500 text-white cursor-not-allowed"; // Approved
+      }
     } else {
       dayDiv.className = "py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
       dayDiv.addEventListener('click', () => {
@@ -372,7 +389,6 @@ function renderCalendar() {
     grid.appendChild(dayDiv);
   }
 }
-
 function prevMonth() {
   if(currentYear > startYear || (currentYear === startYear && currentMonth > startMonth)){
     currentMonth--;
@@ -590,21 +606,14 @@ saveBookingBtn.addEventListener("click", () => {
   })
   .then(res => res.json())
   .then(data => {
-if (data.success) {
-  Swal.fire({
-    icon: "success",
-    title: "Booking saved!",
-    text: data.message, // 👈 now coming from PHP
-    timer: 3000,
-    showConfirmButton: false
-  });
-  bookingModalEl.classList.add("hidden");
-  setTimeout(() => location.reload(), 3100);
-} else {
-  Swal.fire("Error", data.message || "Failed to save booking.", "error");
-}
-
-
+    if (data.success) {
+      Swal.fire({
+        icon: "success",
+        title: "Booking saved!",
+        text: "Wait for the admin approval, it takes 1-3 days within business hours.",
+        timer: 3000,
+        showConfirmButton: false
+      });
 
       bookingModalEl.classList.add("hidden");
       bookingModalEl.classList.remove("flex");
