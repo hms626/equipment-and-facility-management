@@ -162,7 +162,8 @@ $result = getFacilities($conn, $searchTerm);
 
 <!-- Booking Modal -->
 <div id="bookingModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
-  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
+  <!-- Outer wrapper ensures scroll on small screens -->
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg max-h-[90vh] overflow-y-auto p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
 
     <!-- Drag Handle -->
     <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
@@ -178,19 +179,21 @@ $result = getFacilities($conn, $searchTerm);
 
     <input type="hidden" id="facilityId">
 
+    <!-- From Date -->
     <label class="block font-medium mb-1">From Date</label>
     <input type="text" id="fromDate" readonly 
            class="w-full border px-3 py-2 rounded-lg mb-4 cursor-pointer"
            placeholder="Select a booking date">
 
+    <!-- Booking Type -->
     <label class="block font-medium mb-1">Booking Type</label>
     <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-4">
-      <option value="">Select Type</option>
-      <option value="single">Within the Day</option>
-      <option value="range">Multiple Days</option>
+      <option value="single" selected>Within the Day</option>
+      <!-- <option value="range">Multiple Days</option> -->
     </select>
 
-    <div id="timeGroup" class="hidden mb-4">
+    <!-- Time Group -->
+    <div id="timeGroup" class="mb-4">
       <label class="block font-medium mb-1">Start Time</label>
       <input type="time" id="startTime" class="w-full border px-3 py-2 rounded-lg mb-2">
 
@@ -198,20 +201,36 @@ $result = getFacilities($conn, $searchTerm);
       <input type="time" id="endTime" class="w-full border px-3 py-2 rounded-lg">
     </div>
 
-    <div id="dateReturnGroup" class="mb-4">
+    <!-- To Date -->
+    <div id="dateReturnGroup" class="hidden mb-4">
       <label class="block font-medium mb-1">To Date</label>
       <input type="date" id="toDate" class="w-full border px-3 py-2 rounded-lg">
     </div>
 
+    <!-- Purpose -->
     <label class="block font-medium mb-1">Purpose / Reason</label>
     <textarea id="purpose" class="w-full border px-3 py-2 rounded-lg mb-4" rows="3" placeholder="Enter purpose..."></textarea>
 
-    <div class="flex justify-end gap-3">
+    <!-- Faculty Select -->
+    <label class="block font-medium mb-1">Select Faculty for Approval</label>
+    <select id="facultyId" class="w-full border px-3 py-2 rounded-lg mb-4">
+      <option value="">-- Select Faculty --</option>
+      <?php
+        $facultyRes = $conn->query("SELECT id, fname, lname FROM users WHERE role='faculty'");
+        while($f = $facultyRes->fetch_assoc()):
+      ?>
+        <option value="<?= $f['id'] ?>"><?= htmlspecialchars($f['fname']." ".$f['lname']) ?></option>
+      <?php endwhile; ?>
+    </select>
+
+    <!-- Action Buttons -->
+    <div class="flex justify-end gap-3 sticky bottom-0 bg-white pt-3">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 rounded-lg">Cancel</button>
       <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">Submit</button>
     </div>
   </div>
 </div>
+
 
     <!-- Calendar inside modal -->
     <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
@@ -316,12 +335,13 @@ document.querySelectorAll('.bookNowBtn').forEach(btn => {
         // Reset fields
         fromDateInput.value = '';
         returnDateInput.value = '';
-        bookingTypeSelect.value = '';
-        timeGroup.classList.add('hidden');
+        bookingTypeSelect.value = 'single'; // 👈 default to Within the Day
+        timeGroup.classList.remove('hidden'); // 👈 show time by default
         dateReturnGroup.classList.add('hidden');
         document.getElementById('startTime').value = '';
         document.getElementById('endTime').value = '';
         purposeInput.value = '';
+        document.getElementById('facultyId').value = ''; // reset faculty select
 
         await fetchBookedDatesForFacility(facilityId);
 
@@ -329,6 +349,7 @@ document.querySelectorAll('.bookNowBtn').forEach(btn => {
         bookingModalEl.classList.add('flex');
     });
 });
+
 
 // Close Booking Modal
 document.getElementById('closeModal').addEventListener('click', () => {
@@ -497,62 +518,77 @@ bookingTypeSelect.addEventListener('change', function(){
 // Save Booking
 // =====================
 saveBookingBtn.addEventListener("click", () => {
-    const type = bookingTypeSelect.value;
     const facility_id = document.getElementById("facilityId").value;
     const purpose = purposeInput.value.trim();
+    const faculty_id = document.getElementById("facultyId").value; // ✅ faculty required
+    const from_date = fromDateInput.value;
+    const start_time = document.getElementById("startTime").value;
+    const end_time = document.getElementById("endTime").value;
 
-    if(!facility_id) return Swal.fire("Error","Missing facility id.","error");
-    if(!type) return Swal.fire("Hold up","Please select a booking type.","warning");
-    if(!purpose) return Swal.fire("Hold up","Please enter the purpose.","warning");
+    if (!facility_id) return Swal.fire("Error","Missing facility id.","error");
+    if (!purpose) return Swal.fire("Hold up","Please enter the purpose.","warning");
+    if (!faculty_id) return Swal.fire("Hold up","Please select a faculty for approval.","warning");
+    if (!from_date) return Swal.fire("Incomplete","Please select booking date.","warning");
+    if (!start_time || !end_time) return Swal.fire("Incomplete","Please select start and end time.","warning");
 
-    let payload = { facility_id, type, purpose };
+    // Calculate hours
+    const start = new Date(`1970-01-01T${start_time}:00`);
+    const end = new Date(`1970-01-01T${end_time}:00`);
+    const diffHrs = (end - start) / (1000 * 60 * 60);
 
-    if(type==='single'){
-        payload.from_date = fromDateInput.value;
-        payload.start_time = document.getElementById("startTime").value;
-        payload.end_time = document.getElementById("endTime").value;
+    if (diffHrs <= 0) return Swal.fire("Invalid","End time must be after start time.","error");
+    if (diffHrs > 4) return Swal.fire("Invalid","Maximum booking is 4 hours per request.","error");
 
-        if(!payload.from_date) return Swal.fire("Incomplete","Please select booking date.","warning");
-        if(!payload.start_time || !payload.end_time) return Swal.fire("Incomplete","Please select start and end time.","warning");
+    // ✅ Check existing bookings for that date
+    const existing = bookedDatesArray.find(b => b.date === from_date);
+    if (existing) {
+        let totalHours = 0;
+        existing.booked_hours.forEach(slot => {
+            const s = new Date(`1970-01-01T${slot.start}`);
+            const e = new Date(`1970-01-01T${slot.end}`);
+            totalHours += (e - s) / (1000 * 60 * 60);
+        });
 
-        const start = new Date(`1970-01-01T${payload.start_time}:00`);
-        const end = new Date(`1970-01-01T${payload.end_time}:00`);
-        const diffHrs = (end - start)/(1000*60*60);
-
-        if(diffHrs<=0) return Swal.fire("Invalid","End time must be after start time.","error");
-        if(diffHrs>8) return Swal.fire("Invalid","Maximum booking is 8 hours.","error");
-    } else if(type==='range'){
-        payload.from_date = fromDateInput.value;
-        payload.to = returnDateInput.value;
-
-        if(!payload.from_date || !payload.to) return Swal.fire("Incomplete","Select start and end dates.","warning");
-
-        if(payload.to<payload.from_date) return Swal.fire("Invalid dates","Return date cannot be earlier.","error");
-
-        const fromDate = new Date(payload.from_date);
-        const toDate = new Date(payload.to);
-        const diffDays = (toDate-fromDate)/(1000*60*60*24)+1;
-        if(diffDays>3) return Swal.fire("Limit Exceeded","You can only book up to 3 consecutive days.","error");
+        // Facility-wide cap (8 hrs max)
+        if (totalHours + diffHrs > 8) {
+            return Swal.fire("Limit Reached","This day already has bookings totaling 8 hours. No more slots available.","error");
+        }
     }
 
-    fetch("functions/save_facility.php",{
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
+    // ✅ Build payload
+    const payload = {
+        facility_id,
+        faculty_id,
+        type: "single", // always single
+        purpose,
+        from_date,
+        start_time,
+        end_time
+    };
+
+    // Send request
+    fetch("functions/save_facility.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
-    }).then(res=>res.json())
-    .then(data=>{
-        if(data.success){
-            Swal.fire({icon:"success",title:"Booking saved!",timer:1400,showConfirmButton:false});
-            bookingModalEl.classList.add("hidden");
-            setTimeout(()=>location.reload(),1500);
-        }else{
-            Swal.fire("Error",data.message||"Failed to save booking.","error");
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            Swal.fire("Success", data.message, "success");
+            bookingModalEl.classList.add("hidden"); // fixed reference
+            fetchBookedDatesForFacility(facility_id); // refresh calendar
+        } else {
+            Swal.fire("Error", data.message, "error");
         }
-    }).catch(err=>{
+    })
+    .catch(err => {
         console.error(err);
-        Swal.fire("Error","Request failed. Please try again.","error");
+        Swal.fire("Error", "Something went wrong.", "error");
     });
 });
+
+
 </script>
 
 

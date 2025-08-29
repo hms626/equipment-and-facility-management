@@ -16,77 +16,101 @@ $data = json_decode(file_get_contents("php://input"), true);
 
 // Sanitize inputs
 $facility_id = isset($data['facility_id']) ? intval($data['facility_id']) : 0;
-$type        = $data['type'] ?? '';
+$faculty_id  = isset($data['faculty_id']) ? intval($data['faculty_id']) : 0;
 $purpose     = trim($data['purpose'] ?? '');
-$status      = "Pending";
-$faculty_approved = "no"; // ADDED
+$from_date   = $data['from_date'] ?? '';
+$start_time  = $data['start_time'] ?? '';
+$end_time    = $data['end_time'] ?? '';
 
-if (!$facility_id || !$type) {
-    echo json_encode(['success' => false, 'message' => 'Missing facility ID or booking type']);
+$status           = "Pending";
+$faculty_approved = "no"; // default
+
+if (!$facility_id || !$from_date || !$start_time || !$end_time) {
+    echo json_encode(['success' => false, 'message' => 'Missing required fields']);
     exit;
 }
 
 try {
-    if ($type === 'single') {
-        $from_date  = $data['from_date'] ?? '';
-        $start_time = $data['start_time'] ?? '';
-        $end_time   = $data['end_time'] ?? '';
+    // Ensure end is after start
+    $diffHrs = (strtotime($end_time) - strtotime($start_time)) / 3600;
+    if ($diffHrs <= 0) throw new Exception("End time must be after start time");
+    if ($diffHrs > 4) throw new Exception("You can only book up to 4 hours at a time.");
 
-        if (!$from_date) throw new Exception('Booking date is required');
-        if (!$start_time || !$end_time) throw new Exception('Start and end time are required');
+    // --- 1. Check total booked hours for this date (all users) ---
+    $sqlDay = "SELECT start_time, end_time 
+               FROM facility_bookings 
+               WHERE facility_id = ? AND from_date = ? AND status='Approved'";
+    $stmtDay = $conn->prepare($sqlDay);
+    $stmtDay->bind_param("is", $facility_id, $from_date);
+    $stmtDay->execute();
+    $resDay = $stmtDay->get_result();
 
-        // Check for overlapping bookings
-        $sql = "SELECT start_time, end_time 
-                FROM facility_bookings 
-                WHERE facility_id = ? AND from_date = ? AND status='Approved'";
-        $stmtCheck = $conn->prepare($sql);
-        $stmtCheck->bind_param("is", $facility_id, $from_date);
-        $stmtCheck->execute();
-        $res = $stmtCheck->get_result();
-        while ($row = $res->fetch_assoc()) {
-            if (!(strtotime($end_time) <= strtotime($row['start_time']) || strtotime($start_time) >= strtotime($row['end_time']))) {
-                throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
-            }
+    $totalDayHours = $diffHrs;
+    while ($row = $resDay->fetch_assoc()) {
+        $s = strtotime($row['start_time']);
+        $e = strtotime($row['end_time']);
+        $totalDayHours += ($e - $s) / 3600;
+
+        // Overlap check
+        if (!(strtotime($end_time) <= $s || strtotime($start_time) >= $e)) {
+            throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
         }
-
-        // Save booking
-        $stmt = $conn->prepare("
-            INSERT INTO facility_bookings 
-                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->bind_param("iisssssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status, $faculty_approved);
-
-    } elseif ($type === 'range') {
-        $from = $data['from_date'] ?? '';
-        $to   = $data['to'] ?? '';
-        if (!$from || !$to) throw new Exception('Both start and end dates are required');
-
-        $start = new DateTime($from);
-        $end   = new DateTime($to);
-        if ($end < $start) throw new Exception('End date cannot be before start date');
-
-        $stmt = $conn->prepare("
-            INSERT INTO facility_bookings 
-                (user_id, facility_id, from_date, to_date, purpose, status, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->bind_param("iisssss", $user_id, $facility_id, $from, $to, $purpose, $status, $faculty_approved);
-
-    } else {
-        throw new Exception('Invalid booking type');
     }
+    if ($totalDayHours > 8) {
+        throw new Exception("This day already has bookings totaling 8 hours. No more slots available.");
+    }
+
+    // --- 2. Check this user's booked hours for the same date ---
+    $sqlUser = "SELECT start_time, end_time 
+                FROM facility_bookings 
+                WHERE facility_id = ? AND from_date = ? AND user_id = ? AND status='Approved'";
+    $stmtUser = $conn->prepare($sqlUser);
+    $stmtUser->bind_param("isi", $facility_id, $from_date, $user_id);
+    $stmtUser->execute();
+    $resUser = $stmtUser->get_result();
+
+    $userDayHours = $diffHrs;
+    while ($row = $resUser->fetch_assoc()) {
+        $s = strtotime($row['start_time']);
+        $e = strtotime($row['end_time']);
+        $userDayHours += ($e - $s) / 3600;
+    }
+    if ($userDayHours > 4) {
+        throw new Exception("You can only book up to 4 hours in a single day.");
+    }
+
+    // --- Save booking (if checks passed) ---
+    $stmt = $conn->prepare("
+        INSERT INTO facility_bookings 
+            (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    $stmt->bind_param(
+        "iiisssssss",
+        $user_id,
+        $facility_id,
+        $faculty_id,
+        $from_date,
+        $from_date,
+        $start_time,
+        $end_time,
+        $purpose,
+        $status,
+        $faculty_approved
+    );
 
     if ($stmt->execute()) {
         echo json_encode([
             'success' => true,
-            'message' => 'Booking submitted! Our team will review it within 24 hours.'
+            'message' => 'Booking submitted! Please wait for approval (1-3 business days).'
         ]);
     } else {
         echo json_encode(['success' => false, 'message' => $stmt->error]);
     }
 
     $stmt->close();
+    $stmtDay->close();
+    $stmtUser->close();
 
 } catch (Exception $e) {
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
