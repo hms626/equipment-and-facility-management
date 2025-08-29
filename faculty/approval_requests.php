@@ -179,15 +179,29 @@ function showActionButtons($status, $facultyApproved) {
             </td>
             <td class="p-3">
               <?php if (showActionButtons($status, $facultyApproved)): ?>
-                <button onclick="confirmApprove(<?= (int)$row['booking_id'] ?>, '<?= $row['booking_type'] ?>')"
-                  class="px-3 py-1 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">Approve</button>
+                <div class="flex gap-2">
+                  <!-- Approve Icon Button -->
+                  <button onclick="confirmApprove(<?= (int)$row['booking_id'] ?>, '<?= $row['booking_type'] ?>')"
+                    class="p-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition shadow-sm hover:shadow-md"
+                    title="Approve">
+                    <i data-lucide="check-circle" class="w-5 h-5"></i>
+                  </button>
 
-                <button onclick="confirmReject(<?= (int)$row['booking_id'] ?>, '<?= $row['booking_type'] ?>')"
-                  class="px-3 py-1 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 ml-1">Reject</button>
+                  <!-- Reject Icon Button -->
+                  <button onclick="confirmReject(<?= (int)$row['booking_id'] ?>, '<?= $row['booking_type'] ?>')"
+                    class="p-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition shadow-sm hover:shadow-md"
+                    title="Reject">
+                    <i data-lucide="x-circle" class="w-5 h-5"></i>
+                  </button>
+                </div>
               <?php elseif (strtolower(trim((string)$status)) === 'pending' && strtolower(trim((string)$facultyApproved)) === 'yes'): ?>
-                <span class="text-yellow-600 text-sm italic">Waiting for admin approval...</span>
+                <span class="text-yellow-600 text-sm italic flex items-center gap-1">
+                  <i data-lucide="clock" class="w-4 h-4"></i>
+                  Waiting for admin approval...
+                </span>
               <?php elseif (strtolower(trim((string)$status)) === 'rejected'): ?>
-                <span class="text-red-600 text-sm italic">
+                <span class="text-red-600 text-sm italic flex items-center gap-1">
+                  <i data-lucide="ban" class="w-4 h-4"></i>
                   Rejected (<?= htmlspecialchars($row['rejection_reason'] ?? 'No reason') ?>)
                 </span>
               <?php else: ?>
@@ -215,6 +229,7 @@ function showActionButtons($status, $facultyApproved) {
   </div>
 
 </main>
+
 
 <script>
 function confirmApprove(bookingId, bookingType) {

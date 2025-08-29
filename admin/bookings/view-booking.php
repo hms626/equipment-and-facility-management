@@ -84,7 +84,8 @@ if (!$booking) {
             <i data-lucide="file-text" class="w-6 h-6 sm:w-7 sm:h-7"></i>
             Booking Details
         </h1>
-        <a href="../booking.php" class="px-4 sm:px-5 py-2 bg-gray-600 text-white rounded-lg shadow hover:bg-gray-700 flex items-center gap-2 transition">
+        <a href="javascript:history.back()" 
+        class="px-4 sm:px-5 py-2 bg-gray-600 text-white rounded-lg shadow hover:bg-gray-700 flex items-center gap-2 transition">
             <i data-lucide="arrow-left" class="w-4 h-4 sm:w-5 sm:h-5"></i> Back
         </a>
     </div>

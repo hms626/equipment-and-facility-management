@@ -1,6 +1,6 @@
 <?php
 session_start();
-require '../db_connect.php';
+require '../../db_connect.php';
 
 // Redirect if not logged in
 if (!isset($_SESSION['username'])) {
@@ -11,7 +11,7 @@ if (!isset($_SESSION['username'])) {
 $today = new DateTime();
 
 // --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days) ---
-$tables = ['equipment_bookings', 'facility_bookings'];
+$tables = ['equipment_bookings']; // Only equipment
 foreach ($tables as $table) {
     $expiredStmt = $conn->prepare("
         SELECT b.id 
@@ -37,16 +37,15 @@ foreach ($tables as $table) {
 }
 
 // --- HANDLE MANUAL APPROVE/REJECT ---
-if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
+if (isset($_GET['action'], $_GET['id'])) {
     $id     = intval($_GET['id']);
-    $type   = $_GET['type'];       // Equipment or Facility
     $action = $_GET['action'];     // approve or reject
     $note   = isset($_GET['note']) ? trim($_GET['note']) : null;
 
-    $table = $type === 'Equipment' ? 'equipment_bookings' : 'facility_bookings';
+    $table = 'equipment_bookings'; // Only equipment
 
     $stmt = $conn->prepare("
-        SELECT b.created_at, u.role
+        SELECT b.created_at, u.role, b.faculty_approved
         FROM $table b
         JOIN users u ON b.user_id = u.id
         WHERE b.id = ?
@@ -62,27 +61,25 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
         $diffDays  = (int)$createdAt->diff($today)->days;
 
         $canApprove = false;
+
         if ($booking['role'] === 'faculty') {
             $canApprove = true;
         } elseif ($booking['role'] === 'student') {
-            if ($diffDays < 3) $canApprove = true;
+            if ($booking['faculty_approved'] === 'Yes' && $diffDays < 3) {
+                $canApprove = true;
+            }
         }
 
         if ($action === 'approve' && !$canApprove) {
             $_SESSION['alert'] = [
                 'type' => 'error',
-                'message' => 'Cannot approve: this request is too old.'
+                'message' => 'Cannot approve: Faculty approval required or request is too old.'
             ];
         } else {
             if ($action === 'approve') {
                 $status = 'Approved';
-                if ($type === 'Equipment') {
-                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, faculty_approved='Yes' WHERE id=?");
-                    $updateStmt->bind_param("si", $status, $id);
-                } else {
-                    $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
-                    $updateStmt->bind_param("si", $status, $id);
-                }
+                $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
+                $updateStmt->bind_param("si", $status, $id);
             } else {
                 $status = 'Rejected';
                 if (!$note) {
@@ -93,13 +90,8 @@ if (isset($_GET['action'], $_GET['id'], $_GET['type'])) {
                     header("Location: bookings.php");
                     exit();
                 }
-                if ($type === 'Equipment') {
-                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, faculty_approved='No', note=? WHERE id=?");
-                    $updateStmt->bind_param("ssi", $status, $note, $id);
-                } else {
-                    $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
-                    $updateStmt->bind_param("ssi", $status, $note, $id);
-                }
+                $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
+                $updateStmt->bind_param("ssi", $status, $note, $id);
             }
 
             $updateStmt->execute();
@@ -134,22 +126,6 @@ foreach ($statuses as $status) {
         JOIN users u ON b.user_id = u.id
         JOIN equipment e ON b.equipment_id = e.id
         WHERE b.status = '$status'
-
-        UNION ALL
-
-        SELECT b.id, 
-               CONCAT(
-                    u.fname, ' ',
-                    IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
-                    u.lname
-               ) AS requester,
-               u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, 
-               b.booked_date AS date, b.status, b.purpose, b.faculty_approved
-        FROM facility_bookings b
-        JOIN users u ON b.user_id = u.id
-        JOIN facilities f ON b.facility_id = f.id
-        WHERE b.status = '$status'
-
         ORDER BY date DESC
     ";
     $result = $conn->query($sql);
@@ -157,17 +133,11 @@ foreach ($statuses as $status) {
 }
 
 // --- PAGINATION ---
-$limit  = 5;
+$limit  = 10;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
 $offset = ($page - 1) * $limit;
 
-$countSql = "
-SELECT COUNT(*) AS total FROM (
-    SELECT id FROM equipment_bookings
-    UNION ALL
-    SELECT id FROM facility_bookings
-) AS all_bookings
-";
+$countSql = "SELECT COUNT(*) AS total FROM equipment_bookings";
 $countResult = $conn->query($countSql);
 $totalRows   = $countResult->fetch_assoc()['total'];
 $totalPages  = ceil($totalRows / $limit);
@@ -184,20 +154,6 @@ SELECT b.id,
 FROM equipment_bookings b
 JOIN users u ON b.user_id = u.id
 JOIN equipment e ON b.equipment_id = e.id
-
-UNION ALL
-
-SELECT b.id, 
-       CONCAT(
-            u.fname, ' ',
-            IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),
-            u.lname
-       ) AS requester,
-       u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, b.booked_date AS date, b.status, b.purpose, b.faculty_approved
-FROM facility_bookings b
-JOIN users u ON b.user_id = u.id
-JOIN facilities f ON b.facility_id = f.id
-
 ORDER BY date DESC
 LIMIT $limit OFFSET $offset
 ";
@@ -206,12 +162,14 @@ $result = $conn->query($sql);
 if (!$result) die("Query failed: " . $conn->error);
 ?>
 
+
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EFMS | Admin Bookings</title>
+<title>EFMS | Equipment Bookings</title>
 <link rel="icon" type="image/png" href="../assets/logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
@@ -225,7 +183,9 @@ if (!$result) die("Query failed: " . $conn->error);
 <?php include 'sidebar.php'; ?>
 
 <main class="flex-1 p-6">
-  <h1 class="text-2xl font-bold text-green-700 mb-4">Bookings</h1>
+  <div class="flex items-center justify-between mb-4">
+    <h1 class="text-2xl font-bold text-green-700">Equipment Bookings</h1>
+</div>
 
   <!-- Tabs -->
   <div class="flex space-x-3 mb-6">
@@ -248,7 +208,7 @@ if (!$result) die("Query failed: " . $conn->error);
             <th class="p-3 text-left">Requester</th>
             <th class="p-3 text-left">Role</th>
             <th class="p-3 text-left">Type</th>
-            <th class="p-3 text-left">Item/Facility</th>
+            <th class="p-3 text-left">Item</th>
             <th class="p-3 text-left">Purpose</th> 
             <th class="p-3 text-left">Date Booked</th>
             <th class="p-3 text-left">Booked Date</th>
@@ -295,51 +255,62 @@ if (!$result) die("Query failed: " . $conn->error);
               <td class="p-3"><?= htmlspecialchars(ucfirst($row['role'])) ?></td>
               <td class="p-3"><?= htmlspecialchars($row['type']) ?></td>
               <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
-              <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td> <!-- ✅ Display Purpose -->
+              <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
               <td class="p-3"><?= date("F j", strtotime($row['created_at'])) ?></td>
               <td class="p-3"><?= date("F j", strtotime($row['from_date'])) ?></td>
               <td class="p-3"><?= htmlspecialchars($row['faculty_approved']) ?></td>
               <td class="p-3">
                 <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
               </td>
-              <td class="p-3 flex flex-col justify-center gap-1 items-center">
-                <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
-                <div class="flex gap-2 mt-1">
-                  <?php if ($isPending): ?>
-                    <?php if ($row['role'] === 'faculty' || !$isExpiredStudent): ?>
-                      <!-- Approve -->
-                      <a href="?action=approve&id=<?= $row['id'] ?>&type=<?= $row['type'] ?>"
-                        onclick="approveToast(this); return false;"
-                        class="p-2 rounded text-white bg-green-500 hover:bg-green-600"
-                        title="Approve">
-                        <i data-lucide="check" class="w-4 h-4"></i>
-                      </a>
-                    <?php endif; ?>
-                    <!-- Reject -->
-                    <a href="?action=reject&id=<?= $row['id'] ?>&type=<?= $row['type'] ?>&note=PLACEHOLDER"
-                      onclick="rejectToast(this); return false;"
-                      class="p-2 rounded text-white bg-red-500 hover:bg-red-600"
-                      title="Reject">
-                      <i data-lucide="x" class="w-4 h-4"></i>
-                    </a>
-                  <?php else: ?>
-                    <!-- Disabled Approve/Reject -->
-                    <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
-                      <i data-lucide="check" class="w-4 h-4"></i>
-                    </a>
-                    <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
-                      <i data-lucide="x" class="w-4 h-4"></i>
-                    </a>
-                  <?php endif; ?>
+<td class="p-3 flex flex-col justify-center gap-1 items-center">
+  <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
+  <div class="flex gap-2 mt-1">
+    <?php if ($isPending): ?>
+      <?php
+        $needsFacultyApproval = (
+          $row['role'] === 'student' &&
+          $row['faculty_approved'] !== 'Yes'
+        );
+      ?>
 
-                  <!-- View -->
-                  <a href="functions/view-booking.php?id=<?= $row['id'] ?>&type=<?= $row['type'] ?>"
-                    class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                    title="View">
-                    <i data-lucide="eye" class="w-4 h-4"></i>
-                  </a>
-                </div>
-              </td>
+      <?php if ($needsFacultyApproval): ?>
+        <a href="#"
+          class="p-2 rounded text-white bg-gray-400 cursor-not-allowed"
+          title="Faculty approval required">
+          <i data-lucide="check" class="w-4 h-4"></i>
+        </a>
+      <?php elseif ($row['role'] === 'faculty' || !$isExpiredStudent): ?>
+        <a href="?action=approve&id=<?= $row['id'] ?>&type=Equipment"
+          onclick="approveToast(this); return false;"
+          class="p-2 rounded text-white bg-green-500 hover:bg-green-600"
+          title="Approve">
+          <i data-lucide="check" class="w-4 h-4"></i>
+        </a>
+      <?php endif; ?>
+
+      <a href="?action=reject&id=<?= $row['id'] ?>&type=Equipment&note=PLACEHOLDER"
+        onclick="rejectToast(this); return false;"
+        class="p-2 rounded text-white bg-red-500 hover:bg-red-600"
+        title="Reject">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </a>
+    <?php else: ?>
+      <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
+        <i data-lucide="check" class="w-4 h-4"></i>
+      </a>
+      <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </a>
+    <?php endif; ?>
+
+    <a href="view-booking.php?id=<?= $row['id'] ?>&type=Equipment"
+      class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+      title="View">
+      <i data-lucide="eye" class="w-4 h-4"></i>
+    </a>
+  </div>
+</td>
+
             </tr>
           <?php
             $counter++;
@@ -351,8 +322,7 @@ if (!$result) die("Query failed: " . $conn->error);
   </div>
 <?php endforeach; ?>
 
-
-  <!-- Pagination (global) -->
+  <!-- Pagination -->
   <div class="mt-4 flex justify-center items-center gap-4">
     <a href="?page=<?= max(1, $page-1) ?>" class="flex items-center px-3 py-1 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition">
       <i data-lucide="chevron-left" class="w-4 h-4 mr-1"></i> Prev
@@ -364,21 +334,20 @@ if (!$result) die("Query failed: " . $conn->error);
   </div>
 </main>
 
-
 <script>
 lucide.createIcons();
 
-    function showTab(tab) {
-      const statuses = ['pending', 'approved', 'rejected'];
-      statuses.forEach(s => {
-        document.getElementById('content-'+s).classList.add('hidden');
-        document.getElementById('tab-'+s).classList.remove('bg-green-700','text-white');
-        document.getElementById('tab-'+s).classList.add('bg-gray-200','text-gray-700');
-      });
-      document.getElementById('content-'+tab).classList.remove('hidden');
-      document.getElementById('tab-'+tab).classList.add('bg-green-700','text-white');
-      document.getElementById('tab-'+tab).classList.remove('bg-gray-200','text-gray-700');
-    }
+function showTab(tab) {
+  const statuses = ['pending', 'approved', 'rejected'];
+  statuses.forEach(s => {
+    document.getElementById('content-'+s).classList.add('hidden');
+    document.getElementById('tab-'+s).classList.remove('bg-green-700','text-white');
+    document.getElementById('tab-'+s).classList.add('bg-gray-200','text-gray-700');
+  });
+  document.getElementById('content-'+tab).classList.remove('hidden');
+  document.getElementById('tab-'+tab).classList.add('bg-green-700','text-white');
+  document.getElementById('tab-'+tab).classList.remove('bg-gray-200','text-gray-700');
+}
 
 // Approve Toast
 function approveToast(el) {
