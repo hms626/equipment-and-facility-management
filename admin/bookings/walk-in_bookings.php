@@ -19,25 +19,16 @@ $countResult = $conn->query($countSql);
 $totalRows   = $countResult->fetch_assoc()['total'];
 $totalPages  = ceil($totalRows / $limit);
 
-// Fetch paginated bookings
+// --- FETCH WALK-IN BOOKINGS WITH ITEM NAMES ---
 $sql = "
-    SELECT id,
-           role,
-           CONCAT(fname, ' ', IF(mname IS NOT NULL AND mname != '', CONCAT(LEFT(mname,1),'. '), ''), lname) AS requester,
-           department,
-           booking_type,
-           item_id,
-           purpose,
-           start_time,
-           end_time,
-           from_date,
-           to_date,
-           return_time,
-           status,
-           created_at
-    FROM walkin_bookings
-    WHERE status='Walk-in'
-    ORDER BY from_date DESC
+    SELECT w.*,
+           CONCAT(w.fname, ' ', IF(w.mname IS NOT NULL AND w.mname != '', CONCAT(LEFT(w.mname,1),'. '), ''), w.lname) AS requester,
+           COALESCE(e.name, f.name) AS item_name
+    FROM walkin_bookings w
+    LEFT JOIN equipment e ON w.item_id = e.id AND w.booking_type='Equipment'
+    LEFT JOIN facilities f ON w.item_id = f.id AND w.booking_type='Facility'
+    WHERE w.status='Walk-in'
+    ORDER BY w.from_date DESC
     LIMIT $limit OFFSET $offset
 ";
 $result = $conn->query($sql);
@@ -70,7 +61,6 @@ if (!$result) die("Query failed: " . $conn->error);
     </a>
   </div>
 
-
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg max-h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
@@ -93,46 +83,36 @@ if (!$result) die("Query failed: " . $conn->error);
         <?php
         $counter = 1;
         while ($row = $result->fetch_assoc()):
-            // Display dash if empty
-            $requester    = !empty($row['requester'])    ? htmlspecialchars($row['requester'])    : '-';
-            $role         = !empty($row['role'])         ? htmlspecialchars($row['role'])         : '-';
-            $department   = !empty($row['department'])   ? htmlspecialchars($row['department'])   : '-';
+            $requester    = !empty($row['requester']) ? htmlspecialchars($row['requester']) : '-';
+            $role         = !empty($row['role']) ? htmlspecialchars($row['role']) : '-';
+            $department   = !empty($row['department']) ? htmlspecialchars($row['department']) : '-';
             $booking_type = !empty($row['booking_type']) ? htmlspecialchars($row['booking_type']) : '-';
-            $item_id      = !empty($row['item_id'])      ? htmlspecialchars($row['item_id'])      : '-';
-            $purpose      = !empty($row['purpose'])      ? htmlspecialchars($row['purpose'])      : '-';
-            $from_date    = !empty($row['from_date'])    ? date("F j, Y", strtotime($row['from_date'])) : '-';
-            $to_date      = !empty($row['to_date'])      ? date("F j, Y", strtotime($row['to_date']))   : '-';
-            $start_time   = !empty($row['start_time'])   ? date("h:i A", strtotime($row['start_time'])) : '-';
-            $end_time     = !empty($row['end_time'])     ? date("h:i A", strtotime($row['end_time']))   : '-';
-            $status       = !empty($row['status'])       ? htmlspecialchars($row['status']) : '-';
+            $purpose      = !empty($row['purpose']) ? htmlspecialchars($row['purpose']) : '-';
+            $from_date    = !empty($row['from_date']) && $row['from_date']!=='0000-00-00' ? date("F j, Y", strtotime($row['from_date'])) : '-';
+            $to_date      = !empty($row['to_date']) && $row['to_date']!=='0000-00-00' ? date("F j, Y", strtotime($row['to_date'])) : '-';
+            $start_time   = !empty($row['start_time']) && $row['start_time']!=='00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-';
+            $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
+            $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
+            $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
         ?>
-  <tr class="hover:bg-gray-50">
+<tr class="hover:bg-gray-50">
   <td class="p-3 font-medium"><?= $counter ?></td>
   <td class="p-3"><?= $requester ?></td>
   <td class="p-3 capitalize"><?= $role ?></td>
   <td class="p-3"><?= $department ?></td>
   <td class="p-3"><?= $booking_type ?></td>
-  <td class="p-3"><?= $item_id ?></td>
+  <td class="p-3"><?= $item_name ?></td>
   <td class="p-3"><?= $purpose ?></td>
-  <td class="p-3">
-    <?= ($row['from_date'] && $row['from_date'] !== '0000-00-00') ? date("F j, Y", strtotime($row['from_date'])) : '-' ?>
-  </td>
-  <td class="p-3">
-    <?= ($row['to_date'] && $row['to_date'] !== '0000-00-00') ? date("F j, Y", strtotime($row['to_date'])) : '-' ?>
-  </td>
-  <td class="p-3">
-    <?= ($row['start_time'] && $row['start_time'] !== '00:00:00') ? date("h:i A", strtotime($row['start_time'])) : '-' ?>
-  </td>
-  <td class="p-3">
-    <?= ($row['end_time'] && $row['end_time'] !== '00:00:00') ? date("h:i A", strtotime($row['end_time'])) : '-' ?>
-  </td>
+  <td class="p-3"><?= $from_date ?></td>
+  <td class="p-3"><?= $to_date ?></td>
+  <td class="p-3"><?= $start_time ?></td>
+  <td class="p-3"><?= $end_time ?></td>
   <td class="p-3">
     <span class="px-3 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">
       <?= $status ?>
     </span>
   </td>
 </tr>
-
         <?php
         $counter++;
         endwhile;
