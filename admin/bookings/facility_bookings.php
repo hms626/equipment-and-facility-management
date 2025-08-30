@@ -14,7 +14,7 @@ $today = new DateTime();
 $tables = ['facility_bookings']; // Only facility
 foreach ($tables as $table) {
     $expiredStmt = $conn->prepare("
-        SELECT b.id 
+        SELECT b.id, u.id AS user_id, u.username
         FROM $table b
         JOIN users u ON b.user_id = u.id
         WHERE b.status='Pending' 
@@ -32,6 +32,26 @@ foreach ($tables as $table) {
         $updateStmt->bind_param("i", $row['id']);
         $updateStmt->execute();
         $updateStmt->close();
+
+        // --- Add log for auto-reject ---
+        $logStmt = $conn->prepare("
+            INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, NOW())
+        ");
+        $logAction = "Auto-Rejected facility booking ID " . $row['id'];
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+        $logStmt->bind_param(
+            "isssss",
+            $row['user_id'],           // requester who owns the booking
+            $row['username'],
+            'student',
+            $logAction,
+            $ip,
+            $ua
+        );
+        $logStmt->execute();
+        $logStmt->close();
     }
     $expiredStmt->close();
 }
@@ -45,7 +65,7 @@ if (isset($_GET['action'], $_GET['id'])) {
     $table = 'facility_bookings'; // Only facility
 
     $stmt = $conn->prepare("
-        SELECT b.created_at, u.role, b.faculty_approved
+        SELECT b.created_at, u.id AS user_id, u.username, u.role, b.faculty_approved
         FROM $table b
         JOIN users u ON b.user_id = u.id
         WHERE b.id = ?
@@ -97,6 +117,28 @@ if (isset($_GET['action'], $_GET['id'])) {
             $updateStmt->execute();
             $updateStmt->close();
 
+            // --- Add log for manual approve/reject ---
+            $logStmt = $conn->prepare("
+                INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $logAction = ($status === 'Approved') 
+                ? "Approved facility booking ID $id" 
+                : "Rejected facility booking ID $id" . ($note ? " (Reason: $note)" : "");
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+            $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+            $logStmt->bind_param(
+                "isssss",
+                $_SESSION['user_id'],   // user performing the action (admin/faculty)
+                $_SESSION['username'],
+                $_SESSION['role'],
+                $logAction,
+                $ip,
+                $ua
+            );
+            $logStmt->execute();
+            $logStmt->close();
+
             $_SESSION['alert'] = [
                 'type' => $action === 'approve' ? 'success' : 'error',
                 'message' => $action === 'approve' ? 'Booking approved successfully!' : 'Booking rejected!'
@@ -104,7 +146,7 @@ if (isset($_GET['action'], $_GET['id'])) {
         }
     }
 
-    header("Location: booking.php");
+    header("Location: facility_bookings.php");
     exit();
 }
 
@@ -153,6 +195,7 @@ LIMIT $limit OFFSET $offset
 $result = $conn->query($sql);
 if (!$result) die("Query failed: " . $conn->error);
 ?>
+
 
 <!DOCTYPE html>
 <html lang="en">

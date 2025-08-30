@@ -14,7 +14,7 @@ $today = new DateTime();
 $tables = ['equipment_bookings']; // Only equipment
 foreach ($tables as $table) {
     $expiredStmt = $conn->prepare("
-        SELECT b.id 
+        SELECT b.id, b.user_id
         FROM $table b
         JOIN users u ON b.user_id = u.id
         WHERE b.status='Pending' 
@@ -32,6 +32,26 @@ foreach ($tables as $table) {
         $updateStmt->bind_param("i", $row['id']);
         $updateStmt->execute();
         $updateStmt->close();
+
+        // --- LOG AUTO REJECT ---
+        $logStmt = $conn->prepare("
+            INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, NOW())
+        ");
+        $logAction = "Auto-rejected expired equipment booking ID " . $row['id'];
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+        $logStmt->bind_param(
+            "isssss",
+            $row['user_id'],
+            $_SESSION['username'],
+            $_SESSION['role'],
+            $logAction,
+            $ip,
+            $ua
+        );
+        $logStmt->execute();
+        $logStmt->close();
     }
     $expiredStmt->close();
 }
@@ -45,7 +65,7 @@ if (isset($_GET['action'], $_GET['id'])) {
     $table = 'equipment_bookings'; // Only equipment
 
     $stmt = $conn->prepare("
-        SELECT b.created_at, u.role, b.faculty_approved
+        SELECT b.created_at, u.role, b.faculty_approved, b.user_id
         FROM $table b
         JOIN users u ON b.user_id = u.id
         WHERE b.id = ?
@@ -97,6 +117,28 @@ if (isset($_GET['action'], $_GET['id'])) {
             $updateStmt->execute();
             $updateStmt->close();
 
+            // --- LOG MANUAL APPROVE/REJECT ---
+            $logStmt = $conn->prepare("
+                INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $logAction = ($status === 'Approved')
+                ? "Approved equipment booking ID $id"
+                : "Rejected equipment booking ID $id (Reason: $note)";
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+            $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+            $logStmt->bind_param(
+                "isssss",
+                $_SESSION['user_id'],
+                $_SESSION['username'],
+                $_SESSION['role'],
+                $logAction,
+                $ip,
+                $ua
+            );
+            $logStmt->execute();
+            $logStmt->close();
+
             $_SESSION['alert'] = [
                 'type' => $action === 'approve' ? 'success' : 'error',
                 'message' => $action === 'approve' ? 'Booking approved successfully!' : 'Booking rejected!'
@@ -104,7 +146,7 @@ if (isset($_GET['action'], $_GET['id'])) {
         }
     }
 
-    header("Location: booking.php");
+    header("Location: equipments_bookings.php");
     exit();
 }
 

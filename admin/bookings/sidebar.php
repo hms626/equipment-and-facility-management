@@ -22,7 +22,7 @@ $current_type = $_GET['type'] ?? null; // for booking type
                     'icon'  => 'calendar-days',
                     'label' => 'Bookings',
                     'submenu' => [
-                        'Walk-in'   => 'booking.php?type=walkin',
+                        'Walk-in'   => 'walk-in_bookings.php',
                         'Equipment' => 'equipment_bookings.php',
                         'Facility'  => 'facility_bookings.php',
                     ],
