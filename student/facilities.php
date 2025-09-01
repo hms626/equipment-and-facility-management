@@ -520,7 +520,7 @@ bookingTypeSelect.addEventListener('change', function(){
 saveBookingBtn.addEventListener("click", () => {
     const facility_id = document.getElementById("facilityId").value;
     const purpose = purposeInput.value.trim();
-    const faculty_id = document.getElementById("facultyId").value; // ✅ faculty required
+    const faculty_id = document.getElementById("facultyId").value; 
     const from_date = fromDateInput.value;
     const start_time = document.getElementById("startTime").value;
     const end_time = document.getElementById("endTime").value;
@@ -539,34 +539,22 @@ saveBookingBtn.addEventListener("click", () => {
     if (diffHrs <= 0) return Swal.fire("Invalid","End time must be after start time.","error");
     if (diffHrs > 4) return Swal.fire("Invalid","Maximum booking is 4 hours per request.","error");
 
-    // ✅ Check existing bookings for that date
-    const existing = bookedDatesArray.find(b => b.date === from_date);
-    if (existing) {
-        let totalHours = 0;
-        existing.booked_hours.forEach(slot => {
-            const s = new Date(`1970-01-01T${slot.start}`);
-            const e = new Date(`1970-01-01T${slot.end}`);
-            totalHours += (e - s) / (1000 * 60 * 60);
-        });
-
-        // Facility-wide cap (8 hrs max)
-        if (totalHours + diffHrs > 8) {
-            return Swal.fire("Limit Reached","This day already has bookings totaling 8 hours. No more slots available.","error");
-        }
-    }
-
-    // ✅ Build payload
+    // Build payload
     const payload = {
         facility_id,
         faculty_id,
-        type: "single", // always single
+        type: "single",
         purpose,
         from_date,
         start_time,
         end_time
     };
 
-    // Send request
+    // ✅ Turn button into processing state
+    const originalText = saveBookingBtn.innerHTML;
+    saveBookingBtn.disabled = true;
+    saveBookingBtn.innerHTML = 'Processing...';
+
     fetch("functions/save_facility.php", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -574,15 +562,23 @@ saveBookingBtn.addEventListener("click", () => {
     })
     .then(res => res.json())
     .then(data => {
+        // Restore button
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+
         if (data.success) {
             Swal.fire("Success", data.message, "success");
-            bookingModalEl.classList.add("hidden"); // fixed reference
-            fetchBookedDatesForFacility(facility_id); // refresh calendar
+            bookingModalEl.classList.add("hidden");
+            fetchBookedDatesForFacility(facility_id);
         } else {
             Swal.fire("Error", data.message, "error");
         }
     })
     .catch(err => {
+        // Restore button
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+
         console.error(err);
         Swal.fire("Error", "Something went wrong.", "error");
     });
