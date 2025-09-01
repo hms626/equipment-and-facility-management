@@ -124,55 +124,76 @@ function sendBookingEmail($email, $fullname, $itemName, $status, $note = null, $
     $statusColor = $status === 'Approved' ? '#16a34a' : '#dc2626';
     $noteHtml = ($status === 'Rejected' && $note) ? "<p><strong>Reason:</strong> {$note}</p>" : "";
 
-    try {
-        $mail = new PHPMailer(true);
-        $mail->isSMTP();
-        $mail->Host = 'smtp.gmail.com';
-        $mail->SMTPAuth = true;
-        $mail->Username = 'feuroosevelt.efms@gmail.com';
-        $mail->Password = 'hmma evqz itgx ofur';
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port = 587;
+try {
+    $mail = new PHPMailer(true);
+    $mail->isSMTP();
+    $mail->Host = 'smtp.gmail.com';
+    $mail->SMTPAuth = true;
+    $mail->Username = 'feuroosevelt.efms@gmail.com';
+    $mail->Password = 'hmma evqz itgx ofur';
+    $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+    $mail->Port = 587;
 
-        $mail->setFrom('feuroosevelt.efms@gmail.com','EFMS System');
-        $mail->addAddress($email, $fullname);
-        $mail->isHTML(true);
+    $mail->setFrom('feuroosevelt.efms@gmail.com','EFMS System');
+    $mail->addAddress($email, $fullname);
+    $mail->isHTML(true);
 
-        // Embed logo
-        $mail->AddEmbeddedImage($logoPath, 'logo_cid');
+    // Embed logo
+    $mail->AddEmbeddedImage($logoPath, 'logo_cid');
 
-        $mail->Subject = "Equipment Booking {$status}";
-        $mail->Body = "
-        <html>
-        <head>
+    $mail->Subject = "Equipment Booking {$status}";
+    $mail->Body = "
+    <html>
+    <head>
         <style>
-            body { font-family: 'Poppins', sans-serif; color: #333; line-height: 1.5; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f9fafb; }
-            .logo { text-align: center; margin-bottom: 20px; }
-            .logo img { width: 120px; height: auto; }
-            .title { font-size: 20px; font-weight: 700; color: {$statusColor}; margin-bottom: 10px; text-align: center; }
-            .content { font-size: 16px; }
+            body { font-family: 'Poppins', sans-serif; color: #333; margin: 0; padding: 0; background-color: #f4f4f4; }
+            .wrapper { width: 100%; padding: 20px; }
+            .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 0 10px rgba(0,0,0,0.05); }
+            .header { background-color: #16a34a; padding: 20px; text-align: center; color: #ffffff; }
+            .header img { width: 120px; height: auto; margin-bottom: 10px; }
+            .header h1 { margin: 0; font-size: 24px; }
+            .content { padding: 25px; font-size: 16px; line-height: 1.5; color: #333333; }
+            .content p { margin-bottom: 15px; }
             .highlight { font-weight: 600; color: {$statusColor}; }
-            .footer { margin-top: 30px; font-size: 14px; color: #6b7280; text-align: center; }
+            .booking-details { margin: 20px 0; border-collapse: collapse; width: 100%; }
+            .booking-details td { padding: 10px; border: 1px solid #e5e7eb; }
+            .booking-details tr:nth-child(odd) { background-color: #f9fafb; }
+            .footer { background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 13px; color: #6b7280; }
         </style>
-        </head>
-        <body>
+    </head>
+    <body>
+        <div class='wrapper'>
             <div class='container'>
-                <div class='logo'>
+                <div class='header'>
                     <img src='cid:logo_cid' alt='EFMS Logo'>
+                    <h1>Equipment Booking Update</h1>
                 </div>
-                <div class='title'>Equipment Booking Notification</div>
                 <div class='content'>
                     <p>Dear <strong>{$fullname}</strong>,</p>
                     <p>Your booking request for <strong>{$itemName}</strong> has been <span class='highlight'>{$status}</span>.</p>
                     {$noteHtml}
-                    <p>Please contact the administration if you have any questions.</p>
+                    <table class='booking-details'>
+                        <tr>
+                            <td><strong>Status</strong></td>
+                            <td>{$status}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Item</strong></td>
+                            <td>{$itemName}</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Quantity</strong></td>
+                            <td>{$quantity}</td>
+                        </tr>
+                    </table>
+                    <p>Thank you for using EFMS. This is an automated email, please do not reply.</p>
                 </div>
                 <div class='footer'>&copy; ".date('Y')." EFMS System. All rights reserved.</div>
             </div>
-        </body>
-        </html>
-        ";
+        </div>
+    </body>
+    </html>
+    ";
         $mail->send();
     } catch (Exception $e) {
         error_log("Email could not be sent: {$mail->ErrorInfo}");

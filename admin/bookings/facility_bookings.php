@@ -13,15 +13,17 @@ if (!isset($_SESSION['username'])) {
 }
 
 $today = new DateTime();
-$logoPath = 'logo.png'; // Ensure this file exists in the same folder
+$logoPath = 'logo.png'; // Ensure this file exists
 
 // --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days) ---
 $tables = ['facility_bookings'];
 foreach ($tables as $table) {
     $stmt = $conn->prepare("
-        SELECT b.id, b.user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname
+        SELECT b.id, b.user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname,
+               f.name AS facility_name, b.from_date, b.start_time, b.end_time
         FROM $table b
         JOIN users u ON b.user_id = u.id
+        JOIN facilities f ON b.facility_id = f.id
         WHERE b.status='Pending' AND u.role='student' AND b.created_at <= (NOW() - INTERVAL 3 DAY)
     ");
     $stmt->execute();
@@ -34,17 +36,30 @@ foreach ($tables as $table) {
         $update->execute();
         $update->close();
 
-        // Log auto-reject
-        $log = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
-        $logAction = "Auto-rejected facility booking ID " . $row['id'];
+        // Log action
+        $log = $conn->prepare("
+            INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, NOW())
+        ");
+        $actionText = "Auto-rejected facility booking ID " . $row['id'];
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
         $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
-        $log->bind_param("isssss", $row['user_id'], $row['fullname'], 'student', $logAction, $ip, $ua);
+        $log->bind_param("isssss", $row['user_id'], $row['fullname'], 'student', $actionText, $ip, $ua);
         $log->execute();
         $log->close();
 
         // Send email
-        sendBookingEmail($row['email'], $row['fullname'], 'Facility Booking', 'Rejected', 'Expired after 3 days', $logoPath);
+        sendBookingEmail(
+            $row['email'], 
+            $row['fullname'], 
+            $row['facility_name'], 
+            $row['from_date'], 
+            $row['start_time'], 
+            $row['end_time'], 
+            'Rejected', 
+            'Expired after 3 days', 
+            $logoPath
+        );
     }
     $stmt->close();
 }
@@ -56,9 +71,11 @@ if (isset($_GET['action'], $_GET['id'])) {
     $note = isset($_GET['note']) ? trim($_GET['note']) : null;
 
     $stmt = $conn->prepare("
-        SELECT b.created_at, u.id AS user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname, u.role, b.faculty_approved
+        SELECT b.created_at, u.id AS user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname, 
+               u.role, b.faculty_approved, f.name AS facility_name, b.from_date, b.start_time, b.end_time
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
+        JOIN facilities f ON b.facility_id = f.id
         WHERE b.id = ? LIMIT 1
     ");
     $stmt->bind_param("i", $id);
@@ -100,7 +117,10 @@ if (isset($_GET['action'], $_GET['id'])) {
             $update->close();
 
             // Log manual action
-            $log = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+            $log = $conn->prepare("
+                INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
+            ");
             $logAction = ($status === 'Approved')
                 ? "Approved facility booking ID $id"
                 : "Rejected facility booking ID $id" . ($note ? " (Reason: $note)" : "");
@@ -111,7 +131,17 @@ if (isset($_GET['action'], $_GET['id'])) {
             $log->close();
 
             // Send email
-            sendBookingEmail($booking['email'], $booking['fullname'], 'Facility Booking', $status, $note, $logoPath);
+            sendBookingEmail(
+                $booking['email'], 
+                $booking['fullname'], 
+                $booking['facility_name'], 
+                $booking['from_date'], 
+                $booking['start_time'], 
+                $booking['end_time'], 
+                $status, 
+                $note, 
+                $logoPath
+            );
 
             $_SESSION['alert'] = [
                 'type' => $action==='approve' ? 'success' : 'error',
@@ -125,9 +155,9 @@ if (isset($_GET['action'], $_GET['id'])) {
 }
 
 /**
- * Reusable function to send booking email with embedded logo
+ * Send booking email with facility name and date/time
  */
-function sendBookingEmail($email, $fullname, $itemName, $status, $note = null, $logoPath) {
+function sendBookingEmail($email, $fullname, $facilityName, $from_date, $start_time, $end_time, $status, $note = null, $logoPath) {
     $statusColor = $status === 'Approved' ? '#16a34a' : '#dc2626';
     $noteHtml = ($status === 'Rejected' && $note) ? "<p><strong>Reason:</strong> {$note}</p>" : "";
 
@@ -145,37 +175,48 @@ function sendBookingEmail($email, $fullname, $itemName, $status, $note = null, $
         $mail->addAddress($email, $fullname);
         $mail->isHTML(true);
 
-        // Embed logo
         $mail->AddEmbeddedImage($logoPath, 'logo_cid');
 
-        $mail->Subject = "{$itemName} Booking {$status}";
+        $mail->Subject = "Facility Booking {$status}";
         $mail->Body = "
         <html>
         <head>
-        <style>
-            body { font-family: 'Poppins', sans-serif; color: #333; line-height: 1.5; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f9fafb; }
-            .logo { text-align: center; margin-bottom: 20px; }
-            .logo img { width: 120px; height: auto; }
-            .title { font-size: 20px; font-weight: 700; color: {$statusColor}; margin-bottom: 10px; text-align: center; }
-            .content { font-size: 16px; }
-            .highlight { font-weight: 600; color: {$statusColor}; }
-            .footer { margin-top: 30px; font-size: 14px; color: #6b7280; text-align: center; }
-        </style>
+            <style>
+                body { font-family: 'Poppins', sans-serif; color: #333; margin: 0; padding: 0; background-color: #f4f4f4; }
+                .wrapper { width: 100%; padding: 20px; }
+                .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 0 10px rgba(0,0,0,0.05); }
+                .header { background-color: #16a34a; padding: 20px; text-align: center; color: #ffffff; }
+                .header img { width: 120px; height: auto; margin-bottom: 10px; }
+                .header h1 { margin: 0; font-size: 24px; }
+                .content { padding: 25px; font-size: 16px; line-height: 1.5; color: #333333; }
+                .content p { margin-bottom: 15px; }
+                .highlight { font-weight: 600; color: {$statusColor}; }
+                .booking-details { margin: 20px 0; border-collapse: collapse; width: 100%; }
+                .booking-details td { padding: 10px; border: 1px solid #e5e7eb; }
+                .booking-details tr:nth-child(odd) { background-color: #f9fafb; }
+                .footer { background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 13px; color: #6b7280; }
+            </style>
         </head>
         <body>
-            <div class='container'>
-                <div class='logo'>
-                    <img src='cid:logo_cid' alt='EFMS Logo'>
+            <div class='wrapper'>
+                <div class='container'>
+                    <div class='header'>
+                        <img src='cid:logo_cid' alt='EFMS Logo'>
+                        <h1>Facility Booking Update</h1>
+                    </div>
+                    <div class='content'>
+                        <p>Dear <strong>{$fullname}</strong>,</p>
+                        <p>Your booking request for <strong>{$facilityName}</strong> has been <span class='highlight'>{$status}</span>.</p>
+                        {$noteHtml}
+                        <table class='booking-details'>
+                            <tr><td><strong>Status</strong></td><td>{$status}</td></tr>
+                            <tr><td><strong>Facility</strong></td><td>{$facilityName}</td></tr>
+                            <tr><td><strong>Date</strong></td><td>{$from_date}</td></tr>
+                        </table>
+                        <p>Thank you for using EFMS. This is an automated email, please do not reply.</p>
+                    </div>
+                    <div class='footer'>&copy; ".date('Y')." EFMS System. All rights reserved.</div>
                 </div>
-                <div class='title'>Facility Booking Notification</div>
-                <div class='content'>
-                    <p>Dear <strong>{$fullname}</strong>,</p>
-                    <p>Your booking request for <strong>{$itemName}</strong> has been <span class='highlight'>{$status}</span>.</p>
-                    {$noteHtml}
-                    <p>Please contact the administration if you have any questions.</p>
-                </div>
-                <div class='footer'>&copy; ".date('Y')." EFMS System. All rights reserved.</div>
             </div>
         </body>
         </html>
@@ -280,7 +321,6 @@ if (!$result) die("Query failed: " . $conn->error);
             <th class="p-3 text-left">Purpose</th> 
             <th class="p-3 text-left">Date Booked</th>
             <th class="p-3 text-left">Booked Date</th>
-            <th class="p-3 text-left">Approved by Faculty</th>
             <th class="p-3 text-left">Status</th>
             <th class="p-3 text-center">Actions</th>
           </tr>
@@ -326,7 +366,6 @@ if (!$result) die("Query failed: " . $conn->error);
               <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
               <td class="p-3"><?= date("F j", strtotime($row['created_at'])) ?></td>
               <td class="p-3"><?= date("F j", strtotime($row['from_date'])) ?></td>
-              <td class="p-3"><?= htmlspecialchars($row['faculty_approved']) ?></td>
               <td class="p-3">
                 <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
               </td>
@@ -405,9 +444,8 @@ if (!$result) die("Query failed: " . $conn->error);
 <script>
 lucide.createIcons();
 
-function showTab(tab) {
-  const statuses = ['pending', 'approved', 'rejected'];
-  statuses.forEach(s => {
+function showTab(tab){
+  ['pending','approved','rejected'].forEach(s=>{
     document.getElementById('content-'+s).classList.add('hidden');
     document.getElementById('tab-'+s).classList.remove('bg-green-700','text-white');
     document.getElementById('tab-'+s).classList.add('bg-gray-200','text-gray-700');
@@ -417,55 +455,69 @@ function showTab(tab) {
   document.getElementById('tab-'+tab).classList.remove('bg-gray-200','text-gray-700');
 }
 
-// Approve Toast
-function approveToast(el) {
+// Approve with loading
+function approveToast(el){
   Swal.fire({
-      title: 'Are you sure?',
-      text: "You want to approve this booking?",
-      icon: 'question',
-      showCancelButton: true,
-      confirmButtonColor: '#16a34a',
-      cancelButtonColor: '#d33',
-      confirmButtonText: 'Yes, approve it!'
-  }).then((result) => {
-      if(result.isConfirmed){
-          window.location.href = el.href;
-      }
+    title:'Are you sure?',
+    text:"You want to approve this booking?",
+    icon:'question',
+    showCancelButton:true,
+    confirmButtonColor:'#16a34a',
+    cancelButtonColor:'#d33',
+    confirmButtonText:'Yes, approve it!'
+  }).then((result)=>{
+    if(result.isConfirmed){
+      Swal.fire({
+        title: 'Processing...',
+        html: 'Please wait while the booking is approved.',
+        allowOutsideClick: false,
+        didOpen: () => { Swal.showLoading(); }
+      });
+      setTimeout(()=>{ window.location = el.href; }, 500);
+    }
   });
 }
 
-// Reject Toast with Note
-function rejectToast(el) {
+// Reject with reason and loading
+function rejectToast(el){
   Swal.fire({
-      title: 'Reject Booking',
-      input: 'textarea',
-      inputLabel: 'Reason for rejection',
-      inputPlaceholder: 'Type your reason here...',
-      showCancelButton: true,
-      confirmButtonText: 'Reject',
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#6b7280',
-      inputValidator: (value) => {
-          if (!value) return 'You must enter a reason!';
-      }
-  }).then((result) => {
-      if(result.isConfirmed){
-          let href = el.href.replace("PLACEHOLDER", encodeURIComponent(result.value));
-          window.location.href = href;
-      }
+    title:'Reject Booking',
+    input:'textarea',
+    inputLabel:'Reason for rejection',
+    inputPlaceholder:'Type your reason here...',
+    showCancelButton:true,
+    confirmButtonText:'Reject',
+    confirmButtonColor:'#dc2626',
+    cancelButtonColor:'#6b7280',
+    inputValidator:(value)=>{
+      if(!value) return 'You must enter a reason!';
+    }
+  }).then((result)=>{
+    if(result.isConfirmed){
+      Swal.fire({
+        title: 'Processing...',
+        html: 'Please wait while the booking is rejected.',
+        allowOutsideClick: false,
+        didOpen: () => { Swal.showLoading(); }
+      });
+      setTimeout(()=>{
+        let href = el.href.replace("PLACEHOLDER", encodeURIComponent(result.value));
+        window.location = href;
+      }, 500);
+    }
   });
 }
 
-// Session toast
+// Session alert toast
 <?php if(isset($_SESSION['alert'])): ?>
 Swal.fire({
-    toast: true,
-    position: 'top-end',
-    icon: '<?= $_SESSION['alert']['type'] ?>',
-    title: '<?= $_SESSION['alert']['message'] ?>',
-    showConfirmButton: false,
-    timer: 3000,
-    timerProgressBar: true
+  toast: true,
+  position: 'top-end',
+  icon: '<?= $_SESSION['alert']['type'] ?>',
+  title: '<?= $_SESSION['alert']['message'] ?>',
+  showConfirmButton: false,
+  timer: 3000,
+  timerProgressBar: true
 });
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
