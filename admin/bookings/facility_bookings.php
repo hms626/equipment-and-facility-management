@@ -1,6 +1,10 @@
 <?php
 session_start();
 require '../../db_connect.php';
+require '../../vendor/autoload.php'; // PHPMailer
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
 
 // Redirect if not logged in
 if (!isset($_SESSION['username'])) {
@@ -9,67 +13,53 @@ if (!isset($_SESSION['username'])) {
 }
 
 $today = new DateTime();
+$logoPath = 'logo.png'; // Ensure this file exists in the same folder
 
 // --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days) ---
-$tables = ['facility_bookings']; // Only facility
+$tables = ['facility_bookings'];
 foreach ($tables as $table) {
-    $expiredStmt = $conn->prepare("
-        SELECT b.id, u.id AS user_id, u.username
+    $stmt = $conn->prepare("
+        SELECT b.id, b.user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname
         FROM $table b
         JOIN users u ON b.user_id = u.id
-        WHERE b.status='Pending' 
-          AND u.role='student' 
-          AND b.created_at <= (NOW() - INTERVAL 3 DAY)
+        WHERE b.status='Pending' AND u.role='student' AND b.created_at <= (NOW() - INTERVAL 3 DAY)
     ");
-    $expiredStmt->execute();
-    $expiredResult = $expiredStmt->get_result();
-    while ($row = $expiredResult->fetch_assoc()) {
-        $updateStmt = $conn->prepare("
-            UPDATE $table 
-            SET status='Rejected', note='Expired after 3 days' 
-            WHERE id=?
-        ");
-        $updateStmt->bind_param("i", $row['id']);
-        $updateStmt->execute();
-        $updateStmt->close();
+    $stmt->execute();
+    $result = $stmt->get_result();
 
-        // --- Add log for auto-reject ---
-        $logStmt = $conn->prepare("
-            INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, NOW())
-        ");
-        $logAction = "Auto-Rejected facility booking ID " . $row['id'];
+    while ($row = $result->fetch_assoc()) {
+        // Update status to Rejected
+        $update = $conn->prepare("UPDATE $table SET status='Rejected', note='Expired after 3 days' WHERE id=?");
+        $update->bind_param("i", $row['id']);
+        $update->execute();
+        $update->close();
+
+        // Log auto-reject
+        $log = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+        $logAction = "Auto-rejected facility booking ID " . $row['id'];
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
         $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
-        $logStmt->bind_param(
-            "isssss",
-            $row['user_id'],           // requester who owns the booking
-            $row['username'],
-            'student',
-            $logAction,
-            $ip,
-            $ua
-        );
-        $logStmt->execute();
-        $logStmt->close();
+        $log->bind_param("isssss", $row['user_id'], $row['fullname'], 'student', $logAction, $ip, $ua);
+        $log->execute();
+        $log->close();
+
+        // Send email
+        sendBookingEmail($row['email'], $row['fullname'], 'Facility Booking', 'Rejected', 'Expired after 3 days', $logoPath);
     }
-    $expiredStmt->close();
+    $stmt->close();
 }
 
-// --- HANDLE MANUAL APPROVE/REJECT ---
+// --- MANUAL APPROVE/REJECT ---
 if (isset($_GET['action'], $_GET['id'])) {
-    $id     = intval($_GET['id']);
-    $action = $_GET['action'];     // approve or reject
-    $note   = isset($_GET['note']) ? trim($_GET['note']) : null;
-
-    $table = 'facility_bookings'; // Only facility
+    $id = intval($_GET['id']);
+    $action = $_GET['action']; // approve or reject
+    $note = isset($_GET['note']) ? trim($_GET['note']) : null;
 
     $stmt = $conn->prepare("
-        SELECT b.created_at, u.id AS user_id, u.username, u.role, b.faculty_approved
-        FROM $table b
+        SELECT b.created_at, u.id AS user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname, u.role, b.faculty_approved
+        FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
-        WHERE b.id = ?
-        LIMIT 1
+        WHERE b.id = ? LIMIT 1
     ");
     $stmt->bind_param("i", $id);
     $stmt->execute();
@@ -78,76 +68,122 @@ if (isset($_GET['action'], $_GET['id'])) {
 
     if ($booking) {
         $createdAt = new DateTime($booking['created_at']);
-        $diffDays  = (int)$createdAt->diff($today)->days;
-
+        $diffDays = (int)$createdAt->diff($today)->days;
         $canApprove = false;
 
         if ($booking['role'] === 'faculty') {
             $canApprove = true;
-        } elseif ($booking['role'] === 'student') {
-            if ($booking['faculty_approved'] === 'Yes' && $diffDays < 3) {
-                $canApprove = true;
-            }
+        } elseif ($booking['role'] === 'student' && $booking['faculty_approved'] === 'Yes' && $diffDays < 3) {
+            $canApprove = true;
         }
 
         if ($action === 'approve' && !$canApprove) {
-            $_SESSION['alert'] = [
-                'type' => 'error',
-                'message' => 'Cannot approve: Faculty approval required or request is too old.'
-            ];
+            $_SESSION['alert'] = ['type'=>'error', 'message'=>'Cannot approve: Faculty approval required or request is too old.'];
         } else {
-            if ($action === 'approve') {
-                $status = 'Approved';
-                $updateStmt = $conn->prepare("UPDATE $table SET status=? WHERE id=?");
-                $updateStmt->bind_param("si", $status, $id);
-            } else {
-                $status = 'Rejected';
-                if (!$note) {
-                    $_SESSION['alert'] = [
-                        'type' => 'error',
-                        'message' => 'Rejection reason required!'
-                    ];
-                    header("Location: bookings.php");
-                    exit();
-                }
-                $updateStmt = $conn->prepare("UPDATE $table SET status=?, note=? WHERE id=?");
-                $updateStmt->bind_param("ssi", $status, $note, $id);
+            $status = $action === 'approve' ? 'Approved' : 'Rejected';
+
+            if ($action === 'reject' && !$note) {
+                $_SESSION['alert'] = ['type'=>'error', 'message'=>'Rejection reason required!'];
+                header("Location: facility_bookings.php");
+                exit();
             }
 
-            $updateStmt->execute();
-            $updateStmt->close();
+            // Update booking
+            $update = $conn->prepare(
+                $action === 'approve'
+                ? "UPDATE facility_bookings SET status=? WHERE id=?"
+                : "UPDATE facility_bookings SET status=?, note=? WHERE id=?"
+            );
+            if ($action === 'approve') $update->bind_param("si", $status, $id);
+            else $update->bind_param("ssi", $status, $note, $id);
+            $update->execute();
+            $update->close();
 
-            // --- Add log for manual approve/reject ---
-            $logStmt = $conn->prepare("
-                INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, NOW())
-            ");
-            $logAction = ($status === 'Approved') 
-                ? "Approved facility booking ID $id" 
+            // Log manual action
+            $log = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+            $logAction = ($status === 'Approved')
+                ? "Approved facility booking ID $id"
                 : "Rejected facility booking ID $id" . ($note ? " (Reason: $note)" : "");
             $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
             $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
-            $logStmt->bind_param(
-                "isssss",
-                $_SESSION['user_id'],   // user performing the action (admin/faculty)
-                $_SESSION['username'],
-                $_SESSION['role'],
-                $logAction,
-                $ip,
-                $ua
-            );
-            $logStmt->execute();
-            $logStmt->close();
+            $log->bind_param("isssss", $_SESSION['user_id'], $_SESSION['username'], $_SESSION['role'], $logAction, $ip, $ua);
+            $log->execute();
+            $log->close();
+
+            // Send email
+            sendBookingEmail($booking['email'], $booking['fullname'], 'Facility Booking', $status, $note, $logoPath);
 
             $_SESSION['alert'] = [
-                'type' => $action === 'approve' ? 'success' : 'error',
-                'message' => $action === 'approve' ? 'Booking approved successfully!' : 'Booking rejected!'
+                'type' => $action==='approve' ? 'success' : 'error',
+                'message' => $action==='approve' ? 'Booking approved successfully!' : 'Booking rejected!'
             ];
         }
     }
 
     header("Location: facility_bookings.php");
     exit();
+}
+
+/**
+ * Reusable function to send booking email with embedded logo
+ */
+function sendBookingEmail($email, $fullname, $itemName, $status, $note = null, $logoPath) {
+    $statusColor = $status === 'Approved' ? '#16a34a' : '#dc2626';
+    $noteHtml = ($status === 'Rejected' && $note) ? "<p><strong>Reason:</strong> {$note}</p>" : "";
+
+    try {
+        $mail = new PHPMailer(true);
+        $mail->isSMTP();
+        $mail->Host = 'smtp.gmail.com';
+        $mail->SMTPAuth = true;
+        $mail->Username = 'feuroosevelt.efms@gmail.com';
+        $mail->Password = 'hmma evqz itgx ofur';
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port = 587;
+
+        $mail->setFrom('feuroosevelt.efms@gmail.com','EFMS System');
+        $mail->addAddress($email, $fullname);
+        $mail->isHTML(true);
+
+        // Embed logo
+        $mail->AddEmbeddedImage($logoPath, 'logo_cid');
+
+        $mail->Subject = "{$itemName} Booking {$status}";
+        $mail->Body = "
+        <html>
+        <head>
+        <style>
+            body { font-family: 'Poppins', sans-serif; color: #333; line-height: 1.5; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #f9fafb; }
+            .logo { text-align: center; margin-bottom: 20px; }
+            .logo img { width: 120px; height: auto; }
+            .title { font-size: 20px; font-weight: 700; color: {$statusColor}; margin-bottom: 10px; text-align: center; }
+            .content { font-size: 16px; }
+            .highlight { font-weight: 600; color: {$statusColor}; }
+            .footer { margin-top: 30px; font-size: 14px; color: #6b7280; text-align: center; }
+        </style>
+        </head>
+        <body>
+            <div class='container'>
+                <div class='logo'>
+                    <img src='cid:logo_cid' alt='EFMS Logo'>
+                </div>
+                <div class='title'>Facility Booking Notification</div>
+                <div class='content'>
+                    <p>Dear <strong>{$fullname}</strong>,</p>
+                    <p>Your booking request for <strong>{$itemName}</strong> has been <span class='highlight'>{$status}</span>.</p>
+                    {$noteHtml}
+                    <p>Please contact the administration if you have any questions.</p>
+                </div>
+                <div class='footer'>&copy; ".date('Y')." EFMS System. All rights reserved.</div>
+            </div>
+        </body>
+        </html>
+        ";
+        $mail->send();
+    } catch (Exception $e) {
+        error_log("Email could not be sent: {$mail->ErrorInfo}");
+    }
 }
 
 // --- FETCH BOOKINGS BY STATUS ---
@@ -195,7 +231,6 @@ LIMIT $limit OFFSET $offset
 $result = $conn->query($sql);
 if (!$result) die("Query failed: " . $conn->error);
 ?>
-
 
 <!DOCTYPE html>
 <html lang="en">
