@@ -1,0 +1,4 @@
+[01-Sep-2025 04:46:20 Europe/Berlin] PHP Fatal error:  Uncaught Error: Call to a member function bind_param() on bool in C:\xampp\htdocs\facility_management\student\functions\save_booking.php:106
+Stack trace:
+#0 {main}
+  thrown in C:\xampp\htdocs\facility_management\student\functions\save_booking.php on line 106

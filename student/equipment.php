@@ -253,7 +253,13 @@ $equipmentList = getEquipment($conn, $searchTerm);
     <!-- Actions -->
     <div class="flex justify-end gap-3 mt-2">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
-      <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Submit</button>
+<button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">
+  <span id="btnText">Submit</span>
+  <svg id="btnSpinner" class="hidden animate-spin h-5 w-5 ml-2 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+  </svg>
+</button>
     </div>
 
   </div>
@@ -530,7 +536,9 @@ bookingTypeSelect.addEventListener("change", function() {
 });
 
 // Save booking
-saveBookingBtn.addEventListener("click", () => {
+saveBookingBtn.addEventListener("click", (e) => {
+  e.preventDefault(); // ✅ prevent form refresh
+
   const type = bookingTypeSelect.value;
   const equipment_id = equipmentIdInput.value;
   const equipment_type = equipmentTypeInput.value.toLowerCase();
@@ -538,6 +546,7 @@ saveBookingBtn.addEventListener("click", () => {
   const quantity = parseInt(quantityInput.value);
   const available = parseInt(availableQuantityInput.value);
 
+  // --- Validation checks ---
   if (!equipment_id) {
     Swal.fire("Error", "Missing equipment id.", "error");
     return;
@@ -562,18 +571,19 @@ saveBookingBtn.addEventListener("click", () => {
   // Build payload
   let payload = { equipment_id, type, purpose, quantity };
 
-  // Require faculty only if advanced
+  // Faculty required for advanced type
   if (equipment_type === "advanced") {
     const faculty_id = facultyIdSelect.value;
     if (!faculty_id) {
       Swal.fire("Approval Needed", "Please select a faculty for approval.", "warning");
       return;
     }
-    payload.faculty_id = faculty_id; // only include if advanced
+    payload.faculty_id = faculty_id;
   }
 
+  // Date/time validation
   if (type === "single") {
-    payload.from = bookingDateInput.value;   // ✅ fixed: must send "from"
+    payload.from = bookingDateInput.value;
     payload.time = returnTimeInput.value;
     if (!payload.from || !payload.time) {
       Swal.fire("Incomplete", "Please select booking date and return time.", "warning");
@@ -599,33 +609,75 @@ saveBookingBtn.addEventListener("click", () => {
     }
   }
 
+  // --- UI: Disable button + show spinner ---
+  saveBookingBtn.disabled = true;
+  saveBookingBtn.innerHTML = `
+    <svg class="animate-spin h-5 w-5 mr-2 inline-block text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+    </svg>
+    Processing...
+  `;
+
+  // --- Send booking to backend ---
   fetch("functions/save_booking.php", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   })
-  .then(res => res.json())
-  .then(data => {
-    if (data.success) {
-      Swal.fire({
-        icon: "success",
-        title: "Booking saved!",
-        text: "Wait for the admin approval, it takes 1-3 days within business hours.",
-        timer: 3000,
-        showConfirmButton: false
-      });
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        Swal.fire({
+          icon: "success",
+          title: "Booking saved!",
+          text: "Wait for the admin approval, it takes 1-3 days within business hours.",
+          timer: 3000,
+          showConfirmButton: false
+        });
 
-      bookingModalEl.classList.add("hidden");
-      bookingModalEl.classList.remove("flex");
-      setTimeout(() => location.reload(), 1500);
-    } else {
-      Swal.fire("Error", data.message || "Failed to save booking.", "error");
-    }
-  })
-  .catch(err => {
-    console.error(err);
-    Swal.fire("Error", "Request failed. Please try again.", "error");
-  });
+        // Close modal
+        bookingModalEl.classList.add("hidden");
+        bookingModalEl.classList.remove("flex");
+
+        // ✅ Reset modal inputs
+        bookingDateInput.value = "";
+        returnTimeInput.value = "";
+        returnDateInput.value = "";
+        bookingTypeSelect.value = "";
+        purposeInput.value = "";
+        quantityInput.value = 1;
+        facultyIdSelect.value = "";
+        timeReturnGroup.classList.add("hidden");
+        dateReturnGroup.classList.add("hidden");
+
+        // ✅ Update availability on the fly (no refresh)
+        const card = document.querySelector(`[data-equipment-id="${equipment_id}"]`)
+          ?.closest(".bg-white");
+        if (card) {
+          const availSpan = card.querySelector("span");
+          if (availSpan) {
+            const newAvailable = available - quantity;
+            availSpan.textContent = `Available: ${newAvailable}`;
+            availSpan.className = "text-sm font-semibold px-2 py-1 rounded-full shadow " +
+              (newAvailable <= 0 ? "bg-red-100 text-red-800" :
+               newAvailable <= 2 ? "bg-yellow-100 text-yellow-800" :
+                                   "bg-green-100 text-green-800");
+          }
+        }
+      } else {
+        Swal.fire("Error", data.message || "Failed to save booking.", "error");
+      }
+    })
+    .catch(err => {
+      console.error(err);
+      Swal.fire("Error", "An unexpected error occurred.", "error");
+    })
+    .finally(() => {
+      // --- Restore button ---
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = "Submit";
+    });
 });
 
 // Quantity input: prevent exceeding available stock

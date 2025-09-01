@@ -2,7 +2,7 @@
 session_start();
 require '../db_connect.php';
 
-// Redirect if not logged in or not a faculty
+// Redirect if not logged in or not admin
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     header("Location: ../login.php");
     exit();
@@ -21,8 +21,8 @@ if (!isset($_SESSION['fname'])) {
     $stmt->close();
 }
 
-// Fetch user ID, fullname, and email
-$stmt = $conn->prepare("SELECT id, fullname, email FROM users WHERE username = ? LIMIT 1");
+// Fetch user ID, fullname, email
+$stmt = $conn->prepare("SELECT id, CONCAT(fname, ' ', mname, ' ', lname) AS fullname, email FROM users WHERE username = ? LIMIT 1");
 $stmt->bind_param("s", $username);
 $stmt->execute();
 $stmt->bind_result($user_id, $fullname, $email);
@@ -54,6 +54,43 @@ if ($result) {
     }
 }
 $stmt->close();
+
+// Fetch pending bookings
+$pendingBookings = [];
+
+// Equipment bookings
+$eq = $conn->query("
+    SELECT eb.id, CONCAT(u.fname, ' ', u.mname, ' ', u.lname) AS fullname, e.name AS item_name, eb.purpose, eb.quantity, eb.status, eb.created_at 
+    FROM equipment_bookings eb
+    JOIN users u ON eb.user_id = u.id
+    JOIN equipment e ON eb.equipment_id = e.id
+    WHERE eb.status = 'Pending'
+    ORDER BY eb.created_at DESC
+");
+if ($eq) {
+    while ($row = $eq->fetch_assoc()) {
+        $row['type'] = 'Equipment';
+        $pendingBookings[] = $row;
+    }
+}
+
+// Facility bookings (fixed: removed fb.hours)
+$fc = $conn->query("
+    SELECT fb.id, CONCAT(u.fname, ' ', u.mname, ' ', u.lname) AS fullname, f.name AS item_name, fb.purpose, fb.status, fb.created_at 
+    FROM facility_bookings fb
+    JOIN users u ON fb.user_id = u.id
+    JOIN facilities f ON fb.facility_id = f.id
+    WHERE fb.status = 'Pending'
+    ORDER BY fb.created_at DESC
+");
+if ($fc) {
+    while ($row = $fc->fetch_assoc()) {
+        $row['type'] = 'Facility';
+        $pendingBookings[] = $row;
+    }
+}
+
+$newBookingCount = count($pendingBookings);
 ?>
 
 <!DOCTYPE html>
@@ -61,14 +98,22 @@ $stmt->close();
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Faculty Dashboard | FEU Roosevelt Marikina</title>
+<title>Admin Dashboard | FEU Roosevelt Marikina</title>
 <link rel="icon" type="image/png" href="../assets/logo.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  body { font-family: 'Poppins', sans-serif; }
-  .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
-  @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+body { font-family: 'Poppins', sans-serif; }
+.fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
+@keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+
+/* Custom scrollbars */
+.scrollbar-thin::-webkit-scrollbar { width: 6px; }
+.scrollbar-thin::-webkit-scrollbar-track { background: #f3f4f6; border-radius: 6px; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background-color: #16a34a; border-radius: 6px; }
+
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+.pulse-badge { animation: pulse 1.5s infinite; }
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -77,28 +122,26 @@ $stmt->close();
 
 <main class="flex-1 bg-gray-100 min-h-screen p-5">
 
-
-  <!-- Welcome & User Info -->
+  <!-- Welcome -->
   <div class="mb-6 fade-in">
-    <h1 class="text-3xl font-bold text-green-700">Welcome, Admin <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h1>
+    <h1 class="text-3xl font-bold text-green-700">Welcome, Admin <?= htmlspecialchars($_SESSION['fname'] ?? '') ?>!</h1>
     <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
 
-  <!-- Upcoming Academic Events -->
-  <div class="fade-in">
-    <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
-    <?php if (!empty($events)): ?>
-      <div class="space-y-4">
+  <!-- Dashboard Grid: Events Left / Bookings Right -->
+  <div class="grid md:grid-cols-2 gap-6">
+
+    <!-- Upcoming Events -->
+    <div class="fade-in">
+      <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
+      <?php if(!empty($events)): ?>
+      <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
         <?php foreach($events as $event): ?>
           <div class="flex flex-col md:flex-row bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition duration-300">
-            
-            <!-- Date section -->
             <div class="bg-green-700 text-white px-4 py-4 flex flex-row md:flex-col items-center justify-center md:w-24 w-full">
-              <span class="text-xl font-bold md:text-xl mr-2 md:mr-0"><?= date('d', strtotime($event['date_from'])) ?></span>
+              <span class="text-xl font-bold"><?= date('d', strtotime($event['date_from'])) ?></span>
               <span class="text-sm uppercase"><?= date('M', strtotime($event['date_from'])) ?></span>
             </div>
-            
-            <!-- Event details -->
             <div class="flex-1 p-4">
               <div class="flex items-center justify-between mb-1 flex-col sm:flex-row">
                 <h3 class="text-lg font-semibold text-gray-800"><?= htmlspecialchars($event['name']) ?></h3>
@@ -110,26 +153,63 @@ $stmt->close();
           </div>
         <?php endforeach; ?>
       </div>
-    <?php else: ?>
-      <p class="text-gray-500">No upcoming academic events.</p>
-    <?php endif; ?>
-  </div>
+      <?php else: ?>
+        <p class="text-gray-500">No upcoming academic events.</p>
+      <?php endif; ?>
+    </div>
+
+    <!-- Pending Bookings -->
+    <div class="fade-in">
+      <h2 class="text-2xl font-semibold text-gray-800 mb-6 flex items-center">
+        New Bookings
+        <?php if($newBookingCount > 0): ?>
+          <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
+            <?= $newBookingCount ?>
+          </span>
+        <?php endif; ?>
+      </h2>
+      <?php if(!empty($pendingBookings)): ?>
+      <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
+        <?php foreach($pendingBookings as $booking):
+          $link = $booking['type']==='Equipment' ? "bookings/equipment_bookings.php" : "bookings/facility_bookings.php"; ?>
+          <a href="<?= $link ?>" class="block">
+            <div class="bg-white rounded-xl shadow p-4 flex items-start gap-3 border border-gray-200 hover:bg-gray-50 transition cursor-pointer">
+              <div class="flex-shrink-0">
+                <div class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center font-bold">
+                  <?= strtoupper(substr($booking['fullname'], 0, 1)) ?>
+                </div>
+              </div>
+              <div class="flex-1">
+                <p class="text-gray-800 text-sm">
+                  <span class="font-semibold text-green-700"><?= htmlspecialchars($booking['fullname']) ?></span> 
+                  requested to book <span class="font-medium"><?= htmlspecialchars($booking['item_name']) ?></span> 
+                  (<?= $booking['type'] ?>)
+                </p>
+                <p class="text-gray-500 text-xs">Purpose: <?= htmlspecialchars($booking['purpose']) ?></p>
+                <p class="text-gray-400 text-xs">Requested on: <?= date('M d, Y h:i A', strtotime($booking['created_at'])) ?></p>
+              </div>
+            </div>
+          </a>
+        <?php endforeach; ?>
+      </div>
+      <?php else: ?>
+        <p class="text-gray-500">No pending bookings at the moment.</p>
+      <?php endif; ?>
+    </div>
+
+  </div> <!-- end grid -->
 
 </main>
 
 <script>
-  function updateDateTime() {
-    const now = new Date();
-    const options = { 
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', 
-      hour: '2-digit', minute:'2-digit', second:'2-digit' 
-    };
-    document.getElementById('datetime').textContent = now.toLocaleDateString('en-US', options);
-  }
-  updateDateTime();
-  setInterval(updateDateTime, 1000);
+function updateDateTime() {
+  const now = new Date();
+  const options = { weekday:'long', year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' };
+  document.getElementById('datetime').textContent = now.toLocaleDateString('en-US', options);
+}
+updateDateTime();
+setInterval(updateDateTime, 1000);
 </script>
-
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
 </body>
