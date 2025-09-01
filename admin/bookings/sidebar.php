@@ -68,7 +68,7 @@ $current_type = $_GET['type'] ?? null; // for booking type
 
         <!-- Logout -->
         <div class="p-5 border-t border-green-600">
-            <a href="../logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
+            <a href="../../logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
                 <i data-lucide="log-out" class="w-6 h-6"></i>
                 <span class="font-medium text-md">Logout</span>
             </a>
