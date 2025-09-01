@@ -52,16 +52,19 @@
   </aside>
 
   <!-- Main Content -->
-  <div class="flex-1 md:ml-64 overflow-auto">
-    <div class="flex items-center justify-between p-4 bg-white shadow md:hidden">
+  <div class="flex-1 md:ml-64 overflow-auto relative">
+    <!-- Mobile Top Bar -->
+    <div class="flex items-center justify-between p-4 bg-white shadow md:hidden sticky top-0 z-30">
       <button onclick="toggleSidebar()" class="text-green-700 focus:outline-none">
         <i data-lucide="menu" class="w-6 h-6"></i>
       </button>
+      <span class="font-semibold text-lg text-green-700"></span>
     </div>
   </div>
 </div>
 
 <script>
+  // Toggle sidebar for mobile
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
     const overlay = document.getElementById('mobile-menu-overlay');
@@ -69,5 +72,8 @@
     overlay.classList.toggle('hidden');
   }
 
-  lucide.createIcons();
+  // Ensure Lucide icons load after DOM
+  document.addEventListener('DOMContentLoaded', () => {
+    lucide.createIcons();
+  });
 </script>

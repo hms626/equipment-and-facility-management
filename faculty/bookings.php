@@ -8,6 +8,9 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
     exit();
 }
 
+include 'sidebar.php'; 
+
+
 $username = $_SESSION['username'];
 
 // Pagination settings
@@ -111,11 +114,14 @@ $stmt->close();
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-5">
+<main class="flex-1 bg-gray-100 min-h-screen p-5 md:ml-64 transition-all">
 
-  <!-- Top Bar -->
-  <div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold text-green-700">Your Bookings</h1>
+  <!-- Mobile Top Bar -->
+  <div class="flex items-center justify-between p-4 bg-white shadow md:hidden sticky top-0 z-30">
+    <button onclick="toggleSidebar()" class="text-green-700 focus:outline-none">
+      <i data-lucide="menu" class="w-6 h-6"></i>
+    </button>
+    <span class="font-semibold text-lg text-green-700">Menu</span>
   </div>
 
   <div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
