@@ -513,17 +513,43 @@ bookingTypeSelect.addEventListener("change", function() {
 saveBookingBtn.addEventListener("click", () => {
   const type = bookingTypeSelect.value;
   const equipment_id = equipmentIdInput.value;
+
+  // Disable button and show loading spinner
+  saveBookingBtn.disabled = true;
+  const originalText = saveBookingBtn.innerHTML;
+  saveBookingBtn.innerHTML = `<span class="animate-spin border-2 border-white border-t-transparent rounded-full w-4 h-4 inline-block mr-2"></span>Processing...`;
+
   // Refresh booked dates immediately before validating
   fetchBookedDatesForEquipment(equipment_id).then(() => {
     const purpose = purposeInput.value.trim();
     const quantity = parseInt(quantityInput.value);
     const available = parseInt(availableQuantityInput.value);
 
-    if (!equipment_id) return Swal.fire("Error", "Missing equipment id.", "error");
-    if (!type) return Swal.fire("Hold up", "Please select a booking type.", "warning");
-    if (!purpose) return Swal.fire("Hold up", "Please provide a purpose/justification.", "warning");
-    if (!quantity || quantity < 1) return Swal.fire("Hold up", "Please enter a valid quantity.", "warning");
-    if (quantity > available) return Swal.fire("Unavailable", `Only ${available} item(s) available.`, "error");
+    if (!equipment_id) {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
+      return Swal.fire("Error", "Missing equipment id.", "error");
+    }
+    if (!type) {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
+      return Swal.fire("Hold up", "Please select a booking type.", "warning");
+    }
+    if (!purpose) {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
+      return Swal.fire("Hold up", "Please provide a purpose/justification.", "warning");
+    }
+    if (!quantity || quantity < 1) {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
+      return Swal.fire("Hold up", "Please enter a valid quantity.", "warning");
+    }
+    if (quantity > available) {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
+      return Swal.fire("Unavailable", `Only ${available} item(s) available.`, "error");
+    }
 
     let payload = { equipment_id, type, purpose, quantity };
 
@@ -532,27 +558,38 @@ saveBookingBtn.addEventListener("click", () => {
       payload.time = returnTimeInput.value;
 
       if (!payload.from || !payload.time) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Incomplete", "Please select booking date and return time.", "warning");
       }
-      // single-day overlap check
       if (bookedDatesArray.includes(payload.from)) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Unavailable", "Selected date is already fully booked.", "error");
       }
     } else if (type === "range") {
       payload.from = bookingDateInput.value;
       payload.to   = returnDateInput.value;
 
-      if (!payload.from || !payload.to) 
+      if (!payload.from || !payload.to) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Incomplete", "Please select both start and end dates.", "warning");
+      }
 
-      if (payload.to < payload.from) 
+      if (payload.to < payload.from) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Invalid dates", "Return date cannot be earlier than booking date.", "error");
+      }
 
       const diffDays = (new Date(payload.to) - new Date(payload.from)) / (1000 * 60 * 60 * 24);
-      if (diffDays > 14) 
+      if (diffDays > 14) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Invalid duration", "Booking cannot exceed 2 weeks.", "error");
+      }
 
-      // range overlap check
       const rangeDates = [];
       let d = new Date(payload.from);
       const to = new Date(payload.to);
@@ -561,6 +598,8 @@ saveBookingBtn.addEventListener("click", () => {
         d.setDate(d.getDate() + 1);
       }
       if (rangeDates.some(date => bookedDatesArray.includes(date))) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Unavailable", "Selected range includes already booked dates.", "error");
       }
     }
@@ -573,6 +612,9 @@ saveBookingBtn.addEventListener("click", () => {
     })
     .then(res => res.json())
     .then(data => {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
+
       if (data.success) {
         Swal.fire({
           icon: "success",
@@ -589,6 +631,8 @@ saveBookingBtn.addEventListener("click", () => {
       }
     })
     .catch(err => {
+      saveBookingBtn.disabled = false;
+      saveBookingBtn.innerHTML = originalText;
       console.error(err);
       Swal.fire("Error", "Request failed. Please try again.", "error");
     });
