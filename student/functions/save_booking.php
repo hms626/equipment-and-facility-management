@@ -130,30 +130,70 @@ try {
 
     // ✅ Continue sending email in background
     try {
-        $mail = new PHPMailer(true);
-        $mail->isSMTP();
-        $mail->Host       = 'smtp.gmail.com';
-        $mail->SMTPAuth   = true;
-        $mail->Username   = 'feuroosevelt.efms@gmail.com';
-        $mail->Password   = 'hmma evqz itgx ofur'; // app password
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = 587;
+   $mail = new PHPMailer(true);
+$mail->isSMTP();
+$mail->Host       = 'smtp.gmail.com';
+$mail->SMTPAuth   = true;
+$mail->Username   = 'feuroosevelt.efms@gmail.com';
+$mail->Password   = 'hmma evqz itgx ofur';
+$mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+$mail->Port       = 587;
 
-        $mail->setFrom('feuroosevelt.efms@gmail.com', 'EFMS System');
-        $mail->addAddress($userEmail, $userName);
+$mail->setFrom('feuroosevelt.efms@gmail.com', 'EFMS System');
+$mail->addAddress($userEmail, $userName);
 
-        $mail->isHTML(true);
-        $mail->Subject = "Booking Confirmation - EFMS";
-        $mail->Body    = "
-            <h2>Booking Confirmation</h2>
-            <p>Hello <b>{$userName}</b>,</p>
-            <p>Your booking request for <b>{$equipName}</b> has been received.</p>
-            <p><b>Purpose:</b> {$purpose}</p>
-            <p><b>Quantity:</b> {$quantity}</p>
-            <p><b>Status:</b> Pending Approval</p>
-            <br>
-            <p>Thank you,<br>EFMS</p>
-        ";
+$mail->isHTML(true);
+$mail->Subject = "Booking Confirmation - EFMS";
+
+// Attach logo and give it an ID
+$mail->addEmbeddedImage(__DIR__ . '/logo.png', 'efms_logo');
+
+// Now reference it in the email body using the CID
+$mail->Body = "
+<table width='100%' cellpadding='0' cellspacing='0' style='font-family: Arial, sans-serif; background-color: #f4f4f4; padding: 20px;'>
+    <tr>
+        <td align='center'>
+            <table width='600' cellpadding='0' cellspacing='0' style='background-color: #ffffff; border-radius: 8px; overflow: hidden;'>
+                <tr>
+                    <td style='background-color: #16a34a; padding: 20px; text-align: center;'>
+                        <img src='cid:efms_logo' alt='EFMS Logo' width='120' style='display: block; margin: 0 auto;'>
+                        <h1 style='color: #ffffff; font-size: 24px; margin: 10px 0 0 0;'>Booking Confirmation</h1>
+                    </td>
+                </tr>
+                <tr>
+                    <td style='padding: 20px; color: #333333; font-size: 16px; line-height: 1.5;'>
+                        <p>Hello <strong>{$userName}</strong>,</p>
+                        <p>Your booking request for <strong>{$equipName}</strong> has been received and is currently pending approval.</p>
+
+                        <table cellpadding='5' cellspacing='0' width='100%' style='margin: 20px 0; border-collapse: collapse;'>
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd; width: 150px;'><strong>Purpose:</strong></td>
+                                <td style='border: 1px solid #ddd;'>{$purpose}</td>
+                            </tr>
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Quantity:</strong></td>
+                                <td style='border: 1px solid #ddd;'>{$quantity}</td>
+                            </tr>
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Status:</strong></td>
+                                <td style='border: 1px solid #ddd;'>Pending Approval</td>
+                            </tr>
+                        </table>
+
+                        <p>We will notify you once the booking is approved. Approval typically takes 1-3 business days. Thank you for using EFMS!</p>
+
+                    </td>
+                </tr>
+                <tr>
+                    <td style='background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 12px; color: #777777;'>
+                        &copy; " . date('Y') . " EFMS System. All rights reserved.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+";
 
         $mail->send();
     } catch (Exception $e) {
