@@ -494,7 +494,7 @@ bookingTypeSelect.addEventListener('change', function(){
 });
 
 // =====================
-// Save Booking
+// Save Booking with Loading
 // =====================
 saveBookingBtn.addEventListener("click", () => {
     const type = bookingTypeSelect.value;
@@ -535,14 +535,22 @@ saveBookingBtn.addEventListener("click", () => {
         if(diffDays>3) return Swal.fire("Limit Exceeded","You can only book up to 3 consecutive days.","error");
     }
 
+    // === Disable button & show processing ===
+    const originalText = saveBookingBtn.innerHTML;
+    saveBookingBtn.disabled = true;
+    saveBookingBtn.innerHTML = `<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full mr-2"></span>Processing...`;
+
     fetch("functions/save_facility.php",{
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body: JSON.stringify(payload)
     }).then(res=>res.json())
     .then(data=>{
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+
         if(data.success){
-            Swal.fire({icon:"success",title:"Booking saved!",timer:1400,showConfirmButton:false});
+            Swal.fire({icon:"success",title:data.message||"Booking saved!",timer:1400,showConfirmButton:false});
             bookingModalEl.classList.add("hidden");
             setTimeout(()=>location.reload(),1500);
         }else{
@@ -550,9 +558,12 @@ saveBookingBtn.addEventListener("click", () => {
         }
     }).catch(err=>{
         console.error(err);
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
         Swal.fire("Error","Request failed. Please try again.","error");
     });
 });
+
 </script>
 
 
