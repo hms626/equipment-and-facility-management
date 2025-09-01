@@ -278,8 +278,8 @@ if (!$result) die("Query failed: " . $conn->error);
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EFMS | Equipment Bookings</title>
-<link rel="icon" type="image/png" href="../assets/logo.png">
+<title>EFMS | Facility Bookings</title>
+<link rel="icon" type="image/png" href="logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
@@ -325,105 +325,110 @@ if (!$result) die("Query failed: " . $conn->error);
             <th class="p-3 text-center">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          <?php
-          $counter = 1;
-          $result->data_seek(0); // reset pointer
-          while($row = $result->fetch_assoc()):
-            if ($row['status'] !== $status) continue; // filter by tabbed status
+<tbody>
+<?php
+$counter = 1;
+$result->data_seek(0); // reset pointer
+while($row = $result->fetch_assoc()):
+    if ($row['status'] !== $status) continue; // filter by tabbed status
 
-            // Badge colors
-            $statusClass = 'bg-gray-200 text-gray-700';
-            if($row['status'] == 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
-            if($row['status'] == 'Approved') $statusClass = 'bg-green-100 text-green-700';
-            if($row['status'] == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
+    // Badge colors
+    $statusClass = 'bg-gray-200 text-gray-700';
+    if($row['status'] == 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
+    if($row['status'] == 'Approved') $statusClass = 'bg-green-100 text-green-700';
+    if($row['status'] == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
 
-            // Expiry logic
-            $createdAt = new DateTime($row['created_at']);
-            $diffDays = (int)$createdAt->diff($today)->days;
-            $isExpiredStudent = ($row['role'] === 'student' && $diffDays > 3);
-            $isPending = ($row['status'] === 'Pending');
+    // Expiry logic
+    $createdAt = new DateTime($row['created_at']);
+    $diffDays = (int)$createdAt->diff($today)->days;
+    $isExpiredStudent = ($row['role'] === 'student' && $diffDays > 3);
+    $isPending = ($row['status'] === 'Pending');
 
-            // Priority text
-            if ($isPending) {
-                if ($row['role'] === 'faculty') {
-                    $priorityText = 'Priority - Can Approve Anytime';
-                } elseif (!$isExpiredStudent) {
-                    $priorityText = 'Within 3 Days - Can Approve';
-                } else {
-                    $priorityText = 'Expired - Auto Rejected';
-                }
-            } else {
-                $priorityText = $isExpiredStudent ? 'Expired - Auto Rejected' : ('Already ' . $row['status']);
-            }
-          ?>
-            <tr class="border-b hover:bg-gray-50">
-              <td class="p-3"><?= $counter ?></td>
-              <td class="p-3"><?= htmlspecialchars($row['requester']) ?></td>
-              <td class="p-3"><?= htmlspecialchars(ucfirst($row['role'])) ?></td>
-              <td class="p-3"><?= htmlspecialchars($row['type']) ?></td>
-              <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
-              <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
-              <td class="p-3"><?= date("F j", strtotime($row['created_at'])) ?></td>
-              <td class="p-3"><?= date("F j", strtotime($row['from_date'])) ?></td>
-              <td class="p-3">
-                <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
-              </td>
-<td class="p-3 flex flex-col justify-center gap-1 items-center">
-  <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
-  <div class="flex gap-2 mt-1">
-    <?php if ($isPending): ?>
-      <?php
-        $needsFacultyApproval = (
-          $row['role'] === 'student' &&
-          $row['faculty_approved'] !== 'Yes'
-        );
-      ?>
+    // Priority text with remaining days
+    if ($isPending) {
+        if ($row['role'] === 'faculty') {
+            $priorityText = 'Priority - Can Approve Anytime';
+        } elseif (!$isExpiredStudent) {
+            $remaining = 3 - $diffDays;
+            $priorityText = "Within 3 Days - $remaining day(s) left to approve";
+        } else {
+            $priorityText = 'Expired - Auto Rejected';
+        }
+    } else {
+        $priorityText = $isExpiredStudent ? 'Expired - Auto Rejected' : ('Already ' . $row['status']);
+    }
 
-      <?php if ($needsFacultyApproval): ?>
-        <a href="#"
-          class="p-2 rounded text-white bg-gray-400 cursor-not-allowed"
-          title="Faculty approval required">
-          <i data-lucide="check" class="w-4 h-4"></i>
-        </a>
-      <?php elseif ($row['role'] === 'faculty' || !$isExpiredStudent): ?>
-        <a href="?action=approve&id=<?= $row['id'] ?>&type=Equipment"
-          onclick="approveToast(this); return false;"
-          class="p-2 rounded text-white bg-green-500 hover:bg-green-600"
-          title="Approve">
-          <i data-lucide="check" class="w-4 h-4"></i>
-        </a>
-      <?php endif; ?>
+    // Student needs faculty approval
+    $needsFacultyApproval = ($row['role'] === 'student' && $row['faculty_approved'] !== 'Yes');
+?>
+<tr class="border-b hover:bg-gray-50">
+    <td class="p-3"><?= $counter ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['requester']) ?></td>
+    <td class="p-3"><?= htmlspecialchars(ucfirst($row['role'])) ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['type']) ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
+    <td class="p-3"><?= date("F j", strtotime($row['created_at'])) ?></td>
+    <td class="p-3"><?= date("F j", strtotime($row['from_date'])) ?></td>
+    <td class="p-3">
+        <span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span>
+    </td>
+    <td class="p-3 flex flex-col justify-center gap-1 items-center">
+        <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
+        <div class="flex gap-2 mt-1">
+            <?php if ($isPending): ?>
+                <?php if ($needsFacultyApproval): ?>
+                    <!-- Disabled approve/reject for students needing faculty approval -->
+                    <a href="javascript:void(0);" onclick="facultyApprovalRequired()"
+                       class="p-2 rounded text-white bg-gray-400"
+                       title="Faculty approval required">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                    </a>
+                    <a href="javascript:void(0);" onclick="facultyApprovalRequired()"
+                       class="p-2 rounded text-white bg-gray-400"
+                       title="Faculty approval required">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </a>
+                <?php else: ?>
+                    <!-- Normal approve/reject -->
+                    <a href="?action=approve&id=<?= $row['id'] ?>&type=Equipment"
+                       onclick="approveToast(this); return false;"
+                       class="p-2 rounded text-white bg-green-500 hover:bg-green-600"
+                       title="Approve">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                    </a>
+                    <a href="?action=reject&id=<?= $row['id'] ?>&type=Equipment&note=PLACEHOLDER"
+                       onclick="rejectToast(this); return false;"
+                       class="p-2 rounded text-white bg-red-500 hover:bg-red-600"
+                       title="Reject">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </a>
+                <?php endif; ?>
+            <?php else: ?>
+                <!-- Disabled buttons for non-pending -->
+                <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
+                    <i data-lucide="check" class="w-4 h-4"></i>
+                </a>
+                <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </a>
+            <?php endif; ?>
 
-      <a href="?action=reject&id=<?= $row['id'] ?>&type=Equipment&note=PLACEHOLDER"
-        onclick="rejectToast(this); return false;"
-        class="p-2 rounded text-white bg-red-500 hover:bg-red-600"
-        title="Reject">
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </a>
-    <?php else: ?>
-      <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
-        <i data-lucide="check" class="w-4 h-4"></i>
-      </a>
-      <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </a>
-    <?php endif; ?>
+            <!-- Always view -->
+            <a href="view-booking.php?id=<?= $row['id'] ?>&type=Facility"
+               class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+               title="View">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+            </a>
+        </div>
+    </td>
+</tr>
+<?php
+$counter++;
+endwhile;
+?>
+</tbody>
 
-    <a href="view-booking.php?id=<?= $row['id'] ?>&type=Facility"
-      class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-      title="View">
-      <i data-lucide="eye" class="w-4 h-4"></i>
-    </a>
-  </div>
-</td>
-
-            </tr>
-          <?php
-            $counter++;
-          endwhile;
-          ?>
-        </tbody>
       </table>
     </div>
   </div>
@@ -505,6 +510,15 @@ function rejectToast(el){
         window.location = href;
       }, 500);
     }
+  });
+}
+
+function facultyApprovalRequired() {
+  Swal.fire({
+    icon: 'warning',
+    title: 'Action Not Allowed',
+    text: 'This booking of student not yet approved by assigned faculty',
+    confirmButtonColor: '#f59e0b'
   });
 }
 
