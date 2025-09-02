@@ -14,61 +14,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $event_type  = $_POST['event_type'] ?? '';
     $image       = null;
 
-    // --- Upload image ---
-    if (!empty($_FILES['image']['name'])) {
-        $targetDir  = "../../uploads/events/";
-        if (!is_dir($targetDir)) {
-            mkdir($targetDir, 0777, true);
-        }
-        $fileName   = time() . "_" . basename($_FILES['image']['name']);
-        $targetFile = $targetDir . $fileName;
-
-        if (move_uploaded_file($_FILES['image']['tmp_name'], $targetFile)) {
-            $image = "../uploads/events/" . $fileName; // save relative path
-        }
-    }
-
-    // --- Prepare SQL ---
+    // --- First insert event WITHOUT image ---
     if ($duration === "one-day") {
-        $sql = "INSERT INTO event 
-                (name, description, date, start_time, grade_level, event_type, image) 
+        $sql = "INSERT INTO event (name, description, date, start_time, grade_level, event_type) 
+                VALUES (?, ?, ?, ?, ?, ?)";
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param("ssssss", $name, $description, $date, $start_time, $grade_level, $event_type);
+    } else {
+        $sql = "INSERT INTO event (name, description, date_from, date_to, start_time, grade_level, event_type) 
                 VALUES (?, ?, ?, ?, ?, ?, ?)";
         $stmt = $conn->prepare($sql);
-        $stmt->bind_param(
-            "sssssss",
-            $name,
-            $description,
-            $date,
-            $start_time,
-            $grade_level,
-            $event_type,
-            $image
-        );
-    } else {
-        $sql = "INSERT INTO event 
-                (name, description, date_from, date_to, start_time, grade_level, event_type, image) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        $stmt = $conn->prepare($sql);
-        $stmt->bind_param(
-            "ssssssss",
-            $name,
-            $description,
-            $date_from,
-            $date_to,
-            $start_time,
-            $grade_level,
-            $event_type,
-            $image
-        );
+        $stmt->bind_param("sssssss", $name, $description, $date_from, $date_to, $start_time, $grade_level, $event_type);
     }
 
     if ($stmt->execute()) {
+        $eventId = $stmt->insert_id; // Get new event id
+
+        // --- Upload image with ID-based name ---
+        if (!empty($_FILES['image']['name'])) {
+            $targetDir  = "../uploads/events/";
+            if (!is_dir($targetDir)) {
+                mkdir($targetDir, 0777, true);
+            }
+
+            $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+            $fileName   = $eventId . "." . $ext; // <-- force eventId as filename
+            $targetFile = $targetDir . $fileName;
+
+            if (move_uploaded_file($_FILES['image']['tmp_name'], $targetFile)) {
+                // update DB with relative path
+                $image = "../uploads/events/" . $fileName;
+                $updateStmt = $conn->prepare("UPDATE event SET image = ? WHERE id = ?");
+                $updateStmt->bind_param("si", $image, $eventId);
+                $updateStmt->execute();
+                $updateStmt->close();
+            }
+        }
+
         $_SESSION['success'] = "Event added successfully!";
 
         // --- Add log for this action ---
         $action = "Added event: " . $name;
 
-        // Get user id from username
         $userId = 0;
         $stmtUser = $conn->prepare("SELECT id FROM users WHERE username = ?");
         $stmtUser->bind_param("s", $_SESSION['username']);
@@ -77,11 +64,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmtUser->fetch();
         $stmtUser->close();
 
-        $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
+        $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) 
+                                   VALUES (?, ?, 'admin', ?, NOW())");
         $logStmt->bind_param("iss", $userId, $_SESSION['username'], $action);
         $logStmt->execute();
         $logStmt->close();
-
     } else {
         $_SESSION['error'] = "Error adding event: " . $stmt->error;
     }

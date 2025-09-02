@@ -14,18 +14,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $grade_level = $_POST['grade_level'] ?? '';
     $event_type  = $_POST['event_type'] ?? '';
     $status      = $_POST['status'] ?? 'Upcoming';
-    $image       = null;
 
-    // Handle file upload
+    // Handle file upload (image saved as event ID + extension)
+    $image = null;
     if (!empty($_FILES['image']['name'])) {
-        $targetDir  = "../../uploads/events/";
+        $targetDir = "../uploads/events/";
         if (!is_dir($targetDir)) mkdir($targetDir, 0777, true);
 
-        $fileName   = time() . "_" . basename($_FILES['image']['name']);
-        $targetFile = $targetDir . $fileName;
+        $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
-        if (move_uploaded_file($_FILES['image']['tmp_name'], $targetFile)) {
-            $image = "uploads/events/" . $fileName;
+        if (in_array($ext, $allowed)) {
+            $targetFile = $targetDir . $id . "." . $ext;
+
+            // Remove old images with same ID but different extension
+            foreach ($allowed as $oldExt) {
+                $oldFile = $targetDir . $id . "." . $oldExt;
+                if (file_exists($oldFile)) unlink($oldFile);
+            }
+
+            if (move_uploaded_file($_FILES['image']['tmp_name'], $targetFile)) {
+                $image = $id . "." . $ext; // ✅ only store filename, not full path
+            }
         }
     }
 
