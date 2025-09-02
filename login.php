@@ -36,9 +36,127 @@ if (isset($_SESSION['role'])) {
   body { font-family: 'Poppins', sans-serif; }
   .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
   @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+  
+  /* Loading Modal Styles */
+  .loading-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 9999;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(5px);
+  }
+  
+  .loading-modal.active {
+    display: flex;
+  }
+  
+  .loading-content {
+    background: white;
+    padding: 2rem;
+    border-radius: 1rem;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    max-width: 350px;
+    width: 90%;
+  }
+  
+  .spinner {
+    border: 4px solid #e5e7eb;
+    border-top: 4px solid #15803d;
+    border-radius: 50%;
+    width: 50px;
+    height: 50px;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 1.5rem;
+  }
+  
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  
+  .loading-text {
+    color: #374151;
+    font-size: 1.125rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+  
+  .loading-subtext {
+    color: #6b7280;
+    font-size: 0.875rem;
+  }
+  
+  .progress-dots {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 1rem;
+  }
+  
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #d1d5db;
+    animation: pulse 1.5s infinite;
+  }
+  
+  .dot:nth-child(1) { animation-delay: 0s; }
+  .dot:nth-child(2) { animation-delay: 0.3s; }
+  .dot:nth-child(3) { animation-delay: 0.6s; }
+  
+  @keyframes pulse {
+    0%, 80%, 100% {
+      background: #d1d5db;
+      transform: scale(1);
+    }
+    40% {
+      background: #15803d;
+      transform: scale(1.2);
+    }
+  }
+  
+  /* Disable button while loading */
+  .btn-loading {
+    opacity: 0.7;
+    cursor: not-allowed !important;
+  }
+  
+  /* Inline button spinner */
+  .btn-spinner {
+    display: inline-block;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top: 2px solid white;
+    border-radius: 50%;
+    width: 16px;
+    height: 16px;
+    animation: spin 0.8s linear infinite;
+    margin-left: 8px;
+  }
 </style>
 </head>
 <body class="bg-green-50 min-h-screen flex items-center justify-center p-4">
+
+<!-- Loading Modal -->
+<div id="loadingModal" class="loading-modal">
+  <div class="loading-content">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loadingText">Authenticating...</div>
+    <div class="loading-subtext" id="loadingSubtext">Sending OTP to your email</div>
+    <div class="progress-dots">
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+    </div>
+  </div>
+</div>
 
 <div class="bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row w-full max-w-5xl">
   <!-- Left Side -->
@@ -67,7 +185,7 @@ if (isset($_SESSION['role'])) {
       Login to Your Account
     </h2>
 
-    <form action="login_process.php" method="POST" class="space-y-6 fade-in">
+    <form id="loginForm" action="login_process.php" method="POST" class="space-y-6 fade-in">
       <div>
         <label for="username" class="block mb-1 font-semibold text-gray-700">Access ID</label>
         <input type="text" id="username" name="username" required
@@ -82,9 +200,10 @@ if (isset($_SESSION['role'])) {
           placeholder="Enter your password">
       </div>
 
-      <button type="submit" 
-        class="w-full bg-green-700 hover:bg-green-800 text-white font-semibold py-3 px-4 rounded-xl shadow-lg hover:shadow-xl transition transform hover:scale-105">
-        Login
+      <button type="submit" id="loginBtn"
+        class="w-full bg-green-700 hover:bg-green-800 text-white font-semibold py-3 px-4 rounded-xl shadow-lg hover:shadow-xl transition transform hover:scale-105 flex items-center justify-center">
+        <span id="loginBtnText">Login</span>
+        <span id="loginBtnSpinner" class="btn-spinner" style="display: none;"></span>
       </button>
     </form>
 
@@ -95,6 +214,86 @@ if (isset($_SESSION['role'])) {
     </div>
   </div>
 </div>
+
+<script>
+// Form submission handler with loading state
+document.getElementById('loginForm').addEventListener('submit', function(e) {
+  // Prevent double submission
+  const loginBtn = document.getElementById('loginBtn');
+  const loginBtnText = document.getElementById('loginBtnText');
+  const loginBtnSpinner = document.getElementById('loginBtnSpinner');
+  const modal = document.getElementById('loadingModal');
+  const loadingText = document.getElementById('loadingText');
+  const loadingSubtext = document.getElementById('loadingSubtext');
+  
+  // Check if already submitting
+  if (loginBtn.disabled) {
+    e.preventDefault();
+    return false;
+  }
+  
+  // Disable button and show inline spinner
+  loginBtn.disabled = true;
+  loginBtn.classList.add('btn-loading');
+  loginBtnText.textContent = 'Authenticating...';
+  loginBtnSpinner.style.display = 'inline-block';
+  
+  // Show loading modal after a short delay
+  setTimeout(() => {
+    if (loginBtn.disabled) {
+      modal.classList.add('active');
+      
+      // Update loading text after 2 seconds
+      setTimeout(() => {
+        if (modal.classList.contains('active')) {
+          loadingText.textContent = 'Verifying credentials...';
+          loadingSubtext.textContent = 'Preparing OTP authentication';
+        }
+      }, 2000);
+      
+      // Update again after 4 seconds
+      setTimeout(() => {
+        if (modal.classList.contains('active')) {
+          loadingText.textContent = 'Sending OTP...';
+          loadingSubtext.textContent = 'Check your email for the code';
+        }
+      }, 4000);
+    }
+  }, 500);
+  
+  // Allow form submission to continue
+  return true;
+});
+
+// Prevent multiple form submissions with Enter key
+document.getElementById('loginForm').addEventListener('keypress', function(e) {
+  if (e.key === 'Enter') {
+    const loginBtn = document.getElementById('loginBtn');
+    if (loginBtn.disabled) {
+      e.preventDefault();
+      return false;
+    }
+  }
+});
+
+// Handle browser back button
+window.addEventListener('pageshow', function(event) {
+  if (event.persisted || (window.performance && window.performance.navigation.type === 2)) {
+    // Page is being restored from cache
+    const loginBtn = document.getElementById('loginBtn');
+    const loginBtnText = document.getElementById('loginBtnText');
+    const loginBtnSpinner = document.getElementById('loginBtnSpinner');
+    const modal = document.getElementById('loadingModal');
+    
+    // Reset everything
+    loginBtn.disabled = false;
+    loginBtn.classList.remove('btn-loading');
+    loginBtnText.textContent = 'Login';
+    loginBtnSpinner.style.display = 'none';
+    modal.classList.remove('active');
+  }
+});
+</script>
 
 <!-- SweetAlert2 Toasts -->
 <?php if ($error): ?>
