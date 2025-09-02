@@ -397,7 +397,7 @@ require 'db_connect.php'; // adjust path if needed
           // ✅ Image path directly from DB
           $eventImage = null;
           if (!empty($row['image'])) {
-              $eventImage = "/facility_management/admin/uploads/events/" . basename($row['image']);
+              $eventImage = "/EMFS/admin/uploads/events/" . basename($row['image']);
           }
     ?>
       <div class="col-lg-4 col-md-6 col-sm-12">
