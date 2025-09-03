@@ -1,5 +1,5 @@
 <?php
-// otp_service.php - Complete OTP service with PHPMailer for production
+// otp_service.php - Fixed version
 
 require_once 'db_connect.php';
 
@@ -12,10 +12,10 @@ use PHPMailer\PHPMailer\Exception;
 define('OTP_EXPIRY', 300); // 5 minutes in seconds
 define('OTP_SECRET', 'FEU_EFMS_2025_Xk9mN3pQ7rT2vB5zL8wY6aF4jH1sD0gE'); // Secure key
 
-// Email configuration - UPDATE THESE WITH YOUR GMAIL CREDENTIALS
+// Email configuration - FIXED TYPO
 define('SMTP_HOST', 'smtp.gmail.com');
-define('SMTP_USERNAME', 'feuroosevelt.efms@gmail.comm'); // Your Gmail address
-define('SMTP_PASSWORD', 'kkng kclt geqv bmbp'); // Your 16-character Gmail App Password
+define('SMTP_USERNAME', 'feuroosevelt.efms@gmail.com'); // FIXED: removed extra 'm'
+define('SMTP_PASSWORD', 'lgyj tlrg jtht czty'); // Your 16-character Gmail App Password
 define('SMTP_PORT', 587);
 define('SMTP_FROM_EMAIL', 'noreply@feurmarikinacampus.edu.ph'); // From address
 define('SMTP_FROM_NAME', 'FEU Roosevelt EFMS');
@@ -42,7 +42,7 @@ function hashOTP($otp, $email) {
 }
 
 /**
- * Save OTP to database
+ * Save OTP to database - FIXED to work with existing tables
  * @param mysqli $conn Database connection
  * @param string $email User email  
  * @param string $otp Generated OTP
@@ -74,6 +74,23 @@ function saveOTP($conn, $email, $otp, $userId) {
     // Calculate expiry time
     $expiryTime = date('Y-m-d H:i:s', time() + OTP_EXPIRY);
     
+    // Check if otps table exists, if not create it
+    $createTableQuery = "
+    CREATE TABLE IF NOT EXISTS `otps` (
+        `id` int(11) NOT NULL AUTO_INCREMENT,
+        `user_id` int(11) NOT NULL,
+        `email` varchar(255) NOT NULL,
+        `otp` varchar(255) NOT NULL,
+        `expires_at` datetime NOT NULL,
+        `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (`id`),
+        KEY `idx_email` (`email`),
+        KEY `idx_user_id` (`user_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ";
+    
+    $conn->query($createTableQuery);
+    
     // Delete any existing OTPs for this user
     $deleteStmt = $conn->prepare("DELETE FROM otps WHERE user_id = ?");
     $deleteStmt->bind_param("i", $userId);
@@ -85,20 +102,33 @@ function saveOTP($conn, $email, $otp, $userId) {
     $insertStmt->bind_param("isss", $userId, $email, $hashedOTP, $expiryTime);
     
     $success = $insertStmt->execute();
+    if (!$success) {
+        error_log("Failed to save OTP: " . $insertStmt->error);
+    }
     $insertStmt->close();
     
     return $success;
 }
 
 /**
- * Send OTP via email using PHPMailer
+ * Send OTP via email - FIXED to match login_process.php call signature
  * @param string $email Recipient email
  * @param string $otp OTP to send
+ * @param string $fname First name (optional)
  * @return bool Success status
  */
-function sendOTPEmail($email, $otp) {
-    // Load Composer's autoloader
-    require 'vendor/autoload.php';
+function sendOTPEmail($email, $otp, $fname = 'User') {
+    // Check if PHPMailer is available
+    if (!class_exists('PHPMailer\PHPMailer\PHPMailer')) {
+        // Try to load via Composer
+        if (file_exists('vendor/autoload.php')) {
+            require 'vendor/autoload.php';
+        } else {
+            error_log("PHPMailer not found. Please install via Composer or include manually.");
+            // Fallback to PHP's mail() function
+            return sendOTPViaMail($email, $otp, $fname);
+        }
+    }
     
     $mail = new PHPMailer(true);
     
@@ -114,7 +144,7 @@ function sendOTPEmail($email, $otp) {
         
         // Recipients
         $mail->setFrom(SMTP_FROM_EMAIL, SMTP_FROM_NAME);
-        $mail->addAddress($email);
+        $mail->addAddress($email, $fname);
         $mail->addReplyTo(SMTP_FROM_EMAIL, 'No Reply');
         
         // Content
@@ -142,8 +172,7 @@ function sendOTPEmail($email, $otp) {
                     <h3>Equipment & Facility Management System</h3>
                 </div>
                 
-                <h2>Your Authentication Code</h2>
-                <p>Hello,</p>
+                <h2>Hello, {$fname}!</h2>
                 <p>Your one-time password for logging into EFMS is:</p>
                 
                 <div class='otp-box'>{$otp}</div>
