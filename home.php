@@ -7,7 +7,7 @@ require 'db_connect.php'; // adjust path if needed
 <html>
 
 <head>
-  <title>FEU Roosevelt</title>
+  <title>FEU Roosevelt Marikina</title>
   <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -163,9 +163,6 @@ require 'db_connect.php'; // adjust path if needed
                 <a class="nav-link active p-0" aria-current="page" href="home.php">Home</a>
               </li>
               <li class="nav-item px-4">
-                <a class="nav-link p-0" href="#about">About Us</a>
-              </li>
-              <li class="nav-item px-4">
                 <a class="nav-link p-0" href="#facilities">Facilities</a>
               </li>
               <li class="nav-item px-4">
@@ -173,15 +170,6 @@ require 'db_connect.php'; // adjust path if needed
               </li>
               <li class="nav-item px-4">
                 <a class="nav-link p-0" href="login.php">Login</a>
-              </li>
-              <li class="nav-item px-4 dropdown">
-                <a class="nav-link p-0 dropdown-toggle" data-bs-toggle="dropdown" href="#" role="button"
-                  aria-expanded="false">Academics</a>
-                <ul class="dropdown-menu dropdown-menu-end animate slide mt-3 border-0 shadow rounded-0">
-                  <li class="py-1"><a href="#" class="dropdown-item text-uppercase">Information Technology</a></li>
-                  <li class="py-1"><a href="#" class="dropdown-item text-uppercase">Business Administration</a></li>
-                  <li class="py-1"><a href="#" class="dropdown-item text-uppercase">Multi-media Arts</a></li>
-                </ul>
               </li>
             </ul>
           </div>
@@ -195,24 +183,12 @@ require 'db_connect.php'; // adjust path if needed
       <div class="swiper-wrapper">
         <div class="swiper-slide d-flex"
           style="background-image: url(images/marikina.jpg); background-size: cover; background-repeat: no-repeat; height: 90vh; background-position: center; height: 90vh;">
-          <div class="banner-content text-center m-auto">
-            <h2 class="text-white display-1 fw-bolder lh-1">FEU Roosevelt Marikina</h2>
-            <p class="fs-4 text-white text-capitalize">Excellence in Education</p>
-          </div>
         </div>
         <div class="swiper-slide d-flex"
           style="background-image: url(images/cainta.jpg); background-size: cover; background-repeat: no-repeat; height: 90vh; background-position: center; height: 90vh;">
-          <div class="banner-content text-center m-auto">
-            <h2 class="text-white display-1 fw-bolder lh-1">FEU Roosevelt Cainta</h2>
-            <p class="fs-4 text-white text-capitalize">Future Ready Learning</p>
-          </div>
         </div>
         <div class="swiper-slide d-flex"
           style="background-image: url(images/rodriguez.jpg); background-size: cover; background-repeat: no-repeat; height: 90vh; background-position: center; height: 90vh;">
-          <div class="banner-content text-center m-auto">
-            <h2 class="text-white display-1 fw-bolder lh-1">FEU Roosevelt Rodriguez</h2>
-            <p class="fs-4 text-white text-capitalize">Innovation & Learning</p>
-          </div>
         </div>
       </div>
     </div>
@@ -252,7 +228,7 @@ require 'db_connect.php'; // adjust path if needed
               <h6>Featured Programs</h6>
               <p>
                 Discover our acclaimed programs designed to unlock your potential. From advanced academic
-                courses to a rich tapestry of extracurricular activities, FEU Roosevelt provides a holistic education that goes
+                courses to a rich tapestry of extracurricular activities, FEU Roosevelt Marikina provides a holistic education that goes
                 beyond the classroom.
               </p>
             </div>
@@ -266,7 +242,7 @@ require 'db_connect.php'; // adjust path if needed
             <div>
               <h6>Campus Life</h6>
               <p>
-                Experience vibrant campus life through our three strategic locations. Join us for student activities, academic events, and interactive programs to get a firsthand look at the dynamic learning experiences FEU Roosevelt offers.
+                Experience vibrant campus life at our Marikina campus. Join us for student activities, academic events, and interactive programs to get a firsthand look at the dynamic learning experiences FEU Roosevelt offers.
               </p>
             </div>
           </div>
@@ -275,7 +251,7 @@ require 'db_connect.php'; // adjust path if needed
         <div class="col-md-6 mt-5">
           <div class="bg-primary p-5">
             <h4 class="text-white mt-3">Future-Ready Learning</h4>
-            <p class="text-white my-4">A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East via our three campuses in Marikina, and Cainta and Rodriguez in Rizal.</p>
+            <p class="text-white my-4">A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East through our Marikina campus.</p>
             <a href="#facilities" class="text-white text-uppercase mb-3 fs-6 text-decoration-underline">Learn more about our facilities</a>
           </div>
         </div>
@@ -368,95 +344,98 @@ require 'db_connect.php'; // adjust path if needed
     </div>
   </section>
 
-<div class="container my-5">
-  <div class="row g-4 justify-content-center">
-    <?php
-      $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
-              FROM event 
-              WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
-              ORDER BY COALESCE(date, date_from) ASC 
-              LIMIT 9";
-      $result = $conn->query($sql);
+<section id="events">
+  <div class="container my-5">
+    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
+    <div class="row g-4 justify-content-center">
+      <?php
+        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
+                FROM event 
+                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
+                ORDER BY COALESCE(date, date_from) ASC 
+                LIMIT 9";
+        $result = $conn->query($sql);
 
-      if ($result && $result->num_rows > 0):
-        while($row = $result->fetch_assoc()):
-          // Handle date
-          if (!empty($row['date']) && $row['date'] != "0000-00-00") {
-            $eventDate = date("M d, Y", strtotime($row['date']));
-            $dateForBadge = $row['date'];
-          } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
-            $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
-            $dateForBadge = $row['date_from'];
-          } else {
-            $eventDate = "Date to be announced";
-            $dateForBadge = null;
-          }
+        if ($result && $result->num_rows > 0):
+          while($row = $result->fetch_assoc()):
+            // Handle date
+            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
+              $eventDate = date("M d, Y", strtotime($row['date']));
+              $dateForBadge = $row['date'];
+            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
+              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
+              $dateForBadge = $row['date_from'];
+            } else {
+              $eventDate = "Date to be announced";
+              $dateForBadge = null;
+            }
 
-          $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
+            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
 
-          // ✅ Image path directly from DB
-          $eventImage = null;
-          if (!empty($row['image'])) {
-              $eventImage = "/EMFS/admin/uploads/events/" . basename($row['image']);
-          }
-    ?>
-      <div class="col-lg-4 col-md-6 col-sm-12">
-        <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
-          <div class="position-relative">
-            <?php if ($eventImage && file_exists($_SERVER['DOCUMENT_ROOT'] . $eventImage)): ?>
-              <img src="<?= $eventImage ?>" 
-                   class="card-img-top img-fluid" 
-                   style="height: 220px; object-fit: cover;" 
-                   alt="Event Image">
-            <?php else: ?>
-              <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
-                <span>No image available</span>
-              </div>
-            <?php endif; ?>
-
-            <!-- Date Badge -->
-            <div class="position-absolute top-0 end-0 m-2">
-              <?php if ($dateForBadge): ?>
-                <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
-                  <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
-                  <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
-                </div>
+            // ✅ Image path directly from DB
+            $eventImage = null;
+            if (!empty($row['image'])) {
+                $eventImage = "/EMFS/admin/uploads/events/" . basename($row['image']);
+            }
+      ?>
+        <div class="col-lg-4 col-md-6 col-sm-12">
+          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
+            <div class="position-relative">
+              <?php if ($eventImage && file_exists($_SERVER['DOCUMENT_ROOT'] . $eventImage)): ?>
+                <img src="<?= $eventImage ?>" 
+                     class="card-img-top img-fluid" 
+                     style="height: 220px; object-fit: cover;" 
+                     alt="Event Image">
               <?php else: ?>
-                <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
-                  <small>TBA</small>
+                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
+                  <span>No image available</span>
                 </div>
               <?php endif; ?>
+
+              <!-- Date Badge -->
+              <div class="position-absolute top-0 end-0 m-2">
+                <?php if ($dateForBadge): ?>
+                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
+                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
+                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
+                  </div>
+                <?php else: ?>
+                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
+                    <small>TBA</small>
+                  </div>
+                <?php endif; ?>
+              </div>
             </div>
-          </div>
 
-          <div class="card-body p-4">
-            <small class="text-muted d-block mb-1">
-              Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
-            </small>
-            <h5 class="card-title text-dark fw-bold mb-2">
-              <?= htmlspecialchars($row['name']) ?>
-            </h5>
-            <?php if (!empty($row['description'])): ?>
-              <p class="card-text text-muted small mb-0" 
-                 style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
-                <?= htmlspecialchars($row['description']) ?>
-              </p>
-            <?php endif; ?>
-          </div>
+            <div class="card-body p-4">
+              <small class="text-muted d-block mb-1">
+                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
+              </small>
+              <h5 class="card-title text-dark fw-bold mb-2">
+                <?= htmlspecialchars($row['name']) ?>
+              </h5>
+              <?php if (!empty($row['description'])): ?>
+                <p class="card-text text-muted small mb-0" 
+                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
+                  <?= htmlspecialchars($row['description']) ?>
+                </p>
+              <?php endif; ?>
+            </div>
 
+          </div>
         </div>
-      </div>
-    <?php
-        endwhile;
-      else:
-    ?>
-      <div class="col-12 text-center py-5">
-        <h4 class="text-muted">No upcoming events at this time.</h4>
-        <p class="text-muted">Please check back soon for exciting updates!</p>
-      </div>
-    <?php endif; ?>
+      <?php
+          endwhile;
+        else:
+      ?>
+        <div class="col-12 text-center py-5">
+          <h4 class="text-muted">No upcoming events at this time.</h4>
+          <p class="text-muted">Please check back soon for exciting updates!</p>
+        </div>
+      <?php endif; ?>
+    </div>
   </div>
-</div>
+</section>
 
 <!-- Optional Hover Effect -->
 <style>
@@ -478,7 +457,7 @@ require 'db_connect.php'; // adjust path if needed
               <img src="images/footer-logo.png" class="logo img-fluid">
             </a>
             <div class="mt-4 text-white">
-              <p>A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East.</p>
+              <p>A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East through our Marikina campus.</p>
             </div>
             <ul class="social-links d-flex flex-wrap list-unstyled m-0 mt-5">
               <li class="social me-3">
@@ -527,9 +506,6 @@ require 'db_connect.php'; // adjust path if needed
                 <a href="home.php" class="fw-light">Home</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#about" class="fw-light">About</a>
-              </li>
-              <li class="pb-2 text-white">
                 <a href="#facilities" class="fw-light">Facilities</a>
               </li>
               <li class="pb-2 text-white">
@@ -543,7 +519,7 @@ require 'db_connect.php'; // adjust path if needed
         </div>
         <div class="col-lg-2 col-md-6 col-sm-6  pb-3">
           <div class="footer-menu">
-            <h5 class="text-white widget-title pb-2 fw-semibold">Academics</h5>
+            <h5 class="text-white widget-title pb-2 fw-semibold">Programs</h5>
             <ul class="menu-list d-flex flex-column list-unstyled">
               <li class="pb-2 text-white">
                 <a href="#" class="fw-light">Information Technology</a>
@@ -568,13 +544,13 @@ require 'db_connect.php'; // adjust path if needed
                 <a href="#" class="fw-light">Marikina Campus</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Rodriguez Campus</a>
-              </li>
-              <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Cainta Campus</a>
-              </li>
-              <li class="pb-2 text-white">
                 <a href="#" class="fw-light">Admission</a>
+              </li>
+              <li class="pb-2 text-white">
+                <a href="#" class="fw-light">Contact Us</a>
+              </li>
+              <li class="pb-2 text-white">
+                <a href="#" class="fw-light">Visit Us</a>
               </li>
             </ul>
           </div>
@@ -584,7 +560,7 @@ require 'db_connect.php'; // adjust path if needed
     <hr class="text-white">
     <div class="container">
       <div class="footer-bottom d-md-flex justify-content-between py-4">
-        <p class="text-white mb-0">© 2025 FEU Roosevelt - All rights reserved</p>
+        <p class="text-white mb-0">© 2025 FEU Roosevelt Marikina - All rights reserved</p>
       </div>
     </div>
   </footer>

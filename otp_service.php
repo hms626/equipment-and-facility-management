@@ -14,7 +14,7 @@ define('OTP_SECRET', 'FEU_EFMS_2025_Xk9mN3pQ7rT2vB5zL8wY6aF4jH1sD0gE'); // Secur
 
 // Email configuration - UPDATE THESE WITH YOUR GMAIL CREDENTIALS
 define('SMTP_HOST', 'smtp.gmail.com');
-define('SMTP_USERNAME', 'feur.admn3@gmail.com'); // Your Gmail address
+define('SMTP_USERNAME', 'feuroosevelt.efms@gmail.comm'); // Your Gmail address
 define('SMTP_PASSWORD', 'kkng kclt geqv bmbp'); // Your 16-character Gmail App Password
 define('SMTP_PORT', 587);
 define('SMTP_FROM_EMAIL', 'noreply@feurmarikinacampus.edu.ph'); // From address
