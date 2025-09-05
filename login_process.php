@@ -1,4 +1,6 @@
 <?php
+// IMPROVED LOGIN_PROCESS.PHP with more reasonable security
+
 session_start();
 require 'db_connect.php';
 require 'otp_service.php';
@@ -27,9 +29,10 @@ if (isIPBlocked($conn, $client_ip)) {
     exit();
 }
 
-// Check rate limiting
-if (isRateLimited($conn, $client_ip, 'login_attempt')) {
-    $_SESSION['login_error'] = "Too many login attempts. Please wait before trying again.";
+// IMPROVED: More reasonable rate limiting
+// Allow more attempts but with increasing delays
+if (isRateLimited($conn, $client_ip, 'login_attempt', 30, 300)) { // 30 attempts in 5 minutes
+    $_SESSION['login_error'] = "Too many rapid login attempts. Please wait 5 minutes before trying again.";
     header("Location: login.php");
     exit();
 }
@@ -48,21 +51,18 @@ if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) ||
 
 // Check honeypot field
 if (isset($_POST['website']) && !empty(trim($_POST['website']))) {
-    // Bot detected
     logSecurityEvent($conn, 'bot_detected', $client_ip, 0, 'Honeypot field filled');
-    // Don't give away that we detected a bot
-    sleep(2); // Add delay to slow down bots
+    sleep(2);
     $_SESSION['login_error'] = "Invalid credentials";
     header("Location: login.php");
     exit();
 }
 
-// Check form timestamp (prevent instant submissions)
+// Check form timestamp
 if (isset($_POST['form_timestamp'])) {
     $form_time = intval($_POST['form_timestamp']);
     $current_time = time();
     
-    // Form should be filled for at least 2 seconds but not older than 30 minutes
     if (($current_time - $form_time) < 2 || ($current_time - $form_time) > 1800) {
         $_SESSION['login_error'] = "Session expired. Please try again.";
         logSecurityEvent($conn, 'suspicious_timing', $client_ip, 0, 'Form submitted too quickly or too slowly');
@@ -82,20 +82,23 @@ if (!$username || !$password) {
     exit();
 }
 
-// Check CAPTCHA if required
-$failed_attempts_ip = getFailedAttemptsForIP($conn, $client_ip);
-if ($failed_attempts_ip >= 2) {
+// IMPROVED: More reasonable CAPTCHA logic
+$failed_attempts_ip = getActiveFailedAttemptsForIP($conn, $client_ip);
+$recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900);
+
+// Show CAPTCHA after 3 failed attempts from same IP (instead of 2)
+if ($failed_attempts_ip >= 3 && !$recent_success) {
     if (!isset($_POST['captcha_input']) || !isset($_POST['captcha_answer'])) {
-        $_SESSION['login_error'] = "CAPTCHA verification required";
+        $_SESSION['login_error'] = "Security verification required after multiple failed attempts";
         header("Location: login.php");
         exit();
     }
     
-    $captcha_input = strtoupper(trim($_POST['captcha_input']));
+    $captcha_input = validateAndSanitizeInput($_POST['captcha_input'], 'otp');
     $captcha_answer = trim($_POST['captcha_answer']);
     
-    if (!hash_equals($captcha_answer, $captcha_input)) {
-        $_SESSION['login_error'] = "Invalid CAPTCHA code";
+    if (!$captcha_input || !validateEnhancedCaptcha($captcha_input, $captcha_answer)) {
+        $_SESSION['login_error'] = "Invalid or expired CAPTCHA code";
         logSecurityEvent($conn, 'captcha_failed', $client_ip, 0, 'CAPTCHA verification failed');
         recordFailedAttempt($conn, $client_ip);
         header("Location: login.php");
@@ -103,11 +106,11 @@ if ($failed_attempts_ip >= 2) {
     }
 }
 
-// Fetch user info with enhanced security
+// Fetch user info
 $stmt = $conn->prepare("
     SELECT id, password, role, fname, mname, lname, email, failed_attempts, 
            account_status, last_login_ip, login_attempts_today, created_at,
-           TIMESTAMPDIFF(MINUTE, last_failed_login, NOW()) as minutes_since_last_failed
+           last_failed_login, TIMESTAMPDIFF(MINUTE, last_failed_login, NOW()) as minutes_since_last_failed
     FROM users 
     WHERE username = ? AND account_status != 'deleted'
     LIMIT 1
@@ -125,14 +128,10 @@ $stmt->execute();
 $result = $stmt->get_result();
 
 if ($result->num_rows === 0) {
-    // Username not found - use generic error message
     $_SESSION['login_error'] = "Invalid credentials";
     recordFailedAttempt($conn, $client_ip);
     logSecurityEvent($conn, 'login_failed', $client_ip, 0, 'Username not found: ' . $username);
-    
-    // Add delay to slow down brute force attempts
     sleep(1);
-    
     header("Location: login.php");
     exit();
 }
@@ -156,24 +155,58 @@ if ($user['account_status'] === 'suspended') {
     exit();
 }
 
-// Check for suspicious login patterns
-if ($user['last_login_ip'] && $user['last_login_ip'] !== $client_ip) {
-    // Different IP - could be legitimate but worth noting
-    logSecurityEvent($conn, 'different_ip_login', $client_ip, $user['id'], 'Login from different IP: ' . $user['last_login_ip'] . ' -> ' . $client_ip);
+// IMPROVED: More reasonable account-level security
+// Instead of "try again tomorrow", use progressive delays
+
+// Check for recent failed attempts with progressive delays
+if ($user['failed_attempts'] >= 5) {
+    // After 5 failed attempts, implement increasing delays instead of daily lockout
+    $minutes_since_last = $user['minutes_since_last_failed'] ?? 0;
+    
+    if ($user['failed_attempts'] >= 10) {
+        // After 10 attempts: 30 minute delay
+        if ($minutes_since_last < 30) {
+            $wait_time = 30 - $minutes_since_last;
+            $_SESSION['login_error'] = "Too many failed attempts. Please wait $wait_time minutes before trying again.";
+            logSecurityEvent($conn, 'progressive_delay_10', $client_ip, $user['id'], "Account in 30-min delay period");
+            header("Location: login.php");
+            exit();
+        }
+    } elseif ($user['failed_attempts'] >= 7) {
+        // After 7 attempts: 15 minute delay  
+        if ($minutes_since_last < 15) {
+            $wait_time = 15 - $minutes_since_last;
+            $_SESSION['login_error'] = "Too many failed attempts. Please wait $wait_time minutes before trying again.";
+            logSecurityEvent($conn, 'progressive_delay_7', $client_ip, $user['id'], "Account in 15-min delay period");
+            header("Location: login.php");
+            exit();
+        }
+    } elseif ($user['failed_attempts'] >= 5) {
+        // After 5 attempts: 5 minute delay
+        if ($minutes_since_last < 5) {
+            $wait_time = 5 - $minutes_since_last;
+            $_SESSION['login_error'] = "Too many failed attempts. Please wait $wait_time minutes before trying again.";
+            logSecurityEvent($conn, 'progressive_delay_5', $client_ip, $user['id'], "Account in 5-min delay period");
+            header("Location: login.php");
+            exit();
+        }
+    }
 }
 
-// Check daily login attempts
-if ($user['login_attempts_today'] >= 10) {
-    $_SESSION['login_error'] = "Too many login attempts today. Please try again tomorrow.";
-    logSecurityEvent($conn, 'daily_limit_exceeded', $client_ip, $user['id'], 'Exceeded daily login attempts');
-    header("Location: login.php");
-    exit();
+// REMOVED: The harsh daily limit check
+// Old code that we're removing:
+// if ($user['login_attempts_today'] >= 10) {
+//     $_SESSION['login_error'] = "Too many login attempts today. Please try again tomorrow.";
+//     ...
+// }
+
+// Check for suspicious login patterns
+if ($user['last_login_ip'] && $user['last_login_ip'] !== $client_ip) {
+    logSecurityEvent($conn, 'different_ip_login', $client_ip, $user['id'], 'Login from different IP: ' . $user['last_login_ip'] . ' -> ' . $client_ip);
 }
 
 // Verify password with timing attack protection
 $password_valid = password_verify($password, $user['password']);
-
-// Add consistent delay regardless of password validity
 usleep(100000); // 100ms delay
 
 if (!$password_valid) {
@@ -181,53 +214,53 @@ if (!$password_valid) {
     $failed_attempts = $user['failed_attempts'] + 1;
     $login_attempts_today = $user['login_attempts_today'] + 1;
     
-    // Update failed attempts and daily counter
+    // Update failed attempts
     $updateStmt = $conn->prepare("
         UPDATE users 
         SET failed_attempts = ?, 
             login_attempts_today = ?,
-            last_failed_login = NOW(),
-            account_status = CASE 
-                WHEN ? >= 5 AND role IN ('student', 'faculty') THEN 'locked'
-                ELSE account_status 
-            END
+            last_failed_login = NOW()
         WHERE id = ?
     ");
-    $updateStmt->bind_param("iiii", $failed_attempts, $login_attempts_today, $failed_attempts, $user['id']);
+    $updateStmt->bind_param("iii", $failed_attempts, $login_attempts_today, $user['id']);
     $updateStmt->execute();
     $updateStmt->close();
     
     // Record failed attempt for IP
     recordFailedAttempt($conn, $client_ip);
     
-    // Check if account should be locked
-    if ($failed_attempts >= 5 && in_array($user['role'], ['student', 'faculty'])) {
-        $_SESSION['login_error'] = "Too many failed attempts. Your account has been locked. Please contact the administrator.";
-        $action = "Account locked due to failed attempts";
-        logSecurityEvent($conn, 'account_locked', $client_ip, $user['id'], $action);
+    // Provide user-friendly error messages based on attempt count
+    if ($failed_attempts >= 10) {
+        $_SESSION['login_error'] = "Invalid credentials. Account temporarily delayed for security.";
+    } elseif ($failed_attempts >= 7) {
+        $_SESSION['login_error'] = "Invalid credentials. Please check your password carefully.";
+    } elseif ($failed_attempts >= 5) {
+        $_SESSION['login_error'] = "Invalid credentials. Multiple failed attempts detected.";
     } else {
-        // Generic error message to prevent username enumeration
         $_SESSION['login_error'] = "Invalid credentials";
-        $remaining = 5 - $failed_attempts;
-        if ($remaining > 0 && in_array($user['role'], ['student', 'faculty'])) {
-            logSecurityEvent($conn, 'login_failed', $client_ip, $user['id'], "Incorrect password (attempt $failed_attempts/5)");
-        } else {
-            logSecurityEvent($conn, 'login_failed', $client_ip, $user['id'], "Incorrect password");
-        }
     }
     
+    logSecurityEvent($conn, 'login_failed', $client_ip, $user['id'], "Incorrect password (attempt $failed_attempts)");
     header("Location: login.php");
     exit();
 }
 
-// Password is correct - proceed with login process
+// Password is correct - proceed with login
+clearFailedAttemptsForIP($conn, $client_ip);
+
+// Clear CAPTCHA session data
+unset($_SESSION['captcha_answer']);
+unset($_SESSION['captcha_generated_at']);
+unset($_SESSION['captcha_attempts']);
 
 // Check if user has email for OTP
 if (empty($user['email'])) {
-    // If no email, complete login directly (for backward compatibility)
     completeLogin($conn, $user, $client_ip, false);
     exit();
 }
+
+// OTP generation and sending code...
+// [Rest of OTP code remains the same]
 
 // Generate and send OTP
 if (!checkOTPRateLimit($conn, $user['email'])) {
@@ -237,10 +270,8 @@ if (!checkOTPRateLimit($conn, $user['email'])) {
     exit();
 }
 
-// Generate OTP
 $otp = generateOTP();
 
-// Save OTP to database
 if (!saveOTP($conn, $user['email'], $otp, $user['id'])) {
     $_SESSION['login_error'] = "System error. Please try again later.";
     logSecurityEvent($conn, 'otp_save_failed', $client_ip, $user['id'], 'Failed to save OTP');
@@ -248,7 +279,6 @@ if (!saveOTP($conn, $user['email'], $otp, $user['id'])) {
     exit();
 }
 
-// Send OTP via email
 if (!sendOTPEmail($user['email'], $otp, $user['fname'])) {
     $_SESSION['login_error'] = "Failed to send verification code. Please try again later.";
     logSecurityEvent($conn, 'otp_send_failed', $client_ip, $user['id'], 'Failed to send OTP email');
@@ -256,7 +286,7 @@ if (!sendOTPEmail($user['email'], $otp, $user['fname'])) {
     exit();
 }
 
-// Store user data in session temporarily for OTP verification
+// Store user data in session for OTP verification
 $_SESSION['otp_pending'] = true;
 $_SESSION['otp_user_id'] = $user['id'];
 $_SESSION['otp_username'] = $username;
@@ -268,20 +298,14 @@ $_SESSION['otp_lname'] = $user['lname'];
 $_SESSION['otp_time'] = time();
 $_SESSION['otp_ip'] = $client_ip;
 
-// Clear any existing login messages
 unset($_SESSION['login_error']);
 unset($_SESSION['login_success']);
 
-// Set success message for OTP page
 $_SESSION['login_message'] = "Verification code sent to your email.";
 
-// Log successful password verification
-logSecurityEvent($conn, 'password_verified', $client_ip, $user['id'], 'Password verified, OTP sent');
+logSecurityEvent($conn, 'password_verified', $client_ip, $user['id'], 'Password verified, OTP sent - failed attempts cleared');
 
-// Regenerate session ID for security
 session_regenerate_id(true);
-
-// Redirect to OTP verification page
 header("Location: verify_otp.php");
 exit();
 
@@ -311,14 +335,18 @@ function completeLogin($conn, $user, $client_ip, $with_otp = true) {
     $_SESSION['login_time'] = time();
     $_SESSION['login_ip'] = $client_ip;
     
-    // Log successful login
     $otp_text = $with_otp ? 'with OTP' : 'without OTP';
-    logSecurityEvent($conn, 'login_success', $client_ip, $user['id'], "Login successful $otp_text");
+    logSecurityEvent($conn, 'login_success', $client_ip, $user['id'], "Login successful $otp_text - failed attempts cleared");
     
-    // Regenerate session ID for security
+    clearFailedAttemptsForIP($conn, $client_ip);
+    
+    // Clear CAPTCHA session data
+    unset($_SESSION['captcha_answer']);
+    unset($_SESSION['captcha_generated_at']);
+    unset($_SESSION['captcha_attempts']);
+    
     session_regenerate_id(true);
     
-    // Redirect based on role
     $redirect_url = getRoleBasedRedirect($user['role']);
     header("Location: $redirect_url");
 }

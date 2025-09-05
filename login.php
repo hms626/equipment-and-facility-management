@@ -1,7 +1,7 @@
 <?php
 session_start();
 require 'db_connect.php';
-require 'security_functions.php'; // New file for security functions
+require 'security_functions.php';
 
 // Security Headers
 header("X-Content-Type-Options: nosniff");
@@ -10,21 +10,23 @@ header("X-XSS-Protection: 1; mode=block");
 header("Referrer-Policy: strict-origin-when-cross-origin");
 header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.tailwindcss.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:;");
 
-// Initialize variables to avoid "undefined variable" warnings
+// Initialize variables
 $error = '';
 $success = '';
 $role = '';
 $show_captcha = false;
 
-// Check if IP is temporarily blocked
+// Get client IP
 $client_ip = getClientIP();
+
+// Check if IP is temporarily blocked
 if (isIPBlocked($conn, $client_ip)) {
     $error = 'Too many failed attempts. Access temporarily blocked.';
 }
 
 // Check for rate limiting
-if (isRateLimited($conn, $client_ip, 'login_attempt')) {
-    $error = 'Too many login attempts. Please wait before trying again.';
+if (isRateLimited($conn, $client_ip, 'login_attempt', 30, 300)) { // Updated limits
+    $error = 'Too many rapid login attempts. Please wait 5 minutes before trying again.';
 }
 
 // Generate CSRF token
@@ -32,9 +34,22 @@ if (!isset($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Check if we should show CAPTCHA (after 2 failed attempts from this IP)
-$failed_attempts_ip = getFailedAttemptsForIP($conn, $client_ip);
-if ($failed_attempts_ip >= 2) {
+// Handle CAPTCHA reset parameter
+if (isset($_GET['reset_captcha']) && $_GET['reset_captcha'] === '1') {
+    clearFailedAttemptsForIP($conn, $client_ip);
+    unset($_SESSION['captcha_answer']);
+    unset($_SESSION['captcha_generated_at']);
+    unset($_SESSION['captcha_attempts']);
+    header("Location: login.php");
+    exit();
+}
+
+// IMPROVED: CAPTCHA logic - show after 3 failed attempts instead of 2
+$failed_attempts_ip = getActiveFailedAttemptsForIP($conn, $client_ip);
+$recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900); // 15 minutes
+
+// Show CAPTCHA if 3+ failed attempts AND no recent successful login
+if ($failed_attempts_ip >= 3 && !$recent_success) {
     $show_captcha = true;
 }
 
@@ -90,9 +105,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     backdrop-filter: blur(5px);
   }
   
-  .loading-modal.active {
-    display: flex;
-  }
+  .loading-modal.active { display: flex; }
   
   .loading-content {
     background: white;
@@ -161,13 +174,12 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     }
   }
   
-  /* Disable button while loading */
+  /* Button loading states */
   .btn-loading {
     opacity: 0.7;
     cursor: not-allowed !important;
   }
   
-  /* Inline button spinner */
   .btn-spinner {
     display: inline-block;
     border: 2px solid rgba(255, 255, 255, 0.3);
@@ -179,7 +191,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     margin-left: 8px;
   }
   
-  /* Honeypot field - hidden from users */
+  /* Honeypot field */
   .honeypot {
     display: none !important;
     visibility: hidden !important;
@@ -187,38 +199,183 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     left: -9999px !important;
   }
   
-  /* CAPTCHA styles */
+  /* Enhanced CAPTCHA styles */
   .captcha-container {
-    background: #f9fafb;
-    border: 1px solid #d1d5db;
-    border-radius: 0.5rem;
-    padding: 1rem;
+    background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+    border: 2px solid #cbd5e0;
+    border-radius: 12px;
+    padding: 1.5rem;
     margin-bottom: 1rem;
     text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .captcha-container::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(45deg, transparent, rgba(59, 130, 246, 0.1), transparent);
+    animation: shimmer 3s linear infinite;
+  }
+  
+  @keyframes shimmer {
+    0% { transform: translateX(-100%) translateY(-100%) rotate(30deg); }
+    100% { transform: translateX(100%) translateY(100%) rotate(30deg); }
+  }
+  
+  .captcha-header {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 1rem;
+  }
+  
+  .security-icon {
+    width: 20px;
+    height: 20px;
+    fill: #059669;
+  }
+  
+  .captcha-code-container {
+    position: relative;
+    z-index: 1;
+    display: inline-block;
+    margin-bottom: 1rem;
   }
   
   .captcha-code {
-    font-family: monospace;
-    font-size: 1.5rem;
+    font-family: 'Courier New', monospace;
+    font-size: 1.8rem;
     font-weight: bold;
-    background: #374151;
-    color: white;
-    padding: 0.5rem 1rem;
-    border-radius: 0.25rem;
+    background: linear-gradient(135deg, #1f2937, #374151);
+    color: #f9fafb;
+    padding: 12px 20px;
+    border-radius: 8px;
     display: inline-block;
-    letter-spacing: 0.2rem;
+    letter-spacing: 4px;
     user-select: none;
+    position: relative;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    transform: perspective(500px) rotateX(5deg);
+    transition: transform 0.3s ease;
+  }
+  
+  .captcha-code:hover {
+    transform: perspective(500px) rotateX(0deg) scale(1.05);
+  }
+  
+  .captcha-noise {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: 
+      radial-gradient(circle at 20% 30%, rgba(255,255,255,0.1) 1px, transparent 1px),
+      radial-gradient(circle at 80% 70%, rgba(255,255,255,0.1) 1px, transparent 1px),
+      radial-gradient(circle at 60% 20%, rgba(255,255,255,0.1) 1px, transparent 1px);
+    background-size: 30px 30px, 40px 40px, 50px 50px;
+    pointer-events: none;
+  }
+  
+  .captcha-input {
+    position: relative;
+    z-index: 1;
+  }
+  
+  .refresh-btn, .reset-btn {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    border: none;
+    cursor: pointer;
+    margin: 2px;
+  }
+  
+  .refresh-btn {
+    background: #059669;
+  }
+  
+  .refresh-btn:hover {
+    background: #047857;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);
+  }
+  
+  .reset-btn {
+    background: #dc2626;
+  }
+  
+  .reset-btn:hover {
+    background: #b91c1c;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
+  }
+  
+  .refresh-icon {
+    width: 14px;
+    height: 14px;
+    transition: transform 0.3s ease;
+  }
+  
+  .refresh-btn:hover .refresh-icon {
+    transform: rotate(180deg);
   }
   
   .input-error {
     border-color: #ef4444 !important;
     background-color: #fef2f2 !important;
+    transition: all 0.3s ease;
   }
   
   .error-message {
     color: #ef4444;
     font-size: 0.875rem;
     margin-top: 0.25rem;
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  
+  .error-message:not(:empty) {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .refresh-btn.loading {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+  
+  .refresh-btn.loading .refresh-icon {
+    animation: spin 1s linear infinite;
+  }
+
+  /* Security info box */
+  .security-info {
+    background: #e0f2fe;
+    border: 1px solid #0288d1;
+    border-radius: 8px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.875rem;
+    color: #01579b;
   }
 </style>
 </head>
@@ -271,6 +428,14 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     </div>
     <?php endif; ?>
 
+    <!-- Show security info when CAPTCHA appears -->
+    <?php if ($show_captcha): ?>
+    <div class="security-info fade-in">
+      <strong>🔒 Enhanced Security Active</strong><br>
+      Security verification is required after multiple failed login attempts from this location. This helps protect accounts from unauthorized access.
+    </div>
+    <?php endif; ?>
+
     <form id="loginForm" action="login_process.php" method="POST" class="space-y-6 fade-in" autocomplete="on">
       <!-- CSRF Token -->
       <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
@@ -308,19 +473,49 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
 
       <?php if ($show_captcha): ?>
       <div class="captcha-container">
-        <label class="block mb-2 font-semibold text-gray-700">Security Verification</label>
-        <div class="captcha-code mb-3" id="captcha-code"><?= generateCaptcha() ?></div>
+        <div class="captcha-header">
+          <svg class="security-icon" viewBox="0 0 24 24">
+            <path d="M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1M12,7C13.4,7 14.8,8.6 14.8,10V11.5C15.4,11.5 16,12.4 16,13V16C16,17.4 15.4,18 14.8,18H9.2C8.6,18 8,17.4 8,16V13C8,12.4 8.6,11.5 9.2,11.5V10C9.2,8.6 10.6,7 12,7M12,8.2C11.2,8.2 10.5,8.7 10.5,10V11.5H13.5V10C13.5,8.7 12.8,8.2 12,8.2Z"/>
+          </svg>
+          <label class="block font-semibold text-gray-700">Security Verification</label>
+        </div>
+        
+        <div class="captcha-code-container">
+          <div class="captcha-code" id="captcha-code">
+            <?= generateEnhancedCaptcha() ?>
+            <div class="captcha-noise"></div>
+          </div>
+        </div>
+        
         <input type="hidden" name="captcha_answer" value="<?= $_SESSION['captcha_answer'] ?>">
         <input type="text" name="captcha_input" required
-          class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none"
+          class="captcha-input w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none mb-3"
           placeholder="Enter the code above"
           maxlength="6"
           autocomplete="off"
           data-validate="captcha">
         <div class="error-message" id="captcha-error"></div>
-        <button type="button" onclick="refreshCaptcha()" class="text-sm text-green-600 hover:underline mt-2">
-          Refresh Code
-        </button>
+        
+        <div class="flex gap-2 justify-center flex-wrap">
+          <button type="button" id="refreshCaptcha" class="refresh-btn">
+            <svg class="refresh-icon" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/>
+            </svg>
+            Refresh
+          </button>
+          
+          <a href="login.php?reset_captcha=1" class="reset-btn">
+            <svg class="refresh-icon" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/>
+            </svg>
+            Reset
+          </a>
+        </div>
+        
+        <p class="text-xs text-gray-500 mt-3">
+          🛡️ Security verification helps protect against automated attacks.<br>
+          Having trouble? Click Reset or contact support.
+        </p>
       </div>
       <?php endif; ?>
 
@@ -342,9 +537,10 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
 <script>
 // Security and validation functions
 const SecurityForm = {
+  touchedFields: new Set(),
+  
   init() {
     this.bindEvents();
-    this.validateForm();
     this.preventDevTools();
   },
 
@@ -352,16 +548,28 @@ const SecurityForm = {
     const form = document.getElementById('loginForm');
     const inputs = form.querySelectorAll('input[data-validate]');
     
-    // Real-time validation
     inputs.forEach(input => {
-      input.addEventListener('blur', () => this.validateField(input));
-      input.addEventListener('input', () => this.clearFieldError(input));
+      input.addEventListener('input', () => {
+        this.touchedFields.add(input.dataset.validate);
+        this.clearFieldError(input);
+        if (input.value.trim().length > 0) {
+          this.validateField(input);
+        }
+      });
+      
+      input.addEventListener('blur', () => {
+        if (this.touchedFields.has(input.dataset.validate) && input.value.trim().length > 0) {
+          this.validateField(input);
+        }
+      });
+      
+      input.addEventListener('focus', () => {
+        this.touchedFields.add(input.dataset.validate);
+      });
     });
     
-    // Form submission
     form.addEventListener('submit', (e) => this.handleSubmit(e));
     
-    // Prevent multiple submissions with Enter key
     form.addEventListener('keypress', (e) => {
       if (e.key === 'Enter') {
         const loginBtn = document.getElementById('loginBtn');
@@ -379,15 +587,20 @@ const SecurityForm = {
     let isValid = true;
     let errorMessage = '';
 
+    if (value.length === 0) {
+      this.setFieldError(input, '');
+      return true;
+    }
+
     switch(type) {
       case 'username':
         if (value.length < 3) {
           isValid = false;
           errorMessage = 'Username must be at least 3 characters';
-        } else if (value.length > 50) { // Increased from 20 to 50
+        } else if (value.length > 50) {
           isValid = false;
           errorMessage = 'Username must be less than 50 characters';
-        } else if (!/^[a-zA-Z0-9_.-@]+$/.test(value)) { // Added . and @
+        } else if (!/^[a-zA-Z0-9_.-@]+$/.test(value)) {
           isValid = false;
           errorMessage = 'Username can only contain letters, numbers, hyphens, underscores, dots, and @ symbols';
         }
@@ -418,6 +631,35 @@ const SecurityForm = {
     return isValid;
   },
 
+  validateFieldForSubmission(input) {
+    const value = input.value.trim();
+    const type = input.dataset.validate;
+    let isValid = true;
+    let errorMessage = '';
+
+    if (input.required && value.length === 0) {
+      switch(type) {
+        case 'username':
+          errorMessage = 'Please enter your username';
+          break;
+        case 'password':
+          errorMessage = 'Please enter your password';
+          break;
+        case 'captcha':
+          errorMessage = 'Please enter the verification code';
+          break;
+        default:
+          errorMessage = 'This field is required';
+      }
+      isValid = false;
+    } else if (value.length > 0) {
+      return this.validateField(input);
+    }
+
+    this.setFieldError(input, isValid ? '' : errorMessage);
+    return isValid;
+  },
+
   setFieldError(input, message) {
     const errorElement = document.getElementById(input.dataset.validate + '-error');
     if (errorElement) {
@@ -440,7 +682,8 @@ const SecurityForm = {
     let isValid = true;
 
     inputs.forEach(input => {
-      if (!this.validateField(input)) {
+      this.touchedFields.add(input.dataset.validate);
+      if (!this.validateFieldForSubmission(input)) {
         isValid = false;
       }
     });
@@ -454,19 +697,16 @@ const SecurityForm = {
     const loginBtnSpinner = document.getElementById('loginBtnSpinner');
     const modal = document.getElementById('loadingModal');
     
-    // Check if already submitting
     if (loginBtn.disabled) {
       e.preventDefault();
       return false;
     }
     
-    // Validate form
     if (!this.validateForm()) {
       e.preventDefault();
       return false;
     }
     
-    // Check honeypot
     const honeypot = document.querySelector('input[name="website"]');
     if (honeypot && honeypot.value.length > 0) {
       e.preventDefault();
@@ -474,13 +714,11 @@ const SecurityForm = {
       return false;
     }
     
-    // Disable button and show loading state
     loginBtn.disabled = true;
     loginBtn.classList.add('btn-loading');
     loginBtnText.textContent = 'Authenticating...';
     loginBtnSpinner.style.display = 'inline-block';
     
-    // Show loading modal after a short delay
     setTimeout(() => {
       if (loginBtn.disabled) {
         modal.classList.add('active');
@@ -503,13 +741,11 @@ const SecurityForm = {
   },
 
   preventDevTools() {
-    // Basic developer tools detection (can be bypassed but adds a layer)
     document.addEventListener('contextmenu', (e) => {
       e.preventDefault();
     });
     
     document.addEventListener('keydown', (e) => {
-      // Prevent F12, Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+U
       if (e.key === 'F12' || 
           (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J')) ||
           (e.ctrlKey && e.key === 'u')) {
@@ -519,41 +755,76 @@ const SecurityForm = {
   }
 };
 
-// CAPTCHA functions
+// Enhanced CAPTCHA functions
 function refreshCaptcha() {
+  const refreshBtn = document.getElementById('refreshCaptcha');
+  const refreshIcon = refreshBtn.querySelector('.refresh-icon');
+  
+  refreshBtn.classList.add('loading');
+  refreshBtn.disabled = true;
+  
   fetch('generate_captcha.php')
     .then(response => response.json())
     .then(data => {
-      document.getElementById('captcha-code').textContent = data.captcha;
-      document.querySelector('input[name="captcha_answer"]').value = data.answer;
-      document.querySelector('input[name="captcha_input"]').value = '';
+      const captchaCode = document.getElementById('captcha-code');
+      captchaCode.style.transform = 'perspective(500px) rotateY(90deg)';
+      
+      setTimeout(() => {
+        captchaCode.textContent = data.captcha;
+        document.querySelector('input[name="captcha_answer"]').value = data.answer;
+        document.querySelector('input[name="captcha_input"]').value = '';
+        captchaCode.style.transform = 'perspective(500px) rotateY(0deg)';
+      }, 150);
+      
+      SecurityForm.clearFieldError(document.querySelector('input[name="captcha_input"]'));
     })
     .catch(error => {
       console.error('Error refreshing CAPTCHA:', error);
+      SecurityForm.showError('Failed to refresh CAPTCHA. Please try again.');
+    })
+    .finally(() => {
+      setTimeout(() => {
+        refreshBtn.classList.remove('loading');
+        refreshBtn.disabled = false;
+      }, 300);
     });
 }
 
-// Handle browser back button
 window.addEventListener('pageshow', function(event) {
   if (event.persisted || (window.performance && window.performance.navigation.type === 2)) {
-    // Page is being restored from cache
     const loginBtn = document.getElementById('loginBtn');
     const loginBtnText = document.getElementById('loginBtnText');
     const loginBtnSpinner = document.getElementById('loginBtnSpinner');
     const modal = document.getElementById('loadingModal');
     
-    // Reset everything
     loginBtn.disabled = false;
     loginBtn.classList.remove('btn-loading');
     loginBtnText.textContent = 'Login';
     loginBtnSpinner.style.display = 'none';
     modal.classList.remove('active');
+    
+    SecurityForm.touchedFields.clear();
   }
 });
 
-// Initialize security features
 document.addEventListener('DOMContentLoaded', () => {
   SecurityForm.init();
+  
+  const refreshBtn = document.getElementById('refreshCaptcha');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', refreshCaptcha);
+  }
+});
+
+window.addEventListener('load', () => {
+  const form = document.getElementById('loginForm');
+  if (form) {
+    form.reset();
+    const errorElements = form.querySelectorAll('.error-message');
+    errorElements.forEach(el => el.textContent = '');
+    const inputs = form.querySelectorAll('.input-error');
+    inputs.forEach(input => input.classList.remove('input-error'));
+  }
 });
 </script>
 

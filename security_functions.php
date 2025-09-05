@@ -76,15 +76,17 @@ function isRateLimited($conn, $ip, $action, $limit = 10, $window = 300) {
 }
 
 /**
- * Get failed login attempts for an IP address
+ * Get ACTIVE failed login attempts for an IP address (improved version)
+ * This excludes attempts that have been "cleared" by successful logins
  */
-function getFailedAttemptsForIP($conn, $ip, $window = 3600) {
+function getActiveFailedAttemptsForIP($conn, $ip, $window = 3600) {
     $stmt = $conn->prepare("
         SELECT COUNT(*) as failed_count 
         FROM security_logs 
         WHERE ip_address = ? 
         AND action IN ('login_failed', 'captcha_failed', 'invalid_input')
         AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)
+        AND (details IS NULL OR details NOT LIKE '%[Cleared]%')
     ");
     
     if (!$stmt) {
@@ -101,10 +103,42 @@ function getFailedAttemptsForIP($conn, $ip, $window = 3600) {
 }
 
 /**
+ * Get failed login attempts for an IP address (legacy function)
+ */
+function getFailedAttemptsForIP($conn, $ip, $window = 3600) {
+    return getActiveFailedAttemptsForIP($conn, $ip, $window);
+}
+
+/**
+ * Check if IP has recent successful login
+ */
+function hasRecentSuccessfulLogin($conn, $ip, $window = 300) {
+    $stmt = $conn->prepare("
+        SELECT COUNT(*) as success_count 
+        FROM security_logs 
+        WHERE ip_address = ? 
+        AND action = 'login_success'
+        AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)
+    ");
+    
+    if (!$stmt) {
+        return false;
+    }
+    
+    $stmt->bind_param("si", $ip, $window);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $row = $result->fetch_assoc();
+    $stmt->close();
+    
+    return $row['success_count'] > 0;
+}
+
+/**
  * Record a failed login attempt
  */
 function recordFailedAttempt($conn, $ip) {
-    $failed_attempts = getFailedAttemptsForIP($conn, $ip, 3600); // Last hour
+    $failed_attempts = getActiveFailedAttemptsForIP($conn, $ip, 3600); // Last hour
     
     // Block IP after 15 failed attempts in 1 hour
     if ($failed_attempts >= 15) {
@@ -207,7 +241,7 @@ function validateAndSanitizeInput($input, $type) {
 }
 
 /**
- * Generate CAPTCHA code
+ * Generate basic CAPTCHA code (legacy function)
  */
 function generateCaptcha() {
     $characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Removed ambiguous characters
@@ -219,6 +253,68 @@ function generateCaptcha() {
     
     $_SESSION['captcha_answer'] = $captcha;
     return $captcha;
+}
+
+/**
+ * Generate enhanced CAPTCHA code with better security
+ */
+function generateEnhancedCaptcha() {
+    // Use a more diverse character set but avoid confusing characters
+    $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    $captcha = '';
+    
+    // Generate 6 character code
+    for ($i = 0; $i < 6; $i++) {
+        $captcha .= $chars[random_int(0, strlen($chars) - 1)];
+    }
+    
+    // Store in session with additional security
+    $_SESSION['captcha_answer'] = $captcha;
+    $_SESSION['captcha_generated_at'] = time();
+    $_SESSION['captcha_attempts'] = 0;
+    
+    return $captcha;
+}
+
+/**
+ * Validate CAPTCHA with enhanced security
+ */
+function validateEnhancedCaptcha($input, $session_answer) {
+    // Check if CAPTCHA exists
+    if (!isset($_SESSION['captcha_answer']) || !isset($_SESSION['captcha_generated_at'])) {
+        return false;
+    }
+    
+    // Check CAPTCHA expiry (5 minutes)
+    if ((time() - $_SESSION['captcha_generated_at']) > 300) {
+        unset($_SESSION['captcha_answer']);
+        unset($_SESSION['captcha_generated_at']);
+        return false;
+    }
+    
+    // Increment attempt counter
+    $_SESSION['captcha_attempts'] = ($_SESSION['captcha_attempts'] ?? 0) + 1;
+    
+    // Max 3 attempts per CAPTCHA
+    if ($_SESSION['captcha_attempts'] > 3) {
+        unset($_SESSION['captcha_answer']);
+        unset($_SESSION['captcha_generated_at']);
+        unset($_SESSION['captcha_attempts']);
+        return false;
+    }
+    
+    // Validate input
+    $input = strtoupper(trim($input));
+    $result = hash_equals($session_answer, $input);
+    
+    // Clear CAPTCHA on success
+    if ($result) {
+        unset($_SESSION['captcha_answer']);
+        unset($_SESSION['captcha_generated_at']);
+        unset($_SESSION['captcha_attempts']);
+    }
+    
+    return $result;
 }
 
 /**
@@ -270,8 +366,77 @@ function isValidSession() {
     return true;
 }
 
-// Note: OTP functions (checkOTPRateLimit, validateOTP, etc.) are already 
-// defined in otp_service.php, so we don't redefine them here to avoid conflicts
+/**
+ * Clear failed attempts after successful login (IMPROVED VERSION)
+ */
+function clearFailedAttemptsForIP($conn, $ip) {
+    // Mark failed attempts as cleared instead of deleting them
+    $stmt = $conn->prepare("
+        UPDATE security_logs 
+        SET details = CASE 
+            WHEN details IS NULL THEN '[Cleared after successful login]'
+            WHEN details NOT LIKE '%[Cleared]%' THEN CONCAT(details, ' [Cleared]')
+            ELSE details
+        END
+        WHERE ip_address = ? 
+        AND action IN ('login_failed', 'captcha_failed', 'invalid_input')
+        AND created_at > DATE_SUB(NOW(), INTERVAL 2 HOUR)
+        AND (details IS NULL OR details NOT LIKE '%[Cleared]%')
+    ");
+    
+    if ($stmt) {
+        $stmt->bind_param("s", $ip);
+        $result = $stmt->execute();
+        $affected_rows = $stmt->affected_rows;
+        $stmt->close();
+        
+        // Log the clearing action
+        if ($affected_rows > 0) {
+            logSecurityEvent($conn, 'failed_attempts_cleared', $ip, 0, "Cleared $affected_rows failed attempts");
+        }
+        
+        return $result;
+    }
+    
+    return false;
+}
+
+/**
+ * Force reset CAPTCHA for an IP (for emergency reset)
+ */
+function forceResetCaptchaForIP($conn, $ip) {
+    // Clear all failed attempts for this IP
+    clearFailedAttemptsForIP($conn, $ip);
+    
+    // Clear session CAPTCHA data
+    unset($_SESSION['captcha_answer']);
+    unset($_SESSION['captcha_generated_at']);
+    unset($_SESSION['captcha_attempts']);
+    
+    // Log the reset
+    logSecurityEvent($conn, 'captcha_force_reset', $ip, 0, 'CAPTCHA manually reset');
+    
+    return true;
+}
+
+/**
+ * Get CAPTCHA status for debugging
+ */
+function getCaptchaDebugInfo($conn, $ip) {
+    $failed_attempts = getActiveFailedAttemptsForIP($conn, $ip);
+    $recent_success = hasRecentSuccessfulLogin($conn, $ip, 900);
+    $should_show = $failed_attempts >= 2 && !$recent_success;
+    
+    return [
+        'ip' => $ip,
+        'failed_attempts' => $failed_attempts,
+        'recent_success' => $recent_success,
+        'should_show_captcha' => $should_show,
+        'captcha_in_session' => isset($_SESSION['captcha_answer']),
+        'captcha_generated_at' => $_SESSION['captcha_generated_at'] ?? null,
+        'captcha_attempts' => $_SESSION['captcha_attempts'] ?? 0
+    ];
+}
 
 /**
  * Secure session start with enhanced security
@@ -294,7 +459,7 @@ function secureSessionStart() {
 }
 
 /**
- * Clean expired security logs and blocks
+ * Clean expired security data
  */
 function cleanupSecurityData($conn) {
     // Remove old security logs (keep for 30 days)
