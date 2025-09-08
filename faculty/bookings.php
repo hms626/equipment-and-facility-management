@@ -10,7 +10,6 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
 
 include 'sidebar.php'; 
 
-
 $username = $_SESSION['username'];
 
 // Pagination settings
@@ -98,7 +97,6 @@ while ($row = $result->fetch_assoc()) {
 $stmt->close();
 ?>
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -108,13 +106,37 @@ $stmt->close();
 <link rel="icon" type="image/png" href="../assets/logo.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style> body { font-family: 'Poppins', sans-serif; } </style>
+<style> 
+body { 
+    font-family: 'Poppins', sans-serif; 
+    margin: 0; 
+    padding: 0; 
+    height: auto !important; 
+} 
+html { 
+    height: auto !important; 
+}
+/* FORCE the left margin to be much smaller */
+@media (min-width: 768px) {
+    .md\:ml-64 {
+        margin-left: 180px !important;
+    }
+}
+main.md\:ml-64 {
+    margin-left: 180px !important;
+}
+/* Additional overrides */
+main {
+    max-width: none !important;
+    padding-right: 1rem !important;
+}
+</style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="bg-gray-50 flex">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-5 md:ml-64 transition-all">
+<main class="flex-1 bg-gray-100 p-5 md:ml-64 transition-all">
 
   <!-- Mobile Top Bar -->
   <div class="flex items-center justify-between p-4 bg-white shadow md:hidden sticky top-0 z-30">
@@ -124,8 +146,8 @@ $stmt->close();
     <span class="font-semibold text-lg text-green-700">Menu</span>
   </div>
 
-  <div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
-    <div class="min-w-[700px]">
+  <div class="bg-white rounded-xl shadow p-5 overflow-x-auto w-full max-w-none">
+    <div class="w-full">
       <table class="w-full table-auto border-collapse">
         <thead>
           <tr class="bg-green-100 text-left">
@@ -145,7 +167,7 @@ $stmt->close();
       if($status == 'Approved') $statusClass = 'bg-green-100 text-green-700';
       if($status == 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
       if($status == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
-      if($status == 'Cancelled') $statusClass = 'bg-red-200 text-red-800'; // 🔴 NEW
+      if($status == 'Cancelled') $statusClass = 'bg-red-200 text-red-800';
   ?>
   <tr class="border-b hover:bg-gray-50">
     <td class="p-3"><?= $count++ ?></td>
@@ -207,7 +229,6 @@ $stmt->close();
 
 </main>
 
-
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
 
@@ -254,7 +275,6 @@ document.querySelectorAll('.cancelBookingBtn').forEach(btn => {
     });
 });
 </script>
-
 
 </body>
 </html>

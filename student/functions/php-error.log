@@ -2,3 +2,4 @@
 Stack trace:
 #0 {main}
   thrown in C:\xampp\htdocs\facility_management\student\functions\save_booking.php on line 106
+[06-Sep-2025 15:52:14 Europe/Berlin] Mailer Error: Invalid address:  (to): 

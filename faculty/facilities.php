@@ -18,6 +18,7 @@ function getFacilities($conn, $search = null) {
             f.capacity,
             f.type AS facility_type,
             f.image,
+            f.floor,
             COALESCE(COUNT(b.id), 0) AS booked_count,
             MAX(b.booking_date) AS latest_booking_date
         FROM facilities f
@@ -29,7 +30,7 @@ function getFacilities($conn, $search = null) {
         $sql .= " WHERE f.name LIKE ? OR f.description LIKE ? ";
     }
 
-    $sql .= " GROUP BY f.id, f.name, f.description, f.capacity, f.image
+    $sql .= " GROUP BY f.id, f.name, f.description, f.capacity, f.image, f.floor
               ORDER BY f.name ASC";
 
     $stmt = $conn->prepare($sql);
@@ -126,15 +127,18 @@ $result = getFacilities($conn, $searchTerm);
 ?>
     <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transform hover:-translate-y-1 transition flex flex-col overflow-hidden border border-gray-200">
         <div class="relative w-full h-56 sm:h-52 overflow-hidden rounded-t-2xl bg-gray-50 flex items-center justify-center">
-            <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
-                 alt="<?= htmlspecialchars($row['name']) ?>" 
-                 class="max-h-full max-w-full object-contain p-4">
+        <img src="../admin/uploads/<?= htmlspecialchars($row['image']) ?>" 
+            alt="<?= htmlspecialchars($row['name']) ?>" 
+            class="max-h-full max-w-full object-contain p-4">
 
-            <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
-                <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['facility_type'])) ?>
-            </span>
-        </div>
-
+        <span class="absolute top-3 left-3 inline-flex items-center <?= $typeBg ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
+            <?= $typeIcon ?> <?= ucfirst(htmlspecialchars($row['facility_type'])) ?>
+        </span>
+        
+        <span class="absolute top-3 right-3 bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded-full">
+            Floor: <?= htmlspecialchars($row['floor']) ?>
+        </span>
+    </div>
         <div class="p-4 flex-1 flex flex-col justify-between">
             <div>
                 <h2 class="text-lg font-bold text-green-700 flex items-center gap-1">
@@ -144,8 +148,8 @@ $result = getFacilities($conn, $searchTerm);
                 <p class="text-sm text-gray-500 mt-2">Latest Booking: <?= $displayDate ?></p>
             </div>
             <div class="flex justify-between items-center mt-4">
-                <span class="text-sm font-semibold px-2 py-1 rounded-full shadow <?= $availBg ?>">
-                    Capacity: <?= $available ?> pax
+                <span class="text-sm font-semibold px-2 py-1 rounded-full shadow bg-green-100 text-green-700">
+                    Capacity: <?= (int)$row['capacity'] ?> pax
                 </span>
 
                 <a href="#" 
