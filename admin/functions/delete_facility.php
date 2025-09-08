@@ -19,6 +19,12 @@ if (isset($_GET['id'])) {
     $stmtName->fetch();
     $stmtName->close();
 
+    // Delete related bookings first
+    $stmtBookings = $conn->prepare("DELETE FROM facility_bookings WHERE facility_id=?");
+    $stmtBookings->bind_param("i", $id);
+    $stmtBookings->execute();
+    $stmtBookings->close();
+
     // Delete facility
     $sql = "DELETE FROM facilities WHERE id=?";
     $stmt = $conn->prepare($sql);
