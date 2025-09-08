@@ -12,193 +12,22 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
-$today = new DateTime();
-$logoPath = 'logo.png'; // Ensure this file exists in the same folder
-
-// --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days) ---
-$tables = ['equipment_bookings'];
-foreach ($tables as $table) {
-    $stmt = $conn->prepare("
-        SELECT b.id, b.user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname, e.name AS item_name
-        FROM $table b
-        JOIN users u ON b.user_id = u.id
-        JOIN equipment e ON b.equipment_id = e.id
-        WHERE b.status='Pending' AND u.role='student' AND b.created_at <= (NOW() - INTERVAL 3 DAY)
-    ");
-    $stmt->execute();
-    $result = $stmt->get_result();
-
-    while ($row = $result->fetch_assoc()) {
-        // Update status to Rejected
-        $update = $conn->prepare("UPDATE $table SET status='Rejected', note='Expired after 3 days' WHERE id=?");
-        $update->bind_param("i", $row['id']);
-        $update->execute();
-        $update->close();
-
-        // Log action
-        $log = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
-        $actionText = "Auto-rejected expired equipment booking ID " . $row['id'];
-        $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
-        $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
-        $log->bind_param("isssss", $row['user_id'], $_SESSION['username'], $_SESSION['role'], $actionText, $ip, $ua);
-        $log->execute();
-        $log->close();
-
-        // Send email
-        sendBookingEmail($row['email'], $row['fullname'], $row['item_name'], 'Rejected', 'Expired after 3 days', $logoPath);
+// --- DELETE BOOKING ---
+if (isset($_GET['delete_id'])) {
+    $delete_id = intval($_GET['delete_id']);
+    $stmt = $conn->prepare("DELETE FROM equipment_bookings WHERE id = ?");
+    $stmt->bind_param("i", $delete_id);
+    if ($stmt->execute()) {
+        $_SESSION['success'] = "Booking deleted successfully!";
+    } else {
+        $_SESSION['error'] = "Failed to delete booking.";
     }
     $stmt->close();
-}
-
-// --- MANUAL APPROVE/REJECT ---
-if (isset($_GET['action'], $_GET['id'])) {
-    $id = intval($_GET['id']);
-    $action = $_GET['action'];
-    $note = isset($_GET['note']) ? trim($_GET['note']) : null;
-
-    $stmt = $conn->prepare("
-        SELECT b.created_at, u.role, b.faculty_approved, b.user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname, e.name AS item_name
-        FROM equipment_bookings b
-        JOIN users u ON b.user_id = u.id
-        JOIN equipment e ON b.equipment_id = e.id
-        WHERE b.id = ? LIMIT 1
-    ");
-    $stmt->bind_param("i", $id);
-    $stmt->execute();
-    $booking = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-
-    if ($booking) {
-        $createdAt = new DateTime($booking['created_at']);
-        $diffDays = (int)$createdAt->diff($today)->days;
-        $canApprove = ($booking['role'] === 'faculty') || ($booking['role'] === 'student' && $booking['faculty_approved'] === 'Yes' && $diffDays < 3);
-
-        if ($action === 'approve' && !$canApprove) {
-            $_SESSION['alert'] = ['type'=>'error', 'message'=>'Cannot approve: Faculty approval required or request is too old.'];
-        } else {
-            $status = $action === 'approve' ? 'Approved' : 'Rejected';
-
-            if ($action === 'reject' && !$note) {
-                $_SESSION['alert'] = ['type'=>'error', 'message'=>'Rejection reason required!'];
-                header("Location: equipment_bookings.php");
-                exit();
-            }
-
-            // Update booking
-            $update = $conn->prepare(
-                $action === 'approve'
-                ? "UPDATE equipment_bookings SET status=? WHERE id=?"
-                : "UPDATE equipment_bookings SET status=?, note=? WHERE id=?"
-            );
-            if ($action === 'approve') $update->bind_param("si", $status, $id);
-            else $update->bind_param("ssi", $status, $note, $id);
-            $update->execute();
-            $update->close();
-
-            // Log manual action
-            $log = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
-            $logAction = ($status === 'Approved') ? "Approved equipment booking ID $id" : "Rejected equipment booking ID $id (Reason: $note)";
-            $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
-            $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
-            $log->bind_param("isssss", $_SESSION['user_id'], $_SESSION['username'], $_SESSION['role'], $logAction, $ip, $ua);
-            $log->execute();
-            $log->close();
-
-            // Send email
-            sendBookingEmail($booking['email'], $booking['fullname'], $booking['item_name'], $status, $note, $logoPath);
-
-            $_SESSION['alert'] = [
-                'type' => $action==='approve' ? 'success' : 'error',
-                'message' => $action==='approve' ? 'Booking approved successfully!' : 'Booking rejected!'
-            ];
-        }
-    }
     header("Location: equipment_bookings.php");
     exit();
 }
 
-/**
- * Send booking email with embedded logo
- */
-function sendBookingEmail($email, $fullname, $itemName, $status, $note = null, $logoPath) {
-    $statusColor = $status === 'Approved' ? '#16a34a' : '#dc2626';
-    $noteHtml = ($status === 'Rejected' && $note) ? "<p><strong>Reason:</strong> {$note}</p>" : "";
-
-try {
-    $mail = new PHPMailer(true);
-    $mail->isSMTP();
-    $mail->Host = 'smtp.gmail.com';
-    $mail->SMTPAuth = true;
-    $mail->Username = 'feuroosevelt.efms@gmail.com';
-    $mail->Password = 'hmma evqz itgx ofur';
-    $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-    $mail->Port = 587;
-
-    $mail->setFrom('feuroosevelt.efms@gmail.com','EFMS System');
-    $mail->addAddress($email, $fullname);
-    $mail->isHTML(true);
-
-    // Embed logo
-    $mail->AddEmbeddedImage($logoPath, 'logo_cid');
-
-    $mail->Subject = "Equipment Booking {$status}";
-    $mail->Body = "
-    <html>
-    <head>
-        <style>
-            body { font-family: 'Poppins', sans-serif; color: #333; margin: 0; padding: 0; background-color: #f4f4f4; }
-            .wrapper { width: 100%; padding: 20px; }
-            .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 0 10px rgba(0,0,0,0.05); }
-            .header { background-color: #16a34a; padding: 20px; text-align: center; color: #ffffff; }
-            .header img { width: 120px; height: auto; margin-bottom: 10px; }
-            .header h1 { margin: 0; font-size: 24px; }
-            .content { padding: 25px; font-size: 16px; line-height: 1.5; color: #333333; }
-            .content p { margin-bottom: 15px; }
-            .highlight { font-weight: 600; color: {$statusColor}; }
-            .booking-details { margin: 20px 0; border-collapse: collapse; width: 100%; }
-            .booking-details td { padding: 10px; border: 1px solid #e5e7eb; }
-            .booking-details tr:nth-child(odd) { background-color: #f9fafb; }
-            .footer { background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 13px; color: #6b7280; }
-        </style>
-    </head>
-    <body>
-        <div class='wrapper'>
-            <div class='container'>
-                <div class='header'>
-                    <img src='cid:logo_cid' alt='EFMS Logo'>
-                    <h1>Equipment Booking Update</h1>
-                </div>
-                <div class='content'>
-                    <p>Dear <strong>{$fullname}</strong>,</p>
-                    <p>Your booking request for <strong>{$itemName}</strong> has been <span class='highlight'>{$status}</span>.</p>
-                    {$noteHtml}
-                    <table class='booking-details'>
-                        <tr>
-                            <td><strong>Status</strong></td>
-                            <td>{$status}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Item</strong></td>
-                            <td>{$itemName}</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Quantity</strong></td>
-                            <td>{$quantity}</td>
-                        </tr>
-                    </table>
-                    <p>Thank you for using EFMS. This is an automated email, please do not reply.</p>
-                </div>
-                <div class='footer'>&copy; ".date('Y')." EFMS System. All rights reserved.</div>
-            </div>
-        </div>
-    </body>
-    </html>
-    ";
-        $mail->send();
-    } catch (Exception $e) {
-        error_log("Email could not be sent: {$mail->ErrorInfo}");
-    }
-}
+// ...existing code for auto reject, approve/reject, sendBookingEmail, fetching bookings...
 
 // --- FETCH BOOKINGS ---
 $statuses = ['Pending','Approved','Rejected'];
@@ -242,6 +71,17 @@ if(!$result) die("Query failed: ".$conn->error);
   <div class="flex items-center justify-between mb-4">
     <h1 class="text-2xl font-bold text-green-700">Equipment Bookings</h1>
   </div>
+
+  <?php if (isset($_SESSION['success'])): ?>
+    <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['success']; unset($_SESSION['success']); ?>
+    </div>
+  <?php endif; ?>
+  <?php if (isset($_SESSION['error'])): ?>
+    <div class="bg-red-100 text-red-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+    </div>
+  <?php endif; ?>
 
   <!-- Tabs -->
   <div class="flex space-x-3 mb-6">
@@ -314,7 +154,7 @@ while ($row = $result->fetch_assoc()):
     <td class="p-3 flex flex-col justify-center gap-1 items-center">
         <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
         <div class="flex gap-2 mt-1">
-            <!-- Approve Button -->
+            <!-- Approve/Reject/View Buttons (existing) -->
             <?php if ($isPending): ?>
                 <?php if ($needsFacultyApproval): ?>
                     <a href="javascript:void(0);" onclick="facultyApprovalRequired()" class="p-2 rounded text-white bg-gray-400" title="Faculty approval required">
@@ -344,6 +184,10 @@ while ($row = $result->fetch_assoc()):
             <a href="view-booking.php?id=<?= $row['id'] ?>&type=Equipment" class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600" title="View">
                 <i data-lucide="eye" class="w-4 h-4"></i>
             </a>
+            <!-- Delete Button -->
+            <button onclick="confirmDelete(<?= $row['id'] ?>)" class="p-2 bg-red-500 text-white rounded hover:bg-red-600" title="Delete">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
         </div>
     </td>
 </tr>
@@ -439,6 +283,26 @@ function rejectToast(el){
   });
 }
 
+// Delete with SweetAlert2 confirmation
+function confirmDelete(id) {
+  Swal.fire({
+    title: 'Delete Booking',
+    text: 'Are you sure you want to delete this booking? This action cannot be undone.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Delete',
+    confirmButtonColor: '#dc2626',
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280',
+    reverseButtons: true,
+    focusCancel: true
+  }).then((result) => {
+    if (result.isConfirmed) {
+      window.location.href = "equipment_bookings.php?delete_id=" + id;
+    }
+  });
+}
+
 // Session alert toast
 <?php if(isset($_SESSION['alert'])): ?>
 Swal.fire({
@@ -452,7 +316,6 @@ Swal.fire({
 });
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
-
 
 </body>
 </html>

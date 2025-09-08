@@ -7,15 +7,25 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
+$fullname = '';
+if (isset($_SESSION['user_id'])) {
+    $user_id = $_SESSION['user_id'];
+    $stmtUser = $conn->prepare("SELECT TRIM(CONCAT_WS(' ', fname, mname, lname)) AS fullname FROM users WHERE id = ?");
+    $stmtUser->bind_param("i", $user_id);
+    $stmtUser->execute();
+    $resultUser = $stmtUser->get_result();
+    if ($rowUser = $resultUser->fetch_assoc()) {
+        $fullname = $rowUser['fullname'];
+    }
+    $stmtUser->close();
+}
+
 // --- Get available months ---
 $months = [];
-
-// Equipment months
 $sqlEquipMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM equipment_bookings ORDER BY month ASC";
 $resultEquipMonths = $conn->query($sqlEquipMonths);
 if ($resultEquipMonths) while ($row = $resultEquipMonths->fetch_assoc()) $months[] = $row['month'];
 
-// Facility months
 $sqlFacilityMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM facility_bookings ORDER BY month ASC";
 $resultFacilityMonths = $conn->query($sqlFacilityMonths);
 if ($resultFacilityMonths) while ($row = $resultFacilityMonths->fetch_assoc()) $months[] = $row['month'];
@@ -24,15 +34,43 @@ $months = array_unique($months);
 sort($months);
 
 $selected_month = $_POST['selected_month'] ?? '';
-$totalEquipment = $totalFacility = 0;
+$totalEquipment = $totalFacility = $totalAll = 0;
 $equipmentReport = $facilityReport = [];
 $equipmentTop = $facilityTop = [];
+$equipPercent = $facPercent = 0;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
     $from_date = $selected_month . '-01';
     $to_date = date('Y-m-t', strtotime($from_date));
 
-    // Equipment
+    // --- Totals directly from DB ---
+    $stmtEquipTotal = $conn->prepare("
+        SELECT COUNT(*) AS total 
+        FROM equipment_bookings 
+        WHERE status IN ('Pending','Approved') 
+        AND from_date BETWEEN ? AND ?
+    ");
+    $stmtEquipTotal->bind_param("ss", $from_date, $to_date);
+    $stmtEquipTotal->execute();
+    $totalEquipment = $stmtEquipTotal->get_result()->fetch_assoc()['total'] ?? 0;
+    $stmtEquipTotal->close();
+
+    $stmtFacTotal = $conn->prepare("
+        SELECT COUNT(*) AS total 
+        FROM facility_bookings 
+        WHERE status IN ('Pending','Approved') 
+        AND from_date BETWEEN ? AND ?
+    ");
+    $stmtFacTotal->bind_param("ss", $from_date, $to_date);
+    $stmtFacTotal->execute();
+    $totalFacility = $stmtFacTotal->get_result()->fetch_assoc()['total'] ?? 0;
+    $stmtFacTotal->close();
+
+    $totalAll = $totalEquipment + $totalFacility;
+    $equipPercent = $totalAll ? round(($totalEquipment / $totalAll) * 100, 1) : 0;
+    $facPercent   = $totalAll ? round(($totalFacility / $totalAll) * 100, 1) : 0;
+
+    // --- Equipment breakdown ---
     $sqlEquip = "
         SELECT e.name, COUNT(b.id) AS total_booked
         FROM equipment_bookings b
@@ -48,11 +86,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
     $result = $stmt->get_result();
     while ($row = $result->fetch_assoc()) {
         $equipmentReport[] = $row;
-        $totalEquipment += $row['total_booked'];
     }
     $equipmentTop = array_slice($equipmentReport, 0, 3);
+    $stmt->close();
 
-    // Facility
+    // --- Facility breakdown ---
     $sqlFac = "
         SELECT f.name, COUNT(b.id) AS total_booked
         FROM facility_bookings b
@@ -68,9 +106,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
     $resultF = $stmtF->get_result();
     while ($row = $resultF->fetch_assoc()) {
         $facilityReport[] = $row;
-        $totalFacility += $row['total_booked'];
     }
     $facilityTop = array_slice($facilityReport, 0, 3);
+    $stmtF->close();
 }
 ?>
 
@@ -82,48 +120,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
 <title>EFMS | Generate Report</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
-/* Make main content scrollable while sidebar stays fixed */
-body, html {
-    height: 100%;
-}
-body {
-    display: flex;
-    overflow: hidden;
-}
-
-/* Sidebar fixed, main scrollable */
-main {
-    flex: 1;
-    overflow-y: auto;
-    padding: 1.5rem;
-}
+body, html { height: 100%; }
+body { display: flex; overflow: hidden; }
+main { flex: 1; overflow-y: auto; padding: 1.5rem; }
 
 /* Print styles */
 @media print {
-    body {
-        display: block;
-    }
-    main {
-        padding: 0;
-        overflow: visible;
-    }
-    /* Hide sidebar, filter form, buttons */
-    aside, form, button, select {
-        display: none !important;
-    }
-    /* Tables full width for print */
-    table {
-        width: 100%;
-        border-collapse: collapse;
-    }
-    th, td {
-        border: 1px solid #111;
-        padding: 0.5rem;
-    }
-    /* Headings bigger for print */
-    h1, h2 {
-        page-break-after: avoid;
-    }
+    @page { size: A4; margin: 20mm; }
+    body { display: block; background: white; }
+    main { padding: 0; overflow: visible; }
+    aside, form, button, select, .no-print, .page-title { display: none !important; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #111; padding: 6px; font-size: 12px; }
+    h1, h2 { page-break-after: avoid; }
 }
 </style>
 </head>
@@ -133,19 +142,20 @@ main {
 
 <main class="bg-gray-100 min-h-screen">
 
-<div class="flex items-center mb-6">
-    <a href="reports.php" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold px-4 py-2 rounded-lg shadow mr-4 no-print">
+<!-- Screen Header -->
+<div class="flex items-center mb-6 no-print">
+    <a href="reports.php" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold px-4 py-2 rounded-lg shadow mr-4">
         &larr; Back
     </a>
-    <h1 class="text-2xl font-bold">Generate Report</h1>
+    <h1 class="text-2xl font-bold page-title">Generate Report</h1>
 </div>
 
 <!-- Filter Form -->
-<div class="bg-white rounded-xl p-6 shadow mb-6">
+<div class="bg-white rounded-xl p-6 shadow mb-6 no-print">
     <form method="POST" class="flex flex-col md:flex-row items-center gap-4">
         <div>
             <label class="font-semibold">Select Month:</label>
-            <select name="selected_month" class="border rounded px-3 py-1" required>
+            <select name="selected_month" class="border rounded px-3 py-2" required>
                 <option value="">-- Select Month --</option>
                 <?php foreach($months as $month): ?>
                     <option value="<?= $month ?>" <?= ($month == $selected_month ? 'selected' : '') ?>>
@@ -154,100 +164,146 @@ main {
                 <?php endforeach; ?>
             </select>
         </div>
-        <button type="submit" class="bg-green-500 hover:bg-green-600 text-white font-semibold px-4 py-2 rounded-lg shadow">
+        <button type="submit" class="bg-green-600 hover:bg-green-700 text-white font-semibold px-5 py-2 rounded-lg shadow">
             Generate
         </button>
     </form>
 </div>
 
 <?php if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== ''): ?>
-<div class="mb-4 text-right">
-    <button onclick="window.print()" class="bg-blue-500 hover:bg-blue-600 text-white font-semibold px-4 py-2 rounded-lg shadow">
+<div class="mb-4 text-right no-print">
+    <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-lg shadow">
         Print Report
     </button>
 </div>
 
+    <!-- Report Container -->
+    <div class="bg-white rounded-xl shadow-lg p-10 space-y-10">
 
-<!-- Totals -->
-<div class="bg-white rounded-xl shadow p-6 mb-6">
-    <h2 class="text-xl font-bold mb-4">Total Bookings</h2>
-    <p class="text-green-700 font-semibold">Equipment: <?= $totalEquipment ?></p>
-    <p class="text-blue-700 font-semibold">Facilities: <?= $totalFacility ?></p>
+    <!-- Print Header -->
+    <div class="border-b pb-4 print:block hidden">
+    <div class="flex justify-start">
+        <img src="../assets/header.png" alt="Report Header" 
+            class="mb-2 w-80 h-auto">
+    </div>
+    
+    <!-- Divider line -->
+    <hr class="my-2 border-t-2 border-gray-600">
+
+   <p class="mt-2 text-left text-gray-700 text-sm whitespace-pre-line">
+    <b>FEU ROOSEVELT COLLEGE MARIKINA</b><br>
+    <b>FACILITIES AND EQUIPMENT UTILIZATION ANALYTICS REPORT</b><br>
+    <b>Report Period:</b> <?= date("F d, Y", strtotime($from_date)) ?> - <?= date("F d, Y", strtotime($to_date)) ?><br>
+    <b>Generated Date:</b> <?= date("F d, Y") ?>
+</p>
 </div>
 
-<!-- Top 3 Booked Equipment -->
-<div class="bg-white rounded-xl shadow p-6 mb-6">
-    <h2 class="text-xl font-bold mb-4">Top 3 Equipment</h2>
-    <ol class="list-decimal list-inside">
-        <?php foreach($equipmentTop as $row): 
-            $percent = $totalEquipment ? round(($row['total_booked']/$totalEquipment)*100,1) : 0;
-        ?>
-            <li><?= $row['name'] ?> - <?= $row['total_booked'] ?> (<?= $percent ?>%)</li>
-        <?php endforeach; ?>
-    </ol>
-</div>
+    <!-- Executive Summary -->
+    <section>
+        <h2 class="text-xl font-bold mb-3 border-b pb-1">EXECUTIVE SUMMARY</h2>
+        <p class="text-gray-700 leading-relaxed">
+            This report presents a comprehensive analysis of facilities and equipment utilization at 
+            FEU Roosevelt College Marikina based on booking system data.
+        </p>
+        <div class="mt-3 space-y-1 text-gray-800">
+            <p><strong>Total Bookings Recorded:</strong> <?= $totalAll ?> transactions</p>
+            <p><strong>Equipment Bookings:</strong> <?= $totalEquipment ?> (<?= $equipPercent ?>%)</p>
+            <p><strong>Facility Bookings:</strong> <?= $totalFacility ?> (<?= $facPercent ?>%)</p>
+        </div>
+        <div class="mt-3">
+            <p class="font-semibold">Key Findings</p>
+            <ul class="list-disc ml-6 text-gray-700">
+                <?php if ($facPercent > $equipPercent): ?>
+                    <li>Facilities are utilized more than equipment (<?= $facPercent ?>% vs <?= $equipPercent ?>%).</li>
+                <?php elseif ($equipPercent > $facPercent): ?>
+                    <li>Equipment is utilized more than facilities (<?= $equipPercent ?>% vs <?= $facPercent ?>%).</li>
+                <?php else: ?>
+                    <li>Facilities and equipment are equally utilized (<?= $equipPercent ?>%).</li>
+                <?php endif; ?>
+                <li>These insights highlight where resources should be prioritized for improvement.</li>
+            </ul>
+        </div>
+    </section>
 
-<!-- Top 3 Booked Facilities -->
-<div class="bg-white rounded-xl shadow p-6 mb-6">
-    <h2 class="text-xl font-bold mb-4">Top 3 Facilities</h2>
-    <ol class="list-decimal list-inside">
-        <?php foreach($facilityTop as $row): 
-            $percent = $totalFacility ? round(($row['total_booked']/$totalFacility)*100,1) : 0;
-        ?>
-            <li><?= $row['name'] ?> - <?= $row['total_booked'] ?> (<?= $percent ?>%)</li>
-        <?php endforeach; ?>
-    </ol>
-</div>
+    <!-- Equipment Utilization -->
+    <section>
+        <h2 class="text-xl font-bold mb-3 border-b pb-1">2. EQUIPMENT UTILIZATION REPORT</h2>
+        <h3 class="font-semibold mb-2">Top Booked Equipment Items</h3>
+        <div class="overflow-x-auto">
+            <table class="w-full border text-sm">
+                <thead class="bg-gray-100">
+                    <tr>
+                        <th class="border px-3 py-2 text-left">Equipment</th>
+                        <th class="border px-3 py-2 text-center">Bookings</th>
+                        <th class="border px-3 py-2 text-center">Utilization Rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach($equipmentTop as $row): 
+                        $percent = $totalEquipment ? round(($row['total_booked']/$totalEquipment)*100,1) : 0;
+                    ?>
+                    <tr class="odd:bg-white even:bg-gray-50">
+                        <td class="border px-3 py-2"><?= $row['name'] ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $percent ?>% of total</td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 
-<!-- Full Tables -->
-<div class="bg-white rounded-xl shadow p-6 mb-6">
-    <h2 class="text-xl font-bold mb-4">Equipment Bookings</h2>
-    <table class="w-full table-auto border-collapse">
-        <thead>
-            <tr class="bg-gray-200">
-                <th class="border px-4 py-2">Equipment</th>
-                <th class="border px-4 py-2">Bookings</th>
-                <th class="border px-4 py-2">Percentage</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach($equipmentReport as $row): 
-                $percent = $totalEquipment ? round(($row['total_booked']/$totalEquipment)*100,1) : 0;
-            ?>
-            <tr>
-                <td class="border px-4 py-2"><?= $row['name'] ?></td>
-                <td class="border px-4 py-2 text-center"><?= $row['total_booked'] ?></td>
-                <td class="border px-4 py-2 text-center"><?= $percent ?>%</td>
-            </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-</div>
+    <!-- Facility Utilization -->
+    <section>
+        <h2 class="text-xl font-bold mb-3 border-b pb-1">3. FACILITY UTILIZATION REPORT</h2>
+        <h3 class="font-semibold mb-2">Booking Distribution</h3>
+        <div class="overflow-x-auto">
+            <table class="w-full border text-sm">
+                <thead class="bg-gray-100">
+                    <tr>
+                        <th class="border px-3 py-2 text-left">Facility</th>
+                        <th class="border px-3 py-2 text-center">Bookings</th>
+                        <th class="border px-3 py-2 text-center">Utilization %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach($facilityReport as $row): 
+                        $percent = $totalFacility ? round(($row['total_booked']/$totalFacility)*100,1) : 0;
+                    ?>
+                    <tr class="odd:bg-white even:bg-gray-50">
+                        <td class="border px-3 py-2"><?= $row['name'] ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $percent ?>%</td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
 
-<div class="bg-white rounded-xl shadow p-6 mb-6">
-    <h2 class="text-xl font-bold mb-4">Facility Bookings</h2>
-    <table class="w-full table-auto border-collapse">
-        <thead>
-            <tr class="bg-gray-200">
-                <th class="border px-4 py-2">Facility</th>
-                <th class="border px-4 py-2">Bookings</th>
-                <th class="border px-4 py-2">Percentage</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach($facilityReport as $row): 
-                $percent = $totalFacility ? round(($row['total_booked']/$totalFacility)*100,1) : 0;
-            ?>
-            <tr>
-                <td class="border px-4 py-2"><?= $row['name'] ?></td>
-                <td class="border px-4 py-2 text-center"><?= $row['total_booked'] ?></td>
-                <td class="border px-4 py-2 text-center"><?= $percent ?>%</td>
-            </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-</div>
+    <!-- Recommendations -->
+    <section>
+        <h2 class="text-xl font-bold mb-3 border-b pb-1">4. RECOMMENDATIONS</h2>
+        <p class="font-semibold">Immediate Actions</p>
+        <ul class="list-disc ml-6 text-gray-700">
+            <li>Increase inventory for high-demand equipment.</li>
+            <li>Optimize scheduling for heavily used facilities.</li>
+            <li>Monitor A/V equipment for event readiness.</li>
+        </ul>
+        <p class="font-semibold mt-3">Long-term Strategies</p>
+        <ul class="list-disc ml-6 text-gray-700">
+            <li>Conduct regular utilization analysis to identify trends.</li>
+            <li>Expand resources based on demand patterns.</li>
+            <li>Gather user feedback for continuous improvement.</li>
+        </ul>
+    </section>
 
+    <!-- Footer -->
+    <footer class="pt-6 border-t text-sm text-gray-700">
+        <p><strong>Prepared by:</strong> <?= htmlspecialchars($fullname) ?></p>
+        <p><strong>Date:</strong> <?= date("F d, Y") ?></p>
+    </footer>
+</div>
 <?php endif; ?>
 
 </main>

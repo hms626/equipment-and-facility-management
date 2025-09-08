@@ -8,6 +8,21 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
+// --- DELETE BOOKING ---
+if (isset($_GET['delete_id'])) {
+    $delete_id = intval($_GET['delete_id']);
+    $stmt = $conn->prepare("DELETE FROM walkin_bookings WHERE id = ?");
+    $stmt->bind_param("i", $delete_id);
+    if ($stmt->execute()) {
+        $_SESSION['success'] = "Walk-in booking deleted successfully!";
+    } else {
+        $_SESSION['error'] = "Failed to delete walk-in booking.";
+    }
+    $stmt->close();
+    header("Location: walk-in_bookings.php");
+    exit();
+}
+
 // --- FETCH WALK-IN BOOKINGS ---
 $limit  = 10;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
@@ -44,6 +59,7 @@ if (!$result) die("Query failed: " . $conn->error);
 <link rel="icon" type="image/png" href="logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>body{font-family:'Poppins',sans-serif;}</style>
@@ -61,6 +77,17 @@ if (!$result) die("Query failed: " . $conn->error);
     </a>
   </div>
 
+  <?php if (isset($_SESSION['success'])): ?>
+    <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['success']; unset($_SESSION['success']); ?>
+    </div>
+  <?php endif; ?>
+  <?php if (isset($_SESSION['error'])): ?>
+    <div class="bg-red-100 text-red-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+    </div>
+  <?php endif; ?>
+
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg max-h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
@@ -77,6 +104,7 @@ if (!$result) die("Query failed: " . $conn->error);
           <th class="p-3 text-left">Start Time</th>
           <th class="p-3 text-left">End Time</th>
           <th class="p-3 text-left">Status</th>
+          <th class="p-3 text-left">Actions</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-gray-200">
@@ -112,6 +140,14 @@ if (!$result) die("Query failed: " . $conn->error);
       <?= $status ?>
     </span>
   </td>
+  <td class="p-3">
+    <button
+      onclick="confirmDelete(<?= (int)$row['id'] ?>)"
+      class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+    >
+      Delete
+    </button>
+  </td>
 </tr>
         <?php
         $counter++;
@@ -135,6 +171,25 @@ if (!$result) die("Query failed: " . $conn->error);
 
 <script>
 lucide.createIcons();
+
+function confirmDelete(id) {
+  Swal.fire({
+    title: 'Delete Booking',
+    text: 'Are you sure you want to delete this booking? This action cannot be undone.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Delete',
+    confirmButtonColor: '#dc2626',
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280',
+    reverseButtons: true,
+    focusCancel: true
+  }).then((result) => {
+    if (result.isConfirmed) {
+      window.location.href = "walk-in_bookings.php?delete_id=" + id;
+    }
+  });
+}
 
 // Session toast
 <?php if(isset($_SESSION['alert'])): ?>

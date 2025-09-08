@@ -44,7 +44,6 @@ $totalPages = ceil($totalBookings / $limit);
 $countStmt->close();
 
 // Fetch bookings with pagination, including purpose and quantity
-// Fetch bookings with pagination, including purpose, quantity, and cancellation reason
 $sql = "
     SELECT * FROM (
         SELECT 
@@ -55,7 +54,8 @@ $sql = "
             b.purpose,
             b.quantity,
             b.from_date,
-            b.cancellation_reason
+            b.cancellation_reason,
+            b.id AS booking_id
         FROM equipment_bookings b
         JOIN equipment e ON b.equipment_id = e.id
         JOIN users u ON b.user_id = u.id
@@ -69,9 +69,10 @@ $sql = "
             b.booking_date, 
             b.status,
             b.purpose,
-            b.from_date,
             NULL AS quantity,
-            b.cancellation_reason
+            b.from_date,
+            b.cancellation_reason,
+            b.id AS booking_id
         FROM facility_bookings b
         JOIN facilities f ON b.facility_id = f.id
         JOIN users u ON b.user_id = u.id
@@ -113,6 +114,17 @@ $stmt->close();
 
 <main class="flex-1 bg-gray-100 min-h-screen p-5">
 
+  <?php if (isset($_SESSION['success'])): ?>
+    <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['success']; unset($_SESSION['success']); ?>
+    </div>
+  <?php endif; ?>
+  <?php if (isset($_SESSION['error'])): ?>
+    <div class="bg-red-100 text-red-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+    </div>
+  <?php endif; ?>
+
   <!-- Top Bar -->
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-green-700">Your Bookings</h1>
@@ -139,7 +151,7 @@ $stmt->close();
       if($status == 'Approved') $statusClass = 'bg-green-100 text-green-700';
       if($status == 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
       if($status == 'Rejected') $statusClass = 'bg-red-100 text-red-700';
-      if($status == 'Cancelled') $statusClass = 'bg-red-200 text-red-800'; // 🔴 NEW
+      if($status == 'Cancelled') $statusClass = 'bg-red-200 text-red-800';
   ?>
   <tr class="border-b hover:bg-gray-50">
     <td class="p-3"><?= $count++ ?></td>
@@ -156,20 +168,18 @@ $stmt->close();
     <!-- Purpose -->
     <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
     
-    <!-- Status + Cancel button + Reason -->
+    <!-- Status + Delete button + Reason -->
     <td class="p-3">
       <span class="px-3 py-1 rounded-full font-medium <?= $statusClass ?>">
         <?= $status ?>
       </span>
 
-      <?php if($status === 'Pending'): ?>
-          <!-- Show cancel button if still pending -->
-          <button 
-              class="cancelBookingBtn ml-2 px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-              data-type="<?= htmlspecialchars($row['booking_type']) ?>"
-              data-date="<?= $row['from_date'] ?>"
-          >Cancel</button>
-      <?php endif; ?>
+      <!-- Show delete button for all bookings -->
+      <a href="functions/delete_booking.php?id=<?= (int)$row['booking_id'] ?>"
+         onclick="return confirm('Are you sure you want to delete this booking?');"
+         class="ml-2 px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm">
+         Delete
+      </a>
 
       <?php if($status === 'Cancelled' && !empty($row['cancellation_reason'])): ?>
           <!-- Show cancellation reason -->
@@ -201,54 +211,6 @@ $stmt->close();
 
 </main>
 
-
 <script src="https://unpkg.com/lucide@latest"></script>
-<script>lucide.createIcons();</script>
-
-<script src="//cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-document.querySelectorAll('.cancelBookingBtn').forEach(btn => {
-    btn.addEventListener('click', async function() {
-        const bookingType = this.dataset.type;
-        const bookingDate = this.dataset.date;
-
-        const { value: reason } = await Swal.fire({
-            title: 'Cancel Booking',
-            input: 'text',
-            inputLabel: 'Reason for cancellation',
-            inputPlaceholder: 'Enter your reason here...',
-            showCancelButton: true,
-            inputValidator: (value) => {
-                if (!value) return 'You need to provide a reason!';
-            }
-        });
-
-        if(reason){
-            try{
-                const formData = new FormData();
-                formData.append('booking_type', bookingType);
-                formData.append('from_date', bookingDate);
-                formData.append('reason', reason);
-
-                const res = await fetch('functions/cancel_booking.php', {
-                    method: 'POST',
-                    body: formData
-                });
-
-                const data = await res.json();
-                if(data.success){
-                    Swal.fire('Cancelled!', data.message, 'success').then(()=> location.reload());
-                } else {
-                    Swal.fire('Error', data.message || 'Failed to cancel booking', 'error');
-                }
-            } catch(err){
-                Swal.fire('Error', err.message, 'error');
-            }
-        }
-    });
-});
-</script>
-
-
 </body>
 </html>
