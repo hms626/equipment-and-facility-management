@@ -493,7 +493,7 @@ function closeCalendar(){ document.getElementById('calendarModal').classList.add
 // =====================
 bookingTypeSelect.addEventListener('change', function(){
     dateReturnGroup.classList.toggle('hidden', this.value!=='range');
-    timeGroup.classList.toggle('hidden', this.value!=='single');
+    timeGroup.classList.remove('hidden');
     if(this.value==='range') returnDateInput.setAttribute('min', fromDateInput.value || today.toISOString().split('T')[0]);
 });
 

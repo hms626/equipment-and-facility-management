@@ -12,53 +12,244 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
-// --- DELETE BOOKING ---
-if (isset($_GET['delete_id'])) {
-    $delete_id = intval($_GET['delete_id']);
-    $stmt = $conn->prepare("DELETE FROM equipment_bookings WHERE id = ?");
-    $stmt->bind_param("i", $delete_id);
-    if ($stmt->execute()) {
-        $_SESSION['success'] = "Booking deleted successfully!";
-    } else {
-        $_SESSION['error'] = "Failed to delete booking.";
+$today = new DateTime();
+$logoPath = 'logo.png'; // change path if logo is elsewhere
+
+// --- SEND BOOKING EMAIL FUNCTION ---
+function sendBookingEmail($email, $fullname, $itemName, $from_date, $start_time, $end_time, $status, $note = null, $logoPath = 'logo.png') {
+    $statusColor = $status === 'Approved' ? '#16a34a' : '#dc2626';
+    $noteHtml = ($status === 'Rejected' && $note) ? "<p><strong>Reason:</strong> {$note}</p>" : "";
+
+    try {
+        $mail = new PHPMailer(true);
+        $mail->isSMTP();
+        $mail->Host = 'smtp.gmail.com';
+        $mail->SMTPAuth = true;
+        // --- EDIT THESE TO MATCH YOUR SMTP CREDENTIALS ---
+        $mail->Username = 'feuroosevelt.efms@gmail.com'; // change if needed
+        $mail->Password = 'YOUR_APP_PASSWORD_OR_SMTP_PASS'; // change: provide app password
+        // -------------------------------------------------
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port = 587;
+
+        $mail->setFrom('feuroosevelt.efms@gmail.com', 'EFMS System');
+        $mail->addAddress($email, $fullname);
+        $mail->isHTML(true);
+
+        if (file_exists($logoPath)) {
+            $mail->AddEmbeddedImage($logoPath, 'logo_cid');
+        }
+
+        $mail->Subject = "Equipment Booking {$status}";
+        $mail->Body = "
+        <html>
+        <body style='font-family: Arial, sans-serif;'>
+            <div style='text-align:center; margin-bottom:20px;'>
+                " . (file_exists($logoPath) ? "<img src='cid:logo_cid' style='max-height:80px;' />" : "") . "
+            </div>
+            <h2 style='color: {$statusColor};'>Booking {$status}</h2>
+            <p>Dear {$fullname},</p>
+            <p>Your booking for <strong>{$itemName}</strong> on <strong>{$from_date}</strong>" . 
+            ($start_time || $end_time ? " from <strong>{$start_time}</strong> to <strong>{$end_time}</strong>" : "") . 
+            " has been <strong style='color: {$statusColor};'>{$status}</strong>.</p>
+            {$noteHtml}
+            <br>
+            <p>Regards,<br>EFMS System</p>
+        </body>
+        </html>";
+
+        $mail->send();
+    } catch (Exception $e) {
+        error_log("Email could not be sent: {$mail->ErrorInfo}");
     }
+}
+
+// --- AUTO REJECT EXPIRED STUDENT BOOKINGS (after 3 full days) ---
+$stmt = $conn->prepare("
+    SELECT b.id, b.user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname,
+           e.name AS item_name, b.from_date, b.start_time, b.end_time
+    FROM equipment_bookings b
+    JOIN users u ON b.user_id = u.id
+    JOIN equipment e ON b.equipment_id = e.id
+    WHERE b.status='Pending' AND u.role='student' AND b.created_at <= (NOW() - INTERVAL 3 DAY)
+");
+$stmt->execute();
+$result = $stmt->get_result();
+
+while ($row = $result->fetch_assoc()) {
+    // Update status
+    $update = $conn->prepare("UPDATE equipment_bookings SET status='Rejected', note='Expired after 3 days' WHERE id=?");
+    $update->bind_param("i", $row['id']);
+    $update->execute();
+    $update->close();
+
+    // Log action (match your user_logs structure)
+    $log = $conn->prepare("
+        INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, NOW())
+    ");
+    $actionText = "Auto-rejected equipment booking ID " . $row['id'];
+    $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+    $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+    $log->bind_param("isssss", $row['user_id'], $row['fullname'], 'student', $actionText, $ip, $ua);
+    $log->execute();
+    $log->close();
+
+    // Send email
+    sendBookingEmail(
+        $row['email'],
+        $row['fullname'],
+        $row['item_name'],
+        $row['from_date'],
+        $row['start_time'] ?? '',
+        $row['end_time'] ?? '',
+        'Rejected',
+        'Expired after 3 days',
+        $logoPath
+    );
+}
+$stmt->close();
+
+// --- MANUAL APPROVE/REJECT/DELETE ---
+$activeTab = isset($_GET['tab']) ? $_GET['tab'] : 'pending';
+
+if (isset($_GET['action'], $_GET['id'])) {
+    $id = intval($_GET['id']);
+    $action = $_GET['action']; // approve, reject, delete
+    $note = isset($_GET['note']) ? trim($_GET['note']) : null;
+
+    // Fetch booking info
+    $stmt = $conn->prepare("
+        SELECT b.created_at, u.id AS user_id, u.email, CONCAT(u.fname, ' ', u.lname) AS fullname, 
+               u.role, b.faculty_approved, e.name AS item_name, b.from_date, b.start_time, b.end_time
+        FROM equipment_bookings b
+        JOIN users u ON b.user_id = u.id
+        JOIN equipment e ON b.equipment_id = e.id
+        WHERE b.id = ? LIMIT 1
+    ");
+    $stmt->bind_param("i", $id);
+    $stmt->execute();
+    $booking = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    header("Location: equipment_bookings.php");
+
+    if ($booking) {
+        $createdAt = new DateTime($booking['created_at']);
+        $diffDays = (int)$createdAt->diff(new DateTime())->days;
+        $canApprove = false;
+
+        if ($booking['role'] === 'faculty') $canApprove = true;
+        elseif ($booking['role'] === 'student' && $booking['faculty_approved'] === 'Yes' && $diffDays < 3) $canApprove = true;
+
+        if ($action === 'approve' && !$canApprove) {
+            $_SESSION['alert'] = ['type'=>'error','message'=>'Cannot approve: Faculty approval required or request is too old.'];
+        } elseif ($action === 'reject' && !$note) {
+            $_SESSION['alert'] = ['type'=>'error','message'=>'Rejection reason required!'];
+        } elseif ($action === 'delete') {
+            // Delete booking
+            $del = $conn->prepare("DELETE FROM equipment_bookings WHERE id=?");
+            $del->bind_param("i", $id);
+            $del->execute();
+            $del->close();
+
+            // Log deletion
+            $log = $conn->prepare("
+                INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $logAction = "Deleted equipment booking ID $id";
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+            $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+            // Use current admin session info for the log
+            $log->bind_param("isssss", $_SESSION['user_id'], $_SESSION['username'], $_SESSION['role'], $logAction, $ip, $ua);
+            $log->execute();
+            $log->close();
+
+            $_SESSION['alert'] = ['type'=>'success','message'=>'Booking deleted successfully!'];
+        } else {
+            // Approve or reject logic
+            $status = $action === 'approve' ? 'Approved' : 'Rejected';
+            $update = $conn->prepare(
+                $action === 'approve'
+                ? "UPDATE equipment_bookings SET status=? WHERE id=?"
+                : "UPDATE equipment_bookings SET status=?, note=? WHERE id=?"
+            );
+            if ($action === 'approve') $update->bind_param("si", $status, $id);
+            else $update->bind_param("ssi", $status, $note, $id);
+            $update->execute();
+            $update->close();
+
+            // Log action
+            $log = $conn->prepare("
+                INSERT INTO user_logs (user_id, username, role, action, ip_address, user_agent, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $logAction = ($status === 'Approved')
+                ? "Approved equipment booking ID $id"
+                : "Rejected equipment booking ID $id" . ($note ? " (Reason: $note)" : "");
+            $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
+            $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
+            $log->bind_param("isssss", $_SESSION['user_id'], $_SESSION['username'], $_SESSION['role'], $logAction, $ip, $ua);
+            $log->execute();
+            $log->close();
+
+            // Send email
+            sendBookingEmail(
+                $booking['email'], 
+                $booking['fullname'], 
+                $booking['item_name'], 
+                $booking['from_date'], 
+                $booking['start_time'] ?? '', 
+                $booking['end_time'] ?? '', 
+                $status, 
+                $note, 
+                $logoPath
+            );
+
+            $_SESSION['alert'] = [
+                'type' => $action==='approve' ? 'success' : 'error',
+                'message' => $action==='approve' ? 'Booking approved successfully!' : 'Booking rejected!'
+            ];
+        }
+    }
+
+    // Keep the user on the current tab after action
+    header("Location: equipment_bookings.php?tab=" . $activeTab);
     exit();
 }
 
-// ...existing code for auto reject, approve/reject, sendBookingEmail, fetching bookings...
+// --- FETCH BOOKINGS BY STATUS ---
+$statuses = ['Pending', 'Approved', 'Rejected'];
+$bookingsByStatus = [];
 
-// --- FETCH BOOKINGS ---
-$statuses = ['Pending','Approved','Rejected'];
-$limit = 10;
-$page = isset($_GET['page']) ? max(1,intval($_GET['page'])) : 1;
-$offset = ($page-1)*$limit;
-
-$countResult = $conn->query("SELECT COUNT(*) AS total FROM equipment_bookings");
-$totalRows = $countResult->fetch_assoc()['total'] ?? 0;
-$totalPages = ceil($totalRows/$limit);
-
-$sql = "
-SELECT b.id, CONCAT(u.fname,' ',IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
-       u.role, b.created_at, b.from_date, 'Equipment' AS type, e.name AS item, b.booking_date AS date, b.status, b.purpose, b.faculty_approved
-FROM equipment_bookings b
-JOIN users u ON b.user_id = u.id
-JOIN equipment e ON b.equipment_id = e.id
-ORDER BY date DESC
-LIMIT $limit OFFSET $offset
-";
-$result = $conn->query($sql);
-if(!$result) die("Query failed: ".$conn->error);
+foreach ($statuses as $status) {
+    $sql = "
+        SELECT b.id, 
+               CONCAT(u.fname,' ',IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),u.lname) AS requester,
+               u.role, b.created_at, b.from_date, 'Equipment' AS type, e.name AS item, 
+               b.booking_date AS date, b.status, b.purpose, b.faculty_approved
+        FROM equipment_bookings b
+        JOIN users u ON b.user_id = u.id
+        JOIN equipment e ON b.equipment_id = e.id
+        WHERE b.status = ?
+        ORDER BY date DESC
+    ";
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param("s", $status);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $bookingsByStatus[$status] = $res->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+}
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>EFMS | Equipment Bookings</title>
 <link rel="icon" type="image/png" href="logo.png">
+
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -66,242 +257,222 @@ if(!$result) die("Query failed: ".$conn->error);
 <style>body{font-family:'Poppins',sans-serif;}</style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
+
 <?php include 'sidebar.php'; ?>
+
 <main class="flex-1 p-6">
   <div class="flex items-center justify-between mb-4">
     <h1 class="text-2xl font-bold text-green-700">Equipment Bookings</h1>
   </div>
 
-  <?php if (isset($_SESSION['success'])): ?>
-    <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
-      <?= $_SESSION['success']; unset($_SESSION['success']); ?>
-    </div>
-  <?php endif; ?>
-  <?php if (isset($_SESSION['error'])): ?>
-    <div class="bg-red-100 text-red-700 px-4 py-2 rounded mb-4">
-      <?= $_SESSION['error']; unset($_SESSION['error']); ?>
-    </div>
-  <?php endif; ?>
-
   <!-- Tabs -->
   <div class="flex space-x-3 mb-6">
-    <?php foreach ($statuses as $i=>$status): ?>
-      <button onclick="showTab('<?php echo strtolower($status); ?>')" id="tab-<?php echo strtolower($status); ?>"
-        class="px-4 py-2 rounded-lg text-sm font-semibold transition <?php echo $i===0?'bg-green-700 text-white':'bg-gray-200 text-gray-700'; ?>">
+    <?php foreach ($statuses as $i => $status): ?>
+      <button
+        onclick="showTab('<?php echo strtolower($status); ?>')"
+        class="px-4 py-2 rounded-lg text-sm font-semibold transition <?php echo $i === 0 ? 'bg-green-700 text-white' : 'bg-gray-200 text-gray-700'; ?>"
+        id="tab-<?php echo strtolower($status); ?>">
         <?php echo $status; ?>
       </button>
     <?php endforeach; ?>
   </div>
 
-  <?php foreach ($statuses as $i=>$status): ?>
-  <div id="content-<?php echo strtolower($status); ?>" class="<?php echo $i===0?'':'hidden'; ?>">
-    <div class="overflow-x-auto overflow-y-auto bg-white rounded-lg shadow max-h-[600px]">
-      <table class="w-full border-collapse">
-        <thead class="bg-green-700 text-white sticky top-0">
-          <tr>
-            <th class="p-3 text-left">#</th>
-            <th class="p-3 text-left">Requester</th>
-            <th class="p-3 text-left">Role</th>
-            <th class="p-3 text-left">Type</th>
-            <th class="p-3 text-left">Item</th>
-            <th class="p-3 text-left">Purpose</th> 
-            <th class="p-3 text-left">Date Booked</th>
-            <th class="p-3 text-left">Booked Date</th>
-            <th class="p-3 text-left">Status</th>
-            <th class="p-3 text-center">Actions</th>
-          </tr>
-        </thead>
-<tbody>
-<?php
-$counter = 1;
-$result->data_seek(0);
-while ($row = $result->fetch_assoc()):
-    if ($row['status'] !== $status) continue;
+  <!-- Tab contents -->
+  <?php foreach ($statuses as $i => $status): ?>
+    <div id="content-<?php echo strtolower($status); ?>" class="<?php echo $i === 0 ? '' : 'hidden'; ?>">
+      <div class="overflow-x-auto overflow-y-auto bg-white rounded-lg shadow max-h-[600px]">
+        <table class="w-full border-collapse">
+          <thead class="bg-green-700 text-white sticky top-0">
+            <tr>
+              <th class="p-3 text-left">#</th>
+              <th class="p-3 text-left">Requester</th>
+              <th class="p-3 text-left">Role</th>
+              <th class="p-3 text-left">Type</th>
+              <th class="p-3 text-left">Item</th>
+              <th class="p-3 text-left">Purpose</th>
+              <th class="p-3 text-left">Date Booked</th>
+              <th class="p-3 text-left">Booked Date</th>
+              <th class="p-3 text-left">Status</th>
+              <th class="p-3 text-center">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php
+            $counter = 1;
+            foreach ($bookingsByStatus[$status] as $row):
+              // Badge colors
+              $statusClass = 'bg-gray-200 text-gray-700';
+              if ($row['status'] === 'Pending')  $statusClass = 'bg-yellow-100 text-yellow-700';
+              if ($row['status'] === 'Approved') $statusClass = 'bg-green-100 text-green-700';
+              if ($row['status'] === 'Rejected') $statusClass = 'bg-red-100 text-red-700';
 
-    // Status classes
-    $statusClass = 'bg-gray-200 text-gray-700';
-    if ($row['status'] === 'Pending') $statusClass = 'bg-yellow-100 text-yellow-700';
-    if ($row['status'] === 'Approved') $statusClass = 'bg-green-100 text-green-700';
-    if ($row['status'] === 'Rejected') $statusClass = 'bg-red-100 text-red-700';
+              $createdAt = new DateTime($row['created_at']);
+              $diffDays = (int)$createdAt->diff($today)->days;
+              $isExpiredStudent = ($row['role'] === 'student' && $diffDays > 3);
+              $isPending = ($row['status'] === 'Pending');
 
-    $createdAt = new DateTime($row['created_at']);
-    $diffDays = (int)$createdAt->diff($today)->days;
-    $isExpiredStudent = ($row['role'] === 'student' && $diffDays > 3);
-    $isPending = ($row['status'] === 'Pending');
-
-    // Priority text
-    if ($isPending) {
-        $priorityText = ($row['role'] === 'faculty') 
-            ? 'Priority - Can Approve Anytime' 
-            : (!$isExpiredStudent ? 'Within 3 Days - Can Approve' : 'Expired - Auto Rejected');
-    } else {
-        $priorityText = $isExpiredStudent ? 'Expired - Auto Rejected' : 'Already ' . $row['status'];
-    }
-
-    // Check if student needs faculty approval
-    $needsFacultyApproval = ($row['role'] === 'student' && $row['faculty_approved'] !== 'Yes');
-?>
-<tr class="border-b hover:bg-gray-50">
-    <td class="p-3"><?= $counter ?></td>
-    <td class="p-3"><?= htmlspecialchars($row['requester']) ?></td>
-    <td class="p-3"><?= htmlspecialchars(ucfirst($row['role'])) ?></td>
-    <td class="p-3"><?= htmlspecialchars($row['type']) ?></td>
-    <td class="p-3"><?= htmlspecialchars($row['item']) ?></td>
-    <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
-    <td class="p-3"><?= date("F j", strtotime($row['created_at'])) ?></td>
-    <td class="p-3"><?= date("F j", strtotime($row['from_date'])) ?></td>
-    <td class="p-3"><span class="px-2 py-1 text-xs font-medium rounded-full <?= $statusClass ?>"><?= $row['status'] ?></span></td>
-    <td class="p-3 flex flex-col justify-center gap-1 items-center">
-        <small class="text-gray-500 text-xs"><?= $priorityText ?></small>
-        <div class="flex gap-2 mt-1">
-            <!-- Approve/Reject/View Buttons (existing) -->
-            <?php if ($isPending): ?>
-                <?php if ($needsFacultyApproval): ?>
-                    <a href="javascript:void(0);" onclick="facultyApprovalRequired()" class="p-2 rounded text-white bg-gray-400" title="Faculty approval required">
-                        <i data-lucide="check" class="w-4 h-4"></i>
+              if ($isPending) {
+                  if ($row['role'] === 'faculty') {
+                      $priorityText = 'Priority - Can Approve Anytime';
+                  } elseif (!$isExpiredStudent) {
+                      $remaining = 3 - $diffDays;
+                      $priorityText = "Within 3 Days - $remaining day(s) left to approve";
+                  } else {
+                      $priorityText = 'Expired - Auto Rejected';
+                  }
+              } else {
+                  $priorityText = $isExpiredStudent ? 'Expired - Auto Rejected' : 'Already ' . $row['status'];
+              }
+            ?>
+            <tr class="border-b hover:bg-gray-50">
+              <td class="p-3"><?php echo $counter++; ?></td>
+              <td class="p-3"><?php echo htmlspecialchars($row['requester']); ?></td>
+              <td class="p-3"><?php echo htmlspecialchars(ucfirst($row['role'])); ?></td>
+              <td class="p-3"><?php echo htmlspecialchars($row['type']); ?></td>
+              <td class="p-3"><?php echo htmlspecialchars($row['item']); ?></td>
+              <td class="p-3"><?php echo htmlspecialchars($row['purpose']); ?></td>
+              <td class="p-3"><?php echo date("F j, Y", strtotime($row['created_at'])); ?></td>
+              <td class="p-3"><?php echo date("F j, Y", strtotime($row['from_date'])); ?></td>
+              <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
+              <td class="p-3 text-center flex flex-col items-center gap-1">
+                <small class="text-gray-500 text-xs"><?php echo $priorityText; ?></small>
+                <div class="flex gap-2 mt-1">
+                  <?php if ($isPending && ($row['role'] === 'faculty' || (!$isExpiredStudent && $row['faculty_approved'] === 'Yes'))): ?>
+                    <a href="?action=approve&id=<?php echo $row['id']; ?>&tab=<?php echo strtolower($status); ?>"
+                       class="p-2 rounded text-white bg-green-500 hover:bg-green-600" title="Approve" onclick="confirmApprove(event,this,'<?php echo strtolower($status); ?>')">
+                      <i data-lucide="check" class="w-4 h-4"></i>
                     </a>
-                    <a href="javascript:void(0);" onclick="facultyApprovalRequired()" class="p-2 rounded text-white bg-gray-400" title="Faculty approval required">
-                        <i data-lucide="x" class="w-4 h-4"></i>
+                    <a href="javascript:rejectBooking(<?php echo $row['id']; ?>,'<?php echo strtolower($status); ?>')"
+                       class="p-2 rounded text-white bg-red-500 hover:bg-red-600" title="Reject">
+                      <i data-lucide="x" class="w-4 h-4"></i>
                     </a>
-                <?php else: ?>
-                    <a href="?action=approve&id=<?= $row['id'] ?>&type=Equipment" onclick="approveToast(this); return false;" class="p-2 rounded text-white bg-green-500 hover:bg-green-600" title="Approve">
-                        <i data-lucide="check" class="w-4 h-4"></i>
-                    </a>
-                    <a href="?action=reject&id=<?= $row['id'] ?>&type=Equipment&note=PLACEHOLDER" onclick="rejectToast(this); return false;" class="p-2 rounded text-white bg-red-500 hover:bg-red-600" title="Reject">
-                        <i data-lucide="x" class="w-4 h-4"></i>
-                    </a>
-                <?php endif; ?>
-            <?php else: ?>
-                <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Approve Disabled">
-                    <i data-lucide="check" class="w-4 h-4"></i>
-                </a>
-                <a href="#" class="p-2 rounded text-white bg-gray-400 cursor-not-allowed" title="Reject Disabled">
-                    <i data-lucide="x" class="w-4 h-4"></i>
-                </a>
-            <?php endif; ?>
+                  <?php else: ?>
+                    <button class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Approve Disabled" disabled>
+                      <i data-lucide="check" class="w-4 h-4"></i>
+                    </button>
+                    <button class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Reject Disabled" disabled>
+                      <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                  <?php endif; ?>
 
-            <!-- View Button -->
-            <a href="view-booking.php?id=<?= $row['id'] ?>&type=Equipment" class="p-2 bg-blue-500 text-white rounded hover:bg-blue-600" title="View">
-                <i data-lucide="eye" class="w-4 h-4"></i>
-            </a>
-            <!-- Delete Button -->
-            <button onclick="confirmDelete(<?= $row['id'] ?>)" class="p-2 bg-red-500 text-white rounded hover:bg-red-600" title="Delete">
-                <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
-        </div>
-    </td>
-</tr>
-<?php $counter++; endwhile; ?>
-</tbody>
+                  <!-- Delete always available -->
+                  <a href="javascript:deleteBooking(<?php echo $row['id']; ?>,'<?php echo strtolower($status); ?>')"
+                     class="p-2 rounded text-white bg-gray-600 hover:bg-gray-700" title="Delete">
+                    <i data-lucide="trash" class="w-4 h-4"></i>
+                  </a>
 
-      </table>
+                  <!-- View -->
+                  <a href="view-booking.php?id=<?php echo $row['id']; ?>&type=Equipment"
+                     class="p-2 rounded text-white bg-blue-500 hover:bg-blue-600" title="View">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </a>
+                </div>
+              </td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
     </div>
-  </div>
   <?php endforeach; ?>
 
-  <!-- Pagination -->
-  <div class="mt-4 flex justify-center items-center gap-4">
-    <a href="?page=<?= max(1,$page-1) ?>" class="flex items-center px-3 py-1 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition"><i data-lucide="chevron-left" class="w-4 h-4 mr-1"></i> Prev</a>
-    <span class="px-3 py-1 text-gray-700 font-medium">Page <?= $page ?> of <?= $totalPages ?></span>
-    <a href="?page=<?= min($totalPages,$page+1) ?>" class="flex items-center px-3 py-1 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition">Next <i data-lucide="chevron-right" class="w-4 h-4 ml-1"></i></a>
-  </div>
+  <!-- Note: If you want pagination per-tab, we can add it here. -->
+
 </main>
 
 <script>
 lucide.createIcons();
 
-function showTab(tab){
-  ['pending','approved','rejected'].forEach(s=>{
-    document.getElementById('content-'+s).classList.add('hidden');
-    document.getElementById('tab-'+s).classList.remove('bg-green-700','text-white');
-    document.getElementById('tab-'+s).classList.add('bg-gray-200','text-gray-700');
-  });
-  document.getElementById('content-'+tab).classList.remove('hidden');
-  document.getElementById('tab-'+tab).classList.add('bg-green-700','text-white');
-  document.getElementById('tab-'+tab).classList.remove('bg-gray-200','text-gray-700');
-}
-
-function facultyApprovalRequired() {
-  Swal.fire({
-    icon: 'warning',
-    title: 'Action Not Allowed',
-    text: 'This booking of student not yet approved by assigned faculty',
-    confirmButtonColor: '#f59e0b'
-  });
-}
-
-// Approve with loading
-function approveToast(el){
-  Swal.fire({
-    title:'Are you sure?',
-    text:"You want to approve this booking?",
-    icon:'question',
-    showCancelButton:true,
-    confirmButtonColor:'#16a34a',
-    cancelButtonColor:'#d33',
-    confirmButtonText:'Yes, approve it!'
-  }).then((result)=>{
-    if(result.isConfirmed){
-      Swal.fire({
-        title: 'Processing...',
-        html: 'Please wait while the booking is approved.',
-        allowOutsideClick: false,
-        didOpen: () => { Swal.showLoading(); }
-      });
-      setTimeout(()=>{ window.location = el.href; }, 500);
+// showTab: hides all and shows selected
+function showTab(tabName) {
+  ['pending','approved','rejected'].forEach(t=>{
+    const content = document.getElementById('content-'+t);
+    const tabBtn = document.getElementById('tab-'+t);
+    if(content) content.classList.add('hidden');
+    if(tabBtn) {
+      tabBtn.classList.remove('bg-green-700','text-white');
+      tabBtn.classList.add('bg-gray-200','text-gray-700');
     }
   });
+  const selectedContent = document.getElementById('content-'+tabName);
+  const selectedTabBtn = document.getElementById('tab-'+tabName);
+  if(selectedContent) selectedContent.classList.remove('hidden');
+  if(selectedTabBtn) {
+    selectedTabBtn.classList.remove('bg-gray-200','text-gray-700');
+    selectedTabBtn.classList.add('bg-green-700','text-white');
+  }
 }
 
-// Reject with reason and loading
-function rejectToast(el){
+// Delete booking with tab persistence
+function deleteBooking(id, tab){
   Swal.fire({
-    title:'Reject Booking',
-    input:'textarea',
-    inputLabel:'Reason for rejection',
-    inputPlaceholder:'Type your reason here...',
-    showCancelButton:true,
-    confirmButtonText:'Reject',
-    confirmButtonColor:'#dc2626',
-    cancelButtonColor:'#6b7280',
-    inputValidator:(value)=>{
-      if(!value) return 'You must enter a reason!';
-    }
-  }).then((result)=>{
-    if(result.isConfirmed){
-      Swal.fire({
-        title: 'Processing...',
-        html: 'Please wait while the booking is rejected.',
-        allowOutsideClick: false,
-        didOpen: () => { Swal.showLoading(); }
-      });
-      setTimeout(()=>{
-        let href = el.href.replace("PLACEHOLDER", encodeURIComponent(result.value));
-        window.location = href;
-      }, 500);
-    }
-  });
-}
-
-// Delete with SweetAlert2 confirmation
-function confirmDelete(id) {
-  Swal.fire({
-    title: 'Delete Booking',
-    text: 'Are you sure you want to delete this booking? This action cannot be undone.',
+    title: 'Delete Booking?',
+    text: 'This action cannot be undone.',
     icon: 'warning',
     showCancelButton: true,
     confirmButtonText: 'Delete',
     confirmButtonColor: '#dc2626',
     cancelButtonText: 'Cancel',
     cancelButtonColor: '#6b7280',
-    reverseButtons: true,
-    focusCancel: true
-  }).then((result) => {
-    if (result.isConfirmed) {
-      window.location.href = "equipment_bookings.php?delete_id=" + id;
+    reverseButtons: true
+  }).then((result)=>{
+    if(result.isConfirmed){
+      // redirect with tab param so server redirects back to same tab
+      window.location.href = '?action=delete&id=' + id + '&tab=' + tab;
     }
   });
 }
+
+// Reject booking with reason and tab persistence
+function rejectBooking(id, tab){
+  Swal.fire({
+    title: 'Reject Booking',
+    input: 'textarea',
+    inputLabel: 'Reason for rejection',
+    inputPlaceholder: 'Enter reason here...',
+    showCancelButton: true,
+    confirmButtonText: 'Reject',
+    confirmButtonColor: '#dc2626',
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280',
+    reverseButtons: true,
+    inputValidator: (value) => {
+      if (!value) return 'Rejection reason is required!';
+    }
+  }).then((result)=>{
+    if(result.isConfirmed){
+      // include note param and tab
+      window.location.href = '?action=reject&id=' + id + '&note=' + encodeURIComponent(result.value) + '&tab=' + tab;
+    }
+  });
+}
+
+// Confirm approve with small confirmation and tab persist
+function confirmApprove(e, el, tab) {
+  e.preventDefault();
+  Swal.fire({
+    title: 'Approve Booking?',
+    text: 'Are you sure you want to approve this booking?',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Yes, approve it!',
+    confirmButtonColor: '#16a34a',
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280'
+  }).then((res) => {
+    if (res.isConfirmed) {
+      // redirect to approve action with tab
+      window.location.href = el.href + '&tab=' + tab;
+    }
+  });
+}
+
+// Auto-open tab based on URL parameter (or fallback to 'pending')
+(function openActiveTab(){
+  const params = new URLSearchParams(window.location.search);
+  const tab = params.get('tab') || '<?php echo htmlspecialchars($activeTab, ENT_QUOTES); ?>' || 'pending';
+  showTab(tab);
+})();
 
 // Session alert toast
 <?php if(isset($_SESSION['alert'])): ?>
@@ -309,7 +480,7 @@ Swal.fire({
   toast: true,
   position: 'top-end',
   icon: '<?= $_SESSION['alert']['type'] ?>',
-  title: '<?= $_SESSION['alert']['message'] ?>',
+  title: '<?= htmlspecialchars($_SESSION['alert']['message'], ENT_QUOTES) ?>',
   showConfirmButton: false,
   timer: 3000,
   timerProgressBar: true

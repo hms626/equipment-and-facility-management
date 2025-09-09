@@ -194,6 +194,7 @@ $result = getFacilities($conn, $searchTerm);
     <label class="block font-medium mb-1">Booking Type</label>
     <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-4">
       <option value="single" selected>Within the Day</option>
+      <option value="range">Multiple Days</option>
       <!-- <option value="range">Multiple Days</option> -->
     </select>
 
@@ -515,7 +516,7 @@ function closeCalendar(){ document.getElementById('calendarModal').classList.add
 // =====================
 bookingTypeSelect.addEventListener('change', function(){
     dateReturnGroup.classList.toggle('hidden', this.value!=='range');
-    timeGroup.classList.toggle('hidden', this.value!=='single');
+    timeGroup.classList.remove('hidden');
     if(this.value==='range') returnDateInput.setAttribute('min', fromDateInput.value || today.toISOString().split('T')[0]);
 });
 

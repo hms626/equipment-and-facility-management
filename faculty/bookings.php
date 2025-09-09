@@ -3,7 +3,7 @@ session_start();
 require '../db_connect.php';
 
 // Redirect if not logged in or not a student
-if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
+if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
     header("Location: ../login.php");
     exit();
 }
