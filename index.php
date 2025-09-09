@@ -65,10 +65,19 @@ $redirect = 'home.php';
 </div>
 
 <script>
-  // Redirect after 3 seconds
+  // Wait for animation to complete, then redirect
+  const progressBar = document.querySelector('.progress-bar');
+  
+  progressBar.addEventListener('animationend', () => {
+    setTimeout(() => {
+      window.location.href = "<?= $redirect ?>";
+    }, 200); // Small delay after animation completes
+  });
+  
+  // Fallback redirect in case animation doesn't fire
   setTimeout(() => {
     window.location.href = "<?= $redirect ?>";
-  }, 3000);
+  }, 4000);
 </script>
 
 </body>
