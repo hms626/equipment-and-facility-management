@@ -1,5 +1,5 @@
 <?php
-// otp_service.php - Fixed version
+// otp_service.php - Updated for Hostinger Email
 
 require_once 'db_connect.php';
 
@@ -12,12 +12,12 @@ use PHPMailer\PHPMailer\Exception;
 define('OTP_EXPIRY', 300); // 5 minutes in seconds
 define('OTP_SECRET', 'FEU_EFMS_2025_Xk9mN3pQ7rT2vB5zL8wY6aF4jH1sD0gE'); // Secure key
 
-// Email configuration - FIXED TYPO
-define('SMTP_HOST', 'smtp.gmail.com');
-define('SMTP_USERNAME', 'feuroosevelt.efms@gmail.com'); // FIXED: removed extra 'm'
-define('SMTP_PASSWORD', 'lgyj tlrg jtht czty'); // Your 16-character Gmail App Password
-define('SMTP_PORT', 587);
-define('SMTP_FROM_EMAIL', 'noreply@feurmarikinacampus.edu.ph'); // From address
+// Email configuration - UPDATED FOR HOSTINGER
+define('SMTP_HOST', 'smtp.hostinger.com');
+define('SMTP_USERNAME', 'feuroosevelt.efms@feurconnect.org'); // Your Hostinger email
+define('SMTP_PASSWORD', 'b77vq?zXP5l&'); // Your Hostinger email password
+define('SMTP_PORT', 587); // Hostinger uses 587 for TLS
+define('SMTP_FROM_EMAIL', 'feuroosevelt.efms@feurconnect.org'); // From address
 define('SMTP_FROM_NAME', 'FEU Roosevelt EFMS');
 
 /**
@@ -42,7 +42,7 @@ function hashOTP($otp, $email) {
 }
 
 /**
- * Save OTP to database - FIXED to work with existing tables
+ * Save OTP to database
  * @param mysqli $conn Database connection
  * @param string $email User email  
  * @param string $otp Generated OTP
@@ -91,6 +91,21 @@ function saveOTP($conn, $email, $otp, $userId) {
     
     $conn->query($createTableQuery);
     
+    // Create rate limiting table if it doesn't exist
+    $createRateLimitTableQuery = "
+    CREATE TABLE IF NOT EXISTS `otp_rate_limits` (
+        `id` int(11) NOT NULL AUTO_INCREMENT,
+        `identifier` varchar(255) NOT NULL,
+        `attempt_count` int(11) NOT NULL DEFAULT 0,
+        `first_attempt_at` datetime NOT NULL,
+        `last_attempt_at` datetime NOT NULL,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `idx_identifier` (`identifier`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ";
+    
+    $conn->query($createRateLimitTableQuery);
+    
     // Delete any existing OTPs for this user
     $deleteStmt = $conn->prepare("DELETE FROM otps WHERE user_id = ?");
     $deleteStmt->bind_param("i", $userId);
@@ -111,7 +126,7 @@ function saveOTP($conn, $email, $otp, $userId) {
 }
 
 /**
- * Send OTP via email - FIXED to match login_process.php call signature
+ * Send OTP via email - Updated for Hostinger
  * @param string $email Recipient email
  * @param string $otp OTP to send
  * @param string $fname First name (optional)
@@ -125,15 +140,14 @@ function sendOTPEmail($email, $otp, $fname = 'User') {
             require 'vendor/autoload.php';
         } else {
             error_log("PHPMailer not found. Please install via Composer or include manually.");
-            // Fallback to PHP's mail() function
-            return sendOTPViaMail($email, $otp, $fname);
+            return false;
         }
     }
     
     $mail = new PHPMailer(true);
     
     try {
-        // Server settings
+        // Server settings for Hostinger
         $mail->isSMTP();
         $mail->Host       = SMTP_HOST;
         $mail->SMTPAuth   = true;
@@ -141,6 +155,15 @@ function sendOTPEmail($email, $otp, $fname = 'User') {
         $mail->Password   = SMTP_PASSWORD;
         $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
         $mail->Port       = SMTP_PORT;
+        
+        // Additional Hostinger-specific settings
+        $mail->SMTPOptions = array(
+            'ssl' => array(
+                'verify_peer' => false,
+                'verify_peer_name' => false,
+                'allow_self_signed' => true
+            )
+        );
         
         // Recipients
         $mail->setFrom(SMTP_FROM_EMAIL, SMTP_FROM_NAME);
@@ -266,6 +289,11 @@ function verifyOTP($conn, $email, $userOTP) {
  * @return array Result with success status and message
  */
 function resendOTP($conn, $email) {
+    // Check rate limiting first
+    if (!checkOTPRateLimit($conn, $email)) {
+        return ['success' => false, 'message' => 'Too many OTP requests. Please wait 15 minutes before requesting again.'];
+    }
+    
     // Check if user exists
     $stmt = $conn->prepare("SELECT id, username FROM users WHERE email = ?");
     $stmt->bind_param("s", $email);
@@ -320,7 +348,7 @@ function checkOTPRateLimit($conn, $email, $maxAttempts = 5, $windowMinutes = 15)
     
     if ($result->num_rows === 0) {
         // First attempt - create entry
-        $insertStmt = $conn->prepare("INSERT INTO otp_rate_limits (identifier, attempt_count, first_attempt_at, last_attempt_at) VALUES (?, 1, NOW(), NOW())");
+        $insertStmt = $conn->prepare("INSERT INTO otp_rate_limits (identifier, attempt_count, first_attempt_at, last_attempt_at) VALUES (?, 1, NOW(), NOW()) ON DUPLICATE KEY UPDATE attempt_count = 1, first_attempt_at = NOW(), last_attempt_at = NOW()");
         $insertStmt->bind_param("s", $email);
         $insertStmt->execute();
         $insertStmt->close();
@@ -363,4 +391,29 @@ function cleanupExpiredOTPs($conn) {
     error_log("Cleaned up {$affectedRows} expired OTPs");
     return $affectedRows;
 }
+
+/**
+ * Test email configuration
+ * @return bool Success status
+ */
+function testEmailConfiguration() {
+    $testEmail = SMTP_USERNAME; // Send test to yourself
+    $testOTP = "123456";
+    
+    echo "Testing email configuration...\n";
+    echo "SMTP Host: " . SMTP_HOST . "\n";
+    echo "SMTP Username: " . SMTP_USERNAME . "\n";
+    echo "SMTP Port: " . SMTP_PORT . "\n";
+    
+    $result = sendOTPEmail($testEmail, $testOTP, "Test User");
+    
+    if ($result) {
+        echo "✅ Email configuration test PASSED\n";
+        return true;
+    } else {
+        echo "❌ Email configuration test FAILED\n";
+        return false;
+    }
+}
+
 ?>
