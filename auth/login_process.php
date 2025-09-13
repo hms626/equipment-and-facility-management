@@ -2,9 +2,9 @@
 // IMPROVED LOGIN_PROCESS.PHP with more reasonable security
 
 session_start();
-require 'db_connect.php';
-require 'otp_service.php';
-require 'security_functions.php';
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/otp_service.php';
+require_once __DIR__ . '/../includes/security_functions.php';
 
 // Security Headers
 header("X-Content-Type-Options: nosniff");
@@ -15,7 +15,7 @@ header("Referrer-Policy: strict-origin-when-cross-origin");
 // Only allow POST requests
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     $_SESSION['login_error'] = "Invalid request method";
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -25,7 +25,7 @@ $client_ip = getClientIP();
 // Check if IP is temporarily blocked
 if (isIPBlocked($conn, $client_ip)) {
     $_SESSION['login_error'] = "Access temporarily blocked due to suspicious activity";
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -33,7 +33,7 @@ if (isIPBlocked($conn, $client_ip)) {
 // Allow more attempts but with increasing delays
 if (isRateLimited($conn, $client_ip, 'login_attempt', 30, 300)) { // 30 attempts in 5 minutes
     $_SESSION['login_error'] = "Too many rapid login attempts. Please wait 5 minutes before trying again.";
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -45,7 +45,7 @@ if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) ||
     !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
     $_SESSION['login_error'] = "Security token mismatch. Please try again.";
     logSecurityEvent($conn, 'csrf_violation', $client_ip, 0, 'Invalid CSRF token');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -54,7 +54,7 @@ if (isset($_POST['website']) && !empty(trim($_POST['website']))) {
     logSecurityEvent($conn, 'bot_detected', $client_ip, 0, 'Honeypot field filled');
     sleep(2);
     $_SESSION['login_error'] = "Invalid credentials";
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -66,7 +66,7 @@ if (isset($_POST['form_timestamp'])) {
     if (($current_time - $form_time) < 2 || ($current_time - $form_time) > 1800) {
         $_SESSION['login_error'] = "Session expired. Please try again.";
         logSecurityEvent($conn, 'suspicious_timing', $client_ip, 0, 'Form submitted too quickly or too slowly');
-        header("Location: login.php");
+        header("Location: ../login.php");
         exit();
     }
 }
@@ -78,7 +78,7 @@ $password = validateAndSanitizeInput($_POST['password'], 'password');
 if (!$username || !$password) {
     $_SESSION['login_error'] = "Invalid input format";
     logSecurityEvent($conn, 'invalid_input', $client_ip, 0, 'Username or password validation failed');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -90,7 +90,7 @@ $recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900);
 if ($failed_attempts_ip >= 3 && !$recent_success) {
     if (!isset($_POST['captcha_input']) || !isset($_POST['captcha_answer'])) {
         $_SESSION['login_error'] = "Security verification required after multiple failed attempts";
-        header("Location: login.php");
+        header("Location: ../login.php");
         exit();
     }
     
@@ -101,7 +101,7 @@ if ($failed_attempts_ip >= 3 && !$recent_success) {
         $_SESSION['login_error'] = "Invalid or expired CAPTCHA code";
         logSecurityEvent($conn, 'captcha_failed', $client_ip, 0, 'CAPTCHA verification failed');
         recordFailedAttempt($conn, $client_ip);
-        header("Location: login.php");
+        header("Location: ../login.php");
         exit();
     }
 }
@@ -119,7 +119,7 @@ $stmt = $conn->prepare("
 if (!$stmt) {
     error_log("Database prepare failed: " . $conn->error);
     $_SESSION['login_error'] = "System error. Please try again later.";
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -132,7 +132,7 @@ if ($result->num_rows === 0) {
     recordFailedAttempt($conn, $client_ip);
     logSecurityEvent($conn, 'login_failed', $client_ip, 0, 'Username not found: ' . $username);
     sleep(1);
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -143,7 +143,7 @@ $stmt->close();
 if ($user['account_status'] === 'locked') {
     $_SESSION['login_error'] = "Account is locked. Please contact the administrator.";
     logSecurityEvent($conn, 'locked_account_attempt', $client_ip, $user['id'], 'Attempted to login to locked account');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -151,7 +151,7 @@ if ($user['account_status'] === 'locked') {
 if ($user['account_status'] === 'suspended') {
     $_SESSION['login_error'] = "Account is suspended. Please contact the administrator.";
     logSecurityEvent($conn, 'suspended_account_attempt', $client_ip, $user['id'], 'Attempted to login to suspended account');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -169,7 +169,7 @@ if ($user['failed_attempts'] >= 5) {
             $wait_time = 30 - $minutes_since_last;
             $_SESSION['login_error'] = "Too many failed attempts. Please wait $wait_time minutes before trying again.";
             logSecurityEvent($conn, 'progressive_delay_10', $client_ip, $user['id'], "Account in 30-min delay period");
-            header("Location: login.php");
+            header("Location: ../login.php");
             exit();
         }
     } elseif ($user['failed_attempts'] >= 7) {
@@ -178,7 +178,7 @@ if ($user['failed_attempts'] >= 5) {
             $wait_time = 15 - $minutes_since_last;
             $_SESSION['login_error'] = "Too many failed attempts. Please wait $wait_time minutes before trying again.";
             logSecurityEvent($conn, 'progressive_delay_7', $client_ip, $user['id'], "Account in 15-min delay period");
-            header("Location: login.php");
+            header("Location: ../login.php");
             exit();
         }
     } elseif ($user['failed_attempts'] >= 5) {
@@ -187,7 +187,7 @@ if ($user['failed_attempts'] >= 5) {
             $wait_time = 5 - $minutes_since_last;
             $_SESSION['login_error'] = "Too many failed attempts. Please wait $wait_time minutes before trying again.";
             logSecurityEvent($conn, 'progressive_delay_5', $client_ip, $user['id'], "Account in 5-min delay period");
-            header("Location: login.php");
+            header("Location: ../login.php");
             exit();
         }
     }
@@ -241,7 +241,7 @@ if (!$password_valid) {
     }
     
     logSecurityEvent($conn, 'login_failed', $client_ip, $user['id'], "Incorrect password (attempt $failed_attempts)");
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -266,7 +266,7 @@ if (empty($user['email'])) {
 if (!checkOTPRateLimit($conn, $user['email'])) {
     $_SESSION['login_error'] = "Too many OTP requests. Please try again after 15 minutes.";
     logSecurityEvent($conn, 'otp_rate_limited', $client_ip, $user['id'], 'OTP rate limit exceeded');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -275,14 +275,14 @@ $otp = generateOTP();
 if (!saveOTP($conn, $user['email'], $otp, $user['id'])) {
     $_SESSION['login_error'] = "System error. Please try again later.";
     logSecurityEvent($conn, 'otp_save_failed', $client_ip, $user['id'], 'Failed to save OTP');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
 if (!sendOTPEmail($user['email'], $otp, $user['fname'])) {
     $_SESSION['login_error'] = "Failed to send verification code. Please try again later.";
     logSecurityEvent($conn, 'otp_send_failed', $client_ip, $user['id'], 'Failed to send OTP email');
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 

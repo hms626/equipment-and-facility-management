@@ -1,6 +1,6 @@
 <?php
 session_start();
-require '../../db_connect.php';
+require_once __DIR__ . '/../../includes/db_connect.php';
 
 // Only faculty allowed
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {

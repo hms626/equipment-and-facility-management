@@ -1,7 +1,7 @@
 <?php
 session_start();
-require 'db_connect.php';
-require 'security_functions.php';
+require_once __DIR__ . '/includes/db_connect.php';
+require_once __DIR__ . '/includes/security_functions.php';
 
 // Security Headers
 header("X-Content-Type-Options: nosniff");
@@ -436,7 +436,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
     </div>
     <?php endif; ?>
 
-    <form id="loginForm" action="login_process.php" method="POST" class="space-y-6 fade-in" autocomplete="on">
+    <form id="loginForm" action="auth/login_process.php" method="POST" class="space-y-6 fade-in" autocomplete="on">
       <!-- CSRF Token -->
       <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
       

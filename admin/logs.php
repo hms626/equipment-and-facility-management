@@ -1,7 +1,7 @@
 <?php
 session_start();
-require '../db_connect.php';
-require '../security_functions.php';
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/security_functions.php';
 
 // Redirect to login if not logged in
 if (!isset($_SESSION['username'])) {

@@ -136,8 +136,8 @@ function sendOTPEmail($email, $otp, $fname = 'User') {
     // Check if PHPMailer is available
     if (!class_exists('PHPMailer\PHPMailer\PHPMailer')) {
         // Try to load via Composer
-        if (file_exists('vendor/autoload.php')) {
-            require 'vendor/autoload.php';
+        if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
+            require __DIR__ . '/../vendor/autoload.php';
         } else {
             error_log("PHPMailer not found. Please install via Composer or include manually.");
             return false;

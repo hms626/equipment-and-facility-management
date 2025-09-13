@@ -1,9 +1,9 @@
 <?php
 // resend_otp.php - Handle OTP resend requests via AJAX
 session_start();
-require 'db_connect.php';
-require 'otp_service.php';
-
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/otp_service.php';
+require_once __DIR__ . '/../includes/security_functions.php';
 header('Content-Type: application/json');
 
 // Check if user has pending OTP verification

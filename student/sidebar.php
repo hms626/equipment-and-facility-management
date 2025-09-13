@@ -1,3 +1,6 @@
+
+
+
 <?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
 <div class="flex h-screen bg-gray-50">
 
@@ -39,7 +42,7 @@
         }
         ?>
         <li>
-          <a href="../logout.php" class="flex items-center gap-4 p-3 rounded-lg hover:bg-red-50 hover:shadow transition relative group">
+          <a href="../auth/logout.php" class="flex items-center gap-4 p-3 rounded-lg hover:bg-red-50 hover:shadow transition relative group">
             <i data-lucide="log-out" class="w-6 h-6 text-red-600 group-hover:text-red-700 transition"></i>
             <span class="text-red-600 font-medium">Logout</span>
           </a>

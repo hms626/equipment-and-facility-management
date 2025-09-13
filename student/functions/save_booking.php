@@ -7,7 +7,7 @@ ini_set("log_errors", 1);
 ini_set("error_log", __DIR__ . "/php-error.log"); // errors go to file
 
 session_start();
-require '../../db_connect.php';
+require_once __DIR__ . '/../../includes/db_connect.php';
 require '../../vendor/autoload.php'; // PHPMailer
 
 use PHPMailer\PHPMailer\PHPMailer;

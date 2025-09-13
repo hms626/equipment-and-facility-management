@@ -1,5 +1,5 @@
 <?php
-require '../db_connect.php';
+require_once __DIR__ . '/../includes/db_connect.php';
 
 $facility_id = intval($_GET['facility_id']);
 

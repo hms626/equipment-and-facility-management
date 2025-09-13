@@ -1,10 +1,12 @@
 <?php
 session_start();
-require 'db_connect.php';
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/otp_service.php';
+require_once __DIR__ . '/../includes/security_functions.php';
 
 // Check if user has pending OTP verification
 if (!isset($_SESSION['otp_pending']) || !$_SESSION['otp_pending']) {
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 
@@ -13,7 +15,7 @@ if (time() - $_SESSION['otp_time'] > 900) {
     session_destroy();
     session_start();
     $_SESSION['login_error'] = "Session expired. Please login again.";
-    header("Location: login.php");
+    header("Location: ../login.php");
     exit();
 }
 

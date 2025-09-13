@@ -42,7 +42,7 @@
         }
         ?>
         <li>
-          <a href="../logout.php" class="flex items-center gap-4 p-3 rounded-xl hover:bg-red-100 hover:shadow-md transition-all relative group transform hover:translate-x-1 duration-300">
+          <a href="../auth/logout.php" class="flex items-center gap-4 p-3 rounded-xl hover:bg-red-100 hover:shadow-md transition-all relative group transform hover:translate-x-1 duration-300">
             <i data-lucide="log-out" class="w-6 h-6 text-red-700 group-hover:text-red-900 transition-colors"></i>
             <span class="text-red-700 font-semibold">Logout</span>
           </a>

@@ -1,6 +1,6 @@
 <?php
 // connect to db
-require 'db_connect.php'; // adjust path if needed
+require_once __DIR__ . '/includes/db_connect.php';
 ?>
 
 <!DOCTYPE html>

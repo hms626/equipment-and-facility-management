@@ -1,37 +1,24 @@
 <?php
-// verify_otp_ajax.php - AJAX handler for OTP verification
+// verify_otp_process.php - Process OTP verification
 session_start();
-require 'db_connect.php';
-require 'otp_service.php';
-
-// Set JSON header
-header('Content-Type: application/json');
-
-// Check if this is an AJAX request
-if (!isset($_POST['ajax'])) {
-    echo json_encode(['success' => false, 'message' => 'Invalid request']);
-    exit();
-}
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/otp_service.php';
+require_once __DIR__ . '/../includes/security_functions.php';
 
 // Check if user has pending OTP verification
 if (!isset($_SESSION['otp_pending']) || !$_SESSION['otp_pending']) {
-    echo json_encode([
-        'success' => false, 
-        'message' => 'Invalid session. Please login again.',
-        'redirect' => 'login.php'
-    ]);
+    $_SESSION['login_error'] = "Invalid session. Please login again.";
+    header("Location: ../login.php");
     exit();
 }
 
 // Check if OTP session has expired (15 minutes)
 if (time() - $_SESSION['otp_time'] > 900) {
+    // Clean up session
     session_destroy();
     session_start();
-    echo json_encode([
-        'success' => false,
-        'message' => 'Session expired. Please login again.',
-        'redirect' => 'login.php'
-    ]);
+    $_SESSION['login_error'] = "Session expired. Please login again.";
+    header("Location: ../login.php");
     exit();
 }
 
@@ -47,14 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // Validate OTP format
     if (!preg_match('/^\d{6}$/', $userOTP)) {
-        echo json_encode([
-            'success' => false,
-            'message' => 'Invalid OTP format. Please enter 6 digits.'
-        ]);
+        $_SESSION['otp_error'] = "Invalid OTP format. Please enter 6 digits.";
+        header("Location: verify_otp.php");
         exit();
     }
     
-    // Verify OTP
+    // Verify OTP using the fixed verifyOTP function
     $result = verifyOTP($conn, $email, $userOTP);
     
     if ($result['success']) {
@@ -81,9 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['user_id'] = $userId;
         $_SESSION['fullname'] = trim($fname . ' ' . $mname . ' ' . $lname);
         $_SESSION['login_success'] = "Welcome back, $fname!";
-        $_SESSION['logged_in'] = true;
+        $_SESSION['logged_in'] = true; // Add a logged_in flag
         
-        // Update last activity
+        // Update last activity in users table
         $updateActivityStmt = $conn->prepare("UPDATE users SET last_activity = NOW() WHERE id = ?");
         if ($updateActivityStmt) {
             $updateActivityStmt->bind_param("i", $userId);
@@ -91,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $updateActivityStmt->close();
         }
         
-        // Reset failed attempts
+        // Reset failed attempts to 0 since login was successful
         $resetAttemptsStmt = $conn->prepare("UPDATE users SET failed_attempts = 0 WHERE id = ?");
         if ($resetAttemptsStmt) {
             $resetAttemptsStmt->bind_param("i", $userId);
@@ -99,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $resetAttemptsStmt->close();
         }
         
-        // Log successful login
+        // Log successful login with OTP
         $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, ?, ?, NOW())");
         if ($logStmt) {
             $action = "Login successful (2FA verified)";
@@ -108,22 +93,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $logStmt->close();
         }
         
-        // Determine redirect URL
-        $redirectUrl = 'dashboard.php';
+        // Redirect based on role with absolute path
         if ($role === 'admin') {
-            $redirectUrl = 'admin/dashboard.php';
+            header("Location: ../admin/dashboard.php");
+            exit();
         } elseif ($role === 'student') {
-            $redirectUrl = 'student/dashboard.php';
+            header("Location: ../student/dashboard.php");
+            exit();
         } elseif ($role === 'faculty') {
-            $redirectUrl = 'faculty/dashboard.php';
+            header("Location: ../faculty/dashboard.php");
+            exit();
+        } else {
+            // Default dashboard
+            header("Location: dashboard.php");
+            exit();
         }
-        
-        echo json_encode([
-            'success' => true,
-            'message' => "Welcome back, $fname!",
-            'redirect' => $redirectUrl
-        ]);
-        exit();
         
     } else {
         // OTP verification failed
@@ -137,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $logStmt->close();
         }
         
-        // If OTP expired
+        // If OTP expired, redirect to login
         if (isset($result['expired']) && $result['expired']) {
             // Clean up expired OTP
             $deleteStmt = $conn->prepare("DELETE FROM otps WHERE email = ?");
@@ -147,29 +131,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $deleteStmt->close();
             }
             
-            // Destroy session
+            // Destroy session and redirect to login
             session_destroy();
-            
-            echo json_encode([
-                'success' => false,
-                'message' => 'OTP has expired. Please login again.',
-                'redirect' => 'login.php'
-            ]);
+            session_start();
+            $_SESSION['login_error'] = "OTP expired. Please login again.";
+            header("Location: ../login.php");
             exit();
         } else {
-            // Invalid OTP
-            echo json_encode([
-                'success' => false,
-                'message' => $result['message']
-            ]);
+            // Invalid OTP - stay on verify page
+            $_SESSION['otp_error'] = $result['message'];
+            header("Location: verify_otp.php");
             exit();
         }
     }
 } else {
-    echo json_encode([
-        'success' => false,
-        'message' => 'Invalid request method'
-    ]);
+    // Invalid request method - redirect to verify page
+    header("Location: verify_otp.php");
     exit();
 }
+
+// If we somehow get here, redirect to login
+header("Location: ../login.php");
+exit();
 ?>
