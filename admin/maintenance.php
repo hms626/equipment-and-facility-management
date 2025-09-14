@@ -35,9 +35,13 @@ $params = [];
 $types  = "";
 
 if ($status_filter) {
-    $sql .= " AND e.status = ?";
-    $params[] = $status_filter;
-    $types .= "s";
+    if ($status_filter === 'Available') {
+        $sql .= " AND (e.status = '' OR e.status IS NULL)";
+    } else {
+        $sql .= " AND e.status = ?";
+        $params[] = $status_filter;
+        $types .= "s";
+    }
 }
 
 if ($type_filter) {
@@ -141,7 +145,28 @@ $stats = $stats_result->fetch_assoc();
         }
         ?>
     </div>
-
+<!-- Filter -->
+    <div class="p-5 bg-white rounded-lg shadow mb-5 flex flex-wrap items-center gap-4">
+    <a href="maintenance.php?status=Available" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Available' ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Available</a>
+    
+    <a href="maintenance.php?status=Damaged" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Damaged' ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Damaged</a>
+    
+    <a href="maintenance.php?status=Lost" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Lost' ? 'bg-orange-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Lost</a>
+    
+    <a href="maintenance.php?status=Overdue" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Overdue' ? 'bg-yellow-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Overdue</a>
+    
+    <a href="maintenance.php?status=Returned" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Returned' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Returned</a>
+    
+    <form method="GET" class="flex items-center gap-2">
+        <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="Search equipment..." class="border border-gray-300 rounded p-2 text-sm">
+        <button type="submit" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm">Apply</button>
+    </form>
+</div>
     <!-- Equipment Table -->
     <div class="p-5">
         <div class="bg-white rounded-lg shadow overflow-x-auto">

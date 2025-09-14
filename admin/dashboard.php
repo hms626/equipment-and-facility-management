@@ -122,11 +122,27 @@ body { font-family: 'Poppins', sans-serif; }
 
 <main class="flex-1 bg-gray-100 min-h-screen p-5">
 
-  <!-- Welcome -->
-  <div class="mb-6 fade-in">
+<!-- Welcome + Notifications -->
+<div class="mb-6 fade-in flex items-center justify-between">
+  <div>
     <h1 class="text-3xl font-bold text-green-700">Welcome, Admin <?= htmlspecialchars($_SESSION['fname'] ?? '') ?>!</h1>
     <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
+
+  <!-- Notification Bell -->
+  <div class="relative">
+    <button id="notifBell" class="relative focus:outline-none text-2xl">
+      🔔
+      <span id="notifCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
+    </button>
+    <!-- Dropdown -->
+    <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-72 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto">
+      <ul id="notifList" class="divide-y divide-gray-200">
+        <li class="p-3 text-gray-500 text-sm">No notifications</li>
+      </ul>
+    </div>
+  </div>
+</div>
 
   <!-- Dashboard Grid: Events Left / Bookings Right -->
   <div class="grid md:grid-cols-2 gap-6">
@@ -210,6 +226,43 @@ function updateDateTime() {
 }
 updateDateTime();
 setInterval(updateDateTime, 1000);
+
+// ------------------ NOTIFICATIONS ------------------
+function fetchNotifications() {
+  fetch('fetch_notifications.php')
+    .then(response => response.json())
+    .then(data => {
+      const notifList = document.getElementById('notifList');   // your UL inside dropdown
+      const notifCount = document.getElementById('notifCount'); // the red badge
+      
+      notifList.innerHTML = ""; // clear old items
+
+      if (data.length > 0) {
+        notifCount.textContent = data.length;
+        notifCount.classList.remove("hidden");
+        
+        data.forEach(n => {
+          const li = document.createElement('li');
+          li.className = "p-3 text-sm text-gray-700 hover:bg-gray-100";
+          li.textContent = n.message;
+          notifList.appendChild(li);
+        });
+      } else {
+        notifCount.classList.add("hidden");
+        notifList.innerHTML = `<li class="p-3 text-gray-500 text-sm">No new notifications</li>`;
+      }
+    })
+    .catch(err => console.error("Error fetching notifications:", err));
+}
+
+// Auto-refresh every 10s
+setInterval(fetchNotifications, 10000);
+fetchNotifications();
+
+// ------------------ DROPDOWN TOGGLE ------------------
+document.getElementById('notifBell').addEventListener('click', () => {
+  document.getElementById('notifDropdown').classList.toggle('hidden');
+});
 </script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
