@@ -51,7 +51,7 @@ try {
         // Create a new booking row snapshot with returned/lost/damaged quantity for history (optional skip)
     } else {
         // Full return/lost/damaged
-        $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', updated_at = NOW() WHERE id = ?");
+        $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', quantity = 0, updated_at = NOW() WHERE id = ?");
         if ($mark_status !== 'Returned') {
             // keep history via notes
             // (you can extend schema later)

@@ -16,9 +16,24 @@ use PHPMailer\PHPMailer\Exception;
 $response = ['success' => false, 'message' => 'Unknown error']; // default
 
 try {
-    // ✅ Check login
+    // ✅ Check login; resolve user_id if only username is present
     if (!isset($_SESSION['user_id'])) {
-        throw new Exception("Not logged in");
+        if (isset($_SESSION['username'])) {
+            $tmpUsername = $_SESSION['username'];
+            $stmtUser = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+            if ($stmtUser) {
+                $stmtUser->bind_param("s", $tmpUsername);
+                $stmtUser->execute();
+                $stmtUser->bind_result($resolvedId);
+                if ($stmtUser->fetch()) {
+                    $_SESSION['user_id'] = intval($resolvedId);
+                }
+                $stmtUser->close();
+            }
+        }
+        if (!isset($_SESSION['user_id'])) {
+            throw new Exception("Not logged in");
+        }
     }
 
     $user_id = intval($_SESSION['user_id']);

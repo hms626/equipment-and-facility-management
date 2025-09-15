@@ -55,63 +55,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $stmt->bind_param("si", $status, $id);
             $stmt->execute();
-            if ($stmt->affected_rows > 0) {
-                $response['success'] = true;
-                $response['message'] = 'Equipment updated successfully';
-
-                // Validate and increment damaged/lost counters
-                if (in_array($status, ['Damaged', 'Lost'])) {
-                    $col = $status === 'Damaged' ? 'damaged_count' : 'lost_count';
-                    // compute remaining quantity
-                    $q = $conn->query("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id=".intval($id));
-                    $rowq = $q ? $q->fetch_assoc() : null;
-                    $booked = 0;
-                    $qb = $conn->prepare("SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status = 'Approved'");
-                    if ($qb) { $qb->bind_param("i", $id); $qb->execute(); $qb->bind_result($booked); $qb->fetch(); $qb->close(); }
-                    $remaining = max(0, intval($rowq['quantity'] ?? 0) - intval($rowq['dc'] ?? 0) - intval($rowq['lc'] ?? 0) - intval($booked));
-                    if ($qty > $remaining) {
-                        $conn->rollback();
-                        $response['success'] = false;
-                        $response['message'] = "Cannot mark {$qty} items as {$status}. Only {$remaining} available.";
-                        echo json_encode($response);
-                        exit();
-                    }
-                    $conn->query("UPDATE equipment SET {$col} = GREATEST(0, {$col} + {$qty}) WHERE id = " . intval($id));
-                } elseif ($status === '') {
-                    // If marking Available, don't auto-decrement to avoid accidental drift
+            // Validate and increment damaged/lost counters even if status did not change
+            if (in_array($status, ['Damaged', 'Lost'])) {
+                $col = $status === 'Damaged' ? 'damaged_count' : 'lost_count';
+                // compute remaining quantity
+                $q = $conn->query("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id=".intval($id));
+                $rowq = $q ? $q->fetch_assoc() : null;
+                $booked = 0;
+                $qb = $conn->prepare("SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status = 'Approved'");
+                if ($qb) { $qb->bind_param("i", $id); $qb->execute(); $qb->bind_result($booked); $qb->fetch(); $qb->close(); }
+                $remaining = max(0, intval($rowq['quantity'] ?? 0) - intval($rowq['dc'] ?? 0) - intval($rowq['lc'] ?? 0) - intval($booked));
+                if ($qty > $remaining) {
+                    $conn->rollback();
+                    $response['success'] = false;
+                    $response['message'] = "Cannot mark {$qty} items as {$status}. Only {$remaining} available.";
+                    echo json_encode($response);
+                    exit();
                 }
+                $conn->query("UPDATE equipment SET {$col} = GREATEST(0, {$col} + {$qty}) WHERE id = " . intval($id));
+            }
 
-                // Write maintenance log if table exists
-                if ($checkTable('maintenance_logs') && $admin_id > 0) {
-                    $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, created_at) VALUES (?, ?, 'Status Update', ?, ?, ?, NOW())");
-                    if ($stmtLog) {
-                        $stmtLog->bind_param("iisss", $id, $admin_id, $old_status, $status, $notes);
-                        $stmtLog->execute();
-                        $stmtLog->close();
-                    }
+            // Success response (status may or may not have changed, counters updated if applicable)
+            $response['success'] = true;
+            $response['message'] = 'Equipment updated successfully';
+
+            // Write maintenance log if table exists
+            if ($checkTable('maintenance_logs') && $admin_id > 0) {
+                // Add missing columns if they don't exist
+                $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45) DEFAULT NULL");
+                $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS user_agent TEXT DEFAULT NULL");
+                
+                $ip_address = $_SERVER['REMOTE_ADDR'] ?? '';
+                $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+                
+                $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, ip_address, user_agent, created_at) VALUES (?, ?, 'Status Update', ?, ?, ?, ?, ?, NOW())");
+                if ($stmtLog) {
+                    $stmtLog->bind_param("iisssss", $id, $admin_id, $old_status, $status, $notes, $ip_address, $user_agent);
+                    $stmtLog->execute();
+                    $stmtLog->close();
                 }
+            }
 
-                // Insert bell notifications for admins if table exists
-                if ($checkTable('admin_notifications')) {
-                    $notification_type = strtolower($status ?: 'available');
-                    $title = "Equipment " . ($status === '' ? 'Available' : $status);
-                    $message = "Equipment (ID: {$id}) was marked '" . ($status === '' ? 'Available' : $status) . "' by admin ID {$admin_id}.";
-                    if (!empty($notes)) { $message .= " Notes: {$notes}"; }
-                    $admins_q = $conn->query("SELECT id FROM users WHERE role = 'admin'");
-                    if ($admins_q) {
-                        $stmtAdminNotif = $conn->prepare("INSERT INTO admin_notifications (equipment_id, user_id, notification_type, title, message, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())");
-                        if ($stmtAdminNotif) {
-                            while ($adm = $admins_q->fetch_assoc()) {
-                                $aid = intval($adm['id']);
-                                $stmtAdminNotif->bind_param("iisss", $id, $aid, $notification_type, $title, $message);
-                                $stmtAdminNotif->execute();
-                            }
-                            $stmtAdminNotif->close();
+            // Insert bell notifications for admins if table exists
+            if ($checkTable('admin_notifications')) {
+                $notification_type = strtolower($status ?: 'available');
+                $title = "Equipment " . ($status === '' ? 'Available' : $status);
+                $message = "Equipment (ID: {$id}) was marked '" . ($status === '' ? 'Available' : $status) . "' by admin ID {$admin_id}.";
+                if (!empty($notes)) { $message .= " Notes: {$notes}"; }
+                $admins_q = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+                if ($admins_q) {
+                    $stmtAdminNotif = $conn->prepare("INSERT INTO admin_notifications (equipment_id, user_id, notification_type, title, message, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())");
+                    if ($stmtAdminNotif) {
+                        while ($adm = $admins_q->fetch_assoc()) {
+                            $aid = intval($adm['id']);
+                            $stmtAdminNotif->bind_param("iisss", $id, $aid, $notification_type, $title, $message);
+                            $stmtAdminNotif->execute();
                         }
+                        $stmtAdminNotif->close();
                     }
                 }
-            } else {
-                $response['message'] = 'No rows updated';
             }
         } elseif (isset($_POST['adjust_counters'])) {
             $id = intval($_POST['id'] ?? 0);
@@ -188,10 +190,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     // Write maintenance log if table exists
                     if (($isReset || $stmt->affected_rows > 0) && $checkTable('maintenance_logs') && $admin_id > 0) {
-                        $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, created_at) VALUES (?, ?, 'Bulk Status Update', ?, ?, ?, NOW())");
+                        // Add missing columns if they don't exist
+                        $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45) DEFAULT NULL");
+                        $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS user_agent TEXT DEFAULT NULL");
+                        
+                        $ip_address = $_SERVER['REMOTE_ADDR'] ?? '';
+                        $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+                        
+                        $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, ip_address, user_agent, created_at) VALUES (?, ?, 'Bulk Status Update', ?, ?, ?, ?, ?, NOW())");
                         if ($stmtLog) {
                             $new_status = $isReset ? '' : $status;
-                            $stmtLog->bind_param("iisss", $id, $admin_id, $old_status, $new_status, $notes);
+                            $stmtLog->bind_param("iisssss", $id, $admin_id, $old_status, $new_status, $notes, $ip_address, $user_agent);
                             $stmtLog->execute();
                             $stmtLog->close();
                         }

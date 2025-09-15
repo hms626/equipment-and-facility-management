@@ -240,7 +240,8 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <select id="facultyId" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
         <option value="">Select Faculty</option>
         <?php
-          require '../db_connect.php';
+          // Use centralized connect already required at top
+          // $conn is available; no second include
           $facultyQuery = $conn->query("SELECT id, fname, lname FROM users WHERE role = 'faculty'");
           while ($faculty = $facultyQuery->fetch_assoc()) {
               echo "<option value='{$faculty['id']}'>{$faculty['fname']} {$faculty['lname']}</option>";

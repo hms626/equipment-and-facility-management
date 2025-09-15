@@ -18,47 +18,93 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 <?php include 'sidebar.php'; ?>
-<main class="flex-1 bg-white">
-  <div class="p-5 border-b flex items-center justify-between">
-    <h1 class="text-2xl font-bold text-blue-700">Manage Returns</h1>
-    <div class="flex items-center gap-2">
-      <input id="equipmentSearch" class="border rounded p-2 text-sm" placeholder="Search equipment by name..." />
-      <select id="typeFilter" class="border rounded p-2 text-sm">
-        <option value="">All Types</option>
-        <option value="Basic">Basic</option>
-        <option value="Advanced">Advanced</option>
-      </select>
-      <button id="applySearch" class="px-3 py-2 bg-green-600 text-white rounded">Apply</button>
+<main class="flex-1 bg-white" style="color:#343A40">
+  <div class="p-5 border-b" style="background:#f5f7f9">
+    <div class="flex items-center justify-between">
+      <h1 class="text-2xl font-bold" style="color:#2563eb">Manage Returns</h1>
+      <div class="flex items-center gap-2">
+        <input id="equipmentSearch" class="border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Search equipment by name..." />
+        <select id="typeFilter" class="border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">All Types</option>
+          <option value="Basic">Basic</option>
+          <option value="Advanced">Advanced</option>
+        </select>
+        <button id="applySearch" class="px-3 py-2 rounded-lg text-white transition" style="background-color:#16a34a">Apply</button>
+      </div>
     </div>
+    <div class="mt-2 text-sm text-gray-600">Showing equipment with active borrowed bookings.</div>
   </div>
   <div class="p-5">
-    <div class="mb-4 text-sm text-gray-600">Showing equipment with active borrowed bookings.</div>
-    <div id="list" class="grid gap-3"></div>
+    <div id="list"></div>
   </div>
 </main>
 <script>
+let sortBy = 'name';
+let sortDir = 'asc';
+
+function sortItems(items){
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return items.slice().sort((a,b)=>{
+    const va = (a[sortBy] ?? '').toString().toLowerCase();
+    const vb = (b[sortBy] ?? '').toString().toLowerCase();
+    if (!isNaN(va) && !isNaN(vb)) return (Number(va) - Number(vb)) * dir;
+    if (va < vb) return -1 * dir; if (va > vb) return 1 * dir; return 0;
+  });
+}
+
 async function renderList(items){
   const c = document.getElementById('list');
-  c.innerHTML = items.map(it => `
-    <div class="bg-white border rounded p-4 grid grid-cols-1 md:grid-cols-12 md:items-center gap-3">
-      <div class="md:col-span-6 flex items-center gap-3">
-        <img src="uploads/${it.image}" class="w-12 h-12 object-cover rounded" />
-        <div>
-          <div class="font-semibold">${it.name}</div>
-          <div class="text-xs text-gray-500">Type: ${it.type}</div>
-        </div>
-      </div>
-      <div class="md:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-        <div class="bg-green-50 text-green-800 px-2 py-1 rounded text-center">Borrowed ${it.active_bookings}</div>
-        <div class="bg-red-50 text-red-800 px-2 py-1 rounded text-center">Damaged ${it.damaged_count}</div>
-        <div class="bg-orange-50 text-orange-800 px-2 py-1 rounded text-center">Lost ${it.lost_count}</div>
-        <div class="bg-gray-50 text-gray-700 px-2 py-1 rounded text-center">Qty ${it.quantity}</div>
-      </div>
-      <div class="md:col-span-2 text-right">
-        <a href="javascript:void(0)" class="px-3 py-2 bg-blue-600 text-white rounded" onclick="openManage(${it.id}, '${it.name.replace(/'/g,"&#39;")}')">Manage</a>
-      </div>
-    </div>
-  `).join('');
+  const sItems = sortItems(items);
+  const headerCell = (key, label) => `
+    <th class="px-4 py-2 text-left text-sm font-semibold text-gray-700 cursor-pointer select-none hover:text-blue-600" data-key="${key}">
+      ${label}
+      ${sortBy===key ? (sortDir==='asc'?'\u25B2':'\u25BC') : ''}
+    </th>`;
+  c.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="min-w-full bg-white border border-gray-200 rounded-xl overflow-hidden" title="Click column headers to sort">
+        <thead class="bg-gray-50">
+          <tr>
+            ${headerCell('name','Equipment')}
+            ${headerCell('type','Type')}
+            ${headerCell('active_bookings','Borrowed')}
+            ${headerCell('damaged_count','Damaged')}
+            ${headerCell('lost_count','Lost')}
+            ${headerCell('quantity','Qty')}
+            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-700">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sItems.map(it => `
+            <tr class="border-t hover:bg-gray-50">
+              <td class="px-4 py-3">
+                <div class="flex items-center gap-3">
+                  <img src="uploads/${it.image}" class="w-10 h-10 object-cover rounded" />
+                  <div class="text-gray-800 font-medium">${it.name}</div>
+                </div>
+              </td>
+              <td class="px-4 py-3 text-sm text-gray-600">${it.type}</td>
+              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#E9F7EF;color:#28A745" title="Total borrowed items">Borrowed: ${it.active_bookings}</span></td>
+              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FDECEA;color:#DC3545" title="Total damaged items">Damaged: ${it.damaged_count}</span></td>
+              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
+              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>
+              <td class="px-4 py-3">
+                <a href="javascript:void(0)" class="px-4 py-2 rounded-lg text-white transition hover:opacity-90" style="background:#007BFF" title="Manage returns for ${it.name}" onclick="openManage(${it.id}, '${it.name.replace(/'/g,"&#39;")}')">Manage</a>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+
+  // wire sorting
+  c.querySelectorAll('th[data-key]').forEach(th=>{
+    th.addEventListener('click', ()=>{
+      const key = th.getAttribute('data-key');
+      if (sortBy === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; } else { sortBy = key; sortDir = 'asc'; }
+      renderList(items);
+    });
+  });
 }
 
 async function loadList(){
@@ -81,22 +127,36 @@ async function openManage(equipmentId, name){
   const rows = data.bookings || [];
   if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
   const list = rows.map(r => `
-    <div class=\"flex items-center justify-between border-b py-2\">
-      <div>
-        <div class=\"text-sm font-semibold\">Booking #${r.id} • ${r.fname ?? ''} ${r.lname ?? ''}</div>
-        <div class=\"text-xs text-gray-500\">${r.username ?? ''} • Qty: ${r.quantity} • From: ${r.from_date}</div>
-      </div>
-      <div class=\"flex items-center gap-2\">
-        <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded p-1 text-sm\" />
-        <select id=\"rets_${r.id}\" class=\"border rounded p-1 text-sm\">
-          <option value=\"Returned\">Returned</option>
-          <option value=\"Lost\">Lost</option>
-          <option value=\"Damaged\">Damaged</option>
-        </select>
-        <button class=\"px-2 py-1 text-white bg-green-600 rounded text-sm\" onclick=\"submitReturn(${r.id})\">Apply</button>
-      </div>
-    </div>`).join('');
-  Swal.fire({ title: `Manage Returns — ${name}`, html: `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`, showCancelButton: true, showConfirmButton: false });
+    <div class=\"flex items-center justify-between border-b py-3\">\n      <div class=\"min-w-0\">\n        <label class=\"flex items-center gap-2\">\n          <input type=\"checkbox\" class=\"ret-check\" data-id=\"${r.id}\" />\n          <div>\n            <div class=\"text-sm font-semibold text-gray-800 truncate\">Booking #${r.id} • ${r.fname ?? ''} ${r.lname ?? ''}</div>\n            <div class=\"mt-1 flex items-center gap-2 text-[11px]\">\n              <span class=\"px-2 py-0.5 rounded-full\" style=\"background:#E9F7EF;color:#28A745\" title=\"Quantity in this booking\">Qty: ${r.quantity}</span>\n              <span class=\"px-2 py-0.5 rounded-full\" style=\"background:#E3F2FD;color:#0D47A1\" title=\"Borrowed from date\">From: ${r.from_date}</span>\n              <span class=\"text-gray-500 truncate\" title=\"Username\">${r.username ?? ''}</span>\n            </div>\n          </div>\n        </label>\n      </div>\n      <div class=\"flex items-center gap-2\">\n        <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500\" title=\"Quantity to apply\" />\n        <select id=\"rets_${r.id}\" class=\"border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500\" title=\"Mark booking as\">\n          <option value=\"Returned\">Returned</option>\n          <option value=\"Lost\">Lost</option>\n          <option value=\"Damaged\">Damaged</option>\n        </select>\n        <button class="px-3 py-1 text-white rounded-lg transition hover:opacity-90" style="background:#28A745" onclick="submitReturn(${r.id})" title="Apply to this booking">Apply</button>\n      </div>\n    </div>`).join('');
+  const toolbar = `\n    <div class=\"flex items-center justify-between mb-2\">\n      <label class=\"flex items-center gap-2 text-sm\"><input id=\"ret-select-all\" type=\"checkbox\" /> Select All</label>\n      <div class=\"flex items-center gap-2\">\n        <button id=\"ret-apply-selected\" class=\"px-3 py-1 text-white rounded-lg\" style=\"background:#007BFF\">Apply Selected</button>\n      </div>\n    </div>`;
+  Swal.fire({ title: `Manage Returns — ${name}`, html: toolbar + `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`, showCancelButton: true, cancelButtonText: 'Cancel', showConfirmButton: false, width: 700, customClass: { popup: 'rounded-xl' } });
+  setTimeout(()=>{ // bind toolbar actions after render
+    const toggleAll = document.getElementById('ret-select-all');
+    if (toggleAll) {
+      toggleAll.addEventListener('change', (e)=>{
+        document.querySelectorAll('.ret-check').forEach(cb=>{ cb.checked = e.target.checked; });
+      });
+    }
+    const applySel = document.getElementById('ret-apply-selected');
+    if (applySel) {
+      applySel.addEventListener('click', async ()=>{
+        const selected = Array.from(document.querySelectorAll('.ret-check:checked')).map(cb=>cb.getAttribute('data-id'));
+        if (selected.length===0) { Swal.fire('Select bookings', 'Choose at least one booking to apply.', 'info'); return; }
+        let ok=0, fail=0; let messages=[];
+        for (const id of selected){
+          const qtyEl = document.getElementById(`retq_${id}`);
+          const stEl = document.getElementById(`rets_${id}`);
+          const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
+          const maxQty = parseInt(qtyEl.getAttribute('max')||'0',10);
+          if (qty>maxQty){ fail++; messages.push(`#${id}: qty>${maxQty}`); continue; }
+          const body = new URLSearchParams(); body.append('booking_id', id); body.append('return_qty', qty); body.append('mark_status', stEl.value);
+          try{ const res = await fetch('process_return.php', { method:'POST', body }); const data = await res.json(); if(data.success){ ok++; } else { fail++; messages.push(`#${id}: ${data.message||'Failed'}`); } } catch(e){ fail++; messages.push(`#${id}: network`); }
+        }
+        Swal.fire('Applied', `Success: ${ok}, Failed: ${fail}${messages.length?`\n${messages.join('\n')}`:''}`, fail? 'warning':'success');
+        loadList();
+      });
+    }
+  }, 0);
 }
 
 async function submitReturn(bookingId){
@@ -104,6 +164,11 @@ async function submitReturn(bookingId){
   const stEl = document.getElementById(`rets_${bookingId}`);
   const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
   const status = stEl.value;
+  const maxQty = parseInt(qtyEl.getAttribute('max')||'0',10);
+  if (qty > maxQty) {
+    Swal.fire('Quantity too high', `You can return at most ${maxQty}.`, 'warning');
+    return;
+  }
   const body = new URLSearchParams();
   body.append('booking_id', bookingId);
   body.append('return_qty', qty);

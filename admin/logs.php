@@ -215,6 +215,10 @@ $locked_accounts = $conn->query("
 <?php
 // Maintenance logs query
 if ($log_type === 'maintenance') {
+    // Add missing columns if they don't exist
+    $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45) DEFAULT NULL");
+    $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS user_agent TEXT DEFAULT NULL");
+    
     $count_query = "
         SELECT COUNT(*) as total 
         FROM maintenance_logs ml

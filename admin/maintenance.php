@@ -86,13 +86,19 @@ $result = $stmt->get_result();
 
 // Stats
 $stats_sql = "SELECT 
-    SUM(CASE WHEN COALESCE(damaged_count,0) > 0 THEN 1 ELSE 0 END) as damaged_count,
-    SUM(CASE WHEN COALESCE(lost_count,0) > 0 THEN 1 ELSE 0 END) as lost_count,
-    SUM(CASE WHEN status = 'Overdue' THEN 1 ELSE 0 END) as overdue_count,
-    SUM(CASE WHEN status = 'Returned' THEN 1 ELSE 0 END) as returned_count,
-    SUM(CASE WHEN (quantity - COALESCE(damaged_count,0) - COALESCE(lost_count,0)) > 0 THEN 1 ELSE 0 END) as available_count,
+    SUM(CASE WHEN COALESCE(e.damaged_count,0) > 0 THEN 1 ELSE 0 END) as damaged_count,
+    SUM(CASE WHEN COALESCE(e.lost_count,0) > 0 THEN 1 ELSE 0 END) as lost_count,
+    SUM(CASE WHEN e.status = 'Overdue' THEN 1 ELSE 0 END) as overdue_count,
+    -- Borrowed: number of equipment items that currently have active borrowed bookings
+    SUM(CASE WHEN x.active_borrowed > 0 THEN 1 ELSE 0 END) as borrowed_count,
+    SUM(CASE WHEN (e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0)) > 0 THEN 1 ELSE 0 END) as available_count,
     COUNT(*) as total_count
-FROM equipment";
+FROM equipment e
+LEFT JOIN (
+    SELECT eb.equipment_id, COALESCE(SUM(CASE WHEN eb.status='Approved' AND eb.equipment_status='Borrowed' AND eb.quantity>0 THEN eb.quantity ELSE 0 END),0) AS active_borrowed
+    FROM equipment_bookings eb
+    GROUP BY eb.equipment_id
+) x ON x.equipment_id = e.id";
 $stats_result = $conn->query($stats_sql);
 $stats = $stats_result->fetch_assoc();
 ?>
@@ -111,6 +117,36 @@ $stats = $stats_result->fetch_assoc();
     body { font-family: 'Poppins', sans-serif; }
     .status-badge { transition: all 0.3s ease; }
     .status-badge:hover { transform: scale(1.05); }
+    :root{
+        --primary: #28A745;   /* Green */
+        --secondary: #6F42C1; /* Purple */
+        --accent: #DC3545;    /* Red */
+        --neutral: #F8F9FA;   /* Light Gray */
+        --contrast: #343A40;  /* Dark Gray */
+    }
+    /* SweetAlert2 theme overrides for Update modal */
+    .swal2-popup.update-equipment{
+        background: var(--neutral) !important;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px !important;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    }
+    .swal2-title.update-equipment{
+        color: var(--contrast) !important;
+        font-weight: 800 !important;
+    }
+    .swal2-confirm.update-equipment{
+        background: var(--secondary) !important;
+    }
+    .swal2-cancel.update-equipment{
+        background: var(--contrast) !important;
+    }
+    .chip{ display:inline-block; border-radius: 9999px; padding: 2px 10px; font-weight: 600; font-size: 11px; }
+    .chip-available{ background:#DFF3E4; color: var(--primary); border:1px solid #BFE8CD; }
+    .chip-damaged{ background:#FDE2E6; color: var(--accent); border:1px solid #F8C6CE; }
+    .chip-lost{ background:#E9ECEF; color: var(--contrast); border:1px solid #DDE2E6; }
+    .chip-booked{ background:#E0E7FF; color:#3730A3; border:1px solid #C7D2FE; }
+    .chip-qty{ background:#F3F4F6; color:#374151; border:1px solid #E5E7EB; }
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -146,7 +182,7 @@ $stats = $stats_result->fetch_assoc();
             ['Damaged', $stats['damaged_count'], 'alert-triangle', 'red-500', 'border-red-500'],
             ['Lost', $stats['lost_count'], 'search-x', 'orange-500', 'border-orange-500'],
             ['Overdue', $stats['overdue_count'], 'clock', 'yellow-500', 'border-yellow-500'],
-            ['Returned', $stats['returned_count'], 'rotate-ccw', 'blue-500', 'border-blue-500']
+            ['Borrowed', $stats['borrowed_count'], 'package-check', 'blue-500', 'border-blue-500']
         ];
         foreach ($cards as $c) {
             echo "<div class='bg-white rounded-lg shadow p-4 ".($c[4] ? "border-l-4 ".$c[4] : "")."'>
@@ -193,7 +229,6 @@ $stats = $stats_result->fetch_assoc();
                         <th class="px-4 py-2 text-left">Image</th>
                         <th class="px-4 py-2 text-left">Name</th>
                         <th class="px-4 py-2 text-left">Type</th>
-                        <th class="px-4 py-2 text-left">Status</th>
                         <th class="px-4 py-2 text-left">Damaged</th>
                         <th class="px-4 py-2 text-left">Lost</th>
                         <th class="px-4 py-2 text-left">Available</th>
@@ -206,7 +241,7 @@ $stats = $stats_result->fetch_assoc();
                 <tbody>
                     <?php while ($row = $result->fetch_assoc()): ?>
                     <tr class="border-b hover:bg-gray-50">
-                        <td class="px-4 py-2"><input type="checkbox" class="equipment-checkbox" value="<?= $row['id'] ?>"></td>
+                        <td class="px-4 py-2"><input type="checkbox" class="equipment-checkbox" value="<?= $row['id'] ?>" data-available="<?= intval($row['available_total']) ?>" data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"></td>
                         <td class="px-4 py-2">
                             <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
                                  alt="<?= htmlspecialchars($row['name']) ?>" 
@@ -214,20 +249,7 @@ $stats = $stats_result->fetch_assoc();
                         </td>
                         <td class="px-4 py-2 font-semibold"><?= htmlspecialchars($row['name']) ?></td>
                         <td class="px-4 py-2"><?= htmlspecialchars($row['type']) ?></td>
-                        <td class="px-4 py-2">
-                            <?php
-                                // Derive a prominent badge prioritizing counts over raw status
-                                $badge = 'Available';
-                                $badgeClass = 'bg-green-500';
-                                if ((int)$row['damaged_count'] > 0) { $badge = 'Damaged'; $badgeClass = 'bg-red-500'; }
-                                elseif ((int)$row['lost_count'] > 0) { $badge = 'Lost'; $badgeClass = 'bg-orange-500'; }
-                                elseif ($row['status'] === 'Overdue') { $badge = 'Overdue'; $badgeClass = 'bg-yellow-500'; }
-                                elseif ($row['status'] === 'Returned') { $badge = 'Returned'; $badgeClass = 'bg-blue-500'; }
-                            ?>
-                            <span class="status-badge px-2 py-1 rounded text-white <?= $badgeClass ?>">
-                                <?= $badge ?>
-                            </span>
-                        </td>
+                        
                         <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-red-100 text-red-700 font-semibold"><?= intval($row['damaged_count']) ?></span></td>
                         <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-orange-100 text-orange-700 font-semibold"><?= intval($row['lost_count']) ?></span></td>
                         <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-green-100 text-green-700 font-semibold"><?= intval($row['available_total']) ?></span></td>
@@ -239,7 +261,7 @@ $stats = $stats_result->fetch_assoc();
                                 <button onclick="toggleActions(this)" class="inline-flex items-center justify-center bg-gray-700 text-white font-semibold px-3 py-1.5 rounded-md shadow hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-600 focus:ring-offset-1 transition">Actions ▾</button>
                             </div>
                             <div class="hidden absolute z-10 mt-2 w-40 bg-white border rounded shadow actions-menu">
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openUpdateModal(<?= $row['id'] ?>)">Update</button>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openUpdateModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>, <?= (int)$row['available_total'] ?>)">Update</button>
                                 <?php if ((int)$row['active_bookings'] > 0): ?>
                                 <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="returnAll(<?= $row['id'] ?>)">Return All</button>
                                 <?php endif; ?>
@@ -292,10 +314,20 @@ function exportReport() {
     window.location.href = 'export_maintenance.php';
 }
 
-function openUpdateModal(id) {
+function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
     Swal.fire({
         title: 'Update Equipment Status',
         html: `
+            <div class="text-left text-sm mb-2">
+                <div class="font-semibold text-gray-800 mb-1">${name}</div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="chip chip-qty">Quantity: <span class="font-semibold">${qty}</span></div>
+                    <div class="chip chip-available">Available: <span class="font-semibold">${available}</span></div>
+                    <div class="chip chip-damaged">Damaged: <span class="font-semibold">${damaged}</span></div>
+                    <div class="chip chip-lost">Lost: <span class="font-semibold">${lost}</span></div>
+                    <div class="chip chip-booked">Booked: <span class="font-semibold">${booked}</span></div>
+                </div>
+            </div>
             <select id="status" class="swal2-input">
                 <option value="Damaged">Damaged</option>
                 <option value="Lost">Lost</option>
@@ -303,17 +335,22 @@ function openUpdateModal(id) {
                 <option value="Returned">Returned</option>
                 <option value="">Available</option>
             </select>
-            <input id="qty" type="number" min="1" value="1" class="swal2-input" placeholder="Quantity" />
+            <input id="qty" type="number" min="1" value="1" max="${available}" class="swal2-input" placeholder="Quantity (max: ${available})" />
             <textarea id="notes" class="swal2-textarea" placeholder="Notes"></textarea>
             <hr class=\"my-3\" />
             <button type=\"button\" id=\"manageReturnsBtn\" class=\"swal2-confirm swal2-styled\" style=\"background-color:#2563eb\">Manage Returns</button>
         `,
         showCancelButton: true,
         confirmButtonText: 'Update',
+        customClass: { popup: 'update-equipment', title: 'update-equipment', confirmButton: 'update-equipment', cancelButton: 'update-equipment' },
         preConfirm: () => {
             const status = document.getElementById('status').value;
             const qty = Math.max(1, parseInt(document.getElementById('qty').value||'1',10));
             const notes = document.getElementById('notes').value;
+            if ((status === 'Damaged' || status === 'Lost') && qty > Number(available)) {
+                Swal.showValidationMessage(`Maximum allowed is ${available}. You entered ${qty}.`);
+                return false;
+            }
             return fetch('update_equipment.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -424,6 +461,29 @@ document.getElementById('bulkUpdateForm').addEventListener('submit', function(e)
     if (selectedIds.length === 0) {
         Swal.fire('Error', 'Please select at least one equipment item.', 'error');
         return;
+    }
+
+    // Client-side max validation per selected row when marking Damaged/Lost
+    const form = this;
+    const status = form.querySelector('select[name="new_status"]').value;
+    const qty = Math.max(1, parseInt(form.querySelector('input[name="qty"]').value || '1', 10));
+    if ((status === 'Damaged' || status === 'Lost')) {
+        const violations = [];
+        document.querySelectorAll('.equipment-checkbox:checked').forEach(cb => {
+            const avail = Number(cb.getAttribute('data-available')) || 0;
+            const name = cb.getAttribute('data-name') || ('ID ' + cb.value);
+            if (qty > avail) {
+                violations.push(`${name} (max ${avail})`);
+            }
+        });
+        if (violations.length > 0) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Quantity exceeds available',
+                html: `<div class="text-left text-sm">The following items cannot apply qty ${qty}:<br><ul class="list-disc ml-5 mt-2">${violations.map(v=>`<li>${v}</li>`).join('')}</ul></div>`
+            });
+            return;
+        }
     }
 
     const formData = new URLSearchParams(new FormData(this));

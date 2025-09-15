@@ -3,6 +3,8 @@ session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 
 header('Content-Type: application/json');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -24,7 +26,7 @@ $sql = "SELECT
     e.quantity,
     COALESCE(e.damaged_count,0) AS damaged_count,
     COALESCE(e.lost_count,0) AS lost_count,
-    COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END),0) AS active_bookings
+    COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity > 0 THEN b.quantity ELSE 0 END),0) AS active_bookings
 FROM equipment e
 LEFT JOIN equipment_bookings b ON b.equipment_id = e.id
 WHERE 1=1";

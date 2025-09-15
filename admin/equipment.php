@@ -23,7 +23,7 @@ SELECT
     e.equipment_type AS type,
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
-    COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
+    COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
     COALESCE(GROUP_CONCAT(DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
 FROM equipment e
 LEFT JOIN equipment_bookings b 
