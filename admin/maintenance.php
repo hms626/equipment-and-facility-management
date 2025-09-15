@@ -14,6 +14,9 @@ $type_filter   = $_GET['type'] ?? '';
 $search        = $_GET['search'] ?? '';
 
 // Build query
+$conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
+$conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
+
 $sql = "SELECT 
     e.id, 
     e.name, 
@@ -23,12 +26,14 @@ $sql = "SELECT
     e.status,
     e.equipment_type AS type,
     e.updated_at,
-    COALESCE(COUNT(DISTINCT eb.id), 0) as active_bookings
+    COALESCE(e.damaged_count,0) AS damaged_count,
+    COALESCE(e.lost_count,0) AS lost_count,
+    COALESCE(SUM(CASE WHEN eb.status = 'Approved' THEN eb.quantity ELSE 0 END), 0) as active_bookings,
+    GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - COALESCE(SUM(CASE WHEN eb.status = 'Approved' THEN eb.quantity ELSE 0 END),0), 0) AS available_total
 FROM equipment e
 LEFT JOIN equipment_bookings eb 
     ON e.id = eb.equipment_id  
-    AND eb.status = 'Approved'  
-    AND eb.equipment_status = 'Borrowed'
+    /* count approved bookings; table has no equipment_status column */
 WHERE 1=1";
 
 $params = [];
@@ -118,6 +123,9 @@ $stats = $stats_result->fetch_assoc();
             <button onclick="openBulkUpdateModal()" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
                 <i data-lucide="wrench" class="w-5 h-5"></i> Bulk Update
             </button>
+            <button onclick="resetSelectedToAvailable()" class="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition flex items-center gap-2">
+                <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Reset to Available
+            </button>
         </div>
     </div>
 
@@ -173,10 +181,14 @@ $stats = $stats_result->fetch_assoc();
             <table class="min-w-full text-sm">
                 <thead class="bg-gray-100">
                     <tr>
+                        <th class="px-4 py-2 text-left"><input type="checkbox" id="selectAll"></th>
                         <th class="px-4 py-2 text-left">Image</th>
                         <th class="px-4 py-2 text-left">Name</th>
                         <th class="px-4 py-2 text-left">Type</th>
                         <th class="px-4 py-2 text-left">Status</th>
+                        <th class="px-4 py-2 text-left">Damaged</th>
+                        <th class="px-4 py-2 text-left">Lost</th>
+                        <th class="px-4 py-2 text-left">Available</th>
                         <th class="px-4 py-2 text-left">Quantity</th>
                         <th class="px-4 py-2 text-left">Active Bookings</th>
                         <th class="px-4 py-2 text-left">Last Updated</th>
@@ -186,6 +198,7 @@ $stats = $stats_result->fetch_assoc();
                 <tbody>
                     <?php while ($row = $result->fetch_assoc()): ?>
                     <tr class="border-b hover:bg-gray-50">
+                        <td class="px-4 py-2"><input type="checkbox" class="equipment-checkbox" value="<?= $row['id'] ?>"></td>
                         <td class="px-4 py-2">
                             <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
                                  alt="<?= htmlspecialchars($row['name']) ?>" 
@@ -202,6 +215,9 @@ $stats = $stats_result->fetch_assoc();
                                 <?= $row['status'] ?: 'Available' ?>
                             </span>
                         </td>
+                        <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-red-100 text-red-700 font-semibold"><?= intval($row['damaged_count']) ?></span></td>
+                        <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-orange-100 text-orange-700 font-semibold"><?= intval($row['lost_count']) ?></span></td>
+                        <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-green-100 text-green-700 font-semibold"><?= intval($row['available_total']) ?></span></td>
                         <td class="px-4 py-2"><?= $row['quantity'] ?></td>
                         <td class="px-4 py-2"><?= $row['active_bookings'] ?></td>
                         <td class="px-4 py-2"><?= date('Y-m-d', strtotime($row['updated_at'])) ?></td>
@@ -286,22 +302,74 @@ function openUpdateModal(id) {
     });
 }
 
-// Bulk update submit
+// Bulk update submit with checkbox selection
+document.getElementById('selectAll').addEventListener('change', function(e) {
+    document.querySelectorAll('.equipment-checkbox').forEach(checkbox => {
+        checkbox.checked = e.target.checked;
+    });
+});
+
 document.getElementById('bulkUpdateForm').addEventListener('submit', function(e) {
     e.preventDefault();
+    const selectedIds = Array.from(document.querySelectorAll('.equipment-checkbox:checked'))
+        .map(checkbox => checkbox.value);
+    if (selectedIds.length === 0) {
+        Swal.fire('Error', 'Please select at least one equipment item.', 'error');
+        return;
+    }
+
     const formData = new URLSearchParams(new FormData(this));
+    formData.append('ids', selectedIds.join(','));
     fetch('update_equipment.php', {
         method: 'POST',
         body: formData
-    }).then(res => res.json())
-      .then(data => {
+    })
+    .then(res => {
+        if (!res.ok) throw new Error('Network response was not ok');
+        return res.json();
+    })
+    .then(data => {
         if (data.success) {
             Swal.fire('Updated!', '', 'success').then(() => location.reload());
         } else {
             Swal.fire('Error', data.message, 'error');
         }
+    })
+    .catch(error => {
+        Swal.fire('Error', 'Something went wrong. Check the console.', 'error');
+        console.error('Error:', error);
     });
 });
+
+function resetSelectedToAvailable() {
+    const selectedIds = Array.from(document.querySelectorAll('.equipment-checkbox:checked'))
+        .map(cb => cb.value);
+    if (selectedIds.length === 0) {
+        Swal.fire('Error', 'Please select at least one equipment item.', 'error');
+        return;
+    }
+    Swal.fire({
+        title: 'Reset selected items to Available?',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, reset',
+    }).then(res => {
+        if (!res.isConfirmed) return;
+        const params = new URLSearchParams();
+        params.append('ids', selectedIds.join(','));
+        params.append('reset_available', '1');
+        fetch('update_equipment.php', { method: 'POST', body: params })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    Swal.fire('Done', 'Selected items reset to Available.', 'success').then(()=>location.reload());
+                } else {
+                    Swal.fire('Error', data.message || 'Failed to reset', 'error');
+                }
+            })
+            .catch(()=>Swal.fire('Error', 'Network error', 'error'));
+    });
+}
 </script>
 </body>
 </html>

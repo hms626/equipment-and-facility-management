@@ -211,51 +211,90 @@ $locked_accounts = $conn->query("
         </div>
     </div>
 
-    <!-- Log Type Tabs -->
-    <div class="bg-white p-4 rounded-xl shadow mb-4">
-        <div class="flex flex-wrap gap-2 mb-4">
-            <button onclick="switchLogType('security')" 
-                    class="px-4 py-2 rounded-lg font-medium transition <?= $log_type === 'security' ? 'tab-active' : 'tab-inactive' ?>">
-                <i data-lucide="shield" class="w-4 h-4 inline mr-2"></i>Security Logs
-            </button>
-            <button onclick="switchLogType('user')" 
-                    class="px-4 py-2 rounded-lg font-medium transition <?= $log_type === 'user' ? 'tab-active' : 'tab-inactive' ?>">
-                <i data-lucide="users" class="w-4 h-4 inline mr-2"></i>User Activity
-            </button>
-            <button type="button" onclick="toggleSecurityPanel()" class="ml-auto bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">
-                <i data-lucide="settings" class="w-4 h-4 inline mr-1"></i>Security Actions
-            </button>
-        </div>
-        
-        <!-- Filters -->
-        <form method="GET" class="flex flex-wrap gap-4 items-end">
-            <input type="hidden" name="log_type" value="<?= $log_type ?>">
-            
-            <?php if ($log_type === 'security'): ?>
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Severity</label>
-                <select name="severity" class="border border-gray-300 rounded-lg px-3 py-2">
-                    <option value="all" <?= $severity === 'all' ? 'selected' : '' ?>>All Levels</option>
-                    <option value="critical" <?= $severity === 'critical' ? 'selected' : '' ?>>Critical</option>
-                    <option value="warning" <?= $severity === 'warning' ? 'selected' : '' ?>>Warning</option>
-                    <option value="info" <?= $severity === 'info' ? 'selected' : '' ?>>Info</option>
-                </select>
-            </div>
-            <?php endif; ?>
-            
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Time Range</label>
-                <select name="date_range" class="border border-gray-300 rounded-lg px-3 py-2">
-                    <option value="1" <?= $date_range === '1' ? 'selected' : '' ?>>Last 24 hours</option>
-                    <option value="7" <?= $date_range === '7' ? 'selected' : '' ?>>Last 7 days</option>
-                    <option value="30" <?= $date_range === '30' ? 'selected' : '' ?>>Last 30 days</option>
-                </select>
-            </div>
-            <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
-                <i data-lucide="filter" class="w-4 h-4 inline mr-1"></i>Filter
-            </button>
-        </form>
+<!-- Add this before the Logs Table -->
+<?php
+// Maintenance logs query
+if ($log_type === 'maintenance') {
+    $count_query = "
+        SELECT COUNT(*) as total 
+        FROM maintenance_logs ml
+        LEFT JOIN users u ON ml.admin_id = u.id 
+        WHERE ml.created_at >= DATE_SUB(NOW(), INTERVAL $date_range DAY)
+    ";
+    
+    $logs_query = "
+        SELECT ml.id, ml.equipment_id, 
+               COALESCE(CONCAT(u.fname, ' ', u.lname), 'System') as fullname,
+               ml.action, ml.notes, ml.reason, ml.ip_address, 
+               ml.user_agent, ml.created_at
+        FROM maintenance_logs ml
+        LEFT JOIN users u ON ml.admin_id = u.id 
+        WHERE ml.created_at >= DATE_SUB(NOW(), INTERVAL $date_range DAY)
+        ORDER BY ml.created_at DESC
+        LIMIT $offset, $limit
+    ";
+
+    // Get total count for pagination
+    $total_result = $conn->query($count_query);
+    $total_logs = $total_result ? $total_result->fetch_assoc()['total'] : 0;
+    $total_pages = ceil($total_logs / $limit);
+
+    // Execute main query
+    $result = $conn->query($logs_query);
+    $logs = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
+}
+?>
+
+
+<!-- Log Type Tabs -->
+<div class="bg-white p-4 rounded-xl shadow mb-4">
+    <div class="flex flex-wrap gap-2 mb-4">
+        <button onclick="switchLogType('security')" 
+                class="px-4 py-2 rounded-lg font-medium transition <?= $log_type === 'security' ? 'tab-active' : 'tab-inactive' ?>">
+            <i data-lucide="shield" class="w-4 h-4 inline mr-2"></i>Security Logs
+        </button>
+        <button onclick="switchLogType('user')" 
+                class="px-4 py-2 rounded-lg font-medium transition <?= $log_type === 'user' ? 'tab-active' : 'tab-inactive' ?>">
+            <i data-lucide="users" class="w-4 h-4 inline mr-2"></i>User Activity
+        </button>
+        <button onclick="switchLogType('maintenance')" 
+                class="px-4 py-2 rounded-lg font-medium transition <?= $log_type === 'maintenance' ? 'tab-active' : 'tab-inactive' ?>">
+            <i data-lucide="wrench" class="w-4 h-4 inline mr-2"></i>Maintenance Logs
+        </button>
+        <button type="button" onclick="toggleSecurityPanel()" class="ml-auto bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700">
+            <i data-lucide="settings" class="w-4 h-4 inline mr-1"></i>Security Actions
+        </button>
     </div>
+    
+    <!-- Filters -->
+    <form method="GET" class="flex flex-wrap gap-4 items-end">
+        <input type="hidden" name="log_type" value="<?= $log_type ?>">
+        
+        <?php if ($log_type === 'security'): ?>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Severity</label>
+            <select name="severity" class="border border-gray-300 rounded-lg px-3 py-2">
+                <option value="all" <?= $severity === 'all' ? 'selected' : '' ?>>All Levels</option>
+                <option value="critical" <?= $severity === 'critical' ? 'selected' : '' ?>>Critical</option>
+                <option value="warning" <?= $severity === 'warning' ? 'selected' : '' ?>>Warning</option>
+                <option value="info" <?= $severity === 'info' ? 'selected' : '' ?>>Info</option>
+            </select>
+        </div>
+        <?php endif; ?>
+        
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Time Range</label>
+            <select name="date_range" class="border border-gray-300 rounded-lg px-3 py-2">
+                <option value="1" <?= $date_range === '1' ? 'selected' : '' ?>>Last 24 hours</option>
+                <option value="7" <?= $date_range === '7' ? 'selected' : '' ?>>Last 7 days</option>
+                <option value="30" <?= $date_range === '30' ? 'selected' : '' ?>>Last 30 days</option>
+            </select>
+        </div>
+        <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
+            <i data-lucide="filter" class="w-4 h-4 inline mr-1"></i>Filter
+        </button>
+    </form>
+</div>
 
     <!-- Security Management Panel -->
     <div id="securityPanel" class="hidden bg-white p-4 rounded-xl shadow mb-4">
@@ -308,96 +347,118 @@ $locked_accounts = $conn->query("
         </div>
     </div>
 
-    <!-- Logs Table -->
-    <div class="bg-white shadow rounded-xl p-4 table-scroll">
-        <div class="mb-4">
-            <h3 class="text-lg font-semibold text-gray-800">
-                <?= $log_type === 'security' ? 'Security Events' : 'User Activity Logs' ?>
-                <span class="text-sm font-normal text-gray-500">(<?= $total_logs ?> total)</span>
-            </h3>
-        </div>
-        
-        <table class="w-full text-sm border-collapse">
-            <thead class="bg-green-700 text-white uppercase text-xs sticky top-0">
-                <tr>
-                    <th class="p-3 text-left">#</th>
-                    <?php if ($log_type === 'security'): ?>
-                        <th class="p-3 text-left">Severity</th>
-                        <th class="p-3 text-left">User</th>
-                        <th class="p-3 text-left">Action</th>
-                        <th class="p-3 text-left">IP Address</th>
-                        <th class="p-3 text-left">Details</th>
-                        <th class="p-3 text-left">Timestamp</th>
-                    <?php else: ?>
-                        <th class="p-3 text-left">User</th>
-                        <th class="p-3 text-left">Role</th>
-                        <th class="p-3 text-left">Action</th>
-                        <th class="p-3 text-left">IP Address</th>
-                        <th class="p-3 text-left">Details</th>
-                        <th class="p-3 text-left">Timestamp</th>
-                        <th class="p-3 text-left">Status</th>
-                    <?php endif; ?>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if(count($logs) > 0): ?>
-                    <?php foreach($logs as $i => $log): ?>
-                        <tr class="<?= $i % 2 === 0 ? 'bg-gray-50' : '' ?> hover:bg-gray-100 border-b
-                                  <?= $log_type === 'security' && isset($log['severity']) ? 
-                                      ($log['severity'] === 'critical' ? 'security-critical' : 
-                                       ($log['severity'] === 'warning' ? 'security-warning' : 'security-info')) : '' ?>">
-                            <td class="p-3"><?= $offset + $i + 1 ?></td>
-                            
-                            <?php if ($log_type === 'security'): ?>
-                                <td class="p-3">
-                                    <span class="px-2 py-1 text-xs rounded-full 
-                                        <?= $log['severity'] === 'critical' ? 'bg-red-100 text-red-800' : 
-                                            ($log['severity'] === 'warning' ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800') ?>">
-                                        <?= strtoupper($log['severity']) ?>
-                                    </span>
-                                </td>
-                                <td class="p-3"><?= htmlspecialchars($log['fullname']) ?></td>
-                                <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
-                                <td class="p-3">
-                                    <span class="font-mono text-xs"><?= htmlspecialchars($log['ip_address'] ?? 'N/A') ?></span>
-                                </td>
-                                <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['details'] ?? '') ?>">
-                                    <?= htmlspecialchars(substr($log['details'] ?? '', 0, 50)) . (strlen($log['details'] ?? '') > 50 ? '...' : '') ?>
-                                </td>
-                                <td class="p-3"><?= htmlspecialchars($log['created_at']) ?></td>
-                            <?php else: ?>
-                                <td class="p-3"><?= htmlspecialchars($log['fullname']) ?></td>
-                                <td class="p-3">
-                                    <span class="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">
-                                        <?= strtoupper($log['role']) ?>
-                                    </span>
-                                </td>
-                                <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
-                                <td class="p-3">
-                                    <span class="font-mono text-xs"><?= htmlspecialchars($log['ip_address'] ?? 'N/A') ?></span>
-                                </td>
-                                <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['details'] ?? '') ?>">
-                                    <?= htmlspecialchars(substr($log['details'] ?? '', 0, 50)) . (strlen($log['details'] ?? '') > 50 ? '...' : '') ?>
-                                </td>
-                                <td class="p-3"><?= htmlspecialchars($log['created_at']) ?></td>
-                                <td class="p-3">
-                                    <span class="<?= $log['status'] === 'Online' ? 'text-green-600 font-semibold' : 'text-gray-400' ?>">
-                                        <?= $log['status'] ?>
-                                    </span>
-                                </td>
-                            <?php endif; ?>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php else: ?>
-                    <tr>
-                        <td colspan="<?= $log_type === 'security' ? '7' : '8' ?>" class="p-3 text-center text-gray-500">
-                            No <?= $log_type ?> logs found for the selected filters.
-                        </td>
-                    </tr>
-                <?php endif; ?>
-            </tbody>
-        </table>
+<!-- Logs Table -->
+<div class="bg-white shadow rounded-xl p-4 table-scroll">
+    <div class="mb-4">
+        <h3 class="text-lg font-semibold text-gray-800">
+            <?= $log_type === 'security' ? 'Security Events' : ($log_type === 'user' ? 'User Activity Logs' : 'Maintenance Logs') ?>
+            <span class="text-sm font-normal text-gray-500">(<?= $total_logs ?> total)</span>
+        </h3>
     </div>
+    
+    <table class="w-full text-sm border-collapse">
+        <thead class="bg-green-700 text-white uppercase text-xs sticky top-0">
+            <tr>
+                <th class="p-3 text-left">#</th>
+                <?php if ($log_type === 'security'): ?>
+                    <th class="p-3 text-left">Severity</th>
+                    <th class="p-3 text-left">User</th>
+                    <th class="p-3 text-left">Action</th>
+                    <th class="p-3 text-left">IP Address</th>
+                    <th class="p-3 text-left">Details</th>
+                    <th class="p-3 text-left">Timestamp</th>
+                <?php elseif ($log_type === 'user'): ?>
+                    <th class="p-3 text-left">User</th>
+                    <th class="p-3 text-left">Role</th>
+                    <th class="p-3 text-left">Action</th>
+                    <th class="p-3 text-left">IP Address</th>
+                    <th class="p-3 text-left">Details</th>
+                    <th class="p-3 text-left">Timestamp</th>
+                    <th class="p-3 text-left">Status</th>
+                <?php else: // maintenance ?>
+                    <th class="p-3 text-left">User</th>
+                    <th class="p-3 text-left">Equipment ID</th>
+                    <th class="p-3 text-left">Action</th>
+                    <th class="p-3 text-left">Reason</th>
+                    <th class="p-3 text-left">IP Address</th>
+                    <th class="p-3 text-left">Notes</th>
+                    <th class="p-3 text-left">Timestamp</th>
+                <?php endif; ?>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if(count($logs) > 0): ?>
+                <?php foreach($logs as $i => $log): ?>
+                    <tr class="<?= $i % 2 === 0 ? 'bg-gray-50' : '' ?> hover:bg-gray-100 border-b
+                              <?= $log_type === 'security' && isset($log['severity']) ? 
+                                  ($log['severity'] === 'critical' ? 'security-critical' : 
+                                   ($log['severity'] === 'warning' ? 'security-warning' : 'security-info')) : '' ?>">
+                        <td class="p-3"><?= $offset + $i + 1 ?></td>
+                        
+                        <?php if ($log_type === 'security'): ?>
+                            <td class="p-3">
+                                <span class="px-2 py-1 text-xs rounded-full 
+                                    <?= $log['severity'] === 'critical' ? 'bg-red-100 text-red-800' : 
+                                        ($log['severity'] === 'warning' ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800') ?>">
+                                    <?= strtoupper($log['severity']) ?>
+                                </span>
+                            </td>
+                            <td class="p-3"><?= htmlspecialchars($log['fullname']) ?></td>
+                            <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
+                            <td class="p-3">
+                                <span class="font-mono text-xs"><?= htmlspecialchars($log['ip_address'] ?? 'N/A') ?></span>
+                            </td>
+                            <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['details'] ?? '') ?>">
+                                <?= htmlspecialchars(substr($log['details'] ?? '', 0, 50)) . (strlen($log['details'] ?? '') > 50 ? '...' : '') ?>
+                            </td>
+                            <td class="p-3"><?= htmlspecialchars($log['created_at']) ?></td>
+                        <?php elseif ($log_type === 'user'): ?>
+                            <td class="p-3"><?= htmlspecialchars($log['fullname']) ?></td>
+                            <td class="p-3">
+                                <span class="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">
+                                    <?= strtoupper($log['role']) ?>
+                                </span>
+                            </td>
+                            <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
+                            <td class="p-3">
+                                <span class="font-mono text-xs"><?= htmlspecialchars($log['ip_address'] ?? 'N/A') ?></span>
+                            </td>
+                            <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['details'] ?? '') ?>">
+                                <?= htmlspecialchars(substr($log['details'] ?? '', 0, 50)) . (strlen($log['details'] ?? '') > 50 ? '...' : '') ?>
+                            </td>
+                            <td class="p-3"><?= htmlspecialchars($log['created_at']) ?></td>
+                            <td class="p-3">
+                                <span class="<?= $log['status'] === 'Online' ? 'text-green-600 font-semibold' : 'text-gray-400' ?>">
+                                    <?= $log['status'] ?>
+                                </span>
+                            </td>
+                        <?php else: // maintenance ?>
+                            <td class="p-3"><?= htmlspecialchars($log['fullname']) ?></td>
+                            <td class="p-3"><?= htmlspecialchars($log['equipment_id']) ?></td>
+                            <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
+                            <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['reason'] ?? '') ?>">
+                                <?= htmlspecialchars(substr($log['reason'] ?? '', 0, 50)) . (strlen($log['reason'] ?? '') > 50 ? '...' : '') ?>
+                            </td>
+                            <td class="p-3">
+                                <span class="font-mono text-xs"><?= htmlspecialchars($log['ip_address'] ?? 'N/A') ?></span>
+                            </td>
+                            <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['notes'] ?? '') ?>">
+                                <?= htmlspecialchars(substr($log['notes'] ?? '', 0, 50)) . (strlen($log['notes'] ?? '') > 50 ? '...' : '') ?>
+                            </td>
+                            <td class="p-3"><?= htmlspecialchars($log['created_at']) ?></td>
+                        <?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+            <?php else: ?>
+                <tr>
+                    <td colspan="<?= $log_type === 'security' ? '7' : ($log_type === 'user' ? '8' : '7') ?>" class="p-3 text-center text-gray-500">
+                        No <?= $log_type ?> logs found for the selected filters.
+                    </td>
+                </tr>
+            <?php endif; ?>
+        </tbody>
+    </table>
+</div>
 
     <!-- Pagination -->
     <?php if ($total_pages > 1): ?>

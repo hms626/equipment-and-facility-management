@@ -2,6 +2,10 @@
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 
+// Ensure new counters exist (idempotent)
+$conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
+$conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
+
 // Redirect if not logged in
 if (!isset($_SESSION['username'])) {
     header("Location: ../login.php");
@@ -17,6 +21,8 @@ SELECT
     e.quantity, 
     e.image,
     e.equipment_type AS type,
+    COALESCE(e.damaged_count, 0) AS damaged_count,
+    COALESCE(e.lost_count, 0)     AS lost_count,
     COALESCE(SUM(CASE WHEN b.status='Approved' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
     COALESCE(GROUP_CONCAT(DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
 FROM equipment e
@@ -73,7 +79,9 @@ if (!$result) {
 <!-- Equipment List -->
 <div id="equipmentList" class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 <?php while($row = $result->fetch_assoc()): 
-    $available = $row['quantity'] - $row['booked_quantity'];
+    $damaged = intval($row['damaged_count'] ?? 0);
+    $lost    = intval($row['lost_count'] ?? 0);
+    $available = max(0, intval($row['quantity']) - intval($row['booked_quantity']) - $damaged - $lost);
 
     // Badge color by type
     $typeClass = ($row['type'] === 'Advanced') 
@@ -90,9 +98,17 @@ if (!$result) {
             <span class="absolute top-3 right-3 text-xs px-3 py-1 rounded-full font-semibold <?= $typeClass ?>">
                 <?= htmlspecialchars($row['type']) ?>
             </span>
-            <span class="absolute top-3 left-3 bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow">
-                Available: <?= $available ?>
-            </span>
+            <div class="absolute top-3 left-3 flex flex-wrap gap-2">
+                <span class="bg-green-600 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
+                    Available: <?= $available ?>
+                </span>
+                <span class="bg-red-600 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
+                    Damaged: <?= $damaged ?>
+                </span>
+                <span class="bg-orange-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
+                    Lost: <?= $lost ?>
+                </span>
+            </div>
         </div>
 
         <!-- Content -->
@@ -115,12 +131,6 @@ if (!$result) {
                 <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition"
                         onclick="deleteEquipment(<?= $row['id'] ?>)">
                     <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
-                </button>
-
-                <!-- New Update Status Button -->
-                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-yellow-600 text-white rounded-xl text-sm hover:bg-yellow-700 transition"
-                        onclick="openStatusModal(<?= $row['id'] ?>)">
-                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Update Status
                 </button>
             </div>
         </div>
@@ -165,23 +175,23 @@ if (!$result) {
 
 <style>
   /* Calendar date cells */
-  #calendarGrid button {
+  #calendarGrid div {
     padding: 0.5rem;
     border-radius: 0.5rem;
     font-weight: 500;
     transition: background 0.3s, color 0.3s, transform 0.2s;
     width: 100%;
   }
-  #calendarGrid button:hover {
+  #calendarGrid div:hover {
     background-color: #10B981; /* Tailwind green-500 */
     color: white;
     transform: scale(1.1);
   }
-  #calendarGrid button.today {
+  #calendarGrid div.today {
     background-color: #6EE7B7; /* Tailwind green-300 */
     font-weight: bold;
   }
-  #calendarGrid button.selected {
+  #calendarGrid div.selected {
     background-color: #059669; /* Tailwind green-600 */
     color: white;
   }
@@ -301,44 +311,6 @@ if (!$result) {
       </div>
     </form>
   </div>
-</div>
-
-<!-- Update Status Modal -->
-<div id="statusModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-    <div class="bg-white rounded-xl w-full max-w-md p-6 relative">
-        <h2 class="text-xl font-bold text-green-700 mb-4">Update Equipment Status</h2>
-        <form action="update_equipment.php" method="POST" class="space-y-4">
-            <input type="hidden" name="id" id="status_id">
-            <div>
-                <label class="block text-gray-700">Status</label>
-                <select name="status" id="status_status" required
-                        class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none">
-                    <option value="Available">Available</option>
-                    <option value="Damaged">Damaged</option>
-                    <option value="Lost">Lost</option>
-                </select>
-            </div>
-            <div>
-                <label class="block text-gray-700">Notes</label>
-                <textarea name="notes" id="status_notes" rows="3" 
-                          class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none" placeholder="Enter notes"></textarea>
-            </div>
-            <div>
-                <label class="block text-gray-700">Reason for Update</label>
-                <input type="text" name="reason" id="status_reason" 
-                       class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none" placeholder="Reason for update">
-            </div>
-            <div class="flex justify-end gap-2 mt-4">
-                <button type="button" onclick="closeStatusModal()" 
-                        class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-100 transition">Cancel</button>
-                <button type="submit" 
-                        class="px-4 py-2 rounded-lg bg-green-700 text-white hover:bg-green-800 transition">Update</button>
-            </div>
-        </form>
-        <button onclick="closeStatusModal()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-700">
-            <i data-lucide="x" class="w-5 h-4"></i>
-        </button>
-    </div>
 </div>
 
 </main>
@@ -514,50 +486,6 @@ function editEquipment(id, name, desc, qty) {
 function closeEditModal() {
     document.getElementById('editModal').classList.add('hidden');
     document.getElementById('editModal').classList.remove('flex');
-}
-
-function openStatusModal(id) {
-    document.getElementById('status_id').value = id;
-    document.getElementById('statusModal').classList.remove('hidden');
-    document.getElementById('statusModal').classList.add('flex');
-
-    // Check response after submit
-    document.querySelector('#statusModal form').addEventListener('submit', function(e) {
-        e.preventDefault();
-        fetch('update_equipment.php', {
-            method: 'POST',
-            body: new FormData(this)
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                Swal.fire({
-                    toast: true,
-                    icon: 'success',
-                    title: 'Status updated successfully!',
-                    position: 'top-end',
-                    showConfirmButton: false,
-                    timer: 3000
-                });
-                closeStatusModal();
-            } else if (data.error) {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Oops...',
-                    text: data.error,
-                    confirmButtonColor: '#3085d6'
-                });
-            }
-        });
-    });
-}
-
-function closeStatusModal() {
-    document.getElementById('statusModal').classList.add('hidden');
-    document.getElementById('statusModal').classList.remove('flex');
-    document.getElementById('status_status').value = 'Available'; // Reset to default
-    document.getElementById('status_notes').value = '';
-    document.getElementById('status_reason').value = '';
 }
 </script>
 
