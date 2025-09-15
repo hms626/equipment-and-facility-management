@@ -225,7 +225,7 @@ if ($log_type === 'maintenance') {
     $logs_query = "
         SELECT ml.id, ml.equipment_id, 
                COALESCE(CONCAT(u.fname, ' ', u.lname), 'System') as fullname,
-               ml.action, ml.notes, ml.reason, ml.ip_address, 
+               ml.action, ml.notes, ml.ip_address, 
                ml.user_agent, ml.created_at
         FROM maintenance_logs ml
         LEFT JOIN users u ON ml.admin_id = u.id 
@@ -436,8 +436,8 @@ if ($log_type === 'maintenance') {
                             <td class="p-3"><?= htmlspecialchars($log['fullname']) ?></td>
                             <td class="p-3"><?= htmlspecialchars($log['equipment_id']) ?></td>
                             <td class="p-3"><?= htmlspecialchars($log['action']) ?></td>
-                            <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['reason'] ?? '') ?>">
-                                <?= htmlspecialchars(substr($log['reason'] ?? '', 0, 50)) . (strlen($log['reason'] ?? '') > 50 ? '...' : '') ?>
+                            <td class="p-3 max-w-xs truncate" title="<?= htmlspecialchars($log['notes'] ?? '') ?>">
+                                <?= htmlspecialchars(substr($log['notes'] ?? '', 0, 50)) . (strlen($log['notes'] ?? '') > 50 ? '...' : '') ?>
                             </td>
                             <td class="p-3">
                                 <span class="font-mono text-xs"><?= htmlspecialchars($log['ip_address'] ?? 'N/A') ?></span>

@@ -17,60 +17,65 @@ $search        = $_GET['search'] ?? '';
 $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
 $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
 
-$sql = "SELECT 
-    e.id, 
-    e.name, 
-    e.description, 
-    e.quantity, 
-    e.image,
-    e.status,
-    e.equipment_type AS type,
-    e.updated_at,
-    COALESCE(e.damaged_count,0) AS damaged_count,
-    COALESCE(e.lost_count,0) AS lost_count,
-    COALESCE(SUM(CASE WHEN eb.status = 'Approved' THEN eb.quantity ELSE 0 END), 0) as active_bookings,
-    GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - COALESCE(SUM(CASE WHEN eb.status = 'Approved' THEN eb.quantity ELSE 0 END),0), 0) AS available_total
-FROM equipment e
-LEFT JOIN equipment_bookings eb 
-    ON e.id = eb.equipment_id  
-    /* count approved bookings; table has no equipment_status column */
-WHERE 1=1";
+$sql = "SELECT * FROM (
+    SELECT 
+        e.id, 
+        e.name, 
+        e.description, 
+        e.quantity, 
+        e.image,
+        e.status,
+        e.equipment_type AS type,
+        e.updated_at,
+        COALESCE(e.damaged_count,0) AS damaged_count,
+        COALESCE(e.lost_count,0) AS lost_count,
+        COALESCE(SUM(CASE WHEN eb.status = 'Approved' AND eb.equipment_status = 'Borrowed' THEN eb.quantity ELSE 0 END), 0) as active_bookings,
+        GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - COALESCE(SUM(CASE WHEN eb.status = 'Approved' AND eb.equipment_status = 'Borrowed' THEN eb.quantity ELSE 0 END),0), 0) AS available_total
+    FROM equipment e
+    LEFT JOIN equipment_bookings eb 
+        ON e.id = eb.equipment_id
+    GROUP BY e.id
+) x WHERE 1=1";
 
 $params = [];
 $types  = "";
 
 if ($status_filter) {
     if ($status_filter === 'Available') {
-        $sql .= " AND (e.status = '' OR e.status IS NULL)";
-    } else {
-        $sql .= " AND e.status = ?";
+        $sql .= " AND x.available_total > 0"; // derived availability
+    } elseif ($status_filter === 'Damaged') {
+        $sql .= " AND COALESCE(x.damaged_count,0) > 0";
+    } elseif ($status_filter === 'Lost') {
+        $sql .= " AND COALESCE(x.lost_count,0) > 0";
+    } elseif ($status_filter === 'Overdue' || $status_filter === 'Returned') {
+        $sql .= " AND x.status = ?";
         $params[] = $status_filter;
-        $types .= "s";
+        $types  .= "s";
     }
 }
 
 if ($type_filter) {
-    $sql .= " AND e.equipment_type = ?";
+    $sql .= " AND x.type = ?";
     $params[] = $type_filter;
     $types .= "s";
 }
 
 if ($search) {
-    $sql .= " AND (e.name LIKE ? OR e.description LIKE ?)";
+    $sql .= " AND (x.name LIKE ? OR x.description LIKE ?)";
     $search_param = "%" . $search . "%";
     $params[] = $search_param;
     $params[] = $search_param;
     $types .= "ss";
 }
 
-$sql .= " GROUP BY e.id ORDER BY 
-    CASE e.status 
-        WHEN 'Damaged' THEN 1 
-        WHEN 'Lost' THEN 2 
-        WHEN 'Overdue' THEN 3 
-        WHEN 'Returned' THEN 4 
+$sql .= " ORDER BY 
+    CASE 
+        WHEN COALESCE(x.damaged_count,0) > 0 THEN 1 
+        WHEN COALESCE(x.lost_count,0) > 0 THEN 2 
+        WHEN x.status = 'Overdue' THEN 3 
+        WHEN x.status = 'Returned' THEN 4 
         ELSE 5 
-    END, e.name ASC";
+    END, x.name ASC";
 
 $stmt = $conn->prepare($sql);
 if (!empty($params)) {
@@ -81,11 +86,11 @@ $result = $stmt->get_result();
 
 // Stats
 $stats_sql = "SELECT 
-    SUM(CASE WHEN status = 'Damaged' THEN 1 ELSE 0 END) as damaged_count,
-    SUM(CASE WHEN status = 'Lost' THEN 1 ELSE 0 END) as lost_count,
+    SUM(CASE WHEN COALESCE(damaged_count,0) > 0 THEN 1 ELSE 0 END) as damaged_count,
+    SUM(CASE WHEN COALESCE(lost_count,0) > 0 THEN 1 ELSE 0 END) as lost_count,
     SUM(CASE WHEN status = 'Overdue' THEN 1 ELSE 0 END) as overdue_count,
     SUM(CASE WHEN status = 'Returned' THEN 1 ELSE 0 END) as returned_count,
-    SUM(CASE WHEN status = '' OR status IS NULL THEN 1 ELSE 0 END) as available_count,
+    SUM(CASE WHEN (quantity - COALESCE(damaged_count,0) - COALESCE(lost_count,0)) > 0 THEN 1 ELSE 0 END) as available_count,
     COUNT(*) as total_count
 FROM equipment";
 $stats_result = $conn->query($stats_sql);
@@ -126,6 +131,9 @@ $stats = $stats_result->fetch_assoc();
             <button onclick="resetSelectedToAvailable()" class="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition flex items-center gap-2">
                 <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Reset to Available
             </button>
+            <a href="manage_returns.php" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition flex items-center gap-2">
+                <i data-lucide="package-check" class="w-5 h-5"></i> Manage Returns
+            </a>
         </div>
     </div>
 
@@ -207,12 +215,17 @@ $stats = $stats_result->fetch_assoc();
                         <td class="px-4 py-2 font-semibold"><?= htmlspecialchars($row['name']) ?></td>
                         <td class="px-4 py-2"><?= htmlspecialchars($row['type']) ?></td>
                         <td class="px-4 py-2">
-                            <span class="status-badge px-2 py-1 rounded text-white 
-                                <?= $row['status'] === 'Damaged' ? 'bg-red-500' : 
-                                    ($row['status'] === 'Lost' ? 'bg-orange-500' :
-                                    ($row['status'] === 'Overdue' ? 'bg-yellow-500' :
-                                    ($row['status'] === 'Returned' ? 'bg-blue-500' : 'bg-green-500'))) ?>">
-                                <?= $row['status'] ?: 'Available' ?>
+                            <?php
+                                // Derive a prominent badge prioritizing counts over raw status
+                                $badge = 'Available';
+                                $badgeClass = 'bg-green-500';
+                                if ((int)$row['damaged_count'] > 0) { $badge = 'Damaged'; $badgeClass = 'bg-red-500'; }
+                                elseif ((int)$row['lost_count'] > 0) { $badge = 'Lost'; $badgeClass = 'bg-orange-500'; }
+                                elseif ($row['status'] === 'Overdue') { $badge = 'Overdue'; $badgeClass = 'bg-yellow-500'; }
+                                elseif ($row['status'] === 'Returned') { $badge = 'Returned'; $badgeClass = 'bg-blue-500'; }
+                            ?>
+                            <span class="status-badge px-2 py-1 rounded text-white <?= $badgeClass ?>">
+                                <?= $badge ?>
                             </span>
                         </td>
                         <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-red-100 text-red-700 font-semibold"><?= intval($row['damaged_count']) ?></span></td>
@@ -221,11 +234,17 @@ $stats = $stats_result->fetch_assoc();
                         <td class="px-4 py-2"><?= $row['quantity'] ?></td>
                         <td class="px-4 py-2"><?= $row['active_bookings'] ?></td>
                         <td class="px-4 py-2"><?= date('Y-m-d', strtotime($row['updated_at'])) ?></td>
-                        <td class="px-4 py-2">
-                            <button onclick="openUpdateModal(<?= $row['id'] ?>)" 
-                                class="inline-flex items-center justify-center bg-green-600 text-white font-semibold px-3 py-1.5 rounded-md shadow hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1 transition">
-                                Update
-                            </button>
+                        <td class="px-4 py-2 relative">
+                            <div class="inline-flex">
+                                <button onclick="toggleActions(this)" class="inline-flex items-center justify-center bg-gray-700 text-white font-semibold px-3 py-1.5 rounded-md shadow hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-600 focus:ring-offset-1 transition">Actions ▾</button>
+                            </div>
+                            <div class="hidden absolute z-10 mt-2 w-40 bg-white border rounded shadow actions-menu">
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openUpdateModal(<?= $row['id'] ?>)">Update</button>
+                                <?php if ((int)$row['active_bookings'] > 0): ?>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="returnAll(<?= $row['id'] ?>)">Return All</button>
+                                <?php endif; ?>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="adjustCounters(<?= $row['id'] ?>, <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>)">Adjust Counters</button>
+                            </div>
                         </td>
                     </tr>
                     <?php endwhile; ?>
@@ -248,6 +267,8 @@ $stats = $stats_result->fetch_assoc();
                 <option value="Returned">Returned</option>
                 <option value="">Available</option>
             </select>
+            <label class="block mb-2">Quantity to apply (per selected item)</label>
+            <input type="number" min="1" name="qty" value="1" class="w-full border rounded p-2 mb-4" />
             <textarea name="notes" placeholder="Notes (optional)" class="w-full border rounded p-2 mb-4"></textarea>
             <div class="flex justify-end gap-2">
                 <button type="button" onclick="closeBulkUpdateModal()" class="px-4 py-2 bg-gray-300 rounded">Cancel</button>
@@ -282,17 +303,21 @@ function openUpdateModal(id) {
                 <option value="Returned">Returned</option>
                 <option value="">Available</option>
             </select>
+            <input id="qty" type="number" min="1" value="1" class="swal2-input" placeholder="Quantity" />
             <textarea id="notes" class="swal2-textarea" placeholder="Notes"></textarea>
+            <hr class=\"my-3\" />
+            <button type=\"button\" id=\"manageReturnsBtn\" class=\"swal2-confirm swal2-styled\" style=\"background-color:#2563eb\">Manage Returns</button>
         `,
         showCancelButton: true,
         confirmButtonText: 'Update',
         preConfirm: () => {
             const status = document.getElementById('status').value;
+            const qty = Math.max(1, parseInt(document.getElementById('qty').value||'1',10));
             const notes = document.getElementById('notes').value;
             return fetch('update_equipment.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `id=${id}&status=${status}&notes=${encodeURIComponent(notes)}`
+                body: `id=${id}&status=${status}&qty=${qty}&notes=${encodeURIComponent(notes)}`
             }).then(res => res.json());
         }
     }).then(result => {
@@ -300,8 +325,91 @@ function openUpdateModal(id) {
             Swal.fire('Updated!', '', 'success').then(() => location.reload());
         }
     });
+    setTimeout(() => attachReturnsHandler(id), 0);
 }
 
+function returnAll(id){
+    Swal.fire({
+        title: 'Mark all active borrowed bookings for this equipment as Returned?',
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, return all'
+    }).then(res => {
+        if(!res.isConfirmed) return;
+        const params = new URLSearchParams();
+        params.append('equipment_id', id);
+        fetch('return_equipment.php', { method: 'POST', body: params })
+            .then(r => r.json())
+            .then(data => {
+                if(data.success){
+                    Swal.fire('Done', data.message || 'Marked as returned', 'success').then(()=>location.reload());
+                } else {
+                    Swal.fire('Error', data.message || 'Failed to return', 'error');
+                }
+            })
+            .catch(() => Swal.fire('Error','Network error','error'));
+    });
+}
+
+function toggleActions(btn){
+  const menu = btn.parentElement.parentElement.querySelector('.actions-menu');
+  document.querySelectorAll('.actions-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+  menu.classList.toggle('hidden');
+}
+
+function attachReturnsHandler(equipmentId){
+  const btn = document.getElementById('manageReturnsBtn');
+  if(!btn) return;
+  btn.addEventListener('click', async () => {
+    const res = await fetch(`get_active_bookings.php?equipment_id=${equipmentId}`);
+    const data = await res.json();
+    if(!data.success){ Swal.fire('Error', data.message || 'Failed to load bookings', 'error'); return; }
+    const rows = data.bookings || [];
+    if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
+
+    const list = rows.map(r => `
+      <div class=\"flex items-center justify-between border-b py-2\">
+        <div>
+          <div class=\"text-sm font-semibold\">Booking #${r.id}</div>
+          <div class=\"text-xs text-gray-500\">Qty: ${r.quantity} | From: ${r.from_date}</div>
+        </div>
+        <div class=\"flex items-center gap-2\">
+          <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded p-1 text-sm\" />
+          <select id=\"rets_${r.id}\" class=\"border rounded p-1 text-sm\">
+            <option value=\"Returned\">Returned</option>
+            <option value=\"Lost\">Lost</option>
+            <option value=\"Damaged\">Damaged</option>
+          </select>
+          <button class=\"px-2 py-1 text-white bg-green-600 rounded text-sm\" onclick=\"submitReturn(${r.id})\">Apply</button>
+        </div>
+      </div>`).join('');
+
+    Swal.fire({
+      title: 'Manage Returns',
+      html: `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`,
+      showCancelButton: true,
+      showConfirmButton: false
+    });
+  });
+}
+
+async function submitReturn(bookingId){
+  const qtyEl = document.getElementById(`retq_${bookingId}`);
+  const stEl = document.getElementById(`rets_${bookingId}`);
+  const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
+  const status = stEl.value;
+  const body = new URLSearchParams();
+  body.append('booking_id', bookingId);
+  body.append('return_qty', qty);
+  body.append('mark_status', status);
+  const res = await fetch('process_return.php', { method:'POST', body });
+  const data = await res.json();
+  if(data.success){
+    Swal.fire('Done', 'Return processed', 'success').then(()=>location.reload());
+  } else {
+    Swal.fire('Error', data.message || 'Failed to process return', 'error');
+  }
+}
 // Bulk update submit with checkbox selection
 document.getElementById('selectAll').addEventListener('change', function(e) {
     document.querySelectorAll('.equipment-checkbox').forEach(checkbox => {
@@ -369,6 +477,39 @@ function resetSelectedToAvailable() {
             })
             .catch(()=>Swal.fire('Error', 'Network error', 'error'));
     });
+}
+
+function adjustCounters(id, qty, damaged, lost, booked){
+  const html = `
+    <div class="text-left">
+      <div class="mb-2 text-sm text-gray-600">Quantity: ${qty} | Damaged: ${damaged} | Lost: ${lost} | Booked: ${booked}</div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm mb-1">Damaged +/-</label>
+          <input id="adj_damaged" type="number" value="0" class="w-full border rounded p-2" />
+        </div>
+        <div>
+          <label class="block text-sm mb-1">Lost +/-</label>
+          <input id="adj_lost" type="number" value="0" class="w-full border rounded p-2" />
+        </div>
+      </div>
+    </div>`;
+  Swal.fire({
+    title: 'Adjust Counters',
+    html,
+    showCancelButton: true,
+    confirmButtonText: 'Apply',
+    preConfirm: () => {
+      const d = parseInt(document.getElementById('adj_damaged').value||'0',10);
+      const l = parseInt(document.getElementById('adj_lost').value||'0',10);
+      const body = new URLSearchParams();
+      body.append('adjust_counters','1');
+      body.append('id', id);
+      body.append('d_delta', d);
+      body.append('l_delta', l);
+      return fetch('update_equipment.php', { method:'POST', body }).then(r=>r.json());
+    }
+  }).then(res=>{ if(res.isConfirmed){ location.reload(); }});
 }
 </script>
 </body>

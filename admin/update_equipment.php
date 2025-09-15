@@ -83,9 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Write maintenance log if table exists
                 if ($checkTable('maintenance_logs') && $admin_id > 0) {
-                    $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, reason, ip_address, user_agent, created_at) VALUES (?, ?, 'Status Update', ?, ?, ?, '', ?, ?, NOW())");
+                    $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, created_at) VALUES (?, ?, 'Status Update', ?, ?, ?, NOW())");
                     if ($stmtLog) {
-                        $stmtLog->bind_param("iisssss", $id, $admin_id, $old_status, $status, $notes, $ip_address, $user_agent);
+                        $stmtLog->bind_param("iisss", $id, $admin_id, $old_status, $status, $notes);
                         $stmtLog->execute();
                         $stmtLog->close();
                     }
@@ -113,6 +113,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $response['message'] = 'No rows updated';
             }
+        } elseif (isset($_POST['adjust_counters'])) {
+            $id = intval($_POST['id'] ?? 0);
+            $d = intval($_POST['d_delta'] ?? 0);
+            $l = intval($_POST['l_delta'] ?? 0);
+            if ($id <= 0) throw new Exception('Invalid id for adjust');
+
+            // Apply deltas safely
+            $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
+            $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
+
+            if ($d !== 0) {
+                $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count + (" . $d . ")), updated_at = NOW() WHERE id = " . $id);
+            }
+            if ($l !== 0) {
+                $conn->query("UPDATE equipment SET lost_count = GREATEST(0, lost_count + (" . $l . ")), updated_at = NOW() WHERE id = " . $id);
+            }
+
+            $response['success'] = true;
+            $response['message'] = 'Counters adjusted';
         } elseif (isset($_POST['ids']) && !empty($_POST['ids'])) {
             $ids = explode(',', $_POST['ids']);
             $status = $_POST['new_status'] ?? '';
@@ -169,10 +188,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     // Write maintenance log if table exists
                     if (($isReset || $stmt->affected_rows > 0) && $checkTable('maintenance_logs') && $admin_id > 0) {
-                        $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, reason, ip_address, user_agent, created_at) VALUES (?, ?, 'Bulk Status Update', ?, ?, ?, '', ?, ?, NOW())");
+                        $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, created_at) VALUES (?, ?, 'Bulk Status Update', ?, ?, ?, NOW())");
                         if ($stmtLog) {
                             $new_status = $isReset ? '' : $status;
-                            $stmtLog->bind_param("iisssss", $id, $admin_id, $old_status, $new_status, $notes, $ip_address, $user_agent);
+                            $stmtLog->bind_param("iisss", $id, $admin_id, $old_status, $new_status, $notes);
                             $stmtLog->execute();
                             $stmtLog->close();
                         }
