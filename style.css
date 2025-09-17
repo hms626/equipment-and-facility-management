@@ -591,3 +591,10 @@ section#slider .main-slider-button-next.swiper-button-disabled,
     width: 100%;
 }
 }
+
+/* Event modal */
+.event-modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:1050}
+.event-modal{background:#fff;border-radius:12px;max-width:900px;width:96%;max-height:90vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.event-modal .modal-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #eee}
+.event-modal .modal-body{padding:16px 20px}
+.event-modal .modal-close{border:0;background:transparent;font-size:20px;cursor:pointer}

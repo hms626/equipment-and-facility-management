@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/path_helpers.php';
 
 // Fetch all events
 $events = $conn->query("SELECT * FROM event ORDER BY date DESC, date_from DESC");
@@ -182,8 +183,12 @@ while ($row = $result->fetch_assoc()) {
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
           <td class="px-4 py-2">
-            <?php if (!empty($row['image'])): ?>
-              <img src="<?= htmlspecialchars($row['image']) ?>" alt="Event" class="h-10 w-14 object-cover rounded border" />
+            <?php 
+              $imgSrc = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
+              $imgFs  = $imgSrc ? event_image_filesystem_path($imgSrc) : null;
+            ?>
+            <?php if ($imgSrc && $imgFs && file_exists($imgFs)): ?>
+              <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="h-10 w-14 object-cover rounded border" />
             <?php else: ?>
               <span class="text-gray-500">No</span>
             <?php endif; ?>
@@ -199,13 +204,30 @@ while ($row = $result->fetch_assoc()) {
   </div>
 </main>
 
-<!-- Add/Edit Event Modal -->
-<div id="eventModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-  <div class="bg-white rounded-xl shadow-lg w-full max-w-4xl max-h-[95vh] flex flex-col modal-center">
-    <div class="p-6 border-b">
-      <h2 id="modalTitle" class="text-xl font-bold text-green-700">Add Event</h2>
+<!-- EFMS modal styles (inline fallback if style.css not loaded for admin) -->
+<style>
+.efms-modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:1050}
+.efms-modal-backdrop.show{display:flex}
+.efms-modal{background:#ffffff;border-radius:16px;width:96%;max-width:720px;box-shadow:0 20px 50px rgba(0,0,0,.25);overflow:hidden}
+.efms-modal__header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:linear-gradient(90deg,#117a37,#1f9d55);color:#fff}
+.efms-modal__title{font-weight:600;font-size:18px}
+.efms-modal__close{border:0;background:transparent;color:rgba(255,255,255,.9);font-size:20px;cursor:pointer}
+.efms-modal__body{padding:18px}
+.efms-modal__footer{display:flex;justify-content:flex-end;gap:10px;padding:12px 18px;background:#f5f7f9}
+.btn{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:10px 14px;font-weight:600;border:0;cursor:pointer}
+.btn-primary{background:#16a34a;color:#fff}
+.btn-primary:hover{background:#15803d}
+.btn-secondary{background:#e5e7eb;color:#111827}
+.btn-secondary:hover{background:#d1d5db}
+</style>
+<!-- Add/Edit Event Modal (EFMS style) -->
+<div id="eventModal" class="efms-modal-backdrop hidden">
+  <div class="efms-modal" style="max-width:1024px;width:96%">
+    <div class="efms-modal__header">
+      <div id="modalTitle" class="efms-modal__title">Add Event</div>
+      <button type="button" onclick="closeModal()" class="efms-modal__close">✕</button>
     </div>
-    <div class="p-6 overflow-y-auto flex-1">
+    <div class="efms-modal__body" style="max-height:70vh;overflow:auto">
       <form id="eventForm" action="functions/add_event.php" method="POST" enctype="multipart/form-data" class="space-y-4">
         <input type="hidden" name="id" id="event_id">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -378,9 +400,9 @@ while ($row = $result->fetch_assoc()) {
         </div>
       </form>
     </div>
-    <div class="p-4 border-t flex justify-end gap-2">
-      <button type="button" onclick="closeModal()" class="bg-gray-400 text-white px-4 py-2 rounded-lg hover:bg-gray-500">Cancel</button>
-      <button type="submit" form="eventForm" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800" id="saveBtn">Save</button>
+    <div class="efms-modal__footer">
+      <button type="button" onclick="closeModal()" class="btn btn-secondary">Cancel</button>
+      <button type="submit" form="eventForm" class="btn btn-primary" id="saveBtn">Save</button>
     </div>
   </div>
 </div>
@@ -490,7 +512,7 @@ while ($row = $result->fetch_assoc()) {
   function openModal(mode, data=null) {
     const modal = document.getElementById('eventModal');
     modal.classList.remove('hidden');
-    modal.classList.add('flex');
+    modal.classList.add('show');
 
     const form = document.getElementById('eventForm');
     const title = document.getElementById('modalTitle');
@@ -562,7 +584,7 @@ while ($row = $result->fetch_assoc()) {
   function closeModal() {
     const modal = document.getElementById('eventModal');
     modal.classList.add('hidden');
-    modal.classList.remove('flex');
+    modal.classList.remove('show');
     // also clear facility selection highlights on close to avoid sticky state
     document.querySelectorAll('#facilityGrid label').forEach(card => {
       card.classList.remove('ring-2', 'ring-green-500');

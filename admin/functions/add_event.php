@@ -196,7 +196,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sumEv = 0;
                 $sqlSumEv = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment ee JOIN event ev ON ev.id=ee.event_id WHERE ee.equipment_id=? AND NOT (COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ? OR ev.date_from > ?) AND (((? IS NOT NULL AND ? IS NOT NULL) AND (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL) AND NOT (ev.end_time <= ? OR ev.start_time >= ?)) OR (? IS NULL OR ? IS NULL OR ev.start_time IS NULL OR ev.end_time IS NULL))";
                 $st1 = $conn->prepare($sqlSumEv);
-                $st1->bind_param("issssssss", $eqId, $date_from ?: $date_to, $date_to ?: $date_from, $time_start, $time_end, $time_start, $time_end, $time_start, $time_end);
+                $overlapStart = !empty($date_from) ? $date_from : $date_to;
+                $overlapEnd   = !empty($date_to) ? $date_to : $date_from;
+                $stA = $time_start; $etA = $time_end; $stB = $time_start; $etB = $time_end; $stC = $time_start; $etC = $time_end;
+                $st1->bind_param("issssssss", $eqId, $overlapStart, $overlapEnd, $stA, $etA, $stB, $etB, $stC, $etC);
                 $st1->execute();
                 $r1 = $st1->get_result();
                 if ($r1 && $rw = $r1->fetch_assoc()) { $sumEv = (int)$rw['total']; }
@@ -206,7 +209,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sumBk = 0;
                 $sqlSumBk = "SELECT COALESCE(SUM(b.quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending') AND NOT (COALESCE(NULLIF(b.return_date,'0000-00-00'), b.booking_date) < ? OR b.booking_date > ?)";
                 $st2 = $conn->prepare($sqlSumBk);
-                $st2->bind_param("iss", $eqId, $date_from ?: $date_to, $date_to ?: $date_from);
+                $bkStart = !empty($date_from) ? $date_from : $date_to;
+                $bkEnd   = !empty($date_to) ? $date_to : $date_from;
+                $st2->bind_param("iss", $eqId, $bkStart, $bkEnd);
                 $st2->execute();
                 $r2 = $st2->get_result();
                 if ($r2 && $rw2 = $r2->fetch_assoc()) { $sumBk = (int)$rw2['total']; }

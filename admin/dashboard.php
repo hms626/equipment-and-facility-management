@@ -36,7 +36,7 @@ $stmt->close();
 $today = date('Y-m-d');
 $events = [];
 $stmt = $conn->prepare("
-    SELECT name, description, date_from, date_to, start_time, grade_level 
+    SELECT id, name, description, date_from, date_to, start_time, grade_level 
     FROM event 
     WHERE LOWER(event_type)='academic' 
       AND (date_to >= ? OR date_to = '0000-00-00') 
@@ -51,6 +51,28 @@ if ($result) {
             $row['date_to'] = $row['date_from'];
         }
         $events[] = $row;
+    }
+}
+$stmt->close();
+
+// Fetch upcoming non-academic events (info section)
+$nonAcademic = [];
+$stmt = $conn->prepare("
+    SELECT name, description, date_from, date_to, start_time, image
+    FROM event
+    WHERE LOWER(event_type)='non-academic'
+      AND status='Upcoming'
+    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
+    LIMIT 6
+");
+$stmt->execute();
+$result = $stmt->get_result();
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
+            $row['date_to'] = $row['date_from'];
+        }
+        $nonAcademic[] = $row;
     }
 }
 $stmt->close();
@@ -149,9 +171,17 @@ body { font-family: 'Poppins', sans-serif; }
 
     <!-- Upcoming Events -->
     <div class="fade-in">
+      <div class="mb-4 flex flex-col sm:flex-row gap-3">
+        <input id="eventSearch" type="text" placeholder="Search events..." class="border rounded px-3 py-2 flex-1" />
+        <select id="eventType" class="border rounded px-3 py-2">
+          <option value="all" selected>All</option>
+          <option value="academic">Academic</option>
+          <option value="non-academic">Non-academic</option>
+        </select>
+      </div>
       <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
       <?php if(!empty($events)): ?>
-      <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
+      <div id="academicSection" class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
         <?php foreach($events as $event): ?>
           <div class="flex flex-col md:flex-row bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition duration-300">
             <div class="bg-green-700 text-white px-4 py-4 flex flex-row md:flex-col items-center justify-center md:w-24 w-full">
@@ -263,6 +293,23 @@ fetchNotifications();
 document.getElementById('notifBell').addEventListener('click', () => {
   document.getElementById('notifDropdown').classList.toggle('hidden');
 });
+</script>
+<script>
+  // Client-side filtering for events on admin dashboard
+  const searchInput = document.getElementById('eventSearch');
+  const typeSelect = document.getElementById('eventType');
+  const academicSection = document.getElementById('academicSection');
+  // Note: admin page currently lists only academic cards; keep type switch for consistency
+
+  function filterLists() {
+    const term = (searchInput.value || '').toLowerCase();
+    document.querySelectorAll('#academicSection .flex').forEach(card => {
+      const text = card.textContent.toLowerCase();
+      card.style.display = text.includes(term) ? '' : 'none';
+    });
+  }
+  if (searchInput) searchInput.addEventListener('input', filterLists);
+  if (typeSelect) typeSelect.addEventListener('change', filterLists);
 </script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>

@@ -14,13 +14,22 @@ $alert = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
+    $department = trim($_POST['department'] ?? '');
+    $grade_level = trim($_POST['grade_level'] ?? '');
     $current_password = $_POST['current_password'] ?? '';
     $new_password = $_POST['new_password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
-    if (!empty($email)) {
-        $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
-        $stmt->bind_param("si", $email, $user_id);
+    if (!empty($email) || !empty($department) || !empty($grade_level)) {
+        // Update profile fields (grade_level only if column exists)
+        $hasGrade = $conn->query("SHOW COLUMNS FROM users LIKE 'grade_level'");
+        if ($hasGrade && $hasGrade->num_rows > 0) {
+            $stmt = $conn->prepare("UPDATE users SET email=COALESCE(NULLIF(?,''), email), department=COALESCE(NULLIF(?,''), department), grade_level=COALESCE(NULLIF(?,''), grade_level) WHERE id=?");
+            $stmt->bind_param("sssi", $email, $department, $grade_level, $user_id);
+        } else {
+            $stmt = $conn->prepare("UPDATE users SET email=COALESCE(NULLIF(?,''), email), department=COALESCE(NULLIF(?,''), department) WHERE id=?");
+            $stmt->bind_param("ssi", $email, $department, $user_id);
+        }
         $alert = $stmt->execute()
             ? ['type' => 'success', 'message' => 'Email updated successfully!']
             : ['type' => 'error', 'message' => 'Failed to update email.'];
@@ -54,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Fetch latest user info
-$stmt = $conn->prepare("SELECT fname, mname, lname, username, email FROM users WHERE id=? LIMIT 1");
+$stmt = $conn->prepare("SELECT fname, mname, lname, username, email, department, COALESCE(grade_level,'') AS grade_level FROM users WHERE id=? LIMIT 1");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -134,6 +143,20 @@ $fullName = $user['fname'] . ' ' . ($user['mname'] ? $user['mname'].' ' : '') . 
             <input type="email" name="email" placeholder="Enter your email" required
                    class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200">
           <?php endif; ?>
+        </div>
+
+        <div>
+          <label class="block text-gray-500 font-semibold mb-1">Department</label>
+          <input type="text" name="department" value="<?= htmlspecialchars($user['department'] ?? '') ?>" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200" placeholder="e.g., K-12, TED">
+        </div>
+        <div>
+          <label class="block text-gray-500 font-semibold mb-1">Grade Level</label>
+          <select name="grade_level" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200">
+            <option value="">—</option>
+            <option value="K-12" <?= ($user['grade_level'] ?? '')==='K-12' ? 'selected' : '' ?>>K-12</option>
+            <option value="TED" <?= ($user['grade_level'] ?? '')==='TED' ? 'selected' : '' ?>>TED</option>
+            <option value="All" <?= ($user['grade_level'] ?? '')==='All' ? 'selected' : '' ?>>All</option>
+          </select>
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 <?php
 // connect to db
 require_once __DIR__ . '/includes/db_connect.php';
+require_once __DIR__ . '/includes/path_helpers.php';
 ?>
 
 <!DOCTYPE html>
@@ -21,6 +22,50 @@ require_once __DIR__ . '/includes/db_connect.php';
   <link rel="stylesheet" type="text/css" href="css/vendor.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@9/swiper-bundle.min.css" />
   <link rel="stylesheet" type="text/css" href="style.css">
+  <script>
+  // lightweight modal HTML injected once
+  document.addEventListener('DOMContentLoaded', function(){
+    if(!document.getElementById('eventModalBackdrop')){
+      const div = document.createElement('div');
+      div.id = 'eventModalBackdrop';
+      div.className = 'event-modal-backdrop';
+      div.innerHTML = '<div class="event-modal"><div class="modal-header"><strong id="evTitle">Event</strong><button class="modal-close" onclick="closeEventModal()">×</button></div><div class="modal-body" id="evBody">Loading...</div></div>';
+      document.body.appendChild(div);
+    }
+  });
+  function closeEventModal(){ document.getElementById('eventModalBackdrop').style.display='none'; }
+  async function openEventModal(id){
+    try{
+      const base = document.querySelector('base')?.href || '';
+      const res = await fetch((base ? base : '') + 'api/get_event.php?id='+encodeURIComponent(id), { credentials: 'same-origin' });
+      const data = await res.json();
+      if(!data.success){ window.location.href = 'event_details.php?id='+id; return; }
+      const e = data.event;
+      document.getElementById('evTitle').textContent = e.name;
+      const dateRange = e.date && e.date!=='0000-00-00' ? new Date(e.date).toDateString() : (e.date_from ? new Date(e.date_from).toDateString() + (e.date_to && e.date_to!=='0000-00-00' ? ' - ' + new Date(e.date_to).toDateString() : '') : 'Date TBA');
+      const time = e.start_time ? new Date('1970-01-01T'+e.start_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      const end = e.end_time ? new Date('1970-01-01T'+e.end_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      const img = e.extras.banner_image || e.image || e.extras.card_image;
+      const imgHtml = img ? '<img src="'+img+'" style="width:100%;max-height:300px;object-fit:cover;border-radius:8px;margin-bottom:12px">' : '';
+      const body = `
+        ${imgHtml}
+        <div class="text-muted mb-2">${e.event_type} • ${e.grade_level || ''}</div>
+        <div><strong>${dateRange}</strong> ${time ? ' • '+time+(end? ' - '+end : '') : ''}</div>
+        ${e.description ? '<p class="mt-2">'+escapeHtml(e.description)+'</p>' : ''}
+        <div class="row g-3 mt-2">
+          ${e.extras.location ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Location</strong><div>'+escapeHtml(e.extras.location)+'</div></div></div>' : ''}
+          ${e.extras.organizer ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Organizer</strong><div>'+escapeHtml(e.extras.organizer)+'</div></div></div>' : ''}
+          ${e.extras.speakers ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Speakers/Guests</strong><div>'+escapeHtml(e.extras.speakers)+'</div></div></div>' : ''}
+          ${e.extras.highlights ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Highlights</strong><div>'+escapeHtml(e.extras.highlights).replace(/\n/g,'<br>')+'</div></div></div>' : ''}
+        </div>
+        ${e.extras.cta_text && e.extras.cta_link ? '<div class="mt-3"><a class="btn btn-success btn-sm" href="'+e.extras.cta_link+'" target="_blank" rel="noopener">'+escapeHtml(e.extras.cta_text)+'</a></div>' : ''}
+      `;
+      document.getElementById('evBody').innerHTML = body;
+      document.getElementById('eventModalBackdrop').style.display='flex';
+    }catch(err){ window.location.href = 'event_details.php?id='+id; }
+  }
+  function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -372,17 +417,15 @@ require_once __DIR__ . '/includes/db_connect.php';
 
             $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
 
-            // ✅ Image path directly from DB
-            $eventImage = null;
-            if (!empty($row['image'])) {
-                $eventImage = "/EMFS/admin/uploads/events/" . basename($row['image']);
-            }
+            // Normalize image path for portability (local/Hostinger)
+            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
+            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
       ?>
         <div class="col-lg-4 col-md-6 col-sm-12">
           <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
             <div class="position-relative">
-              <?php if ($eventImage && file_exists($_SERVER['DOCUMENT_ROOT'] . $eventImage)): ?>
-                <img src="<?= $eventImage ?>" 
+              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
+                <img src="<?= htmlspecialchars($eventImage) ?>" 
                      class="card-img-top img-fluid" 
                      style="height: 220px; object-fit: cover;" 
                      alt="Event Image">
@@ -412,7 +455,9 @@ require_once __DIR__ . '/includes/db_connect.php';
                 Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
               </small>
               <h5 class="card-title text-dark fw-bold mb-2">
-                <?= htmlspecialchars($row['name']) ?>
+                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
+                  <?= htmlspecialchars($row['name']) ?>
+                </a>
               </h5>
               <?php if (!empty($row['description'])): ?>
                 <p class="card-text text-muted small mb-0" 
@@ -420,6 +465,9 @@ require_once __DIR__ . '/includes/db_connect.php';
                   <?= htmlspecialchars($row['description']) ?>
                 </p>
               <?php endif; ?>
+              <div class="mt-3 d-flex justify-content-end">
+                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
+              </div>
             </div>
 
           </div>

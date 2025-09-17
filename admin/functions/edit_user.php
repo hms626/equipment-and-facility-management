@@ -13,6 +13,7 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
     $lname = trim($data['lname']);
     $username = trim($data['username']);
     $department = trim($data['department'] ?? '');
+    $grade_level = trim($data['grade_level'] ?? '');
     $role = trim($data['role']);
     $account_status = trim($data['account_status']);
 
@@ -28,14 +29,23 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
         exit();
     }
 
-    // Prepare update statement including account_status
-    $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, role=?, account_status=? WHERE id=?");
+    // Prepare update statement including grade_level when column exists
+    $hasGrade = $conn->query("SHOW COLUMNS FROM users LIKE 'grade_level'");
+    if ($hasGrade && $hasGrade->num_rows > 0) {
+        $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, grade_level=?, role=?, account_status=? WHERE id=?");
+    } else {
+        $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, role=?, account_status=? WHERE id=?");
+    }
     if(!$stmt){
         echo json_encode(['success'=>false,'message'=>$conn->error]);
         exit();
     }
 
-    $stmt->bind_param("sssssssi", $fname, $mname, $lname, $username, $department, $role, $account_status, $id);
+    if ($hasGrade && $hasGrade->num_rows > 0) {
+        $stmt->bind_param("ssssssssi", $fname, $mname, $lname, $username, $department, $grade_level, $role, $account_status, $id);
+    } else {
+        $stmt->bind_param("sssssssi", $fname, $mname, $lname, $username, $department, $role, $account_status, $id);
+    }
 
     if($stmt->execute()){
         // --- Add log for this action ---

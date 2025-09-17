@@ -36,7 +36,7 @@ $stmt->close();
 $today = date('Y-m-d');
 $events = [];
 $stmt = $conn->prepare("
-    SELECT name, description, date_from, date_to, start_time, grade_level 
+    SELECT id, name, description, date_from, date_to, start_time, grade_level 
     FROM event 
     WHERE LOWER(event_type)='academic' 
       AND (date_to >= ? OR date_to = '0000-00-00') 
@@ -51,6 +51,28 @@ if ($result) {
             $row['date_to'] = $row['date_from'];
         }
         $events[] = $row;
+    }
+}
+$stmt->close();
+
+// Fetch upcoming non-academic events (info section)
+$nonAcademic = [];
+$stmt = $conn->prepare("
+    SELECT name, description, date_from, date_to, start_time, image
+    FROM event
+    WHERE LOWER(event_type)='non-academic'
+      AND status='Upcoming'
+    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
+    LIMIT 6
+");
+$stmt->execute();
+$result = $stmt->get_result();
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
+            $row['date_to'] = $row['date_from'];
+        }
+        $nonAcademic[] = $row;
     }
 }
 $stmt->close();
@@ -91,8 +113,18 @@ $stmt->close();
     <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
 
+  <!-- Filters -->
+  <div class="mb-4 flex flex-col sm:flex-row gap-3 fade-in">
+    <input id="eventSearch" type="text" placeholder="Search events..." class="border rounded px-3 py-2 flex-1" />
+    <select id="eventType" class="border rounded px-3 py-2">
+      <option value="all" selected>All</option>
+      <option value="academic">Academic</option>
+      <option value="non-academic">Non-academic</option>
+    </select>
+  </div>
+
   <!-- Upcoming Academic Events -->
-  <div class="fade-in">
+  <div class="fade-in" id="academicSection">
     <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
     <?php if (!empty($events)): ?>
       <div class="space-y-4">
@@ -108,7 +140,9 @@ $stmt->close();
             <!-- Event details -->
             <div class="flex-1 p-4">
               <div class="flex items-center justify-between mb-1 flex-col sm:flex-row">
-                <h3 class="text-lg font-semibold text-gray-800"><?= htmlspecialchars($event['name']) ?></h3>
+            <a href="../event_details.php?id=<?= urlencode($event['id']) ?>" class="text-lg font-semibold text-green-700 hover:underline">
+              <?= htmlspecialchars($event['name']) ?>
+            </a>
                 <span class="text-gray-500 text-sm mt-1 sm:mt-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
               </div>
               <p class="text-gray-600 text-sm mb-2"><?= htmlspecialchars($event['description']) ?></p>
@@ -119,6 +153,42 @@ $stmt->close();
       </div>
     <?php else: ?>
       <p class="text-gray-500">No upcoming academic events.</p>
+    <?php endif; ?>
+  </div>
+
+  <!-- Campus Events (Non-academic) -->
+  <div class="fade-in mt-10" id="nonAcademicSection">
+    <h2 class="text-2xl font-semibold text-gray-800 mb-6">Campus Events</h2>
+    <?php if (!empty($nonAcademic)): ?>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <?php foreach($nonAcademic as $ev): ?>
+      <a href="#" onclick="openEventModal(<?= (int)$ev['id'] ?>);return false;" class="bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden block">
+        <div class="h-36 bg-gray-100">
+          <?php 
+            require_once __DIR__ . '/../includes/path_helpers.php';
+            $imgSrc = !empty($ev['image']) ? event_image_src_from_db($ev['image']) : null;
+            $imgFs  = $imgSrc ? event_image_filesystem_path($imgSrc) : null;
+          ?>
+          <?php if ($imgSrc && $imgFs && file_exists($imgFs)): ?>
+            <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
+          <?php endif; ?>
+        </div>
+        <div class="p-4">
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="text-md font-semibold text-gray-800 truncate"><?= htmlspecialchars($ev['name']) ?></h3>
+            <?php if(!empty($ev['start_time'])): ?>
+              <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($ev['start_time'])) ?></span>
+            <?php endif; ?>
+          </div>
+          <?php if (!empty($ev['description'])): ?>
+          <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($ev['description']) ?></p>
+          <?php endif; ?>
+        </div>
+      </a>
+      <?php endforeach; ?>
+    </div>
+    <?php else: ?>
+      <p class="text-gray-500">No campus events at this time.</p>
     <?php endif; ?>
   </div>
 
@@ -135,6 +205,61 @@ $stmt->close();
   }
   updateDateTime();
   setInterval(updateDateTime, 1000);
+
+  // Client-side filtering
+  const searchInput = document.getElementById('eventSearch');
+  const typeSelect = document.getElementById('eventType');
+  const academicSection = document.getElementById('academicSection');
+  const nonAcademicSection = document.getElementById('nonAcademicSection');
+
+  function filterLists() {
+    const term = (searchInput.value || '').toLowerCase();
+    const type = (typeSelect.value || 'all');
+    academicSection.style.display = (type === 'all' || type === 'academic') ? '' : 'none';
+    nonAcademicSection.style.display = (type === 'all' || type === 'non-academic') ? '' : 'none';
+
+    document.querySelectorAll('#academicSection .flex').forEach(card => {
+      const text = card.textContent.toLowerCase();
+      card.style.display = text.includes(term) ? '' : 'none';
+    });
+    document.querySelectorAll('#nonAcademicSection .block').forEach(card => {
+      const text = card.textContent.toLowerCase();
+      card.style.display = text.includes(term) ? '' : 'none';
+    });
+  }
+  searchInput.addEventListener('input', filterLists);
+  typeSelect.addEventListener('change', filterLists);
+</script>
+<!-- shared modal loader -->
+<script>
+  (function(){
+    if(!document.getElementById('eventModalBackdrop')){
+      const div = document.createElement('div');
+      div.id = 'eventModalBackdrop';
+      div.className = 'event-modal-backdrop';
+      div.innerHTML = '<div class="event-modal"><div class="modal-header"><strong id="evTitle">Event</strong><button class="modal-close" onclick="closeEventModal()">×</button></div><div class="modal-body" id="evBody">Loading...</div></div>';
+      document.body.appendChild(div);
+    }
+  })();
+  function closeEventModal(){ document.getElementById('eventModalBackdrop').style.display='none'; }
+  async function openEventModal(id){
+    try{
+      const res = await fetch('../api/get_event.php?id='+encodeURIComponent(id), { credentials: 'same-origin' });
+      const data = await res.json();
+      if(!data.success){ window.location.href = '../event_details.php?id='+id; return; }
+      const e = data.event;
+      document.getElementById('evTitle').textContent = e.name;
+      const dateRange = e.date && e.date!=='0000-00-00' ? new Date(e.date).toDateString() : (e.date_from ? new Date(e.date_from).toDateString() + (e.date_to && e.date_to!=='0000-00-00' ? ' - ' + new Date(e.date_to).toDateString() : '') : 'Date TBA');
+      const time = e.start_time ? new Date('1970-01-01T'+e.start_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      const end = e.end_time ? new Date('1970-01-01T'+e.end_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      const img = e.extras.banner_image || e.image || e.extras.card_image;
+      const imgHtml = img ? '<img src="'+img+'" style="width:100%;max-height:300px;object-fit:cover;border-radius:8px;margin-bottom:12px">' : '';
+      const body = `${imgHtml}<div class=\"text-muted mb-2\">${e.event_type} • ${e.grade_level || ''}</div><div><strong>${dateRange}</strong> ${time ? ' • '+time+(end? ' - '+end : '') : ''}</div>${e.description ? '<p class=\"mt-2\">'+escapeHtml(e.description)+'</p>' : ''}`;
+      document.getElementById('evBody').innerHTML = body;
+      document.getElementById('eventModalBackdrop').style.display='flex';
+    }catch(err){ window.location.href = '../event_details.php?id='+id; }
+  }
+  function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
 </script>
 
 <script src="https://unpkg.com/lucide@latest"></script>

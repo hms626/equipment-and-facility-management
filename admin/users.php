@@ -49,17 +49,21 @@ foreach ($roles as $role) {
     <!-- Top Bar -->
     <div class="flex justify-between items-center p-5 bg-white shadow">
         <h1 class="text-2xl font-bold text-green-700">Users</h1>
-        <button class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
+        <button class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2" id="openAddUser">
             <i data-lucide="plus" class="w-5 h-5"></i> Add User
         </button>
     </div>
 
 <!-- Add User Modal -->
 <div id="addUserModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 overflow-auto">
-  <div class="bg-white rounded-xl w-full max-w-md p-6 relative mx-4 my-8 shadow-lg">
-    <h2 class="text-2xl font-bold mb-4 text-center">Add New User</h2>
+  <div class="bg-white rounded-2xl w-full max-w-2xl p-0 relative mx-4 my-8 shadow-xl overflow-hidden">
+    <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-green-700 to-emerald-600 text-white">
+      <h2 class="text-xl font-semibold">Add New User</h2>
+      <button type="button" onclick="toggleModal(false)" class="text-white/80 hover:text-white">✕</button>
+    </div>
+    <div class="p-6">
     
-    <form id="addUserForm" action="functions/add_user.php" method="POST" class="space-y-4 max-h-[80vh] overflow-y-auto pr-2">
+    <form id="addUserForm" action="functions/add_user.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto pr-2">
       
       <!-- Username / Access ID -->
       <div>
@@ -103,6 +107,15 @@ foreach ($roles as $role) {
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
       </div>
 
+      <div>
+        <label for="grade_level" class="block font-semibold text-gray-700">Grade Level</label>
+        <select id="grade_level" name="grade_level" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+          <option value="All" selected>All (default)</option>
+          <option value="K-12">K-12</option>
+          <option value="TED">TED</option>
+        </select>
+      </div>
+
       <!-- Role -->
       <div>
         <label for="role" class="block font-semibold text-gray-700">Role</label>
@@ -115,20 +128,21 @@ foreach ($roles as $role) {
       </div>
 
       <!-- Buttons -->
-      <div class="flex flex-col sm:flex-row justify-end gap-2 mt-4">
+      <div class="md:col-span-2 flex flex-col sm:flex-row justify-end gap-2 mt-2">
         <button type="button" onclick="toggleModal(false)"
-          class="px-4 py-2 rounded-lg bg-gray-300 hover:bg-gray-400 transition w-full sm:w-auto">Cancel</button>
+          class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition w-full sm:w-auto">Cancel</button>
         <button type="submit"
-          class="px-4 py-2 rounded-lg bg-green-700 text-white hover:bg-green-800 transition w-full sm:w-auto">Add User</button>
+          class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition w-full sm:w-auto">Add User</button>
       </div>
     </form>
+    </div>
   </div>
 </div>
 
 
 <script>
   const modal = document.getElementById('addUserModal');
-  const addBtn = document.querySelector('button.bg-green-700 i[data-lucide="plus"]').parentElement;
+  const addBtn = document.getElementById('openAddUser');
   function toggleModal(show) {
     if (show) {
       modal.classList.remove('hidden');
@@ -246,6 +260,7 @@ foreach ($roles as $role) {
                 <th class="p-3 text-left">Full Name</th>
                 <th class="p-3 text-left">Access ID</th>
                 <th class="p-3 text-left">Department</th>
+                <th class="p-3 text-left">Grade Level</th>
                 <th class="p-3 text-left">Role</th>
                 <th class="p-3 text-left">Account Status</th>
                 <th class="p-3 text-left">Actions</th>
@@ -253,7 +268,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT * FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, department, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -265,6 +280,7 @@ foreach ($roles as $role) {
                 <td class="p-3"><?= $fullname ?></td>
                 <td class="p-3"><?= htmlspecialchars($user['username']) ?></td>
                 <td class="p-3"><?= htmlspecialchars($user['department']) ?></td>
+                <td class="p-3"><?= htmlspecialchars($user['grade_level'] ?? '') ?></td>
                 <td class="p-3"><span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">Student</span></td>
                 <td class="p-3"><?= $status_label ?></td>
                 <td class="p-3 flex gap-2">
@@ -442,94 +458,114 @@ Swal.fire({
 </script>
 <?php endif; ?>
 
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script>
-document.querySelectorAll('.edit-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const id = btn.dataset.id;
-        const fname = btn.dataset.fname || '';
-        const mname = btn.dataset.mname || '';
-        const lname = btn.dataset.lname || '';
-        const username = btn.dataset.username || '';
-        const department = btn.dataset.department || '';
-        const role = btn.dataset.role || '';
-        const account_status = btn.dataset.status || 'active';
+<!-- EFMS Edit User Modal -->
+<div id="editUserModal" class="efms-modal-backdrop hidden">
+  <div class="efms-modal">
+    <div class="efms-modal__header">
+      <div class="efms-modal__title">Edit User</div>
+      <button type="button" onclick="toggleEdit(false)" class="efms-modal__close">✕</button>
+    </div>
+    <div class="efms-modal__body">
+      <form id="editUserForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <input type="hidden" id="eu-id">
+        <div>
+          <label class="block font-semibold text-gray-700">First Name</label>
+          <input type="text" id="eu-fname" class="w-full px-4 py-2 border rounded-lg"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Middle Name</label>
+          <input type="text" id="eu-mname" class="w-full px-4 py-2 border rounded-lg"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Last Name</label>
+          <input type="text" id="eu-lname" class="w-full px-4 py-2 border rounded-lg"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Username</label>
+          <input type="text" id="eu-username" class="w-full px-4 py-2 border rounded-lg"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Department</label>
+          <input type="text" id="eu-department" class="w-full px-4 py-2 border rounded-lg"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Grade Level</label>
+          <select id="eu-grade" class="w-full px-4 py-2 border rounded-lg">
+            <option value="">—</option>
+            <option value="K-12">K-12</option>
+            <option value="TED">TED</option>
+            <option value="All">All</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Role</label>
+          <select id="eu-role" class="w-full px-4 py-2 border rounded-lg">
+            <option value="admin">Admin</option>
+            <option value="student">Student</option>
+            <option value="faculty">Faculty</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Account Status</label>
+          <select id="eu-status" class="w-full px-4 py-2 border rounded-lg">
+            <option value="active">Active</option>
+            <option value="locked">Locked</option>
+          </select>
+        </div>
+      </form>
+    </div>
+    <div class="efms-modal__footer">
+      <button class="btn btn-secondary" onclick="toggleEdit(false)">Cancel</button>
+      <button class="btn btn-primary" id="eu-save">Update</button>
+    </div>
+  </div>
+  </div>
 
-        Swal.fire({
-            title: 'Edit User',
-            html: `
-                <div style="display: flex; flex-direction: column; gap: 10px; text-align: left;">
-                    <label>First Name</label>
-                    <input id="swal-fname" class="swal2-input" placeholder="First Name" value="${fname}">
-                    
-                    <label>Middle Name</label>
-                    <input id="swal-mname" class="swal2-input" placeholder="Middle Name" value="${mname}">
-                    
-                    <label>Last Name</label>
-                    <input id="swal-lname" class="swal2-input" placeholder="Last Name" value="${lname}">
-                    
-                    <label>Username</label>
-                    <input id="swal-username" class="swal2-input" placeholder="Username" value="${username}">
-                    
-                    <label>Department</label>
-                    <input id="swal-department" class="swal2-input" placeholder="Department" value="${department}">
-                    
-                    <label>Role</label>
-                    <select id="swal-role" class="swal2-select">
-                        <option value="admin" ${role==='admin'?'selected':''}>Admin</option>
-                        <option value="student" ${role==='student'?'selected':''}>Student</option>
-                        <option value="faculty" ${role==='faculty'?'selected':''}>Faculty</option>
-                    </select>
-                    
-                    <label>Account Status</label>
-                    <select id="swal-status" class="swal2-select">
-                        <option value="active" ${account_status==='active'?'selected':''}>Active</option>
-                        <option value="locked" ${account_status==='locked'?'selected':''}>Locked</option>
-                    </select>
-                </div>
-            `,
-            focusConfirm: false,
-            showCancelButton: true,
-            width: 450,
-            padding: '1.5rem',
-            confirmButtonText: 'Update',
-            cancelButtonText: 'Cancel',
-            preConfirm: () => {
-                return {
-                    id: id,
-                    fname: document.getElementById('swal-fname').value.trim(),
-                    mname: document.getElementById('swal-mname').value.trim(),
-                    lname: document.getElementById('swal-lname').value.trim(),
-                    username: document.getElementById('swal-username').value.trim(),
-                    department: document.getElementById('swal-department').value.trim(),
-                    role: document.getElementById('swal-role').value,
-                    account_status: document.getElementById('swal-status').value
-                };
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                fetch('functions/edit_user.php', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify(result.value)
-                })
-                .then(res => res.json())
-                .then(data => {
-                    if(data.success){
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'User updated!',
-                            timer: 1500,
-                            showConfirmButton: false
-                        }).then(() => location.reload());
-                    } else {
-                        Swal.fire('Error', data.message, 'error');
-                    }
-                })
-                .catch(err => Swal.fire('Error', err, 'error'));
-            }
-        });
-    });
+<script>
+function toggleEdit(show){
+  const m = document.getElementById('editUserModal');
+  if(show){ m.classList.remove('hidden'); m.classList.add('show'); }
+  else { m.classList.add('hidden'); m.classList.remove('show'); }
+}
+
+document.querySelectorAll('.edit-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('eu-id').value = btn.dataset.id || '';
+    document.getElementById('eu-fname').value = btn.dataset.fname || '';
+    document.getElementById('eu-mname').value = btn.dataset.mname || '';
+    document.getElementById('eu-lname').value = btn.dataset.lname || '';
+    document.getElementById('eu-username').value = btn.dataset.username || '';
+    document.getElementById('eu-department').value = btn.dataset.department || '';
+    document.getElementById('eu-role').value = btn.dataset.role || 'student';
+    document.getElementById('eu-status').value = btn.dataset.status || 'active';
+    // grade level can't be read from data attributes today; leave as is
+    toggleEdit(true);
+  });
+});
+
+document.getElementById('eu-save').addEventListener('click', function(){
+  const payload = {
+    id: document.getElementById('eu-id').value,
+    fname: document.getElementById('eu-fname').value.trim(),
+    mname: document.getElementById('eu-mname').value.trim(),
+    lname: document.getElementById('eu-lname').value.trim(),
+    username: document.getElementById('eu-username').value.trim(),
+    department: document.getElementById('eu-department').value.trim(),
+    role: document.getElementById('eu-role').value,
+    account_status: document.getElementById('eu-status').value,
+    grade_level: document.getElementById('eu-grade').value
+  };
+  fetch('functions/edit_user.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+    .then(r=>r.json())
+    .then(data=>{
+      if(data.success){
+        toggleEdit(false);
+        Swal.fire({toast:true,position:'top-end',icon:'success',title:'User updated',timer:1500,showConfirmButton:false}).then(()=>location.reload());
+      }else{
+        Swal.fire('Error', data.message || 'Update failed', 'error');
+      }
+    })
+    .catch(err=>Swal.fire('Error', String(err), 'error'));
 });
 </script>
 

@@ -204,7 +204,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sumEv = 0;
                 $sqlSumEv = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment ee JOIN event ev ON ev.id=ee.event_id WHERE ee.equipment_id=? AND ev.id <> ? AND NOT (COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ? OR ev.date_from > ?) AND (((? IS NOT NULL AND ? IS NOT NULL) AND (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL) AND NOT (ev.end_time <= ? OR ev.start_time >= ?)) OR (? IS NULL OR ? IS NULL OR ev.start_time IS NULL OR ev.end_time IS NULL))";
                 $s1 = $conn->prepare($sqlSumEv);
-                $s1->bind_param("iissssssss", $eqId, $id, $date_from ?: $date_to, $date_to ?: $date_from, $start_time, $end_time, $start_time, $end_time, $start_time, $end_time);
+                $windowStart = !empty($date_from) ? $date_from : $date_to;
+                $windowEnd   = !empty($date_to) ? $date_to : $date_from;
+                $st1 = $start_time; $et1 = $end_time; $st2 = $start_time; $et2 = $end_time; $st3 = $start_time; $et3 = $end_time;
+                $s1->bind_param("iissssssss", $eqId, $id, $windowStart, $windowEnd, $st1, $et1, $st2, $et2, $st3, $et3);
                 $s1->execute();
                 $r1 = $s1->get_result();
                 if ($r1 && $rw = $r1->fetch_assoc()) { $sumEv = (int)$rw['total']; }
@@ -213,7 +216,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sumBk = 0;
                 $sqlSumBk = "SELECT COALESCE(SUM(b.quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending') AND NOT (COALESCE(NULLIF(b.return_date,'0000-00-00'), b.booking_date) < ? OR b.booking_date > ?)";
                 $s2 = $conn->prepare($sqlSumBk);
-                $s2->bind_param("iss", $eqId, $date_from ?: $date_to, $date_to ?: $date_from);
+                $bkWindowStart = !empty($date_from) ? $date_from : $date_to;
+                $bkWindowEnd   = !empty($date_to) ? $date_to : $date_from;
+                $s2->bind_param("iss", $eqId, $bkWindowStart, $bkWindowEnd);
                 $s2->execute();
                 $r2 = $s2->get_result();
                 if ($r2 && $rw2 = $r2->fetch_assoc()) { $sumBk = (int)$rw2['total']; }
@@ -239,20 +244,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $_SESSION['success'] = "Event updated successfully!";
 
-        // Log action
-        $action = "Edited event: " . $name;
-        $userId = 0;
-        $stmtUser = $conn->prepare("SELECT id FROM users WHERE username = ?");
-        $stmtUser->bind_param("s", $_SESSION['username']);
-        $stmtUser->execute();
-        $stmtUser->bind_result($userId);
-        $stmtUser->fetch();
-        $stmtUser->close();
+        // Log action (guard missing username to avoid NULL errors)
+        if (!empty($_SESSION['username'])) {
+            $action = "Edited event: " . $name;
+            $userId = 0;
+            $stmtUser = $conn->prepare("SELECT id FROM users WHERE username = ?");
+            $stmtUser->bind_param("s", $_SESSION['username']);
+            $stmtUser->execute();
+            $stmtUser->bind_result($userId);
+            $stmtUser->fetch();
+            $stmtUser->close();
 
-        $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
-        $logStmt->bind_param("iss", $userId, $_SESSION['username'], $action);
-        $logStmt->execute();
-        $logStmt->close();
+            $logStmt = $conn->prepare("INSERT INTO user_logs (user_id, username, role, action, created_at) VALUES (?, ?, 'admin', ?, NOW())");
+            $logStmt->bind_param("iss", $userId, $_SESSION['username'], $action);
+            $logStmt->execute();
+            $logStmt->close();
+        }
 
     } catch (Exception $e) {
         $conn->rollback();
