@@ -23,48 +23,245 @@ require_once __DIR__ . '/includes/path_helpers.php';
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@9/swiper-bundle.min.css" />
   <link rel="stylesheet" type="text/css" href="style.css">
   <script>
-  // lightweight modal HTML injected once
+  // Enhanced modal HTML with FEU Roosevelt theme
   document.addEventListener('DOMContentLoaded', function(){
     if(!document.getElementById('eventModalBackdrop')){
       const div = document.createElement('div');
       div.id = 'eventModalBackdrop';
       div.className = 'event-modal-backdrop';
-      div.innerHTML = '<div class="event-modal"><div class="modal-header"><strong id="evTitle">Event</strong><button class="modal-close" onclick="closeEventModal()">×</button></div><div class="modal-body" id="evBody">Loading...</div></div>';
+      div.innerHTML = `
+        <div class="event-modal">
+          <div class="modal-header">
+            <div class="modal-header-content">
+              <h4 class="modal-title" id="evTitle">Event Details</h4>
+              <button class="modal-close" onclick="closeEventModal()" aria-label="Close">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="modal-body" id="evBody">
+            <div class="text-center">
+              <div class="spinner-border text-success" role="status">
+                <span class="visually-hidden">Loading...</span>
+              </div>
+              <p class="mt-2 text-muted">Loading event details...</p>
+            </div>
+          </div>
+        </div>
+      `;
       document.body.appendChild(div);
+      
+      // Close modal when clicking outside
+      div.addEventListener('click', function(e) {
+        if (e.target === div) {
+          closeEventModal();
+        }
+      });
+      
+      // Close modal with Escape key
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && div.style.display === 'flex') {
+          closeEventModal();
+        }
+      });
     }
   });
-  function closeEventModal(){ document.getElementById('eventModalBackdrop').style.display='none'; }
+  
+  function closeEventModal(){ 
+    document.getElementById('eventModalBackdrop').style.display='none';
+    document.body.style.overflow = 'auto'; // Re-enable scrolling
+  }
+  
   async function openEventModal(id){
     try{
+      const modal = document.getElementById('eventModalBackdrop');
+      const body = document.getElementById('evBody');
+      const title = document.getElementById('evTitle');
+      
+      // Show modal and disable body scroll
+      modal.style.display='flex';
+      document.body.style.overflow = 'hidden';
+      
+      // Show loading state
+      body.innerHTML = `
+        <div class="text-center">
+          <div class="spinner-border text-success" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+          <p class="mt-2 text-muted">Loading event details...</p>
+        </div>
+      `;
+      
       const base = document.querySelector('base')?.href || '';
       const res = await fetch((base ? base : '') + 'api/get_event.php?id='+encodeURIComponent(id), { credentials: 'same-origin' });
       const data = await res.json();
-      if(!data.success){ window.location.href = 'event_details.php?id='+id; return; }
+      
+      if(!data.success){ 
+        window.location.href = 'event_details.php?id='+id; 
+        return; 
+      }
+      
       const e = data.event;
-      document.getElementById('evTitle').textContent = e.name;
-      const dateRange = e.date && e.date!=='0000-00-00' ? new Date(e.date).toDateString() : (e.date_from ? new Date(e.date_from).toDateString() + (e.date_to && e.date_to!=='0000-00-00' ? ' - ' + new Date(e.date_to).toDateString() : '') : 'Date TBA');
-      const time = e.start_time ? new Date('1970-01-01T'+e.start_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
-      const end = e.end_time ? new Date('1970-01-01T'+e.end_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      title.textContent = e.name;
+      
+      // Format dates
+      const dateRange = e.date && e.date!=='0000-00-00' ? 
+        new Date(e.date).toLocaleDateString('en-US', { 
+          year: 'numeric', 
+          month: 'long', 
+          day: 'numeric' 
+        }) : 
+        (e.date_from ? 
+          new Date(e.date_from).toLocaleDateString('en-US', { 
+            year: 'numeric', 
+            month: 'long', 
+            day: 'numeric' 
+          }) + (e.date_to && e.date_to!=='0000-00-00' ? 
+            ' - ' + new Date(e.date_to).toLocaleDateString('en-US', { 
+              year: 'numeric', 
+              month: 'long', 
+              day: 'numeric' 
+            }) : '') : 
+          'Date to be announced');
+      
+      // Format time
+      const time = e.start_time ? 
+        new Date('1970-01-01T'+e.start_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      const end = e.end_time ? 
+        new Date('1970-01-01T'+e.end_time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      
+      // Get best image
       const img = e.extras.banner_image || e.image || e.extras.card_image;
-      const imgHtml = img ? '<img src="'+img+'" style="width:100%;max-height:300px;object-fit:cover;border-radius:8px;margin-bottom:12px">' : '';
-      const body = `
-        ${imgHtml}
-        <div class="text-muted mb-2">${e.event_type} • ${e.grade_level || ''}</div>
-        <div><strong>${dateRange}</strong> ${time ? ' • '+time+(end? ' - '+end : '') : ''}</div>
-        ${e.description ? '<p class="mt-2">'+escapeHtml(e.description)+'</p>' : ''}
-        <div class="row g-3 mt-2">
-          ${e.extras.location ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Location</strong><div>'+escapeHtml(e.extras.location)+'</div></div></div>' : ''}
-          ${e.extras.organizer ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Organizer</strong><div>'+escapeHtml(e.extras.organizer)+'</div></div></div>' : ''}
-          ${e.extras.speakers ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Speakers/Guests</strong><div>'+escapeHtml(e.extras.speakers)+'</div></div></div>' : ''}
-          ${e.extras.highlights ? '<div class="col-md-6"><div class="border rounded p-2"><strong>Highlights</strong><div>'+escapeHtml(e.extras.highlights).replace(/\n/g,'<br>')+'</div></div></div>' : ''}
+      const imgHtml = img ? `
+        <div class="event-image-container">
+          <img src="${img}" class="event-modal-image" alt="Event Image">
         </div>
-        ${e.extras.cta_text && e.extras.cta_link ? '<div class="mt-3"><a class="btn btn-success btn-sm" href="'+e.extras.cta_link+'" target="_blank" rel="noopener">'+escapeHtml(e.extras.cta_text)+'</a></div>' : ''}
+      ` : '';
+      
+      // Build modal content
+      const bodyContent = `
+        ${imgHtml}
+        <div class="event-details">
+          <div class="event-meta mb-3">
+            <span class="event-type-badge">${e.event_type}</span>
+            ${e.grade_level ? `<span class="grade-level-badge">${e.grade_level}</span>` : ''}
+        </div>
+          
+          <div class="event-datetime mb-3">
+            <div class="datetime-item">
+              <svg class="datetime-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span class="fw-bold">${dateRange}</span>
+            </div>
+            ${time ? `
+              <div class="datetime-item">
+                <svg class="datetime-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12,6 12,12 16,14"></polyline>
+                </svg>
+                <span>${time}${end ? ' - ' + end : ''}</span>
+              </div>
+            ` : ''}
+          </div>
+          
+          ${e.description ? `
+            <div class="event-description mb-4">
+              <h6 class="section-title">Description</h6>
+              <p class="description-text">${escapeHtml(e.description)}</p>
+            </div>
+          ` : ''}
+          
+          <div class="event-info-grid">
+            ${e.extras.location ? `
+              <div class="info-card">
+                <div class="info-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                  </svg>
+                </div>
+                <div class="info-content">
+                  <h6>Location</h6>
+                  <p>${escapeHtml(e.extras.location)}</p>
+                </div>
+              </div>
+            ` : ''}
+            
+            ${e.extras.organizer ? `
+              <div class="info-card">
+                <div class="info-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                  </svg>
+                </div>
+                <div class="info-content">
+                  <h6>Organizer</h6>
+                  <p>${escapeHtml(e.extras.organizer)}</p>
+                </div>
+              </div>
+            ` : ''}
+            
+            ${e.extras.speakers ? `
+              <div class="info-card">
+                <div class="info-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                  </svg>
+                </div>
+                <div class="info-content">
+                  <h6>Speakers/Guests</h6>
+                  <p>${escapeHtml(e.extras.speakers)}</p>
+                </div>
+              </div>
+            ` : ''}
+            
+            ${e.extras.highlights ? `
+              <div class="info-card full-width">
+                <div class="info-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="22,12 18,12 15,21 9,3 6,12 2,12"></polyline>
+                  </svg>
+                </div>
+                <div class="info-content">
+                  <h6>Highlights</h6>
+                  <div class="highlights-content">${escapeHtml(e.extras.highlights).replace(/\n/g,'<br>')}</div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+          
+          ${e.extras.cta_text && e.extras.cta_link ? `
+            <div class="event-cta mt-4">
+              <a class="btn btn-success btn-lg px-4" href="${e.extras.cta_link}" target="_blank" rel="noopener">
+                ${escapeHtml(e.extras.cta_text)}
+              </a>
+            </div>
+          ` : ''}
+        </div>
       `;
-      document.getElementById('evBody').innerHTML = body;
-      document.getElementById('eventModalBackdrop').style.display='flex';
-    }catch(err){ window.location.href = 'event_details.php?id='+id; }
+      
+      body.innerHTML = bodyContent;
+      
+    }catch(err){ 
+      console.error('Error loading event:', err);
+      window.location.href = 'event_details.php?id='+id; 
+    }
   }
-  function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
+  
+  function escapeHtml(str){ 
+    return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); 
+  }
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -644,7 +841,1606 @@ require_once __DIR__ . '/includes/path_helpers.php';
     .feu-text-green { color: #006747; }
     .campus-card { transition: transform 0.3s ease; }
     .campus-card:hover { transform: translateY(-5px); }
+    
+    /* Enhanced Event Modal Styles */
+    .event-modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.6);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+    }
+    
+    .event-modal {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 800px;
+      width: 100%;
+      max-height: 90vh;
+      overflow: hidden;
+      position: relative;
+      animation: modalSlideIn 0.3s ease-out;
+    }
+    
+    @keyframes modalSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(-50px) scale(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    
+    .modal-header {
+      background: linear-gradient(135deg, #006747 0%, #004d36 100%);
+      color: white;
+      padding: 0;
+      border: none;
+    }
+    
+    .modal-header-content {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 24px;
+    }
+    
+    .modal-title {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: white;
+    }
+    
+    .modal-close {
+      background: none;
+      border: none;
+      color: white;
+      cursor: pointer;
+      padding: 8px;
+      border-radius: 8px;
+      transition: background-color 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .modal-close:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+    
+    .modal-body {
+      padding: 24px;
+      max-height: calc(90vh - 80px);
+      overflow-y: auto;
+    }
+    
+    .event-image-container {
+      margin-bottom: 20px;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    
+    .event-modal-image {
+      width: 100%;
+      height: 250px;
+      object-fit: cover;
+      display: block;
+    }
+    
+    .event-details {
+      color: #333;
+    }
+    
+    .event-meta {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    
+    .event-type-badge {
+      background: #e8f5e8;
+      color: #006747;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      border: 1px solid #c3e6c3;
+    }
+    
+    .grade-level-badge {
+      background: #f0f8ff;
+      color: #0066cc;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      border: 1px solid #b3d9ff;
+    }
+    
+    .event-datetime {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    
+    .datetime-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #555;
+    }
+    
+    .datetime-icon {
+      color: #006747;
+      flex-shrink: 0;
+    }
+    
+    .section-title {
+      color: #006747;
+      font-weight: 600;
+      margin-bottom: 12px;
+      font-size: 1.1rem;
+    }
+    
+    .description-text {
+      line-height: 1.6;
+      color: #555;
+      margin: 0;
+    }
+    
+    .event-info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+    
+    .info-card {
+      background: #f8f9fa;
+      border: 1px solid #e9ecef;
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      gap: 16px;
+      transition: all 0.2s ease;
+    }
+    
+    .info-card:hover {
+      box-shadow: 0 4px 12px rgba(0, 103, 71, 0.1);
+      border-color: #c3e6c3;
+    }
+    
+    .info-card.full-width {
+      grid-column: 1 / -1;
+    }
+    
+    .info-icon {
+      color: #006747;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    
+    .info-content h6 {
+      color: #006747;
+      font-weight: 600;
+      margin: 0 0 8px 0;
+      font-size: 0.95rem;
+    }
+    
+    .info-content p {
+      color: #555;
+      margin: 0;
+      line-height: 1.5;
+    }
+    
+    .highlights-content {
+      line-height: 1.6;
+      color: #555;
+    }
+    
+    .event-cta {
+      text-align: center;
+      padding-top: 20px;
+      border-top: 1px solid #e9ecef;
+    }
+    
+    .event-cta .btn {
+      background: linear-gradient(135deg, #006747 0%, #004d36 100%);
+      border: none;
+      border-radius: 8px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+    }
+    
+    .event-cta .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0, 103, 71, 0.3);
+    }
+    
+    /* Responsive Design */
+    @media (max-width: 768px) {
+      .event-modal-backdrop {
+        padding: 10px;
+      }
+      
+      .event-modal {
+        max-height: 95vh;
+        border-radius: 12px;
+      }
+      
+      .modal-header-content {
+        padding: 16px 20px;
+      }
+      
+      .modal-title {
+        font-size: 1.25rem;
+      }
+      
+      .modal-body {
+        padding: 20px;
+        max-height: calc(95vh - 70px);
+      }
+      
+      .event-modal-image {
+        height: 200px;
+      }
+      
+      .event-info-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      
+      .info-card {
+        padding: 16px;
+      }
+      
+      .event-datetime {
+        gap: 6px;
+      }
+      
+      .datetime-item {
+        gap: 8px;
+      }
+    }
+    
+    @media (max-width: 480px) {
+      .event-modal-backdrop {
+        padding: 5px;
+      }
+      
+      .modal-header-content {
+        padding: 12px 16px;
+      }
+      
+      .modal-body {
+        padding: 16px;
+      }
+      
+      .event-modal-image {
+        height: 180px;
+      }
+      
+      .info-card {
+        padding: 12px;
+        flex-direction: column;
+        gap: 8px;
+      }
+      
+      .info-icon {
+        align-self: flex-start;
+      }
+    }
   </style>
 
 </body>
+</html>
+
+
+
+
+
+  <section id="facilities" class="position-relative padding-medium">
+
+    <div class="container facility-block z-1">
+
+      <div class="text-start p-5" style="background: #FBB911;">
+
+        <h2 class="display-5 fw-semibold">Our Facilities</h2>
+
+        <p>Immerse yourself in a conducive learning environment with our top-notch facilities. State-of-the-art
+
+          laboratories, extensive libraries, and modern classrooms create a setting where curiosity and exploration
+
+          flourish.</p>
+
+      </div>
+
+    </div>
+
+    <div class="container-fluid">
+
+      <div class="row g-3 mt-3 mt-lg-0">
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility1.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">TLE Lab</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A hands-on learning space equipped with tools and facilities for developing technical, livelihood, and practical skills.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility2.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">Science Lab</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A well-equipped laboratory designed for conducting experiments and fostering scientific inquiry and discovery.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility3.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">Library</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A resource center that provides books, references, and digital materials to support research, study, and learning.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility4.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">Computer Lab</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A technology-driven workspace with computers and software for digital learning, programming, and research activities.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+
+<section id="events">
+
+  <div class="container my-5">
+
+    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
+
+    <div class="row g-4 justify-content-center">
+
+      <?php
+
+        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
+
+                FROM event 
+
+                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
+
+                ORDER BY COALESCE(date, date_from) ASC 
+
+                LIMIT 9";
+
+        $result = $conn->query($sql);
+
+
+
+        if ($result && $result->num_rows > 0):
+
+          while($row = $result->fetch_assoc()):
+
+            // Handle date
+
+            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
+
+              $eventDate = date("M d, Y", strtotime($row['date']));
+
+              $dateForBadge = $row['date'];
+
+            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
+
+              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
+
+              $dateForBadge = $row['date_from'];
+
+            } else {
+
+              $eventDate = "Date to be announced";
+
+              $dateForBadge = null;
+
+            }
+
+
+
+            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
+
+
+
+            // Normalize image path for portability (local/Hostinger)
+
+            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
+
+            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
+
+      ?>
+
+        <div class="col-lg-4 col-md-6 col-sm-12">
+
+          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
+
+            <div class="position-relative">
+
+              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
+
+                <img src="<?= htmlspecialchars($eventImage) ?>" 
+
+                     class="card-img-top img-fluid" 
+
+                     style="height: 220px; object-fit: cover;" 
+
+                     alt="Event Image">
+
+              <?php else: ?>
+
+                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
+
+                  <span>No image available</span>
+
+                </div>
+
+              <?php endif; ?>
+
+
+
+              <!-- Date Badge -->
+
+              <div class="position-absolute top-0 end-0 m-2">
+
+                <?php if ($dateForBadge): ?>
+
+                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
+
+                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
+
+                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
+
+                  </div>
+
+                <?php else: ?>
+
+                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
+
+                    <small>TBA</small>
+
+                  </div>
+
+                <?php endif; ?>
+
+              </div>
+
+            </div>
+
+
+
+            <div class="card-body p-4">
+
+              <small class="text-muted d-block mb-1">
+
+                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
+
+              </small>
+
+              <h5 class="card-title text-dark fw-bold mb-2">
+
+                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
+
+                  <?= htmlspecialchars($row['name']) ?>
+
+                </a>
+
+              </h5>
+
+              <?php if (!empty($row['description'])): ?>
+
+                <p class="card-text text-muted small mb-0" 
+
+                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
+
+                  <?= htmlspecialchars($row['description']) ?>
+
+                </p>
+
+              <?php endif; ?>
+
+              <div class="mt-3 d-flex justify-content-end">
+
+                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
+
+              </div>
+
+            </div>
+
+
+
+          </div>
+
+        </div>
+
+      <?php
+
+          endwhile;
+
+        else:
+
+      ?>
+
+        <div class="col-12 text-center py-5">
+
+          <h4 class="text-muted">No upcoming events at this time.</h4>
+
+          <p class="text-muted">Please check back soon for exciting updates!</p>
+
+        </div>
+
+      <?php endif; ?>
+
+    </div>
+
+  </div>
+
+</section>
+
+
+
+<!-- Optional Hover Effect -->
+
+<style>
+
+  .hover-shadow:hover {
+
+    transform: translateY(-5px);
+
+    transition: 0.3s ease-in-out;
+
+    box-shadow: 0 8px 20px rgba(0,0,0,0.15) !important;
+
+  }
+
+</style>
+
+
+
+
+
+
+
+  <footer id="footer" class="bg-primary">
+
+    <div class="container padding-medium pb-5">
+
+      <div class="row flex-wrap justify-content-between">
+
+        <div class="col-lg-6 col-md-6 col-sm-6 pb-3 mb-4">
+
+          <div class="footer-menu">
+
+            <a class="navbar-brand" href="home.php">
+
+              <img src="images/footer-logo.png" class="logo img-fluid">
+
+            </a>
+
+            <div class="mt-4 text-white">
+
+              <p>A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East through our Marikina campus.</p>
+
+            </div>
+
+            <ul class="social-links d-flex flex-wrap list-unstyled m-0 mt-5">
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#facebook"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#twitter"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#linkedin"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#instagram"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#youtube"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
+
+          <div class="footer-menu">
+
+            <h5 class="text-white widget-title pb-2 fw-semibold">Quick Links</h5>
+
+            <ul class="menu-list d-flex flex-column list-unstyled">
+
+              <li class="pb-2 text-white">
+
+                <a href="home.php" class="fw-light">Home</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#facilities" class="fw-light">Facilities</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#events" class="fw-light">Events</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="login.php" class="fw-light">Login</a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-2 col-md-6 col-sm-6  pb-3">
+
+          <div class="footer-menu">
+
+            <h5 class="text-white widget-title pb-2 fw-semibold">Programs</h5>
+
+            <ul class="menu-list d-flex flex-column list-unstyled">
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Information Technology</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Business Administration</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Multi-media Arts</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Courses</a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
+
+          <div class="footer-menu">
+
+            <h6 class="text-white widget-title pb-2 fw-semibold">Contact</h6>
+
+            <ul class="menu-list d-flex flex-column list-unstyled">
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Marikina Campus</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Admission</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Contact Us</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Visit Us</a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <hr class="text-white">
+
+    <div class="container">
+
+      <div class="footer-bottom d-md-flex justify-content-between py-4">
+
+        <p class="text-white mb-0">© 2025 FEU Roosevelt Marikina - All rights reserved</p>
+
+      </div>
+
+    </div>
+
+  </footer>
+
+
+
+  <!-- Video Popup -->
+
+  <div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel"
+
+    aria-hidden="true">
+
+    <div class="modal-dialog" role="document">
+
+      <div class="modal-content">
+
+        <div class="modal-body">
+
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close">
+
+            <svg class="bi" width="40" height="40">
+
+              <use xlink:href="#close-sharp"></use>
+
+            </svg>
+
+          </button>
+
+          <div class="ratio ratio-16x9">
+
+            <iframe class="embed-responsive-item" src="" id="video" allowscriptaccess="always"
+
+              allow="autoplay"></iframe>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+
+
+  <script src="js/jquery-1.11.0.min.js"></script>
+
+  <script type="text/javascript" src="js/bootstrap.bundle.min.js"></script>
+
+  <script type="text/javascript" src="js/plugins.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/swiper/swiper-bundle.min.js"></script>
+
+  <script type="text/javascript" src="js/script.js"></script>
+
+  <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+
+
+
+  <style>
+
+    .feu-text-green { color: #006747; }
+
+    .campus-card { transition: transform 0.3s ease; }
+
+    .campus-card:hover { transform: translateY(-5px); }
+
+  </style>
+
+
+
+</body>
+
+</html>
+
+
+
+
+
+
+
+  <section id="facilities" class="position-relative padding-medium">
+
+    <div class="container facility-block z-1">
+
+      <div class="text-start p-5" style="background: #FBB911;">
+
+        <h2 class="display-5 fw-semibold">Our Facilities</h2>
+
+        <p>Immerse yourself in a conducive learning environment with our top-notch facilities. State-of-the-art
+
+          laboratories, extensive libraries, and modern classrooms create a setting where curiosity and exploration
+
+          flourish.</p>
+
+      </div>
+
+    </div>
+
+    <div class="container-fluid">
+
+      <div class="row g-3 mt-3 mt-lg-0">
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility1.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">TLE Lab</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A hands-on learning space equipped with tools and facilities for developing technical, livelihood, and practical skills.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility2.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">Science Lab</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A well-equipped laboratory designed for conducting experiments and fostering scientific inquiry and discovery.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility3.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">Library</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A resource center that provides books, references, and digital materials to support research, study, and learning.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-md-6 text-center">
+
+          <div class="product-item position-relative bg-black overflow-hidden">
+
+            <img src="images/facility4.png" class="post-image img-fluid"  alt="img">
+
+            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
+
+              <h3 class="mb-2 display-6 text-white">Computer Lab</h3>
+
+              <p class="product-paragraph d-none d-lg-block m-0 text-white">A technology-driven workspace with computers and software for digital learning, programming, and research activities.</p>
+
+              <a href="#">
+
+                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+
+              </a>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+
+<section id="events">
+
+  <div class="container my-5">
+
+    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
+
+    <div class="row g-4 justify-content-center">
+
+      <?php
+
+        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
+
+                FROM event 
+
+                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
+
+                ORDER BY COALESCE(date, date_from) ASC 
+
+                LIMIT 9";
+
+        $result = $conn->query($sql);
+
+
+
+        if ($result && $result->num_rows > 0):
+
+          while($row = $result->fetch_assoc()):
+
+            // Handle date
+
+            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
+
+              $eventDate = date("M d, Y", strtotime($row['date']));
+
+              $dateForBadge = $row['date'];
+
+            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
+
+              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
+
+              $dateForBadge = $row['date_from'];
+
+            } else {
+
+              $eventDate = "Date to be announced";
+
+              $dateForBadge = null;
+
+            }
+
+
+
+            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
+
+
+
+            // Normalize image path for portability (local/Hostinger)
+
+            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
+
+            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
+
+      ?>
+
+        <div class="col-lg-4 col-md-6 col-sm-12">
+
+          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
+
+            <div class="position-relative">
+
+              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
+
+                <img src="<?= htmlspecialchars($eventImage) ?>" 
+
+                     class="card-img-top img-fluid" 
+
+                     style="height: 220px; object-fit: cover;" 
+
+                     alt="Event Image">
+
+              <?php else: ?>
+
+                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
+
+                  <span>No image available</span>
+
+                </div>
+
+              <?php endif; ?>
+
+
+
+              <!-- Date Badge -->
+
+              <div class="position-absolute top-0 end-0 m-2">
+
+                <?php if ($dateForBadge): ?>
+
+                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
+
+                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
+
+                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
+
+                  </div>
+
+                <?php else: ?>
+
+                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
+
+                    <small>TBA</small>
+
+                  </div>
+
+                <?php endif; ?>
+
+              </div>
+
+            </div>
+
+
+
+            <div class="card-body p-4">
+
+              <small class="text-muted d-block mb-1">
+
+                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
+
+              </small>
+
+              <h5 class="card-title text-dark fw-bold mb-2">
+
+                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
+
+                  <?= htmlspecialchars($row['name']) ?>
+
+                </a>
+
+              </h5>
+
+              <?php if (!empty($row['description'])): ?>
+
+                <p class="card-text text-muted small mb-0" 
+
+                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
+
+                  <?= htmlspecialchars($row['description']) ?>
+
+                </p>
+
+              <?php endif; ?>
+
+              <div class="mt-3 d-flex justify-content-end">
+
+                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
+
+              </div>
+
+            </div>
+
+
+
+          </div>
+
+        </div>
+
+      <?php
+
+          endwhile;
+
+        else:
+
+      ?>
+
+        <div class="col-12 text-center py-5">
+
+          <h4 class="text-muted">No upcoming events at this time.</h4>
+
+          <p class="text-muted">Please check back soon for exciting updates!</p>
+
+        </div>
+
+      <?php endif; ?>
+
+    </div>
+
+  </div>
+
+</section>
+
+
+
+<!-- Optional Hover Effect -->
+
+<style>
+
+  .hover-shadow:hover {
+
+    transform: translateY(-5px);
+
+    transition: 0.3s ease-in-out;
+
+    box-shadow: 0 8px 20px rgba(0,0,0,0.15) !important;
+
+  }
+
+</style>
+
+
+
+
+
+
+
+  <footer id="footer" class="bg-primary">
+
+    <div class="container padding-medium pb-5">
+
+      <div class="row flex-wrap justify-content-between">
+
+        <div class="col-lg-6 col-md-6 col-sm-6 pb-3 mb-4">
+
+          <div class="footer-menu">
+
+            <a class="navbar-brand" href="home.php">
+
+              <img src="images/footer-logo.png" class="logo img-fluid">
+
+            </a>
+
+            <div class="mt-4 text-white">
+
+              <p>A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East through our Marikina campus.</p>
+
+            </div>
+
+            <ul class="social-links d-flex flex-wrap list-unstyled m-0 mt-5">
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#facebook"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#twitter"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#linkedin"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#instagram"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+              <li class="social me-3">
+
+                <a href="#">
+
+                  <svg class="text-white me-1" width="26" height="26">
+
+                    <use xlink:href="#youtube"></use>
+
+                  </svg>
+
+                </a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
+
+          <div class="footer-menu">
+
+            <h5 class="text-white widget-title pb-2 fw-semibold">Quick Links</h5>
+
+            <ul class="menu-list d-flex flex-column list-unstyled">
+
+              <li class="pb-2 text-white">
+
+                <a href="home.php" class="fw-light">Home</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#facilities" class="fw-light">Facilities</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#events" class="fw-light">Events</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="login.php" class="fw-light">Login</a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-2 col-md-6 col-sm-6  pb-3">
+
+          <div class="footer-menu">
+
+            <h5 class="text-white widget-title pb-2 fw-semibold">Programs</h5>
+
+            <ul class="menu-list d-flex flex-column list-unstyled">
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Information Technology</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Business Administration</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Multi-media Arts</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Courses</a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
+
+          <div class="footer-menu">
+
+            <h6 class="text-white widget-title pb-2 fw-semibold">Contact</h6>
+
+            <ul class="menu-list d-flex flex-column list-unstyled">
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Marikina Campus</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Admission</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Contact Us</a>
+
+              </li>
+
+              <li class="pb-2 text-white">
+
+                <a href="#" class="fw-light">Visit Us</a>
+
+              </li>
+
+            </ul>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <hr class="text-white">
+
+    <div class="container">
+
+      <div class="footer-bottom d-md-flex justify-content-between py-4">
+
+        <p class="text-white mb-0">© 2025 FEU Roosevelt Marikina - All rights reserved</p>
+
+      </div>
+
+    </div>
+
+  </footer>
+
+
+
+  <!-- Video Popup -->
+
+  <div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel"
+
+    aria-hidden="true">
+
+    <div class="modal-dialog" role="document">
+
+      <div class="modal-content">
+
+        <div class="modal-body">
+
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close">
+
+            <svg class="bi" width="40" height="40">
+
+              <use xlink:href="#close-sharp"></use>
+
+            </svg>
+
+          </button>
+
+          <div class="ratio ratio-16x9">
+
+            <iframe class="embed-responsive-item" src="" id="video" allowscriptaccess="always"
+
+              allow="autoplay"></iframe>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+
+
+  <script src="js/jquery-1.11.0.min.js"></script>
+
+  <script type="text/javascript" src="js/bootstrap.bundle.min.js"></script>
+
+  <script type="text/javascript" src="js/plugins.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/swiper/swiper-bundle.min.js"></script>
+
+  <script type="text/javascript" src="js/script.js"></script>
+
+  <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+
+
+
+  <style>
+
+    .feu-text-green { color: #006747; }
+
+    .campus-card { transition: transform 0.3s ease; }
+
+    .campus-card:hover { transform: translateY(-5px); }
+
+  </style>
+
+
+
+</body>
+
 </html>
