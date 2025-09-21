@@ -13,13 +13,12 @@ define('OTP_EXPIRY', 300); // 5 minutes in seconds
 define('OTP_SECRET', 'FEU_EFMS_2025_Xk9mN3pQ7rT2vB5zL8wY6aF4jH1sD0gE'); // Secure key
 
 // Email configuration - UPDATED FOR HOSTINGER
-define('SMTP_HOST', 'smtp.hostinger.com');
-define('SMTP_USERNAME', 'feuroosevelt.efms@feurconnect.org'); // Your Hostinger email
-define('SMTP_PASSWORD', 'b77vq?zXP5l&'); // Your Hostinger email password
-define('SMTP_PORT', 587); // Hostinger uses 587 for TLS
-define('SMTP_FROM_EMAIL', 'feuroosevelt.efms@feurconnect.org'); // From address
+define('SMTP_HOST', 'smtp.gmail.com');
+define('SMTP_USERNAME', 'feuroosevelt.efms@gmail.com');
+define('SMTP_PASSWORD', 'ygfx ivxq xylm oxyp'); // App password
+define('SMTP_PORT', 587);
+define('SMTP_FROM_EMAIL', 'feuroosevelt.efms@gmail.com');
 define('SMTP_FROM_NAME', 'FEU Roosevelt EFMS');
-
 /**
  * Generate a secure random OTP
  * @param int $length Length of OTP (default: 6)
