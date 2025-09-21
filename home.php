@@ -335,45 +335,45 @@ require_once __DIR__ . '/includes/path_helpers.php';
             <li class="location text-white text-capitalize d-flex align-items-center me-4" style="font-size: 15px;">
               <svg class="text-white me-1" width="18" height="18">
                 <use xlink:href="#location"></use>
-              </svg> Marikina City
+              </svg> 504 J.P. Rizal St. Malanday
             </li>
             <li class="phone text-white text-capitalize d-flex align-items-center me-4" style="font-size: 15px;">
               <svg class="text-white me-1" width="18" height="18">
                 <use xlink:href="#phone"></use>
-              </svg> 666 333 9999
+              </svg> +632 8941-4093 | 8941-3465
             </li>
           </ul>
           <ul class="social-links d-flex flex-wrap list-unstyled m-0">
             <li class="social me-3">
-              <a href="#">
+              <a href="https://www.facebook.com/FEURooseveltMar" target="_blank">
                 <svg class="text-white me-1" width="18" height="18">
                   <use xlink:href="#facebook"></use>
                 </svg>
               </a>
             </li>
             <li class="social me-3">
-              <a href="#">
+              <a href="https://x.com/FEURooseveltMar" target="_blank">
                 <svg class="text-white me-1" width="18" height="18">
                   <use xlink:href="#twitter"></use>
                 </svg>
               </a>
             </li>
             <li class="social me-3">
-              <a href="#">
+              <a href="https://www.linkedin.com/school/feu-roosevelt-marikina/" target="_blank">
                 <svg class="text-white me-1" width="18" height="18">
                   <use xlink:href="#linkedin"></use>
                 </svg>
               </a>
             </li>
             <li class="social me-3">
-              <a href="#">
+              <a href="https://www.instagram.com/feurooseveltmar/" target="_blank">
                 <svg class="text-white me-1" width="18" height="18">
                   <use xlink:href="#instagram"></use>
                 </svg>
               </a>
             </li>
             <li class="social me-3">
-              <a href="#">
+              <a href="https://www.youtube.com/@FEURoosevelt" target="_blank">
                 <svg class="text-white me-1" width="18" height="18">
                   <use xlink:href="#youtube"></use>
                 </svg>
@@ -439,18 +439,30 @@ require_once __DIR__ . '/includes/path_helpers.php';
   <section id="features" class="z-1">
     <div class="container">
       <h2 class="display-5 d-block d-lg-none text-center fw-semibold">Our Features</h2>
-      <div class="row g-lg-0 mt-5 mt-lg-0">
-        <div class="col-md-4 text-center">
-          <img src="images/feature1.jpg" class="img-fluid" alt="img">
-          <a href="#"><p class="text-white py-3 m-0 bg-primary">Career-Oriented Curriculum</p></a>
+      <div class="row g-3 mt-5 mt-lg-0">
+        <div class="col-md-4">
+          <div class="slider-image-container">
+            <img src="images/feature1.jpg" class="img-fluid" alt="Career-Oriented Curriculum">
+            <div class="slider-overlay">
+              <h6 class="text-white">Career-Oriented Curriculum</h6>
+            </div>
+          </div>
         </div>
-        <div class="col-md-4 text-center">
-          <img src="images/feature2.jpg" class="img-fluid" alt="img">
-          <a href="#"><p class="text-white py-3 m-0 bg-tertiary">Skills for Professional Success</p></a>
+        <div class="col-md-4">
+          <div class="slider-image-container">
+            <img src="images/feature2.jpg" class="img-fluid" alt="Skills for Professional Success">
+            <div class="slider-overlay">
+              <h6 class="text-white">Skills for Professional Success</h6>
+            </div>
+          </div>
         </div>
-        <div class="col-md-4 text-center">
-          <img src="images/feature3.jpg" class="img-fluid" alt="img">
-          <a href="#"><p class="text-white py-3 m-0 bg-secondary">Supportive Environment</p></a>
+        <div class="col-md-4">
+          <div class="slider-image-container">
+            <img src="images/feature3.jpg" class="img-fluid" alt="Supportive Environment">
+            <div class="slider-overlay">
+              <h6 class="text-white">Supportive Environment</h6>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -500,21 +512,131 @@ require_once __DIR__ . '/includes/path_helpers.php';
       </div>
     </div>
 
+    <!-- School Pictures Slider -->
+    <section id="school-slider" class="py-5 bg-light">
+      <div class="container">
+        <h2 class="display-5 text-center fw-semibold mb-5"></h2>
+        <div class="swiper school-pictures-slider">
+          <div class="swiper-wrapper">
+            <!-- Slide 1 -->
+            <div class="swiper-slide">
+              <div class="row g-3">
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/feature1.jpg" class="img-fluid" alt="Official Signing">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Official Signing</h6>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/feature2.jpg" class="img-fluid" alt="Student Activities">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Student Activities</h6>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/feature3.jpg" class="img-fluid" alt="Stage Event">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Stage Event</h6>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- Slide 2 -->
+            <div class="swiper-slide">
+              <div class="row g-3">
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/course1.jpg" class="img-fluid" alt="Flags Event">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Flags Event</h6>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/course2.jpg" class="img-fluid" alt="Indoor Gathering">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Indoor Gathering</h6>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/course3.jpg" class="img-fluid" alt="Zoobic Safari">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Zoobic Safari</h6>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- Slide 3 -->
+            <div class="swiper-slide">
+              <div class="row g-3">
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/feature1.jpg" class="img-fluid" alt="Academic Excellence">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Academic Excellence</h6>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/feature2.jpg" class="img-fluid" alt="Technology Programs">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Technology Programs</h6>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-4">
+                  <div class="slider-image-container">
+                    <img src="images/feature3.jpg" class="img-fluid" alt="Business Education">
+                    <div class="slider-overlay">
+                      <h6 class="text-white">Business Education</h6>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="courses" class="z-1">
       <div class="container">
         <h2 class="display-5 text-center fw-semibold">Our Courses</h2>
-        <div class="row g-lg-0 mt-4">
-          <div class="col-md-4 text-center">
-            <img src="images/course1.jpg" class="img-fluid" alt="img">
-            <a href="#"><p class="text-white py-3 m-0 bg-primary">Information Technology</p></a>
+        <div class="row g-3 mt-4">
+          <div class="col-md-4">
+            <div class="slider-image-container">
+              <img src="images/course1.jpg" class="img-fluid" alt="Information Technology">
+              <div class="slider-overlay">
+                <h6 class="text-white">Information Technology</h6>
+              </div>
+            </div>
           </div>
-          <div class="col-md-4 text-center">
-            <img src="images/course2.jpg" class="img-fluid" alt="img">
-            <a href="#"><p class="text-white py-3 m-0 bg-tertiary">Business Administration</p></a>
+          <div class="col-md-4">
+            <div class="slider-image-container">
+              <img src="images/course2.jpg" class="img-fluid" alt="Business Administration">
+              <div class="slider-overlay">
+                <h6 class="text-white">Business Administration</h6>
+              </div>
+            </div>
           </div>
-          <div class="col-md-4 text-center">
-            <img src="images/course3.jpg" class="img-fluid" alt="img">
-            <a href="#"><p class="text-white py-3 m-0 bg-secondary">Multi-media Arts</p></a>
+          <div class="col-md-4">
+            <div class="slider-image-container">
+              <img src="images/course3.jpg" class="img-fluid" alt="Multi-media Arts">
+              <div class="slider-overlay">
+                <h6 class="text-white">Multi-media Arts</h6>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -525,8 +647,8 @@ require_once __DIR__ . '/includes/path_helpers.php';
 
   <section id="facilities" class="position-relative padding-medium">
     <div class="container facility-block z-1">
-      <div class="text-start p-5" style="background: #FBB911;">
-        <h2 class="display-5 fw-semibold">Our Facilities</h2>
+      <div class="text-start p-5" style="background: #0b8449;">
+        <h2 class="display-5 fw-semibold" style="color: #212529;">Our Facilities</h2>
         <p>Immerse yourself in a conducive learning environment with our top-notch facilities. State-of-the-art
           laboratories, extensive libraries, and modern classrooms create a setting where curiosity and exploration
           flourish.</p>
@@ -535,49 +657,49 @@ require_once __DIR__ . '/includes/path_helpers.php';
     <div class="container-fluid">
       <div class="row g-3 mt-3 mt-lg-0">
         <div class="col-md-6 text-center">
-          <div class="product-item position-relative bg-black overflow-hidden">
+          <div class="product-item position-relative overflow-hidden" style="background-color: #111111;">
             <img src="images/facility1.png" class="post-image img-fluid"  alt="img">
             <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
               <h3 class="mb-2 display-6 text-white">TLE Lab</h3>
               <p class="product-paragraph d-none d-lg-block m-0 text-white">A hands-on learning space equipped with tools and facilities for developing technical, livelihood, and practical skills.</p>
               <a href="#">
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+                <p class="text-decoration-underline text-white m-0 mt-2"></p>
               </a>
             </div>
           </div>
         </div>
         <div class="col-md-6 text-center">
-          <div class="product-item position-relative bg-black overflow-hidden">
+          <div class="product-item position-relative overflow-hidden" style="background-color: #111111;">
             <img src="images/facility2.png" class="post-image img-fluid"  alt="img">
             <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
               <h3 class="mb-2 display-6 text-white">Science Lab</h3>
               <p class="product-paragraph d-none d-lg-block m-0 text-white">A well-equipped laboratory designed for conducting experiments and fostering scientific inquiry and discovery.</p>
               <a href="#">
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+                <p class="text-decoration-underline text-white m-0 mt-2"></p>
               </a>
             </div>
           </div>
         </div>
         <div class="col-md-6 text-center">
-          <div class="product-item position-relative bg-black overflow-hidden">
+          <div class="product-item position-relative overflow-hidden" style="background-color: #111111;">
             <img src="images/facility3.png" class="post-image img-fluid"  alt="img">
             <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
               <h3 class="mb-2 display-6 text-white">Library</h3>
               <p class="product-paragraph d-none d-lg-block m-0 text-white">A resource center that provides books, references, and digital materials to support research, study, and learning.</p>
               <a href="#">
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+                <p class="text-decoration-underline text-white m-0 mt-2"></p>
               </a>
             </div>
           </div>
         </div>
         <div class="col-md-6 text-center">
-          <div class="product-item position-relative bg-black overflow-hidden">
+          <div class="product-item position-relative overflow-hidden" style="background-color: #111111;">
             <img src="images/facility4.png" class="post-image img-fluid"  alt="img">
             <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
               <h3 class="mb-2 display-6 text-white">Computer Lab</h3>
               <p class="product-paragraph d-none d-lg-block m-0 text-white">A technology-driven workspace with computers and software for digital learning, programming, and research activities.</p>
               <a href="#">
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
+                <p class="text-decoration-underline text-white m-0 mt-2"></p>
               </a>
             </div>
           </div>
@@ -586,7 +708,8 @@ require_once __DIR__ . '/includes/path_helpers.php';
     </div>
   </section>
 
-<section id="events">
+<section id="events" class="bg-background position-relative"
+>
   <div class="container my-5">
     <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
     <div class="row g-4 justify-content-center">
@@ -693,7 +816,7 @@ require_once __DIR__ . '/includes/path_helpers.php';
 
 
 
-  <footer id="footer" class="bg-primary">
+  <footer id="footer" class="bg-footer position-relative">
     <div class="container padding-medium pb-5">
       <div class="row flex-wrap justify-content-between">
         <div class="col-lg-6 col-md-6 col-sm-6 pb-3 mb-4">
@@ -706,35 +829,35 @@ require_once __DIR__ . '/includes/path_helpers.php';
             </div>
             <ul class="social-links d-flex flex-wrap list-unstyled m-0 mt-5">
               <li class="social me-3">
-                <a href="#">
+                <a href="https://www.facebook.com/FEURooseveltMar" target="_blank">
                   <svg class="text-white me-1" width="26" height="26">
                     <use xlink:href="#facebook"></use>
                   </svg>
                 </a>
               </li>
               <li class="social me-3">
-                <a href="#">
+                <a href="https://x.com/FEURooseveltMar" target="_blank">
                   <svg class="text-white me-1" width="26" height="26">
                     <use xlink:href="#twitter"></use>
                   </svg>
                 </a>
               </li>
               <li class="social me-3">
-                <a href="#">
+                <a href="https://www.linkedin.com/school/feu-roosevelt-marikina/" target="_blank">
                   <svg class="text-white me-1" width="26" height="26">
                     <use xlink:href="#linkedin"></use>
                   </svg>
                 </a>
               </li>
               <li class="social me-3">
-                <a href="#">
+                <a href="https://www.instagram.com/feurooseveltmar/" target="_blank">
                   <svg class="text-white me-1" width="26" height="26">
                     <use xlink:href="#instagram"></use>
                   </svg>
                 </a>
               </li>
               <li class="social me-3">
-                <a href="#">
+                <a href="https://www.youtube.com/@FEURoosevelt" target="_blank">
                   <svg class="text-white me-1" width="26" height="26">
                     <use xlink:href="#youtube"></use>
                   </svg>
@@ -767,16 +890,16 @@ require_once __DIR__ . '/includes/path_helpers.php';
             <h5 class="text-white widget-title pb-2 fw-semibold">Programs</h5>
             <ul class="menu-list d-flex flex-column list-unstyled">
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Information Technology</a>
+                <a href="#courses" class="fw-light">Information Technology</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Business Administration</a>
+                <a href="#courses" class="fw-light">Business Administration</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Multi-media Arts</a>
+                <a href="#courses" class="fw-light">Multi-media Arts</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Courses</a>
+                <a href="#courses" class="fw-light">Courses</a>
               </li>
             </ul>
           </div>
@@ -786,16 +909,16 @@ require_once __DIR__ . '/includes/path_helpers.php';
             <h6 class="text-white widget-title pb-2 fw-semibold">Contact</h6>
             <ul class="menu-list d-flex flex-column list-unstyled">
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Marikina Campus</a>
+                <a href="#campus" class="fw-light">Marikina Campus</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Admission</a>
+                <a href="#admission" class="fw-light">Admission</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Contact Us</a>
+                <a href="#contact" class="fw-light">Contact Us</a>
               </li>
               <li class="pb-2 text-white">
-                <a href="#" class="fw-light">Visit Us</a>
+                <a href="#visit" class="fw-light">Visit Us</a>
               </li>
             </ul>
           </div>
@@ -836,6 +959,7 @@ require_once __DIR__ . '/includes/path_helpers.php';
   <script src="https://cdn.jsdelivr.net/npm/swiper/swiper-bundle.min.js"></script>
   <script type="text/javascript" src="js/script.js"></script>
   <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+
 
   <style>
     .feu-text-green { color: #006747; }
@@ -1145,1302 +1269,4 @@ require_once __DIR__ . '/includes/path_helpers.php';
   </style>
 
 </body>
-</html>
-
-
-
-
-
-  <section id="facilities" class="position-relative padding-medium">
-
-    <div class="container facility-block z-1">
-
-      <div class="text-start p-5" style="background: #FBB911;">
-
-        <h2 class="display-5 fw-semibold">Our Facilities</h2>
-
-        <p>Immerse yourself in a conducive learning environment with our top-notch facilities. State-of-the-art
-
-          laboratories, extensive libraries, and modern classrooms create a setting where curiosity and exploration
-
-          flourish.</p>
-
-      </div>
-
-    </div>
-
-    <div class="container-fluid">
-
-      <div class="row g-3 mt-3 mt-lg-0">
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility1.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">TLE Lab</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A hands-on learning space equipped with tools and facilities for developing technical, livelihood, and practical skills.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility2.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">Science Lab</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A well-equipped laboratory designed for conducting experiments and fostering scientific inquiry and discovery.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility3.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">Library</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A resource center that provides books, references, and digital materials to support research, study, and learning.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility4.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">Computer Lab</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A technology-driven workspace with computers and software for digital learning, programming, and research activities.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-  </section>
-
-
-
-<section id="events">
-
-  <div class="container my-5">
-
-    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
-
-    <div class="row g-4 justify-content-center">
-
-      <?php
-
-        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
-
-                FROM event 
-
-                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
-
-                ORDER BY COALESCE(date, date_from) ASC 
-
-                LIMIT 9";
-
-        $result = $conn->query($sql);
-
-
-
-        if ($result && $result->num_rows > 0):
-
-          while($row = $result->fetch_assoc()):
-
-            // Handle date
-
-            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
-
-              $eventDate = date("M d, Y", strtotime($row['date']));
-
-              $dateForBadge = $row['date'];
-
-            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
-
-              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
-
-              $dateForBadge = $row['date_from'];
-
-            } else {
-
-              $eventDate = "Date to be announced";
-
-              $dateForBadge = null;
-
-            }
-
-
-
-            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
-
-
-
-            // Normalize image path for portability (local/Hostinger)
-
-            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
-
-            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
-
-      ?>
-
-        <div class="col-lg-4 col-md-6 col-sm-12">
-
-          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
-
-            <div class="position-relative">
-
-              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
-
-                <img src="<?= htmlspecialchars($eventImage) ?>" 
-
-                     class="card-img-top img-fluid" 
-
-                     style="height: 220px; object-fit: cover;" 
-
-                     alt="Event Image">
-
-              <?php else: ?>
-
-                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
-
-                  <span>No image available</span>
-
-                </div>
-
-              <?php endif; ?>
-
-
-
-              <!-- Date Badge -->
-
-              <div class="position-absolute top-0 end-0 m-2">
-
-                <?php if ($dateForBadge): ?>
-
-                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
-
-                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
-
-                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
-
-                  </div>
-
-                <?php else: ?>
-
-                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
-
-                    <small>TBA</small>
-
-                  </div>
-
-                <?php endif; ?>
-
-              </div>
-
-            </div>
-
-
-
-            <div class="card-body p-4">
-
-              <small class="text-muted d-block mb-1">
-
-                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
-
-              </small>
-
-              <h5 class="card-title text-dark fw-bold mb-2">
-
-                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
-
-                  <?= htmlspecialchars($row['name']) ?>
-
-                </a>
-
-              </h5>
-
-              <?php if (!empty($row['description'])): ?>
-
-                <p class="card-text text-muted small mb-0" 
-
-                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
-
-                  <?= htmlspecialchars($row['description']) ?>
-
-                </p>
-
-              <?php endif; ?>
-
-              <div class="mt-3 d-flex justify-content-end">
-
-                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
-
-              </div>
-
-            </div>
-
-
-
-          </div>
-
-        </div>
-
-      <?php
-
-          endwhile;
-
-        else:
-
-      ?>
-
-        <div class="col-12 text-center py-5">
-
-          <h4 class="text-muted">No upcoming events at this time.</h4>
-
-          <p class="text-muted">Please check back soon for exciting updates!</p>
-
-        </div>
-
-      <?php endif; ?>
-
-    </div>
-
-  </div>
-
-</section>
-
-
-
-<!-- Optional Hover Effect -->
-
-<style>
-
-  .hover-shadow:hover {
-
-    transform: translateY(-5px);
-
-    transition: 0.3s ease-in-out;
-
-    box-shadow: 0 8px 20px rgba(0,0,0,0.15) !important;
-
-  }
-
-</style>
-
-
-
-
-
-
-
-  <footer id="footer" class="bg-primary">
-
-    <div class="container padding-medium pb-5">
-
-      <div class="row flex-wrap justify-content-between">
-
-        <div class="col-lg-6 col-md-6 col-sm-6 pb-3 mb-4">
-
-          <div class="footer-menu">
-
-            <a class="navbar-brand" href="home.php">
-
-              <img src="images/footer-logo.png" class="logo img-fluid">
-
-            </a>
-
-            <div class="mt-4 text-white">
-
-              <p>A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East through our Marikina campus.</p>
-
-            </div>
-
-            <ul class="social-links d-flex flex-wrap list-unstyled m-0 mt-5">
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#facebook"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#twitter"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#linkedin"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#instagram"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#youtube"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
-
-          <div class="footer-menu">
-
-            <h5 class="text-white widget-title pb-2 fw-semibold">Quick Links</h5>
-
-            <ul class="menu-list d-flex flex-column list-unstyled">
-
-              <li class="pb-2 text-white">
-
-                <a href="home.php" class="fw-light">Home</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#facilities" class="fw-light">Facilities</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#events" class="fw-light">Events</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="login.php" class="fw-light">Login</a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-        <div class="col-lg-2 col-md-6 col-sm-6  pb-3">
-
-          <div class="footer-menu">
-
-            <h5 class="text-white widget-title pb-2 fw-semibold">Programs</h5>
-
-            <ul class="menu-list d-flex flex-column list-unstyled">
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Information Technology</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Business Administration</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Multi-media Arts</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Courses</a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
-
-          <div class="footer-menu">
-
-            <h6 class="text-white widget-title pb-2 fw-semibold">Contact</h6>
-
-            <ul class="menu-list d-flex flex-column list-unstyled">
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Marikina Campus</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Admission</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Contact Us</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Visit Us</a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-    <hr class="text-white">
-
-    <div class="container">
-
-      <div class="footer-bottom d-md-flex justify-content-between py-4">
-
-        <p class="text-white mb-0">© 2025 FEU Roosevelt Marikina - All rights reserved</p>
-
-      </div>
-
-    </div>
-
-  </footer>
-
-
-
-  <!-- Video Popup -->
-
-  <div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel"
-
-    aria-hidden="true">
-
-    <div class="modal-dialog" role="document">
-
-      <div class="modal-content">
-
-        <div class="modal-body">
-
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close">
-
-            <svg class="bi" width="40" height="40">
-
-              <use xlink:href="#close-sharp"></use>
-
-            </svg>
-
-          </button>
-
-          <div class="ratio ratio-16x9">
-
-            <iframe class="embed-responsive-item" src="" id="video" allowscriptaccess="always"
-
-              allow="autoplay"></iframe>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-  </div>
-
-
-
-  <script src="js/jquery-1.11.0.min.js"></script>
-
-  <script type="text/javascript" src="js/bootstrap.bundle.min.js"></script>
-
-  <script type="text/javascript" src="js/plugins.js"></script>
-
-  <script src="https://cdn.jsdelivr.net/npm/swiper/swiper-bundle.min.js"></script>
-
-  <script type="text/javascript" src="js/script.js"></script>
-
-  <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-
-
-
-  <style>
-
-    .feu-text-green { color: #006747; }
-
-    .campus-card { transition: transform 0.3s ease; }
-
-    .campus-card:hover { transform: translateY(-5px); }
-
-  </style>
-
-
-
-</body>
-
-</html>
-
-
-
-
-
-
-
-  <section id="facilities" class="position-relative padding-medium">
-
-    <div class="container facility-block z-1">
-
-      <div class="text-start p-5" style="background: #FBB911;">
-
-        <h2 class="display-5 fw-semibold">Our Facilities</h2>
-
-        <p>Immerse yourself in a conducive learning environment with our top-notch facilities. State-of-the-art
-
-          laboratories, extensive libraries, and modern classrooms create a setting where curiosity and exploration
-
-          flourish.</p>
-
-      </div>
-
-    </div>
-
-    <div class="container-fluid">
-
-      <div class="row g-3 mt-3 mt-lg-0">
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility1.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">TLE Lab</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A hands-on learning space equipped with tools and facilities for developing technical, livelihood, and practical skills.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility2.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">Science Lab</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A well-equipped laboratory designed for conducting experiments and fostering scientific inquiry and discovery.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility3.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">Library</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A resource center that provides books, references, and digital materials to support research, study, and learning.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <div class="col-md-6 text-center">
-
-          <div class="product-item position-relative bg-black overflow-hidden">
-
-            <img src="images/facility4.png" class="post-image img-fluid"  alt="img">
-
-            <div class="product-description position-absolute top-50 start-50 translate-middle p-3">
-
-              <h3 class="mb-2 display-6 text-white">Computer Lab</h3>
-
-              <p class="product-paragraph d-none d-lg-block m-0 text-white">A technology-driven workspace with computers and software for digital learning, programming, and research activities.</p>
-
-              <a href="#">
-
-                <p class="text-decoration-underline text-white m-0 mt-2">More info</p>
-
-              </a>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-  </section>
-
-
-
-<section id="events">
-
-  <div class="container my-5">
-
-    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
-
-    <div class="row g-4 justify-content-center">
-
-      <?php
-
-        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
-
-                FROM event 
-
-                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
-
-                ORDER BY COALESCE(date, date_from) ASC 
-
-                LIMIT 9";
-
-        $result = $conn->query($sql);
-
-
-
-        if ($result && $result->num_rows > 0):
-
-          while($row = $result->fetch_assoc()):
-
-            // Handle date
-
-            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
-
-              $eventDate = date("M d, Y", strtotime($row['date']));
-
-              $dateForBadge = $row['date'];
-
-            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
-
-              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
-
-              $dateForBadge = $row['date_from'];
-
-            } else {
-
-              $eventDate = "Date to be announced";
-
-              $dateForBadge = null;
-
-            }
-
-
-
-            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
-
-
-
-            // Normalize image path for portability (local/Hostinger)
-
-            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
-
-            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
-
-      ?>
-
-        <div class="col-lg-4 col-md-6 col-sm-12">
-
-          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
-
-            <div class="position-relative">
-
-              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
-
-                <img src="<?= htmlspecialchars($eventImage) ?>" 
-
-                     class="card-img-top img-fluid" 
-
-                     style="height: 220px; object-fit: cover;" 
-
-                     alt="Event Image">
-
-              <?php else: ?>
-
-                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
-
-                  <span>No image available</span>
-
-                </div>
-
-              <?php endif; ?>
-
-
-
-              <!-- Date Badge -->
-
-              <div class="position-absolute top-0 end-0 m-2">
-
-                <?php if ($dateForBadge): ?>
-
-                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
-
-                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
-
-                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
-
-                  </div>
-
-                <?php else: ?>
-
-                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
-
-                    <small>TBA</small>
-
-                  </div>
-
-                <?php endif; ?>
-
-              </div>
-
-            </div>
-
-
-
-            <div class="card-body p-4">
-
-              <small class="text-muted d-block mb-1">
-
-                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
-
-              </small>
-
-              <h5 class="card-title text-dark fw-bold mb-2">
-
-                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
-
-                  <?= htmlspecialchars($row['name']) ?>
-
-                </a>
-
-              </h5>
-
-              <?php if (!empty($row['description'])): ?>
-
-                <p class="card-text text-muted small mb-0" 
-
-                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
-
-                  <?= htmlspecialchars($row['description']) ?>
-
-                </p>
-
-              <?php endif; ?>
-
-              <div class="mt-3 d-flex justify-content-end">
-
-                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
-
-              </div>
-
-            </div>
-
-
-
-          </div>
-
-        </div>
-
-      <?php
-
-          endwhile;
-
-        else:
-
-      ?>
-
-        <div class="col-12 text-center py-5">
-
-          <h4 class="text-muted">No upcoming events at this time.</h4>
-
-          <p class="text-muted">Please check back soon for exciting updates!</p>
-
-        </div>
-
-      <?php endif; ?>
-
-    </div>
-
-  </div>
-
-</section>
-
-
-
-<!-- Optional Hover Effect -->
-
-<style>
-
-  .hover-shadow:hover {
-
-    transform: translateY(-5px);
-
-    transition: 0.3s ease-in-out;
-
-    box-shadow: 0 8px 20px rgba(0,0,0,0.15) !important;
-
-  }
-
-</style>
-
-
-
-
-
-
-
-  <footer id="footer" class="bg-primary">
-
-    <div class="container padding-medium pb-5">
-
-      <div class="row flex-wrap justify-content-between">
-
-        <div class="col-lg-6 col-md-6 col-sm-6 pb-3 mb-4">
-
-          <div class="footer-menu">
-
-            <a class="navbar-brand" href="home.php">
-
-              <img src="images/footer-logo.png" class="logo img-fluid">
-
-            </a>
-
-            <div class="mt-4 text-white">
-
-              <p>A member of the FEU Group of Schools, FEU Roosevelt brings Far Eastern University's quality education to Metro East through our Marikina campus.</p>
-
-            </div>
-
-            <ul class="social-links d-flex flex-wrap list-unstyled m-0 mt-5">
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#facebook"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#twitter"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#linkedin"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#instagram"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-              <li class="social me-3">
-
-                <a href="#">
-
-                  <svg class="text-white me-1" width="26" height="26">
-
-                    <use xlink:href="#youtube"></use>
-
-                  </svg>
-
-                </a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
-
-          <div class="footer-menu">
-
-            <h5 class="text-white widget-title pb-2 fw-semibold">Quick Links</h5>
-
-            <ul class="menu-list d-flex flex-column list-unstyled">
-
-              <li class="pb-2 text-white">
-
-                <a href="home.php" class="fw-light">Home</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#facilities" class="fw-light">Facilities</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#events" class="fw-light">Events</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="login.php" class="fw-light">Login</a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-        <div class="col-lg-2 col-md-6 col-sm-6  pb-3">
-
-          <div class="footer-menu">
-
-            <h5 class="text-white widget-title pb-2 fw-semibold">Programs</h5>
-
-            <ul class="menu-list d-flex flex-column list-unstyled">
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Information Technology</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Business Administration</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Multi-media Arts</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Courses</a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-        <div class="col-lg-2 col-md-6 col-sm-6 pb-3">
-
-          <div class="footer-menu">
-
-            <h6 class="text-white widget-title pb-2 fw-semibold">Contact</h6>
-
-            <ul class="menu-list d-flex flex-column list-unstyled">
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Marikina Campus</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Admission</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Contact Us</a>
-
-              </li>
-
-              <li class="pb-2 text-white">
-
-                <a href="#" class="fw-light">Visit Us</a>
-
-              </li>
-
-            </ul>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-    <hr class="text-white">
-
-    <div class="container">
-
-      <div class="footer-bottom d-md-flex justify-content-between py-4">
-
-        <p class="text-white mb-0">© 2025 FEU Roosevelt Marikina - All rights reserved</p>
-
-      </div>
-
-    </div>
-
-  </footer>
-
-
-
-  <!-- Video Popup -->
-
-  <div class="modal fade" id="myModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel"
-
-    aria-hidden="true">
-
-    <div class="modal-dialog" role="document">
-
-      <div class="modal-content">
-
-        <div class="modal-body">
-
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close">
-
-            <svg class="bi" width="40" height="40">
-
-              <use xlink:href="#close-sharp"></use>
-
-            </svg>
-
-          </button>
-
-          <div class="ratio ratio-16x9">
-
-            <iframe class="embed-responsive-item" src="" id="video" allowscriptaccess="always"
-
-              allow="autoplay"></iframe>
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
-
-  </div>
-
-
-
-  <script src="js/jquery-1.11.0.min.js"></script>
-
-  <script type="text/javascript" src="js/bootstrap.bundle.min.js"></script>
-
-  <script type="text/javascript" src="js/plugins.js"></script>
-
-  <script src="https://cdn.jsdelivr.net/npm/swiper/swiper-bundle.min.js"></script>
-
-  <script type="text/javascript" src="js/script.js"></script>
-
-  <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
-
-
-
-  <style>
-
-    .feu-text-green { color: #006747; }
-
-    .campus-card { transition: transform 0.3s ease; }
-
-    .campus-card:hover { transform: translateY(-5px); }
-
-  </style>
-
-
-
-</body>
-
 </html>

@@ -159,7 +159,11 @@ a:hover {
 }
 
 .bg-background {
-  background-color: var(--background-color) !important;
+  background-color: #fff3cd4f !important;
+}
+
+.bg-footer {
+  background-color: #111315 !important;
 }
 
 /*--------------------------------------------------------------
@@ -173,14 +177,14 @@ a:hover {
 }
 
 .padding-medium {
-  padding-top: 10em;
-  padding-bottom: 10em;
+  padding-top: 2em;
+  padding-bottom: 2em;
   color: #F0F8FF;
 }
 
 .padding-large {
-  padding-top: 12em;
-  padding-bottom: 12em;
+  padding-top: 18em;
+  padding-bottom: 18em;
 }
 
 /* - Section Margin
@@ -492,6 +496,28 @@ section#slider .main-slider-button-next.swiper-button-disabled,
     position: absolute;
 }
 
+#features .col-md-4 {
+    overflow: hidden;
+    transition: transform 0.3s ease-in-out;
+}
+
+#features .col-md-4 img {
+    transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border 0.3s ease-in-out;
+    width: 100%;
+    height: auto;
+}
+
+#features .col-md-4:hover {
+    transform: translateY(-5px);
+}
+
+#features .col-md-4:hover img {
+    transform: scale(1.05);
+    filter: brightness(1.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+    border: 2px solid #000;
+}
+
 @media only screen and (max-width: 999px) {
   #features{
     left: 0;
@@ -502,12 +528,244 @@ section#slider .main-slider-button-next.swiper-button-disabled,
 }
 }
 
+/* Global Image Hover Effects
+/*----------------------------------------------*/
+/* Course Images Hover Effects */
+#courses .col-md-4 {
+    overflow: hidden;
+    transition: transform 0.3s ease-in-out;
+}
+
+#courses .col-md-4 img {
+    transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border 0.3s ease-in-out;
+    width: 100%;
+    height: auto;
+}
+
+#courses .col-md-4:hover {
+    transform: translateY(-5px);
+}
+
+#courses .col-md-4:hover img {
+    transform: scale(1.05);
+    filter: brightness(1.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+    border: 2px solid #000;
+}
+
+/* Event Images Hover Effects */
+.event-card img,
+.card-img-top {
+    transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border 0.3s ease-in-out;
+}
+
+.event-card:hover img,
+.card:hover .card-img-top {
+    transform: scale(1.05);
+    filter: brightness(1.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+    border: 2px solid #000;
+}
+
+/* Logo Hover Effects */
+.navbar-brand img,
+.logo {
+    transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border 0.3s ease-in-out;
+}
+
+.navbar-brand:hover img,
+.logo:hover {
+    transform: scale(1.05);
+    filter: brightness(1.1);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+    border: 2px solid #000;
+}
+
+/* General Image Hover Effects for any remaining images */
+img:not(.post-image):not(.event-modal-image):not([src*="marikina"]):not([src*="cainta"]):not([src*="rodriguez"]) {
+    transition: transform 0.3s ease-in-out, filter 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border 0.3s ease-in-out;
+}
+
+img:not(.post-image):not(.event-modal-image):not([src*="marikina"]):not([src*="cainta"]):not([src*="rodriguez"]):hover {
+    transform: scale(1.02);
+    filter: brightness(1.05);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    border: 2px solid #000;
+}
+
+/* Features and Courses Sections
+/*----------------------------------------------*/
+#features {
+    padding: 3em 0;
+    background-color: transparent;
+}
+
+#courses {
+    padding: 3em 0;
+    background-color: transparent;
+}
+
+#features .row,
+#courses .row {
+    justify-content: center;
+}
+
+#features .col-md-4,
+#courses .col-md-4 {
+    display: flex;
+    justify-content: center;
+}
+
+/* School Pictures Slider Styles
+/*----------------------------------------------*/
+#school-slider {
+    background-color: var(--background-color);
+    padding: 0.5em 0;
+}
+
+.school-pictures-slider {
+    padding: 20px 0;
+    overflow: hidden;
+    width: 100%;
+    height: auto;
+}
+
+.school-pictures-slider .swiper-wrapper {
+    display: flex;
+    align-items: stretch;
+}
+
+.school-pictures-slider .swiper-slide {
+    height: auto;
+    display: flex;
+    align-items: stretch;
+}
+
+.slider-image-container {
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    transition: transform 0.3s ease-in-out;
+}
+
+.slider-image-container:hover {
+    transform: translateY(-5px);
+}
+
+.slider-image-container img {
+    width: 100%;
+    height: 420px;
+    object-fit: cover;
+    transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border 0.3s ease-in-out;
+}
+
+.slider-image-container:hover img {
+    transform: scale(1.05);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+    border: 2px solid #000;
+}
+
+.slider-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+    padding: 30px 20px 20px;
+    color: white;
+    transform: translateY(100%);
+    transition: transform 0.3s ease-in-out;
+}
+
+.slider-image-container:hover .slider-overlay {
+    transform: translateY(0);
+}
+
+.slider-overlay h5,
+.slider-overlay h6 {
+    margin: 0;
+    font-weight: 600;
+    font-size: 20px;
+    text-align: center;
+    color: #0b8449;
+}
+
+/* School Slider Navigation */
+.school-slider-next,
+.school-slider-prev {
+    color: var(--primary-color) !important;
+    background: white;
+    border-radius: 50%;
+    width: 50px;
+    height: 50px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    transition: all 0.3s ease-in-out;
+}
+
+.school-slider-next:hover,
+.school-slider-prev:hover {
+    background: var(--primary-color);
+    color: white !important;
+    transform: scale(1.1);
+}
+
+.school-slider-next::after,
+.school-slider-prev::after {
+    font-size: 18px;
+    font-weight: bold;
+}
+
+/* School Slider Pagination */
+.school-slider-pagination .swiper-pagination-bullet {
+    background: var(--primary-color);
+    opacity: 0.5;
+    width: 12px;
+    height: 12px;
+    margin: 0 6px;
+    transition: all 0.3s ease-in-out;
+}
+
+.school-slider-pagination .swiper-pagination-bullet-active {
+    opacity: 1;
+    transform: scale(1.2);
+    background: var(--primary-color);
+}
+
+/* Responsive Design for School Slider */
+@media (max-width: 768px) {
+    .slider-image-container img {
+        height: 300px;
+    }
+    
+    .slider-overlay {
+        padding: 15px 10px 10px;
+    }
+    
+    .slider-overlay h5,
+    .slider-overlay h6 {
+        font-size: 0.8rem;
+    }
+    
+    .school-slider-next,
+    .school-slider-prev {
+        width: 40px;
+        height: 40px;
+    }
+    
+    .school-slider-next::after,
+    .school-slider-prev::after {
+        font-size: 14px;
+    }
+}
+
+
 
 
 /* 4.4 About Section
 /*----------------------------------------------*/
 #about {
-  padding-top: 240px;
+  padding-top: 100px;
   padding-bottom: 350px;
 }
 
@@ -522,7 +780,7 @@ section#slider .main-slider-button-next.swiper-button-disabled,
 @media only screen and (max-width: 999px) {
   #about {
     padding-top: 150px;
-    padding-bottom: 0px;
+    padding-bottom: 150px;
   }
 #courses{
   left: 0;
@@ -556,6 +814,25 @@ section#slider .main-slider-button-next.swiper-button-disabled,
     left: 50%;
     top: 50%;
     position: absolute;
+}
+
+/* Facilities Section Custom Colors */
+#facilities h2 {
+    color: #212529 !important;
+}
+
+#footer p {
+  color: #ffffff !important;
+}
+
+#facilities .product-item {
+    background-color: #111111 !important;
+}
+
+#facilities .product-description h3,
+#facilities .product-description p,
+#facilities .product-description a {
+    color: white !important;
 }
 
 .product-item img.post-image {
