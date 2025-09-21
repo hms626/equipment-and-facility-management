@@ -216,14 +216,18 @@ $equipmentList = getEquipment($conn, $searchTerm);
 </div>
 
 <!-- Calendar Modal -->
-<div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
+<div id="calendarModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4 sm:p-0">
   <div id="calendarContainer" 
-    class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
+    class="bg-white rounded-2xl shadow-2xl w-auto max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
+    <!-- Drag Handle -->
     <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
+
+    <!-- Close Button -->
     <button onclick="closeCalendar()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
       <i data-lucide="x" class="w-6 h-6"></i>
     </button>
 
+    <!-- Month Navigation -->
     <div class="flex items-center justify-center gap-3 mb-4">
       <button id="prevMonthBtn" onclick="prevMonth()" 
         class="p-2 sm:p-3 bg-gray-100 rounded-full hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
@@ -236,11 +240,13 @@ $equipmentList = getEquipment($conn, $searchTerm);
       </button>
     </div>
 
+    <!-- Weekdays -->
     <div class="grid grid-cols-7 text-center font-semibold text-gray-500 mb-2 text-xs sm:text-sm">
       <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div>
       <div>Thu</div><div>Fri</div><div>Sat</div>
     </div>
 
+    <!-- Dates -->
     <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2 text-sm sm:text-base"></div>
   </div>
 </div>

@@ -173,11 +173,6 @@ $result = getFacilities($conn, $searchTerm);
     <!-- Drag Handle -->
     <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
 
-    <!-- Close Button -->
-    <button id="closeModalBtn" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
-      <i data-lucide="x" class="w-6 h-6"></i>
-    </button>
-
     <h2 class="text-xl font-bold mb-4">
       New Booking <span id="bookingFor" class="text-green-700"></span>
     </h2>
@@ -239,17 +234,17 @@ $result = getFacilities($conn, $searchTerm);
 
 
     <!-- Calendar inside modal -->
-    <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
-      <div id="calendarContainer" 
-           class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
-
-        <!-- Drag Handle -->
-        <div id="calendarDragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
+    <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4 sm:p-0">
+       <div id="calendarContainer" 
+        class="bg-white rounded-2xl shadow-2xl w-auto max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
+        <button onclick="closeCalendar()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
+        <!-- Drag Handle (better UX) -->
+        <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
 
         <!-- Close Button -->
         <button onclick="closeCalendar()" 
-                class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
-          <i data-lucide="x" class="w-6 h-6"></i>
+                class="absolute top-3 right-3 text-white-400 hover:text-white-600 transition-colors">
+          <i data-lucide="" class="w-6 h-6"></i>
         </button>
 
         <!-- Month Navigation -->

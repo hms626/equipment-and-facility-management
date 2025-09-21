@@ -166,15 +166,10 @@ $result = getFacilities($conn, $searchTerm);
 
 <!-- Booking Modal -->
 <div id="bookingModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
-  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
+  <div class="bg-white rounded-2xl shadow-2xl w-auto max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
 
     <!-- Drag Handle -->
     <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
-
-    <!-- Close Button -->
-    <button id="closeModalBtn" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors">
-      <i data-lucide="x" class="w-6 h-6"></i>
-    </button>
 
     <h2 class="text-xl font-bold mb-4">
       New Booking <span id="bookingFor" class="text-green-700"></span>
@@ -218,10 +213,9 @@ $result = getFacilities($conn, $searchTerm);
 </div>
 
     <!-- Calendar inside modal -->
-    <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4 sm:p-0">
+    <div id="calendarModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4 sm:p-0">
       <div id="calendarContainer" 
-           class="bg-white rounded-2xl shadow-2xl w-full max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
-
+           class="bg-white rounded-2xl shadow-2xl w-auto max-w-md sm:max-w-lg p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none position-centered">
         <!-- Drag Handle -->
         <div id="calendarDragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
 
@@ -303,6 +297,43 @@ async function fetchBookedDatesForFacility(facilityId){
         bookedDatesArray = [];
         return [];
     }
+}
+
+/** ---------- Draggable Calendar Modal ---------- **/
+const calendarContainer = document.getElementById("calendarContainer");
+const dragHandle = document.getElementById("dragHandle");
+let isDragging = false, offsetX, offsetY;
+
+if (dragHandle) {
+  dragHandle.addEventListener("mousedown", startDrag);
+  dragHandle.addEventListener("touchstart", startDrag);
+}
+function startDrag(e) {
+  isDragging = true;
+  const rect = calendarContainer.getBoundingClientRect();
+  offsetX = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  offsetY = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+
+  document.addEventListener("mousemove", drag);
+  document.addEventListener("mouseup", stopDrag);
+  document.addEventListener("touchmove", drag);
+  document.addEventListener("touchend", stopDrag);
+}
+function drag(e) {
+  if (!isDragging) return;
+  e.preventDefault();
+  const x = (e.touches ? e.touches[0].clientX : e.clientX) - offsetX;
+  const y = (e.touches ? e.touches[0].clientY : e.clientY) - offsetY;
+  calendarContainer.style.position = "absolute";
+  calendarContainer.style.left = `${x}px`;
+  calendarContainer.style.top  = `${y}px`;
+}
+function stopDrag() {
+  isDragging = false;
+  document.removeEventListener("mousemove", drag);
+  document.removeEventListener("mouseup", stopDrag);
+  document.removeEventListener("touchmove", drag);
+  document.removeEventListener("touchend", stopDrag);
 }
 
 // =====================

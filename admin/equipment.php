@@ -139,8 +139,8 @@ if (!$result) {
 </div>
 
 <!-- Calendar Modal -->
-<div id="calendarModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-  <div id="calendarContainer" class="bg-white rounded-2xl shadow-xl w-full max-w-md p-5 relative">
+<div id="calendarModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+  <div id="calendarContainer" class="bg-white rounded-2xl shadow-xl w-auto max-w-md p-5 relative">
     
     <!-- Close Button -->
     <button onclick="closeCalendar()" class="absolute top-4 right-4 text-gray-500 hover:text-gray-700">
