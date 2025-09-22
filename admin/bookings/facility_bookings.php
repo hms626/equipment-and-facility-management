@@ -169,7 +169,7 @@ if (isset($_GET['action'], $_GET['id'])) {
             $status = $action === 'approve' ? 'Approved' : 'Rejected';
             $update = $conn->prepare(
                 $action === 'approve'
-                ? "UPDATE facility_bookings SET status=? WHERE id=?"
+                ? "UPDATE facility_bookings SET status=?, approved_at=NOW() WHERE id=?"
                 : "UPDATE facility_bookings SET status=?, note=? WHERE id=?"
             );
             if ($action === 'approve') $update->bind_param("si", $status, $id);
@@ -217,23 +217,36 @@ if (isset($_GET['action'], $_GET['id'])) {
 }
 
 // --- FETCH BOOKINGS BY STATUS ---
-$statuses = ['Pending', 'Approved', 'Rejected'];
+$statuses = ['Pending', 'Approved', 'Rejected', 'History'];
 $bookingsByStatus = [];
 
 foreach ($statuses as $status) {
+    $cond = $status === 'History' ? '1=1' : "b.status = '" . $conn->real_escape_string($status) . "'";
     $sql = "
         SELECT b.id, 
                CONCAT(u.fname,' ',IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),u.lname) AS requester,
                u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, 
-               b.booked_date AS date, b.status, b.purpose, b.faculty_approved
+               b.booked_date AS date, b.status, b.purpose, b.faculty_approved,
+               b.approved_at, b.returned_at
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN facilities f ON b.facility_id = f.id
-        WHERE b.status = '$status'
+        WHERE $cond
         ORDER BY date DESC
     ";
     $result = $conn->query($sql);
-    $bookingsByStatus[$status] = $result->fetch_all(MYSQLI_ASSOC);
+    $rows = $result->fetch_all(MYSQLI_ASSOC);
+    $now = new DateTime('now');
+    $rows = array_values(array_filter($rows, function($r) use ($now, $status){
+        $from = !empty($r['from_date']) ? $r['from_date'] : null;
+        if (!$from) return true;
+        $end = DateTime::createFromFormat('Y-m-d H:i:s', $from.' 23:59:59');
+        if (!$end) { $end = DateTime::createFromFormat('Y-m-d', $from); if ($end) { $end->setTime(23,59,59);} }
+        if (!$end) return true;
+        if ($status === 'History') return $end < $now;
+        return $end >= $now;
+    }));
+    $bookingsByStatus[$status] = $rows;
 }
 ?>
 
@@ -287,6 +300,9 @@ foreach ($statuses as $status) {
               <th class="p-3 text-left">Purpose</th>
               <th class="p-3 text-left">Date Booked</th>
               <th class="p-3 text-left">Booked Date</th>
+              <th class="p-3 text-left">Approval Time</th>
+              <th class="p-3 text-left">Date Returned</th>
+              <th class="p-3 text-left">Time Returned</th>
               <th class="p-3 text-left">Status</th>
               <th class="p-3 text-center">Actions</th>
             </tr>
@@ -328,6 +344,9 @@ foreach ($statuses as $status) {
               <td class="p-3"><?php echo htmlspecialchars($row['purpose']); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['created_at'])); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['from_date'])); ?></td>
+              <td class="p-3"><?php echo !empty($row['approved_at']) ? date('M j, Y g:i A', strtotime($row['approved_at'])) : '—'; ?></td>
+              <td class="p-3"><?php echo !empty($row['returned_at']) ? date('M j, Y', strtotime($row['returned_at'])) : '—'; ?></td>
+              <td class="p-3"><?php echo !empty($row['returned_at']) ? date('g:i A', strtotime($row['returned_at'])) : '—'; ?></td>
               <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
               <td class="p-3 text-center flex flex-col items-center gap-1">
                 <small class="text-gray-500 text-xs"><?php echo $priorityText; ?></small>

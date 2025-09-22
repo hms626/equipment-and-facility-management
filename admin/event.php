@@ -2,6 +2,7 @@
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/path_helpers.php';
+date_default_timezone_set('Asia/Manila');
 
 // Fetch all events
 $events = $conn->query("SELECT * FROM event ORDER BY date DESC, date_from DESC");
@@ -125,7 +126,26 @@ while ($row = $result->fetch_assoc()) {
       </thead>
       <tbody>
       <?php while($row = $events->fetch_assoc()): ?>
-        <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($row['status']) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . $row['description'])) ?>">
+        <?php
+          $now = new DateTime('now');
+          $startDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_from'] ?? null);
+          $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : (!empty($row['date_to']) && $row['date_to'] !== '0000-00-00' ? $row['date_to'] : ($row['date_from'] ?? null));
+          $startTimeStr = !empty($row['start_time']) ? $row['start_time'] : '00:00:00';
+          $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : ( !empty($row['start_time']) ? $row['start_time'] : '23:59:59');
+          if (preg_match('/^\d{2}:\d{2}$/', $startTimeStr)) { $startTimeStr .= ':00'; }
+          if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+          $startDt = $startDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $startDateStr.' '.$startTimeStr) : null;
+          if(!$startDt && $startDateStr){ $startDt = DateTime::createFromFormat('Y-m-d', $startDateStr); if($startDt){ $startDt->setTime(0,0,0);} }
+          $endDt = $endDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $endDateStr.' '.$endTimeStr) : null;
+          if(!$endDt && $endDateStr){ $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if($endDt){ $endDt->setTime(23,59,59);} }
+          $computedStatus = 'Upcoming';
+          if ($startDt && $endDt) {
+            if ($now < $startDt) { $computedStatus = 'Upcoming'; }
+            elseif ($now > $endDt) { $computedStatus = 'Ended'; }
+            else { $computedStatus = 'Ongoing'; }
+          }
+        ?>
+        <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . $row['description'])) ?>">
           <td class="px-4 py-2 font-medium text-gray-900"><?= htmlspecialchars($row['name']) ?></td>
           <td class="px-4 py-2 text-gray-600">
             <?php 
@@ -177,7 +197,7 @@ while ($row = $result->fetch_assoc()) {
           </td>
           <td class="px-4 py-2">
             <?php 
-              $status = htmlspecialchars($row['status']);
+              $status = htmlspecialchars($computedStatus);
               $statusCls = $status==='Upcoming' ? 'bg-amber-100 text-amber-700' : ($status==='Ongoing' ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-700');
             ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>

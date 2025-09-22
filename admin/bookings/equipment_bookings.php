@@ -168,14 +168,14 @@ if (isset($_GET['action'], $_GET['id'])) {
             $_SESSION['alert'] = ['type'=>'success','message'=>'Booking deleted successfully!'];
         } else {
             // Approve or reject logic
-            $status = $action === 'approve' ? 'Approved' : 'Rejected';
-            $update = $conn->prepare(
-                $action === 'approve'
-                ? "UPDATE equipment_bookings SET status=? WHERE id=?"
-                : "UPDATE equipment_bookings SET status=?, note=? WHERE id=?"
-            );
-            if ($action === 'approve') $update->bind_param("si", $status, $id);
-            else $update->bind_param("ssi", $status, $note, $id);
+$status = $action === 'approve' ? 'Approved' : 'Rejected';
+$update = $conn->prepare(
+    $action === 'approve'
+    ? "UPDATE equipment_bookings SET status=?, approved_at=NOW() WHERE id=?"
+    : "UPDATE equipment_bookings SET status=?, note=? WHERE id=?"
+);
+if ($action === 'approve') $update->bind_param("si", $status, $id);
+else $update->bind_param("ssi", $status, $note, $id);
             $update->execute();
             $update->close();
 
@@ -219,34 +219,37 @@ if (isset($_GET['action'], $_GET['id'])) {
 }
 
 // --- FETCH BOOKINGS BY STATUS ---
-$statuses = ['Pending', 'Approved', 'Rejected'];
+$statuses = ['Pending', 'Approved', 'Rejected', 'History'];
 $bookingsByStatus = [];
 
 foreach ($statuses as $status) {
+    $cond = $status === 'History' ? '1=1' : 'b.status = ?';
     $sql = "
         SELECT b.id, 
                CONCAT(u.fname,' ',IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),u.lname) AS requester,
                u.role, b.created_at, b.from_date, 'Equipment' AS type, e.name AS item, 
-               b.booking_date AS date, b.status, b.purpose, b.faculty_approved
+               b.booking_date AS date, b.status, b.purpose, b.faculty_approved,
+               b.approved_at, b.returned_at
         FROM equipment_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN equipment e ON b.equipment_id = e.id
-        WHERE b.status = ?
+        WHERE $cond
         ORDER BY date DESC
     ";
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("s", $status);
+    if ($status !== 'History') { $stmt->bind_param("s", $status); }
     $stmt->execute();
     $res = $stmt->get_result();
     $rows = $res->fetch_all(MYSQLI_ASSOC);
-    // Filter out past bookings (based on from_date end-of-day)
+    // For History tab keep past; other tabs keep current/upcoming
     $now = new DateTime('now');
-    $rows = array_values(array_filter($rows, function($r) use ($now){
+    $rows = array_values(array_filter($rows, function($r) use ($now, $status){
         $from = !empty($r['from_date']) ? $r['from_date'] : null;
         if (!$from) return true; // keep if no date
         $end = DateTime::createFromFormat('Y-m-d H:i:s', $from . ' 23:59:59');
         if (!$end) { $end = DateTime::createFromFormat('Y-m-d', $from); if ($end) { $end->setTime(23,59,59); } }
         if (!$end) return true;
+        if ($status === 'History') return $end < $now;
         return $end >= $now;
     }));
     $bookingsByStatus[$status] = $rows;
@@ -304,7 +307,10 @@ foreach ($statuses as $status) {
               <th class="p-3 text-left">Purpose</th>
               <th class="p-3 text-left">Date Booked</th>
               <th class="p-3 text-left">Booked Date</th>
-              <th class="p-3 text-left">Status</th>
+              <th class="p-3 text-left">Approval Time</th>
+              <th class="p-3 text-left">Date Returned</th>
+              <th class="p-3 text-left">Time Returned</th>
+              <th class="p-3 text-left"><?php echo ($status==='History')?'Final Status':'Status'; ?></th>
               <th class="p-3 text-center">Actions</th>
             </tr>
           </thead>
@@ -345,7 +351,15 @@ foreach ($statuses as $status) {
               <td class="p-3"><?php echo htmlspecialchars($row['purpose']); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['created_at'])); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['from_date'])); ?></td>
-              <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
+              <td class="p-3"><?php echo !empty($row['approved_at']) ? date('M j, Y g:i A', strtotime($row['approved_at'])) : '—'; ?></td>
+              <td class="p-3"><?php echo !empty($row['returned_at']) ? date('M j, Y', strtotime($row['returned_at'])) : '—'; ?></td>
+              <td class="p-3"><?php echo !empty($row['returned_at']) ? date('g:i A', strtotime($row['returned_at'])) : '—'; ?></td>
+              <?php if ($status==='History'): ?>
+                <?php $final = 'Ended'; ?>
+                <td class="p-3"><span class="px-2 py-1 rounded bg-gray-200 text-gray-700"><?php echo $final; ?></span></td>
+              <?php else: ?>
+                <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
+              <?php endif; ?>
               <td class="p-3 text-center flex flex-col items-center gap-1">
                 <small class="text-gray-500 text-xs"><?php echo $priorityText; ?></small>
                 <div class="flex gap-2 mt-1">
@@ -397,7 +411,7 @@ lucide.createIcons();
 
 // showTab: hides all and shows selected
 function showTab(tabName) {
-  ['pending','approved','rejected'].forEach(t=>{
+  ['pending','approved','rejected','history'].forEach(t=>{
     const content = document.getElementById('content-'+t);
     const tabBtn = document.getElementById('tab-'+t);
     if(content) content.classList.add('hidden');

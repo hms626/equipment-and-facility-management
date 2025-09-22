@@ -91,14 +91,13 @@ $stmt->bind_param("ssii", $username, $username, $limit, $offset);
 $stmt->execute();
 $result = $stmt->get_result();
 
-$bookingsData = [];
+$bookingsUpcoming = [];
+$bookingsHistory = [];
 while ($row = $result->fetch_assoc()) {
-    // Hide past equipment/facility bookings based on from_date end-of-day
     $fromDateStr = !empty($row['from_date']) ? $row['from_date'] : null;
     $endDt = $fromDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $fromDateStr . ' 23:59:59') : null;
     if (!$endDt && $fromDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $fromDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
-    if ($endDt && $endDt < new DateTime('now')) { continue; }
-    $bookingsData[] = $row;
+    if ($endDt && $endDt < new DateTime('now')) { $bookingsHistory[] = $row; } else { $bookingsUpcoming[] = $row; }
 }
 $stmt->close();
 ?>
@@ -138,6 +137,11 @@ $stmt->close();
 
   <div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
     <div class="min-w-[700px]">
+      <div class="mb-3">
+        <button onclick="switchTab('upcoming')" id="tab-upcoming" class="px-3 py-1 rounded bg-green-700 text-white mr-2">Upcoming</button>
+        <button onclick="switchTab('history')" id="tab-history" class="px-3 py-1 rounded bg-gray-200 text-gray-700">History</button>
+      </div>
+      <div id="table-upcoming">
       <table class="w-full table-auto border-collapse">
         <thead>
           <tr class="bg-green-100 text-left">
@@ -146,11 +150,14 @@ $stmt->close();
             <th class="p-3">Item / Facility</th>
             <th class="p-3">Booked Date</th>
             <th class="p-3">Purpose</th>
+            <th class="p-3">Approval Time</th>
+            <th class="p-3">Date Returned</th>
+            <th class="p-3">Time Returned</th>
             <th class="p-3">Status / Action</th>
           </tr>
         </thead>
 <tbody>
-  <?php $count = $offset + 1; foreach($bookingsData as $row): 
+  <?php $count = $offset + 1; foreach($bookingsUpcoming as $row): 
       $status = $row['status'];
       $statusClass = 'bg-gray-200 text-gray-700';
 
@@ -174,6 +181,9 @@ $stmt->close();
     <!-- Purpose -->
     <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
     
+    <td class="p-3"><?php echo !empty($row['approved_at']) ? date('M j, Y g:i A', strtotime($row['approved_at'])) : '—'; ?></td>
+    <td class="p-3"><?php echo !empty($row['returned_at']) ? date('M j, Y', strtotime($row['returned_at'])) : '—'; ?></td>
+    <td class="p-3"><?php echo !empty($row['returned_at']) ? date('g:i A', strtotime($row['returned_at'])) : '—'; ?></td>
     <!-- Status + Delete button + Reason -->
     <td class="p-3">
       <span class="px-3 py-1 rounded-full font-medium <?= $statusClass ?>">
@@ -197,7 +207,7 @@ $stmt->close();
   </tr>
   <?php endforeach; ?>
 
-  <?php if(count($bookingsData) === 0): ?>
+  <?php if(count($bookingsUpcoming) === 0): ?>
   <tr>
     <td colspan="6" class="text-center p-4 text-gray-500">No bookings found.</td>
   </tr>
@@ -205,6 +215,41 @@ $stmt->close();
 </tbody>
 
       </table>
+      </div>
+
+      <div id="table-history" style="display:none;">
+      <table class="w-full table-auto border-collapse">
+        <thead>
+          <tr class="bg-green-100 text-left">
+            <th class="p-3">#</th>
+            <th class="p-3">Booking Type</th>
+            <th class="p-3">Item / Facility</th>
+            <th class="p-3">Booked Date</th>
+            <th class="p-3">Purpose</th>
+            <th class="p-3">Final Status</th>
+          </tr>
+        </thead>
+<tbody>
+  <?php $count = $offset + 1; foreach($bookingsHistory as $row): ?>
+  <tr class="border-b hover:bg-gray-50">
+    <td class="p-3"><?= $count++ ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['booking_type']) ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
+    <td class="p-3"><?= date("F j, Y", strtotime($row['from_date'])) ?></td>
+    <td class="p-3"><?= htmlspecialchars($row['purpose']) ?></td>
+    <td class="p-3"><span class="px-3 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-700">Ended</span></td>
+  </tr>
+  <?php endforeach; ?>
+
+  <?php if(count($bookingsHistory) === 0): ?>
+  <tr>
+    <td colspan="6" class="text-center p-4 text-gray-500">No history yet.</td>
+  </tr>
+  <?php endif; ?>
+</tbody>
+
+      </table>
+      </div>
     </div>
 
     <!-- Pagination -->
@@ -218,5 +263,29 @@ $stmt->close();
 </main>
 
 <script src="https://unpkg.com/lucide@latest"></script>
+<script>
+function switchTab(which){
+  const up = document.getElementById('table-upcoming');
+  const hi = document.getElementById('table-history');
+  const tu = document.getElementById('tab-upcoming');
+  const th = document.getElementById('tab-history');
+  const showUpcoming = which==='upcoming';
+  if (up) up.style.display = showUpcoming ? '' : 'none';
+  if (hi) hi.style.display = showUpcoming ? 'none' : '';
+  if (tu && th){
+    if (showUpcoming){
+      tu.classList.add('bg-green-700','text-white');
+      tu.classList.remove('bg-gray-200','text-gray-700');
+      th.classList.remove('bg-green-700','text-white');
+      th.classList.add('bg-gray-200','text-gray-700');
+    } else {
+      th.classList.add('bg-green-700','text-white');
+      th.classList.remove('bg-gray-200','text-gray-700');
+      tu.classList.remove('bg-green-700','text-white');
+      tu.classList.add('bg-gray-200','text-gray-700');
+    }
+  }
+}
+</script>
 </body>
 </html>
