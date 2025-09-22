@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
+date_default_timezone_set('Asia/Manila');
 require '../../vendor/autoload.php'; // PHPMailer
 
 use PHPMailer\PHPMailer\PHPMailer;
@@ -237,7 +238,18 @@ foreach ($statuses as $status) {
     $stmt->bind_param("s", $status);
     $stmt->execute();
     $res = $stmt->get_result();
-    $bookingsByStatus[$status] = $res->fetch_all(MYSQLI_ASSOC);
+    $rows = $res->fetch_all(MYSQLI_ASSOC);
+    // Filter out past bookings (based on from_date end-of-day)
+    $now = new DateTime('now');
+    $rows = array_values(array_filter($rows, function($r) use ($now){
+        $from = !empty($r['from_date']) ? $r['from_date'] : null;
+        if (!$from) return true; // keep if no date
+        $end = DateTime::createFromFormat('Y-m-d H:i:s', $from . ' 23:59:59');
+        if (!$end) { $end = DateTime::createFromFormat('Y-m-d', $from); if ($end) { $end->setTime(23,59,59); } }
+        if (!$end) return true;
+        return $end >= $now;
+    }));
+    $bookingsByStatus[$status] = $rows;
     $stmt->close();
 }
 ?>

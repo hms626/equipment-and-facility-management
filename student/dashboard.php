@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+date_default_timezone_set('Asia/Manila');
 
 // Redirect if not logged in or not a student
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
@@ -48,24 +49,48 @@ if (strpos($deptLower, 'k-12') !== false || strpos($deptLower, 'k12') !== false)
 $today = date('Y-m-d');
 $events = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date_from, date_to, start_time, grade_level 
+    SELECT id, name, description, date, date_from, date_to, start_time, grade_level 
     FROM event 
     WHERE LOWER(event_type)='academic' 
       AND (grade_level = 'All' OR grade_level = '' OR LOWER(grade_level) = LOWER(?))
-      AND (date_to >= ? OR date_to = '0000-00-00') 
-    ORDER BY date_from ASC
+      AND (
+        (date IS NOT NULL AND date <> '0000-00-00' AND date >= ?)
+        OR (
+          (date IS NULL OR date = '0000-00-00')
+          AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= ?
+        )
+      )
+    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
 ");
-$stmt->bind_param("ss", $userGradeLevel, $today);
+$stmt->bind_param("sss", $userGradeLevel, $today, $today);
 $stmt->execute();
 $result = $stmt->get_result();
 if ($result) {
+    $nowDt = new DateTime('now');
     while ($row = $result->fetch_assoc()) {
+        $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
+            ? $row['date']
+            : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
+        $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
+        if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+        $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
+        if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
+        if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
+        if ($endDt < $nowDt) { continue; }
+
         // Fix date_to if it's 0000-00-00 or empty
         if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
             $row['date_to'] = $row['date_from'];
         }
         $events[] = $row;
     }
+    usort($events, function($a, $b){
+        $aDate = (!empty($a['date']) && $a['date'] !== '0000-00-00') ? $a['date'] : $a['date_from'];
+        $bDate = (!empty($b['date']) && $b['date'] !== '0000-00-00') ? $b['date'] : $b['date_from'];
+        $aTime = !empty($a['start_time']) ? $a['start_time'] : '00:00:00';
+        $bTime = !empty($b['start_time']) ? $b['start_time'] : '00:00:00';
+        return strcmp($aDate . ' ' . $aTime, $bDate . ' ' . $bTime);
+    });
 }
 $stmt->close();
 
@@ -82,12 +107,30 @@ $stmt = $conn->prepare("
 $stmt->execute();
 $result = $stmt->get_result();
 if ($result) {
+    $nowDt = new DateTime('now');
     while ($row = $result->fetch_assoc()) {
+        $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
+            ? $row['date']
+            : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
+        $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
+        if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+        $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
+        if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
+        if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
+        if ($endDt < $nowDt) { continue; }
+
         if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
             $row['date_to'] = $row['date_from'];
         }
         $nonAcademic[] = $row;
     }
+    usort($nonAcademic, function($a, $b){
+        $aDate = (!empty($a['date']) && $a['date'] !== '0000-00-00') ? $a['date'] : $a['date_from'];
+        $bDate = (!empty($b['date']) && $b['date'] !== '0000-00-00') ? $b['date'] : $b['date_from'];
+        $aTime = !empty($a['start_time']) ? $a['start_time'] : '00:00:00';
+        $bTime = !empty($b['start_time']) ? $b['start_time'] : '00:00:00';
+        return strcmp($aDate . ' ' . $aTime, $bDate . ' ' . $bTime);
+    });
 }
 $stmt->close();
 ?>

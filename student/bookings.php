@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+date_default_timezone_set('Asia/Manila');
 
 // Redirect if not logged in or not a student
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
@@ -92,6 +93,11 @@ $result = $stmt->get_result();
 
 $bookingsData = [];
 while ($row = $result->fetch_assoc()) {
+    // Hide past equipment/facility bookings based on from_date end-of-day
+    $fromDateStr = !empty($row['from_date']) ? $row['from_date'] : null;
+    $endDt = $fromDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $fromDateStr . ' 23:59:59') : null;
+    if (!$endDt && $fromDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $fromDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
+    if ($endDt && $endDt < new DateTime('now')) { continue; }
     $bookingsData[] = $row;
 }
 $stmt->close();

@@ -2,6 +2,7 @@
 // connect to db
 require_once __DIR__ . '/includes/db_connect.php';
 require_once __DIR__ . '/includes/path_helpers.php';
+date_default_timezone_set('Asia/Manila');
 ?>
 
 <!DOCTYPE html>
@@ -714,15 +715,34 @@ require_once __DIR__ . '/includes/path_helpers.php';
     <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
     <div class="row g-4 justify-content-center">
       <?php
+        $today = date('Y-m-d');
         $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
                 FROM event 
-                WHERE event_type = 'Non-academic' AND status = 'Upcoming' 
-                ORDER BY COALESCE(date, date_from) ASC 
+                WHERE event_type = 'Non-academic' AND status = 'Upcoming'
+                  AND (
+                    (date IS NOT NULL AND date <> '0000-00-00' AND date >= '$today')
+                    OR (
+                      (date IS NULL OR date = '0000-00-00')
+                      AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= '$today'
+                    )
+                  )
+                ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC 
                 LIMIT 9";
         $result = $conn->query($sql);
 
         if ($result && $result->num_rows > 0):
+          $nowDt = new DateTime('now');
           while($row = $result->fetch_assoc()):
+            // PHP safeguard: skip past events using end datetime
+            $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
+              ? $row['date']
+              : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
+            $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
+            if (preg_match('/^\\d{2}:\\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+            $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
+            if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
+            if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
+            if ($endDt < $nowDt) { continue; }
             // Handle date
             if (!empty($row['date']) && $row['date'] != "0000-00-00") {
               $eventDate = date("M d, Y", strtotime($row['date']));
