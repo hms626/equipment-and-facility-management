@@ -29,6 +29,7 @@ $current_type = $_GET['type'] ?? null; // for booking type
                 ],
                 '../facilities.php'=> ['icon' => 'building-2', 'label' => 'Facilities'],
                 '../equipment.php' => ['icon' => 'wrench', 'label' => 'Equipment'],
+                'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance'],
                 '../event.php'     => ['icon' => 'calendar-1', 'label' => 'Events'],
                 '../users.php'     => ['icon' => 'users', 'label' => 'Users'],
                 '../reports.php'   => ['icon' => 'newspaper', 'label' => 'Reports'],
