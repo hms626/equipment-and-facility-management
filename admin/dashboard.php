@@ -203,7 +203,7 @@ body { font-family: 'Poppins', sans-serif; }
       <span id="notifCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
     </button>
     <!-- Dropdown -->
-    <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-72 bg-white border border-gray-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto">
+    <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-96 max-w-[90vw] bg-white border border-gray-200 rounded-lg shadow-lg z-[9999] max-h-96 overflow-y-auto">
       <ul id="notifList" class="divide-y divide-gray-200">
         <li class="p-3 text-gray-500 text-sm">No notifications</li>
       </ul>
@@ -318,13 +318,22 @@ function fetchNotifications() {
         
         data.forEach(n => {
           const li = document.createElement('li');
-          li.className = "p-3 text-sm text-gray-700 hover:bg-gray-100";
-          li.textContent = n.message;
+          li.className = "p-3 text-sm text-gray-700 hover:bg-gray-100 whitespace-normal break-words";
+          const time = n.created_at ? new Date(n.created_at.replace(' ', 'T')).toLocaleString() : '';
+          const title = n.title ? `<span class=\"font-semibold text-green-700\">${n.title}</span>` : '';
+          li.innerHTML = `
+            <div class=\"flex items-start gap-2\">
+              <div class=\"mt-1 w-2 h-2 rounded-full bg-green-600 flex-shrink-0\"></div>
+              <div class=\"flex-1 min-w-0\">
+                <div class=\"text-gray-800\">${title}${title && n.message ? ': ' : ''}${(n.message||'')}</div>
+                <div class=\"text-xs text-gray-400 mt-0.5\">${time}</div>
+              </div>
+            </div>`;
           notifList.appendChild(li);
         });
       } else {
         notifCount.classList.add("hidden");
-        notifList.innerHTML = `<li class="p-3 text-gray-500 text-sm">No new notifications</li>`;
+        notifList.innerHTML = `<li class=\"p-3 text-gray-500 text-sm\">No new notifications</li>`;
       }
     })
     .catch(err => console.error("Error fetching notifications:", err));
@@ -335,9 +344,50 @@ setInterval(fetchNotifications, 10000);
 fetchNotifications();
 
 // ------------------ DROPDOWN TOGGLE ------------------
-document.getElementById('notifBell').addEventListener('click', () => {
-  document.getElementById('notifDropdown').classList.toggle('hidden');
+const bellEl = document.getElementById('notifBell');
+let dropdownEl = document.getElementById('notifDropdown');
+let portalized = false;
+
+bellEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const rect = bellEl.getBoundingClientRect();
+
+  // Move dropdown to body so it escapes any local stacking contexts/overflow
+  if (!portalized) {
+    dropdownEl.parentNode.removeChild(dropdownEl);
+    document.body.appendChild(dropdownEl);
+    portalized = true;
+  }
+
+  dropdownEl.style.position = 'fixed';
+  dropdownEl.style.top = `${rect.bottom + 8}px`;
+  const rightOffset = Math.max(8, window.innerWidth - rect.right);
+  dropdownEl.style.right = `${rightOffset}px`;
+  dropdownEl.style.left = 'auto';
+  dropdownEl.style.zIndex = '2147483647';
+  dropdownEl.style.pointerEvents = 'auto';
+  dropdownEl.classList.toggle('hidden');
 });
+
+// Close when clicking outside
+document.addEventListener('click', (e) => {
+  if (!dropdownEl.classList.contains('hidden')) {
+    if (!dropdownEl.contains(e.target) && e.target !== bellEl) {
+      dropdownEl.classList.add('hidden');
+    }
+  }
+});
+
+// Keep dropdown aligned on resize/scroll when visible
+function positionNotifDropdown(){
+  if (dropdownEl.classList.contains('hidden')) return;
+  const rect = bellEl.getBoundingClientRect();
+  dropdownEl.style.top = `${rect.bottom + 8}px`;
+  const rightOffset = Math.max(8, window.innerWidth - rect.right);
+  dropdownEl.style.right = `${rightOffset}px`;
+}
+window.addEventListener('resize', positionNotifDropdown);
+window.addEventListener('scroll', positionNotifDropdown, true);
 </script>
 <script>
   // Client-side filtering for events on admin dashboard

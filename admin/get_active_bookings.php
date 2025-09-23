@@ -18,7 +18,7 @@ if ($equipment_id <= 0) {
 }
 
 $rows = [];
-$stmt = $conn->prepare("SELECT b.id, b.user_id, b.quantity, b.from_date, b.to_date, b.start_time, b.end_time, u.fname, u.lname, u.username FROM equipment_bookings b JOIN users u ON u.id=b.user_id WHERE b.equipment_id=? AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity > 0 ORDER BY b.from_date DESC, b.id DESC");
+$stmt = $conn->prepare("SELECT b.id, b.user_id, b.quantity, b.from_date, b.to_date, b.start_time, b.end_time, u.fname, u.lname, u.username FROM equipment_bookings b LEFT JOIN users u ON u.id=b.user_id WHERE b.equipment_id=? AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity > 0 ORDER BY b.from_date DESC, b.id DESC");
 if ($stmt) {
     $stmt->bind_param('i', $equipment_id);
     $stmt->execute();
