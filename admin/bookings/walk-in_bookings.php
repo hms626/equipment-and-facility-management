@@ -122,6 +122,18 @@ if (!$result) die("Query failed: " . $conn->error);
             $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
             $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
             $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
+            // Map status to badge color
+            $statusLower  = strtolower($status);
+            $statusClass  = 'bg-gray-100 text-gray-700';
+            if ($statusLower === 'walk-in') {
+                $statusClass = 'bg-blue-100 text-blue-700';
+            } elseif ($statusLower === 'approved') {
+                $statusClass = 'bg-green-100 text-green-700';
+            } elseif ($statusLower === 'pending') {
+                $statusClass = 'bg-yellow-100 text-yellow-800';
+            } elseif (in_array($statusLower, ['rejected','cancelled','canceled','declined'])) {
+                $statusClass = 'bg-red-100 text-red-700';
+            }
         ?>
 <tr class="hover:bg-gray-50">
   <td class="p-3 font-medium"><?= $counter ?></td>
@@ -136,9 +148,7 @@ if (!$result) die("Query failed: " . $conn->error);
   <td class="p-3"><?= $start_time ?></td>
   <td class="p-3"><?= $end_time ?></td>
   <td class="p-3">
-    <span class="px-3 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">
-      <?= $status ?>
-    </span>
+    <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
   </td>
   <td class="p-3">
     <button
