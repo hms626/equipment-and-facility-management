@@ -222,23 +222,23 @@ if (!$result) {
 
 <style>
   /* Calendar date cells */
-  #calendarGrid button {
+  #calendarGrid div {
     padding: 0.5rem;
     border-radius: 0.5rem;
     font-weight: 500;
     transition: background 0.3s, color 0.3s, transform 0.2s;
     width: 100%;
   }
-  #calendarGrid button:hover {
+  #calendarGrid div:hover {
     background-color: #10B981; /* Tailwind green-500 */
     color: white;
     transform: scale(1.1);
   }
-  #calendarGrid button.today {
+  #calendarGrid div.today {
     background-color: #6EE7B7; /* Tailwind green-300 */
     font-weight: bold;
   }
-  #calendarGrid button.selected {
+  #calendarGrid div.selected {
     background-color: #059669; /* Tailwind green-600 */
     color: white;
   }
