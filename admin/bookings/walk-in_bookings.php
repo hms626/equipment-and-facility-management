@@ -98,9 +98,8 @@ if (!$result) die("Query failed: " . $conn->error);
           <th class="p-3 text-left">Department</th>
           <th class="p-3 text-left">Type</th>
           <th class="p-3 text-left">Item</th>
-          <th class="p-3 text-left">Purpose</th>
-          <th class="p-3 text-left">From Date</th>
-          <th class="p-3 text-left">To Date</th>
+          <th class="p-3 text-left">Start Date</th>
+          <th class="p-3 text-left">End Date</th>
           <th class="p-3 text-left">Start Time</th>
           <th class="p-3 text-left">End Time</th>
           <th class="p-3 text-left">Status</th>
@@ -115,13 +114,25 @@ if (!$result) die("Query failed: " . $conn->error);
             $role         = !empty($row['role']) ? htmlspecialchars($row['role']) : '-';
             $department   = !empty($row['department']) ? htmlspecialchars($row['department']) : '-';
             $booking_type = !empty($row['booking_type']) ? htmlspecialchars($row['booking_type']) : '-';
-            $purpose      = !empty($row['purpose']) ? htmlspecialchars($row['purpose']) : '-';
+            $purpose      = !empty($row['purpose']) ? htmlspecialchars($row['purpose']) : '';
             $from_date    = !empty($row['from_date']) && $row['from_date']!=='0000-00-00' ? date("F j, Y", strtotime($row['from_date'])) : '-';
             $to_date      = !empty($row['to_date']) && $row['to_date']!=='0000-00-00' ? date("F j, Y", strtotime($row['to_date'])) : '-';
             $start_time   = !empty($row['start_time']) && $row['start_time']!=='00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-';
             $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
             $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
             $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
+            // Map status to badge color
+            $statusLower  = strtolower($status);
+            $statusClass  = 'bg-gray-100 text-gray-700';
+            if ($statusLower === 'walk-in') {
+                $statusClass = 'bg-blue-100 text-blue-700';
+            } elseif ($statusLower === 'approved') {
+                $statusClass = 'bg-green-100 text-green-700';
+            } elseif ($statusLower === 'pending') {
+                $statusClass = 'bg-yellow-100 text-yellow-800';
+            } elseif (in_array($statusLower, ['rejected','cancelled','canceled','declined'])) {
+                $statusClass = 'bg-red-100 text-red-700';
+            }
         ?>
 <tr class="hover:bg-gray-50">
   <td class="p-3 font-medium"><?= $counter ?></td>
@@ -130,15 +141,12 @@ if (!$result) die("Query failed: " . $conn->error);
   <td class="p-3"><?= $department ?></td>
   <td class="p-3"><?= $booking_type ?></td>
   <td class="p-3"><?= $item_name ?></td>
-  <td class="p-3"><?= $purpose ?></td>
   <td class="p-3"><?= $from_date ?></td>
   <td class="p-3"><?= $to_date ?></td>
   <td class="p-3"><?= $start_time ?></td>
   <td class="p-3"><?= $end_time ?></td>
   <td class="p-3">
-    <span class="px-3 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">
-      <?= $status ?>
-    </span>
+    <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
   </td>
   <td class="p-3">
     <button

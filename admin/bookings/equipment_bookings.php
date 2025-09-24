@@ -305,8 +305,8 @@ foreach ($statuses as $status) {
               <th class="p-3 text-left">Type</th>
               <th class="p-3 text-left">Item</th>
               <th class="p-3 text-left">Purpose</th>
-              <th class="p-3 text-left">Date Booked</th>
-              <th class="p-3 text-left">Booked Date</th>
+              <th class="p-3 text-left">Request Date</th>
+              <th class="p-3 text-left">Scheduled Date</th>
               <th class="p-3 text-left">Approval Time</th>
               <th class="p-3 text-left">Date Returned</th>
               <th class="p-3 text-left">Time Returned</th>

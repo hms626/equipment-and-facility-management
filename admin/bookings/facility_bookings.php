@@ -227,7 +227,7 @@ foreach ($statuses as $status) {
                CONCAT(u.fname,' ',IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),u.lname) AS requester,
                u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, 
                b.booked_date AS date, b.status, b.purpose, b.faculty_approved,
-               b.approved_at, b.returned_at
+               b.approved_at, b.returned_at, b.start_time, b.end_time
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN facilities f ON b.facility_id = f.id
@@ -297,12 +297,10 @@ foreach ($statuses as $status) {
               <th class="p-3 text-left">Role</th>
               <th class="p-3 text-left">Type</th>
               <th class="p-3 text-left">Item</th>
-              <th class="p-3 text-left">Purpose</th>
-              <th class="p-3 text-left">Date Booked</th>
-              <th class="p-3 text-left">Booked Date</th>
+              <th class="p-3 text-left">Request Date</th>
+              <th class="p-3 text-left">Scheduled Date</th>
               <th class="p-3 text-left">Approval Time</th>
-              <th class="p-3 text-left">Date Returned</th>
-              <th class="p-3 text-left">Time Returned</th>
+              <th class="p-3 text-left">Time Slot</th>
               <th class="p-3 text-left">Status</th>
               <th class="p-3 text-center">Actions</th>
             </tr>
@@ -341,12 +339,10 @@ foreach ($statuses as $status) {
               <td class="p-3"><?php echo htmlspecialchars(ucfirst($row['role'])); ?></td>
               <td class="p-3"><?php echo htmlspecialchars($row['type']); ?></td>
               <td class="p-3"><?php echo htmlspecialchars($row['item']); ?></td>
-              <td class="p-3"><?php echo htmlspecialchars($row['purpose']); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['created_at'])); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['from_date'])); ?></td>
               <td class="p-3"><?php echo !empty($row['approved_at']) ? date('M j, Y g:i A', strtotime($row['approved_at'])) : '—'; ?></td>
-              <td class="p-3"><?php echo !empty($row['returned_at']) ? date('M j, Y', strtotime($row['returned_at'])) : '—'; ?></td>
-              <td class="p-3"><?php echo !empty($row['returned_at']) ? date('g:i A', strtotime($row['returned_at'])) : '—'; ?></td>
+              <td class="p-3"><?php echo (!empty($row['start_time']) && !empty($row['end_time'])) ? date('g:i A', strtotime($row['start_time'])) . ' - ' . date('g:i A', strtotime($row['end_time'])) : '—'; ?></td>
               <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
               <td class="p-3 text-center flex flex-col items-center gap-1">
                 <small class="text-gray-500 text-xs"><?php echo $priorityText; ?></small>
