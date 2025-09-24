@@ -3,15 +3,15 @@ session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 date_default_timezone_set('Asia/Manila');
 
-// Redirect if not logged in or not a student
-if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
+// Redirect if not logged in or not a faculty
+if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
     header("Location: ../login.php");
     exit();
 }
 
 $username = $_SESSION['username'];
 
-// Fetch Equipment bookings for this user (student view)
+// Fetch Equipment bookings for this user (faculty view)
 $eqStmt = $conn->prepare("SELECT b.id AS booking_id, e.name AS item_name, b.created_at AS request_date, b.from_date AS scheduled_date, b.approved_at, b.returned_at, b.status FROM equipment_bookings b JOIN equipment e ON b.equipment_id=e.id JOIN users u ON b.user_id=u.id WHERE u.username=? ORDER BY b.created_at DESC");
 if (!$eqStmt) { die("Prepare failed: " . $conn->error); }
 $eqStmt->bind_param("s", $username);
@@ -20,7 +20,7 @@ $eqRes = $eqStmt->get_result();
 $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqStmt->close();
 
-// Fetch Facility bookings for this user (student view)
+// Fetch Facility bookings for this user (faculty view)
 $fcStmt = $conn->prepare("SELECT b.id AS booking_id, f.name AS item_name, b.created_at AS request_date, b.from_date AS scheduled_date, b.start_time, b.end_time, b.approved_at, b.status FROM facility_bookings b JOIN facilities f ON b.facility_id=f.id JOIN users u ON b.user_id=u.id WHERE u.username=? ORDER BY b.created_at DESC");
 if (!$fcStmt) { die("Prepare failed: " . $conn->error); }
 $fcStmt->bind_param("s", $username);
@@ -35,7 +35,7 @@ $fcStmt->close();
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Your Bookings | FEU Roosevelt Marikina</title>
+<title>Faculty Bookings | FEU Roosevelt Marikina</title>
 <link rel="icon" type="image/png" href="../assets/logo.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
@@ -60,7 +60,7 @@ $fcStmt->close();
 
   <!-- Top Bar -->
   <div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold text-green-700">Your Bookings</h1>
+    <h1 class="text-2xl font-bold text-green-700">Faculty Bookings</h1>
   </div>
 
   <div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
@@ -68,6 +68,7 @@ $fcStmt->close();
       <button onclick="switchTab('equipment')" id="tab-equipment" class="px-3 py-1 rounded bg-green-700 text-white mr-2">Equipment Bookings</button>
       <button onclick="switchTab('facility')" id="tab-facility" class="px-3 py-1 rounded bg-gray-200 text-gray-700">Facility Bookings</button>
     </div>
+    
 
     <!-- Equipment Table -->
     <div id="table-equipment">

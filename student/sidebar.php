@@ -74,6 +74,7 @@
   }
 
   lucide.createIcons();
+  
 </script>
 
 <script>

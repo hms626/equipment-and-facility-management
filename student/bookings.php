@@ -68,6 +68,7 @@ $fcStmt->close();
       <button onclick="switchTab('equipment')" id="tab-equipment" class="px-3 py-1 rounded bg-green-700 text-white mr-2">Equipment Bookings</button>
       <button onclick="switchTab('facility')" id="tab-facility" class="px-3 py-1 rounded bg-gray-200 text-gray-700">Facility Bookings</button>
     </div>
+    
 
     <!-- Equipment Table -->
     <div id="table-equipment">
