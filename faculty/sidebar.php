@@ -42,14 +42,18 @@
         }
         ?>
         <li>
-          <a href="../auth/logout.php" class="flex items-center gap-4 p-3 rounded-xl hover:bg-red-100 hover:shadow-md transition-all relative group transform hover:translate-x-1 duration-300">
-            <i data-lucide="log-out" class="w-6 h-6 text-red-700 group-hover:text-red-900 transition-colors"></i>
-            <span class="text-red-700 font-semibold">Logout</span>
+            <a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
+            <i data-lucide="log-out" class="w-6 h-6"></i>
+            <span class="font-medium text-md">Logout</span>
           </a>
         </li>
       </ul>
     </nav>
   </aside>
+
+<!-- SweetAlert2 (for confirmation modal); safe to include multiple times -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
 
   <!-- Main Content -->
   <div class="flex-1 md:ml-64 overflow-auto relative">
@@ -62,6 +66,9 @@
     </div>
   </div>
 </div>
+
+<!-- SweetAlert2 (for confirmation modal); safe to include multiple times -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
   // Toggle sidebar for mobile
@@ -76,4 +83,55 @@
   document.addEventListener('DOMContentLoaded', () => {
     lucide.createIcons();
   });
+
+  function toggleDropdown(button) {
+      const dropdown = button.nextElementSibling;
+      const chevron = button.querySelector('i[data-lucide="chevron-down"]');
+
+      if(dropdown.style.maxHeight && dropdown.style.maxHeight !== '0px'){
+          dropdown.style.maxHeight = '0';
+          chevron.style.transform = 'rotate(0deg)';
+      } else {
+          dropdown.style.maxHeight = dropdown.scrollHeight + 'px';
+          chevron.style.transform = 'rotate(180deg)';
+      }
+  }
+
+  // Open active dropdown on page load
+  document.querySelectorAll('button').forEach(btn => {
+      const dropdown = btn.nextElementSibling;
+      if(dropdown && dropdown.classList.contains('max-h-40')){
+          dropdown.style.maxHeight = dropdown.scrollHeight + 'px';
+      }
+  });
+
+  // Logout confirmation
+  (function(){
+      const logoutLink = document.getElementById('logoutLink');
+      if(!logoutLink) return;
+      logoutLink.addEventListener('click', function(e){
+          e.preventDefault();
+          const href = this.getAttribute('href');
+          if (window.Swal) {
+              Swal.fire({
+                  title: 'Logout?',
+                  text: 'Are you sure you want to logout?',
+                  icon: 'question',
+                  showCancelButton: true,
+                  confirmButtonColor: '#dc2626',
+                  cancelButtonColor: '#6b7280',
+                  confirmButtonText: 'Yes, logout',
+                  cancelButtonText: 'Cancel'
+              }).then((result) => {
+                  if (result.isConfirmed) {
+                      window.location.href = href;
+                  }
+              });
+          } else {
+              if (confirm('Are you sure you want to logout?')) {
+                  window.location.href = href;
+              }
+          }
+      });
+  })();
 </script>
