@@ -1,3 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Sidebar - FEU Roosevelt</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
 <?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
 <div class="flex h-screen bg-gray-50 overflow-hidden">
 
@@ -7,31 +19,31 @@
   <!-- Sidebar -->
   <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
     
-    <!-- Logo + User Profile with Enhanced Green Gradient Background (Student) -->
-    <div class="bg-gradient-to-r from-green-600 via-emerald-600 to-green-700 p-6 shadow-xl relative overflow-hidden">
+    <!-- Logo + User Profile with YELLOW/GOLD Gradient Background (Student) -->
+    <div class="bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 p-6 shadow-xl relative overflow-hidden">
       <!-- Decorative background elements -->
       <div class="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16"></div>
-      <div class="absolute bottom-0 left-0 w-24 h-24 bg-green-400/20 rounded-full translate-y-12 -translate-x-12"></div>
+      <div class="absolute bottom-0 left-0 w-24 h-24 bg-yellow-300/20 rounded-full translate-y-12 -translate-x-12"></div>
       
       <div class="flex items-center gap-4 relative z-10">
         <div class="relative">
           <img src="../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-16 w-16 rounded-full shadow-2xl ring-4 ring-white/30 transition-transform hover:scale-105">
-          <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-gradient-to-r from-green-300 to-green-400 rounded-full border-2 border-white animate-pulse shadow-lg"></div>
+          <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-gradient-to-r from-green-400 to-green-500 rounded-full border-2 border-white animate-pulse shadow-lg"></div>
         </div>
         <div class="flex-1">
           <?php if(isset($_SESSION['fname'])): ?>
             <div class="text-white font-bold text-xl leading-6 truncate drop-shadow-lg"><?= htmlspecialchars($_SESSION['fname']) ?></div>
-            <div class="text-green-100 text-sm capitalize truncate flex items-center gap-2 mt-1">
+            <div class="text-amber-100 text-sm capitalize truncate flex items-center gap-2 mt-1">
               <div class="flex items-center gap-1">
-                <span class="w-2 h-2 bg-green-300 rounded-full animate-pulse"></span>
+                <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
                 <span class="font-medium"><?= htmlspecialchars($_SESSION['role'] ?? 'Student') ?></span>
               </div>
             </div>
           <?php else: ?>
             <div class="text-white font-bold text-xl drop-shadow-lg">EFMS Portal</div>
-            <div class="text-green-100 text-sm flex items-center gap-2 mt-1">
+            <div class="text-amber-100 text-sm flex items-center gap-2 mt-1">
               <div class="flex items-center gap-1">
-                <span class="w-2 h-2 bg-green-300 rounded-full animate-pulse"></span>
+                <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
                 <span class="font-medium">Student Account</span>
               </div>
             </div>
@@ -40,28 +52,28 @@
       </div>
     </div>
 
-    <!-- Enhanced Navigation (scrollable) -->
+    <!-- Enhanced Navigation with YELLOW primary colors -->
     <nav class="flex-1 overflow-y-auto p-6 space-y-3 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent flex flex-col bg-gradient-to-b from-white to-gray-50">
       <ul class="space-y-3 flex-1">
         <?php
         $navItems = [
-          'dashboard.php'  => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'green', 'badge' => null, 'desc' => 'Overview & Summary'],
-          'bookings.php'   => ['icon' => 'calendar-days', 'label' => 'My Bookings', 'color' => 'blue', 'badge' => null, 'desc' => 'Manage Reservations'],
-          'equipment.php'  => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'purple', 'badge' => null, 'desc' => 'Browse & Reserve'],
-          'facilities.php' => ['icon' => 'building', 'label' => 'Facilities', 'color' => 'orange', 'badge' => null, 'desc' => 'Room & Space Booking'],
+          'dashboard.php'  => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'yellow', 'badge' => null, 'desc' => 'Overview & Summary'],
+          'bookings.php'   => ['icon' => 'calendar-days', 'label' => 'My Bookings', 'color' => 'green', 'badge' => null, 'desc' => 'Manage Reservations'],
+          'equipment.php'  => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'amber', 'badge' => null, 'desc' => 'Browse & Reserve'],
+          'facilities.php' => ['icon' => 'building', 'label' => 'Facilities', 'color' => 'emerald', 'badge' => null, 'desc' => 'Room & Space Booking'],
           'settings.php'   => ['icon' => 'settings', 'label' => 'Settings', 'color' => 'slate', 'badge' => null, 'desc' => 'Account Preferences'],
         ];
 
         foreach ($navItems as $file => $item) {
           $isActive = ($currentPage === $file);
           
-          // Enhanced professional color schemes
+          // Student color scheme - Yellow/Gold primary with green accents
           $colors = [
-            'green'   => ['bg' => 'from-green-50 to-emerald-50', 'hover' => 'hover:from-green-100 hover:to-emerald-100', 'icon' => 'text-green-600', 'border' => 'border-green-500', 'badge' => 'bg-gradient-to-r from-green-500 to-green-600', 'shadow' => 'shadow-green-200/50'],
-            'blue'    => ['bg' => 'from-blue-50 to-indigo-50', 'hover' => 'hover:from-blue-100 hover:to-indigo-100', 'icon' => 'text-blue-600', 'border' => 'border-blue-500', 'badge' => 'bg-gradient-to-r from-blue-500 to-blue-600', 'shadow' => 'shadow-blue-200/50'],
-            'purple'  => ['bg' => 'from-purple-50 to-violet-50', 'hover' => 'hover:from-purple-100 hover:to-violet-100', 'icon' => 'text-purple-600', 'border' => 'border-purple-500', 'badge' => 'bg-gradient-to-r from-purple-500 to-purple-600', 'shadow' => 'shadow-purple-200/50'],
-            'orange'  => ['bg' => 'from-orange-50 to-amber-50', 'hover' => 'hover:from-orange-100 hover:to-amber-100', 'icon' => 'text-orange-600', 'border' => 'border-orange-500', 'badge' => 'bg-gradient-to-r from-orange-500 to-orange-600', 'shadow' => 'shadow-orange-200/50'],
-            'slate'   => ['bg' => 'from-slate-50 to-gray-50', 'hover' => 'hover:from-slate-100 hover:to-gray-100', 'icon' => 'text-slate-600', 'border' => 'border-slate-500', 'badge' => 'bg-gradient-to-r from-slate-500 to-slate-600', 'shadow' => 'shadow-slate-200/50'],
+            'yellow'  => ['bg' => 'from-yellow-50 to-amber-50', 'hover' => 'hover:from-yellow-100 hover:to-amber-100', 'icon' => 'text-yellow-600', 'border' => 'border-yellow-500', 'badge' => 'bg-gradient-to-r from-yellow-500 to-amber-500', 'shadow' => 'shadow-yellow-200/50'],
+            'green'   => ['bg' => 'from-green-50 to-emerald-50', 'hover' => 'hover:from-green-100 hover:to-emerald-100', 'icon' => 'text-green-600', 'border' => 'border-green-500', 'badge' => 'bg-gradient-to-r from-green-500 to-emerald-500', 'shadow' => 'shadow-green-200/50'],
+            'amber'   => ['bg' => 'from-amber-50 to-orange-50', 'hover' => 'hover:from-amber-100 hover:to-orange-100', 'icon' => 'text-amber-600', 'border' => 'border-amber-500', 'badge' => 'bg-gradient-to-r from-amber-500 to-orange-500', 'shadow' => 'shadow-amber-200/50'],
+            'emerald' => ['bg' => 'from-emerald-50 to-teal-50', 'hover' => 'hover:from-emerald-100 hover:to-teal-100', 'icon' => 'text-emerald-600', 'border' => 'border-emerald-500', 'badge' => 'bg-gradient-to-r from-emerald-500 to-teal-500', 'shadow' => 'shadow-emerald-200/50'],
+            'slate'   => ['bg' => 'from-slate-50 to-gray-50', 'hover' => 'hover:from-slate-100 hover:to-gray-100', 'icon' => 'text-slate-600', 'border' => 'border-slate-500', 'badge' => 'bg-gradient-to-r from-slate-500 to-gray-500', 'shadow' => 'shadow-slate-200/50'],
           ];
           
           $color = $colors[$item['color']];
@@ -76,9 +88,9 @@
                   <i data-lucide="'.$item['icon'].'" class="w-5 h-5 '.$color['icon'].' transition-all duration-300 group-hover:scale-110"></i>
                 </div>';
                 
-          // Enhanced active indicator
+          // Active indicator - Yellow/Gold for student
           if ($isActive) {
-            echo '<div class="absolute -top-1 -right-1 w-3 h-3 bg-gradient-to-r from-green-400 to-emerald-500 rounded-full animate-pulse shadow-lg"></div>';
+            echo '<div class="absolute -top-1 -right-1 w-3 h-3 bg-gradient-to-r from-yellow-400 to-amber-500 rounded-full animate-pulse shadow-lg"></div>';
           }
           
           echo '</div>
@@ -95,9 +107,9 @@
                 <div class="text-xs text-gray-500 group-hover:text-gray-600 transition-colors mt-0.5 truncate">'.$item['desc'].'</div>
               </div>';
           
-          // Active pulse indicator
+          // Active pulse indicator - Yellow for student
           if ($isActive) {
-            echo '<div class="absolute right-4 w-2 h-8 bg-gradient-to-b from-green-400 to-emerald-500 rounded-full animate-pulse shadow-lg"></div>';
+            echo '<div class="absolute right-4 w-2 h-8 bg-gradient-to-b from-yellow-400 to-amber-500 rounded-full animate-pulse shadow-lg"></div>';
           }
           
           echo '</a></li>';
@@ -105,11 +117,11 @@
         ?>
       </ul>
       
-      <!-- Enhanced Logout Button -->
+      <!-- Enhanced Logout Button with Green accent -->
       <div class="pt-4 border-t border-gray-200">
-        <a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-3 px-4 py-4 rounded-2xl bg-gradient-to-r from-red-500 via-rose-500 to-red-600 hover:from-red-600 hover:via-rose-600 hover:to-red-700 text-white shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-300 relative overflow-hidden group">
+        <a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-3 px-4 py-4 rounded-2xl bg-gradient-to-r from-green-600 via-emerald-600 to-green-700 hover:from-green-700 hover:via-emerald-700 hover:to-green-800 text-white shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-300 relative overflow-hidden group">
           <!-- Animated background effect -->
-          <div class="absolute inset-0 bg-gradient-to-r from-red-400 to-rose-400 opacity-0 group-hover:opacity-20 transition-opacity duration-300"></div>
+          <div class="absolute inset-0 bg-gradient-to-r from-green-400 to-emerald-400 opacity-0 group-hover:opacity-20 transition-opacity duration-300"></div>
           <i data-lucide="log-out" class="w-5 h-5 relative z-10 group-hover:rotate-6 transition-transform duration-300"></i>
           <span class="font-bold relative z-10">Logout</span>
         </a>
@@ -117,20 +129,16 @@
     </nav>
   </aside>
 
-  <!-- SweetAlert2 and Lucide -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-
   <!-- Main Content -->
   <div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50">
-    <!-- Enhanced Mobile Top Bar -->
+    <!-- Enhanced Mobile Top Bar with Yellow accents -->
     <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
-      <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
+      <button onclick="toggleSidebar()" class="text-amber-600 hover:text-amber-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-yellow-50">
         <i data-lucide="menu" class="w-6 h-6"></i>
       </button>
       <div class="flex items-center gap-3">
         <img src="../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-        <span class="font-bold text-lg bg-gradient-to-r from-green-600 to-emerald-700 bg-clip-text text-transparent">EFMS Portal</span>
+        <span class="font-bold text-lg bg-gradient-to-r from-amber-600 to-yellow-600 bg-clip-text text-transparent">Student Portal</span>
       </div>
       <div class="w-10"></div> <!-- Spacer for alignment -->
     </div>
@@ -148,12 +156,12 @@
     border-radius: 3px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: linear-gradient(to bottom, #e5e7eb, #d1d5db);
+    background: linear-gradient(to bottom, #fbbf24, #f59e0b);
     border-radius: 3px;
     transition: all 0.3s ease;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(to bottom, #d1d5db, #9ca3af);
+    background: linear-gradient(to bottom, #f59e0b, #d97706);
   }
   
   /* Smooth animations */
@@ -181,11 +189,11 @@
     transform: translateX(6px) scale(1.02);
   }
   
-  /* Enhanced ring utilities for better contrast */
+  /* Enhanced ring utilities with yellow/amber tones */
+  .ring-yellow-100 { --tw-ring-color: rgb(254 249 195 / 0.8); }
+  .ring-amber-100 { --tw-ring-color: rgb(254 243 199 / 0.8); }
   .ring-green-100 { --tw-ring-color: rgb(220 252 231 / 0.8); }
-  .ring-blue-100 { --tw-ring-color: rgb(219 234 254 / 0.8); }
-  .ring-purple-100 { --tw-ring-color: rgb(243 232 255 / 0.8); }
-  .ring-orange-100 { --tw-ring-color: rgb(255 237 213 / 0.8); }
+  .ring-emerald-100 { --tw-ring-color: rgb(209 250 229 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 </style>
 
@@ -233,10 +241,10 @@
       if (window.Swal) {
         Swal.fire({
           title: '<strong>Logout Confirmation</strong>',
-          html: 'Are you sure you want to <span style="color: #ef4444; font-weight: 600;">logout</span>?',
+          html: 'Are you sure you want to <span style="color: #16a34a; font-weight: 600;">logout</span>?',
           icon: 'question',
           showCancelButton: true,
-          confirmButtonColor: '#ef4444',
+          confirmButtonColor: '#16a34a',
           cancelButtonColor: '#6b7280',
           confirmButtonText: '<i class="fas fa-sign-out-alt"></i> Yes, logout',
           cancelButtonText: '<i class="fas fa-times"></i> Cancel',
@@ -315,3 +323,6 @@
     });
   });
 </script>
+
+</body>
+</html>

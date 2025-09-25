@@ -1,77 +1,101 @@
-<?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
+<?php 
+// Get the current page name and directory
+$currentPage = basename($_SERVER['PHP_SELF']);
+$currentDir = dirname($_SERVER['PHP_SELF']);
+
+// Determine base path - check if we're in a subdirectory
+$basePath = '';
+if (strpos($currentDir, '/bookings') !== false) {
+    $basePath = '../';
+} elseif (strpos($currentDir, '/admin') === false) {
+    $basePath = 'admin/';
+}
+?>
+
 <div class="flex h-screen bg-gray-50 overflow-hidden">
 
   <!-- Mobile Overlay -->
-  <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity" onclick="toggleSidebar()"></div>
+  <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
 
   <!-- Sidebar -->
-  <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-gray-50 to-gray-100 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform z-50 flex flex-col overflow-hidden border-r border-gray-200">
+  <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
     
-    <!-- Logo + User Profile with Red Gradient Background (Admin) -->
-    <div class="bg-gradient-to-r from-red-600 to-rose-700 p-6 shadow-lg">
-      <div class="flex items-center gap-4">
+    <!-- Logo + User Profile with Enhanced Green Gradient Background (Admin) -->
+    <div class="bg-gradient-to-r from-green-600 via-emerald-600 to-green-700 p-6 shadow-xl relative overflow-hidden">
+      <!-- Decorative background elements -->
+      <div class="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16"></div>
+      <div class="absolute bottom-0 left-0 w-24 h-24 bg-green-400/20 rounded-full translate-y-12 -translate-x-12"></div>
+      
+      <div class="flex items-center gap-4 relative z-10">
         <div class="relative">
-          <img src="../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-14 w-14 rounded-full shadow-xl ring-4 ring-white/30">
-          <div class="absolute -bottom-1 -right-1 w-4 h-4 bg-red-400 rounded-full border-2 border-white animate-pulse"></div>
+          <!-- Fixed logo path to work from any subdirectory -->
+          <img src="<?php echo $basePath; ?>../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-16 w-16 rounded-full shadow-2xl ring-4 ring-white/30 transition-transform hover:scale-105">
+          <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-gradient-to-r from-amber-300 to-amber-400 rounded-full border-2 border-white animate-pulse shadow-lg"></div>
         </div>
         <div class="flex-1">
           <?php if(isset($_SESSION['fname'])): ?>
-            <div class="text-white font-bold text-lg leading-5 truncate drop-shadow-md"><?= htmlspecialchars($_SESSION['fname']) ?></div>
-            <div class="text-red-100 text-sm capitalize truncate flex items-center gap-1">
-              <span class="w-2 h-2 bg-red-300 rounded-full"></span>
-              <?= htmlspecialchars($_SESSION['role'] ?? 'Administrator') ?>
+            <div class="text-white font-bold text-xl leading-6 truncate drop-shadow-lg"><?= htmlspecialchars($_SESSION['fname']) ?></div>
+            <div class="text-green-100 text-sm capitalize truncate flex items-center gap-2 mt-1">
+              <div class="flex items-center gap-1">
+                <span class="w-2 h-2 bg-amber-300 rounded-full animate-pulse"></span>
+                <span class="font-medium"><?= htmlspecialchars($_SESSION['role'] ?? 'Administrator') ?></span>
+              </div>
             </div>
           <?php else: ?>
-            <div class="text-white font-bold text-lg drop-shadow-md">EFMS Portal</div>
-            <div class="text-red-100 text-sm flex items-center gap-1">
-              <span class="w-2 h-2 bg-red-300 rounded-full"></span>
-              Administrator
+            <div class="text-white font-bold text-xl drop-shadow-lg">EFMS Portal</div>
+            <div class="text-green-100 text-sm flex items-center gap-2 mt-1">
+              <div class="flex items-center gap-1">
+                <span class="w-2 h-2 bg-amber-300 rounded-full animate-pulse"></span>
+                <span class="font-medium">Administrator</span>
+              </div>
             </div>
           <?php endif; ?>
         </div>
       </div>
     </div>
 
-    <!-- Navigation (scrollable) -->
-    <nav class="flex-1 overflow-y-auto p-5 space-y-2 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 flex flex-col bg-white">
-      <ul class="space-y-2 flex-1">
+    <!-- Enhanced Navigation (scrollable) -->
+    <nav class="flex-1 overflow-y-auto p-6 space-y-3 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent flex flex-col bg-gradient-to-b from-white to-gray-50">
+      <ul class="space-y-3 flex-1">
         <?php
+        // Navigation items with absolute paths from admin directory
         $navItems = [
-          'dashboard.php' => ['icon' => 'layout-dashboard', 'label' => 'Dashboard', 'color' => 'red', 'badge' => null],
+          'dashboard.php' => ['icon' => 'layout-dashboard', 'label' => 'Dashboard', 'color' => 'green', 'badge' => null, 'desc' => 'Overview & Analytics'],
           'bookings' => [
             'icon' => 'calendar-days',
             'label' => 'Bookings',
-            'color' => 'blue',
+            'color' => 'emerald',
             'badge' => '5',
+            'desc' => 'Manage Reservations',
             'submenu' => [
               'Walk-in' => 'bookings/walk-in_bookings.php',
               'Equipment' => 'bookings/equipment_bookings.php',
               'Facility' => 'bookings/facility_bookings.php',
             ],
           ],
-          'facilities.php' => ['icon' => 'building-2', 'label' => 'Facilities', 'color' => 'purple', 'badge' => null],
-          'equipment.php' => ['icon' => 'wrench', 'label' => 'Equipment', 'color' => 'green', 'badge' => null],
-          'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance', 'color' => 'amber', 'badge' => '2'],
-          'event.php' => ['icon' => 'calendar-plus', 'label' => 'Events', 'color' => 'indigo', 'badge' => null],
-          'users.php' => ['icon' => 'users', 'label' => 'Users', 'color' => 'teal', 'badge' => null],
-          'reports.php' => ['icon' => 'file-text', 'label' => 'Reports', 'color' => 'orange', 'badge' => null],
-          'logs.php' => ['icon' => 'history', 'label' => 'Logs', 'color' => 'pink', 'badge' => null],
-          'settings.php' => ['icon' => 'settings-2', 'label' => 'Settings', 'color' => 'gray', 'badge' => null],
+          'facilities.php' => ['icon' => 'building-2', 'label' => 'Facilities', 'color' => 'teal', 'badge' => null, 'desc' => 'Room & Space Management'],
+          'equipment.php' => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'purple', 'badge' => null, 'desc' => 'Inventory Management'],
+          'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance', 'color' => 'amber', 'badge' => '2', 'desc' => 'System Maintenance'],
+          'event.php' => ['icon' => 'calendar-plus', 'label' => 'Events', 'color' => 'indigo', 'badge' => null, 'desc' => 'Event Management'],
+          'users.php' => ['icon' => 'users', 'label' => 'Users', 'color' => 'blue', 'badge' => null, 'desc' => 'User Administration'],
+          'reports.php' => ['icon' => 'file-text', 'label' => 'Reports', 'color' => 'orange', 'badge' => null, 'desc' => 'Analytics & Reports'],
+          'logs.php' => ['icon' => 'history', 'label' => 'Logs', 'color' => 'pink', 'badge' => null, 'desc' => 'Activity History'],
+          'settings.php' => ['icon' => 'settings-2', 'label' => 'Settings', 'color' => 'slate', 'badge' => null, 'desc' => 'System Configuration'],
         ];
 
         foreach ($navItems as $file => $item) {
-          // Professional color schemes for each item
+          // Enhanced professional color schemes
           $colors = [
-            'red' => ['bg' => 'from-red-50 to-rose-50', 'hover' => 'hover:from-red-100 hover:to-rose-100', 'icon' => 'text-red-600', 'border' => 'border-red-500', 'badge' => 'bg-red-500'],
-            'blue' => ['bg' => 'from-blue-50 to-indigo-50', 'hover' => 'hover:from-blue-100 hover:to-indigo-100', 'icon' => 'text-blue-600', 'border' => 'border-blue-500', 'badge' => 'bg-blue-500'],
-            'green' => ['bg' => 'from-green-50 to-emerald-50', 'hover' => 'hover:from-green-100 hover:to-emerald-100', 'icon' => 'text-green-600', 'border' => 'border-green-500', 'badge' => 'bg-green-500'],
-            'amber' => ['bg' => 'from-amber-50 to-yellow-50', 'hover' => 'hover:from-amber-100 hover:to-yellow-100', 'icon' => 'text-amber-600', 'border' => 'border-amber-500', 'badge' => 'bg-amber-500'],
-            'purple' => ['bg' => 'from-purple-50 to-pink-50', 'hover' => 'hover:from-purple-100 hover:to-pink-100', 'icon' => 'text-purple-600', 'border' => 'border-purple-500', 'badge' => 'bg-purple-500'],
-            'teal' => ['bg' => 'from-teal-50 to-cyan-50', 'hover' => 'hover:from-teal-100 hover:to-cyan-100', 'icon' => 'text-teal-600', 'border' => 'border-teal-500', 'badge' => 'bg-teal-500'],
-            'gray' => ['bg' => 'from-gray-50 to-slate-50', 'hover' => 'hover:from-gray-100 hover:to-slate-100', 'icon' => 'text-gray-600', 'border' => 'border-gray-500', 'badge' => 'bg-gray-500'],
-            'indigo' => ['bg' => 'from-indigo-50 to-blue-50', 'hover' => 'hover:from-indigo-100 hover:to-blue-100', 'icon' => 'text-indigo-600', 'border' => 'border-indigo-500', 'badge' => 'bg-indigo-500'],
-            'orange' => ['bg' => 'from-orange-50 to-amber-50', 'hover' => 'hover:from-orange-100 hover:to-amber-100', 'icon' => 'text-orange-600', 'border' => 'border-orange-500', 'badge' => 'bg-orange-500'],
-            'pink' => ['bg' => 'from-pink-50 to-rose-50', 'hover' => 'hover:from-pink-100 hover:to-rose-100', 'icon' => 'text-pink-600', 'border' => 'border-pink-500', 'badge' => 'bg-pink-500'],
+            'green'   => ['bg' => 'from-green-50 to-emerald-50', 'hover' => 'hover:from-green-100 hover:to-emerald-100', 'icon' => 'text-green-600', 'border' => 'border-green-500', 'badge' => 'bg-gradient-to-r from-green-500 to-green-600', 'shadow' => 'shadow-green-200/50'],
+            'emerald' => ['bg' => 'from-emerald-50 to-teal-50', 'hover' => 'hover:from-emerald-100 hover:to-teal-100', 'icon' => 'text-emerald-600', 'border' => 'border-emerald-500', 'badge' => 'bg-gradient-to-r from-emerald-500 to-emerald-600', 'shadow' => 'shadow-emerald-200/50'],
+            'amber'   => ['bg' => 'from-amber-50 to-yellow-50', 'hover' => 'hover:from-amber-100 hover:to-yellow-100', 'icon' => 'text-amber-600', 'border' => 'border-amber-500', 'badge' => 'bg-gradient-to-r from-amber-500 to-orange-500', 'shadow' => 'shadow-amber-200/50'],
+            'blue'    => ['bg' => 'from-blue-50 to-indigo-50', 'hover' => 'hover:from-blue-100 hover:to-indigo-100', 'icon' => 'text-blue-600', 'border' => 'border-blue-500', 'badge' => 'bg-gradient-to-r from-blue-500 to-blue-600', 'shadow' => 'shadow-blue-200/50'],
+            'purple'  => ['bg' => 'from-purple-50 to-violet-50', 'hover' => 'hover:from-purple-100 hover:to-violet-100', 'icon' => 'text-purple-600', 'border' => 'border-purple-500', 'badge' => 'bg-gradient-to-r from-purple-500 to-purple-600', 'shadow' => 'shadow-purple-200/50'],
+            'teal'    => ['bg' => 'from-teal-50 to-cyan-50', 'hover' => 'hover:from-teal-100 hover:to-cyan-100', 'icon' => 'text-teal-600', 'border' => 'border-teal-500', 'badge' => 'bg-gradient-to-r from-teal-500 to-teal-600', 'shadow' => 'shadow-teal-200/50'],
+            'indigo'  => ['bg' => 'from-indigo-50 to-blue-50', 'hover' => 'hover:from-indigo-100 hover:to-blue-100', 'icon' => 'text-indigo-600', 'border' => 'border-indigo-500', 'badge' => 'bg-gradient-to-r from-indigo-500 to-indigo-600', 'shadow' => 'shadow-indigo-200/50'],
+            'orange'  => ['bg' => 'from-orange-50 to-amber-50', 'hover' => 'hover:from-orange-100 hover:to-amber-100', 'icon' => 'text-orange-600', 'border' => 'border-orange-500', 'badge' => 'bg-gradient-to-r from-orange-500 to-orange-600', 'shadow' => 'shadow-orange-200/50'],
+            'pink'    => ['bg' => 'from-pink-50 to-rose-50', 'hover' => 'hover:from-pink-100 hover:to-rose-100', 'icon' => 'text-pink-600', 'border' => 'border-pink-500', 'badge' => 'bg-gradient-to-r from-pink-500 to-pink-600', 'shadow' => 'shadow-pink-200/50'],
+            'slate'   => ['bg' => 'from-slate-50 to-gray-50', 'hover' => 'hover:from-slate-100 hover:to-gray-100', 'icon' => 'text-slate-600', 'border' => 'border-slate-500', 'badge' => 'bg-gradient-to-r from-slate-500 to-slate-600', 'shadow' => 'shadow-slate-200/50'],
           ];
           
           $color = $colors[$item['color']];
@@ -80,74 +104,119 @@
             // Handle submenu items
             $isActiveMain = false;
             foreach ($item['submenu'] as $subLabel => $subLink) {
-              if (basename($subLink) === $currentPage) {
+              // Check if current page matches submenu item
+              $subFile = basename($subLink);
+              if ($subFile === $currentPage && strpos($currentDir, '/bookings') !== false) {
                 $isActiveMain = true;
                 break;
               }
             }
             
             $activeMainClass = $isActiveMain 
-              ? "bg-gradient-to-r {$color['bg']} shadow-lg scale-105 border-l-4 {$color['border']}"
-              : "hover:bg-gradient-to-r {$color['hover']} hover:shadow-md hover:scale-105 border-l-4 border-transparent";
+              ? "bg-gradient-to-r {$color['bg']} shadow-lg {$color['shadow']} scale-[1.02] border-l-4 {$color['border']} ring-2 ring-{$item['color']}-100"
+              : "hover:bg-gradient-to-r {$color['hover']} hover:shadow-lg hover:{$color['shadow']} hover:scale-[1.02] border-l-4 border-transparent hover:border-{$item['color']}-200";
             
             echo '<li>
               <div class="flex flex-col">
-                <button onclick="toggleDropdown(this)" class="flex items-center gap-4 px-4 py-3 rounded-xl '.$activeMainClass.' relative group transition-all duration-300">
-                  <div class="p-2 rounded-lg bg-white shadow-sm group-hover:shadow-md transition-shadow">
-                    <i data-lucide="'.$item['icon'].'" class="w-5 h-5 '.$color['icon'].' transition-colors"></i>
-                  </div>
-                  <span class="text-gray-700 font-medium group-hover:text-gray-900 transition-colors flex-1">'.$item['label'].'</span>';
+                <button onclick="toggleDropdown(this)" class="flex items-center gap-4 px-4 py-4 rounded-2xl '.$activeMainClass.' relative group transition-all duration-300 backdrop-blur-sm">
+                  <div class="relative">
+                    <div class="p-3 rounded-xl bg-white shadow-md group-hover:shadow-lg transition-all duration-300 ring-1 ring-gray-100">
+                      <i data-lucide="'.$item['icon'].'" class="w-5 h-5 '.$color['icon'].' transition-all duration-300 group-hover:scale-110"></i>
+                    </div>';
             
-            if ($item['badge']) {
-              echo '<span class="px-2 py-1 text-xs font-bold text-white '.$color['badge'].' rounded-full animate-pulse">'.$item['badge'].'</span>';
+            if ($isActiveMain) {
+              echo '<div class="absolute -top-1 -right-1 w-3 h-3 bg-gradient-to-r from-green-400 to-emerald-500 rounded-full animate-pulse shadow-lg"></div>';
             }
             
-            echo '<i data-lucide="chevron-down" class="w-4 h-4 text-gray-500 transition-transform duration-300 '.($isActiveMain ? 'rotate-180' : '').'"></i>
+            echo '</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between">
+                      <span class="text-gray-800 font-semibold group-hover:text-gray-900 transition-colors truncate">'.$item['label'].'</span>';
+            
+            if ($item['badge']) {
+              echo '<span class="px-2.5 py-1 text-xs font-bold text-white '.$color['badge'].' rounded-full shadow-lg animate-bounce">'.$item['badge'].'</span>';
+            }
+            
+            echo '</div>
+                    <div class="text-xs text-gray-500 group-hover:text-gray-600 transition-colors mt-0.5 truncate">'.$item['desc'].'</div>
+                  </div>
+                  <i data-lucide="chevron-down" class="w-4 h-4 text-gray-500 transition-transform duration-300 '.($isActiveMain ? 'rotate-180' : '').'"></i>
                 </button>
                 <div class="ml-14 mt-2 space-y-1 overflow-hidden transition-all duration-300 '.($isActiveMain ? 'max-h-40' : 'max-h-0').'">';
             
             foreach ($item['submenu'] as $subLabel => $subLink) {
-              $isActiveSub = basename($subLink) === $currentPage;
+              $subFile = basename($subLink);
+              $isActiveSub = ($subFile === $currentPage && strpos($currentDir, '/bookings') !== false);
               $subClass = $isActiveSub 
                 ? 'bg-gradient-to-r '.$color['bg'].' font-medium text-gray-900' 
                 : 'hover:bg-gray-100 text-gray-600';
               
-              echo '<a href="'.$subLink.'" class="block px-4 py-2 rounded-lg transition-all duration-200 '.$subClass.'">'.$subLabel.'</a>';
+              // Build proper URL for submenu items
+              $subUrl = $basePath . $subLink;
+              echo '<a href="'.$subUrl.'" class="block px-4 py-2 rounded-lg transition-all duration-200 '.$subClass.'">'.$subLabel.'</a>';
             }
             
             echo '</div></div></li>';
           } else {
             // Handle regular menu items
-            $isActive = ($currentPage === $file);
+            $isActive = false;
+            
+            // Check if we're in main admin directory
+            if (strpos($currentDir, '/bookings') === false && strpos($currentDir, '/admin') !== false) {
+              $isActive = ($currentPage === $file);
+            }
+            
             $activeClass = $isActive 
-              ? "bg-gradient-to-r {$color['bg']} shadow-lg scale-105 border-l-4 {$color['border']}"
-              : "hover:bg-gradient-to-r {$color['hover']} hover:shadow-md hover:scale-105 border-l-4 border-transparent";
+              ? "bg-gradient-to-r {$color['bg']} shadow-lg {$color['shadow']} scale-[1.02] border-l-4 {$color['border']} ring-2 ring-{$item['color']}-100"
+              : "hover:bg-gradient-to-r {$color['hover']} hover:shadow-lg hover:{$color['shadow']} hover:scale-[1.02] border-l-4 border-transparent hover:border-{$item['color']}-200";
+            
+            // Build proper URL for main menu items
+            $menuUrl = $basePath . $file;
             
             echo '<li>
-              <a href="'.$file.'" class="flex items-center gap-4 px-4 py-3 rounded-xl '.$activeClass.' relative group transition-all duration-300">
-                <div class="p-2 rounded-lg bg-white shadow-sm group-hover:shadow-md transition-shadow">
-                  <i data-lucide="'.$item['icon'].'" class="w-5 h-5 '.$color['icon'].' transition-colors"></i>
-                </div>
-                <span class="text-gray-700 font-medium group-hover:text-gray-900 transition-colors flex-1">'.$item['label'].'</span>';
+              <a href="'.$menuUrl.'" class="flex items-center gap-4 px-4 py-4 rounded-2xl '.$activeClass.' relative group transition-all duration-300 backdrop-blur-sm">
+                <div class="relative">
+                  <div class="p-3 rounded-xl bg-white shadow-md group-hover:shadow-lg transition-all duration-300 ring-1 ring-gray-100">
+                    <i data-lucide="'.$item['icon'].'" class="w-5 h-5 '.$color['icon'].' transition-all duration-300 group-hover:scale-110"></i>
+                  </div>';
             
-            if ($item['badge']) {
-              echo '<span class="px-2 py-1 text-xs font-bold text-white '.$color['badge'].' rounded-full animate-pulse">'.$item['badge'].'</span>';
-            }
-            
+            // Enhanced active indicator
             if ($isActive) {
-              echo '<div class="absolute right-3 w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>';
+              echo '<div class="absolute -top-1 -right-1 w-3 h-3 bg-gradient-to-r from-green-400 to-emerald-500 rounded-full animate-pulse shadow-lg"></div>';
             }
+            
+            echo '</div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between">
+                    <span class="text-gray-800 font-semibold group-hover:text-gray-900 transition-colors truncate">'.$item['label'].'</span>';
+            
+            // Enhanced badge with animation
+            if ($item['badge']) {
+              echo '<span class="px-2.5 py-1 text-xs font-bold text-white '.$color['badge'].' rounded-full shadow-lg animate-bounce">'.$item['badge'].'</span>';
+            }
+            
+            echo '</div>
+                  <div class="text-xs text-gray-500 group-hover:text-gray-600 transition-colors mt-0.5 truncate">'.$item['desc'].'</div>
+                </div>';
+            
+            // Active pulse indicator
+            if ($isActive) {
+              echo '<div class="absolute right-4 w-2 h-8 bg-gradient-to-b from-green-400 to-emerald-500 rounded-full animate-pulse shadow-lg"></div>';
+            }
+            
             echo '</a></li>';
           }
         }
         ?>
       </ul>
       
-      <!-- Logout Button at Bottom -->
+      <!-- Enhanced Logout Button -->
       <div class="pt-4 border-t border-gray-200">
-        <a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-3 px-4 py-3 rounded-xl bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-600 hover:to-rose-600 text-white shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300">
-          <i data-lucide="log-out" class="w-5 h-5"></i>
-          <span class="font-semibold">Logout</span>
+        <a id="logoutLink" href="<?php echo $basePath; ?>../auth/logout.php" class="flex items-center justify-center gap-3 px-4 py-4 rounded-2xl bg-gradient-to-r from-red-500 via-rose-500 to-red-600 hover:from-red-600 hover:via-rose-600 hover:to-red-700 text-white shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-300 relative overflow-hidden group">
+          <!-- Animated background effect -->
+          <div class="absolute inset-0 bg-gradient-to-r from-red-400 to-rose-400 opacity-0 group-hover:opacity-20 transition-opacity duration-300"></div>
+          <i data-lucide="log-out" class="w-5 h-5 relative z-10 group-hover:rotate-6 transition-transform duration-300"></i>
+          <span class="font-bold relative z-10">Logout</span>
         </a>
       </div>
     </nav>
@@ -158,43 +227,91 @@
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <!-- Main Content -->
-  <div class="flex-1 md:ml-72 overflow-auto relative">
-    <!-- Mobile Top Bar -->
-    <div class="flex items-center justify-between p-4 bg-white shadow-sm md:hidden sticky top-0 z-30">
-      <button onclick="toggleSidebar()" class="text-red-600 hover:text-red-700 focus:outline-none transition-colors">
+  <div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50">
+    <!-- Enhanced Mobile Top Bar -->
+    <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
+      <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
         <i data-lucide="menu" class="w-6 h-6"></i>
       </button>
-      <span class="font-bold text-lg bg-gradient-to-r from-red-600 to-rose-700 bg-clip-text text-transparent">EFMS Portal</span>
+      <div class="flex items-center gap-3">
+        <img src="<?php echo $basePath; ?>../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
+        <span class="font-bold text-lg bg-gradient-to-r from-green-600 to-emerald-700 bg-clip-text text-transparent">EFMS Portal</span>
+      </div>
+      <div class="w-10"></div> <!-- Spacer for alignment -->
     </div>
   </div>
 </div>
 
-<!-- Custom scrollbar styles -->
+<!-- Enhanced Custom Styles -->
 <style>
-  /* Custom scrollbar for Webkit browsers */
+  /* Enhanced scrollbar for Webkit browsers */
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;
   }
   .scrollbar-thin::-webkit-scrollbar-track {
-    background: #f3f4f6;
+    background: transparent;
     border-radius: 3px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: #d1d5db;
+    background: linear-gradient(to bottom, #e5e7eb, #d1d5db);
     border-radius: 3px;
+    transition: all 0.3s ease;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: #9ca3af;
+    background: linear-gradient(to bottom, #d1d5db, #9ca3af);
   }
+  
+  /* Smooth animations */
+  * {
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  
+  /* Enhanced backdrop blur support */
+  .backdrop-blur-sm {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  
+  .backdrop-blur-md {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  
+  /* Hover effects for better interactivity */
+  nav a:hover {
+    transform: translateX(4px) scale(1.02);
+  }
+  
+  nav a.active {
+    transform: translateX(6px) scale(1.02);
+  }
+  
+  /* Enhanced ring utilities for better contrast */
+  .ring-green-100 { --tw-ring-color: rgb(220 252 231 / 0.8); }
+  .ring-emerald-100 { --tw-ring-color: rgb(209 250 229 / 0.8); }
+  .ring-amber-100 { --tw-ring-color: rgb(254 243 199 / 0.8); }
+  .ring-blue-100 { --tw-ring-color: rgb(219 234 254 / 0.8); }
+  .ring-purple-100 { --tw-ring-color: rgb(243 232 255 / 0.8); }
+  .ring-teal-100 { --tw-ring-color: rgb(204 251 241 / 0.8); }
+  .ring-indigo-100 { --tw-ring-color: rgb(224 231 255 / 0.8); }
+  .ring-orange-100 { --tw-ring-color: rgb(255 237 213 / 0.8); }
+  .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
+  .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 </style>
 
 <script>
-  // Toggle sidebar for mobile
+  // Enhanced sidebar toggle with smooth animations
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
     const overlay = document.getElementById('mobile-menu-overlay');
+    
     sidebar.classList.toggle('-translate-x-full');
     overlay.classList.toggle('hidden');
+    
+    // Add smooth animation classes
+    if (!sidebar.classList.contains('-translate-x-full')) {
+      sidebar.style.animation = 'slideInLeft 0.3s ease-out';
+    }
   }
 
   // Toggle dropdown menu
@@ -213,9 +330,21 @@
     }
   }
 
-  // Ensure Lucide icons load after DOM
+  // Enhanced Lucide icons initialization
   document.addEventListener('DOMContentLoaded', () => {
     lucide.createIcons();
+    
+    // Add smooth loading animation for icons
+    const icons = document.querySelectorAll('[data-lucide]');
+    icons.forEach((icon, index) => {
+      setTimeout(() => {
+        icon.style.opacity = '1';
+        icon.style.transform = 'scale(1)';
+      }, index * 50);
+      icon.style.opacity = '0';
+      icon.style.transform = 'scale(0.8)';
+      icon.style.transition = 'all 0.3s ease';
+    });
     
     // Auto-open active dropdown on page load
     document.querySelectorAll('.max-h-40').forEach(dropdown => {
@@ -225,27 +354,51 @@
     });
   });
 
-  // Logout confirmation
+  // Enhanced logout confirmation with modern styling
   (function(){
     const logoutLink = document.getElementById('logoutLink');
     if(!logoutLink) return;
+    
     logoutLink.addEventListener('click', function(e){
       e.preventDefault();
       const href = this.getAttribute('href');
+      
       if (window.Swal) {
         Swal.fire({
-          title: 'Logout Confirmation',
-          text: 'Are you sure you want to logout?',
+          title: '<strong>Logout Confirmation</strong>',
+          html: 'Are you sure you want to <span style="color: #ef4444; font-weight: 600;">logout</span>?',
           icon: 'question',
           showCancelButton: true,
           confirmButtonColor: '#ef4444',
           cancelButtonColor: '#6b7280',
-          confirmButtonText: 'Yes, logout',
-          cancelButtonText: 'Cancel',
-          reverseButtons: true
+          confirmButtonText: '<i class="fas fa-sign-out-alt"></i> Yes, logout',
+          cancelButtonText: '<i class="fas fa-times"></i> Cancel',
+          reverseButtons: true,
+          customClass: {
+            popup: 'animate__animated animate__fadeInDown',
+            confirmButton: 'font-semibold px-6 py-3',
+            cancelButton: 'font-semibold px-6 py-3'
+          },
+          buttonsStyling: true,
+          allowOutsideClick: false,
+          backdrop: 'rgba(0,0,0,0.7)'
         }).then((result) => {
           if (result.isConfirmed) {
-            window.location.href = href;
+            // Add loading state
+            Swal.fire({
+              title: 'Logging out...',
+              text: 'Please wait',
+              allowOutsideClick: false,
+              allowEscapeKey: false,
+              showConfirmButton: false,
+              didOpen: () => {
+                Swal.showLoading();
+              }
+            });
+            
+            setTimeout(() => {
+              window.location.href = href;
+            }, 1000);
           }
         });
       } else {
@@ -255,4 +408,43 @@
       }
     });
   })();
+  
+  // Add keyboard navigation support
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('mobile-menu-overlay');
+      if (!sidebar.classList.contains('-translate-x-full')) {
+        toggleSidebar();
+      }
+    }
+  });
+  
+  // Add CSS animations
+  const style = document.createElement('style');
+  style.textContent = `
+    @keyframes slideInLeft {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(0); }
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    nav li {
+      animation: fadeIn 0.6s ease forwards;
+      animation-delay: calc(var(--index, 0) * 0.1s);
+    }
+  `;
+  document.head.appendChild(style);
+  
+  // Apply staggered animation to nav items
+  document.addEventListener('DOMContentLoaded', () => {
+    const navItems = document.querySelectorAll('nav li');
+    navItems.forEach((item, index) => {
+      item.style.setProperty('--index', index);
+    });
+  });
 </script>
