@@ -1,6 +1,11 @@
 <?php
 $current_page = basename($_SERVER['PHP_SELF']);
 $current_type = $_GET['type'] ?? null; // for booking type
+
+// Determine the correct path prefix based on current directory
+$current_dir = dirname($_SERVER['PHP_SELF']);
+$is_in_bookings = strpos($current_dir, '/bookings') !== false;
+$path_prefix = $is_in_bookings ? '../' : '';
 ?>
 
 <script src="https://unpkg.com/lucide@latest"></script>
@@ -8,7 +13,7 @@ $current_type = $_GET['type'] ?? null; // for booking type
 <aside class="bg-green-700 text-white w-64 flex flex-col h-screen shadow-lg transition-all duration-300">
     <!-- Logo -->
     <div class="flex flex-col items-center justify-center p-5 border-b border-green-600 h-24">
-        <img src="../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-16 w-16 rounded-full shadow-md">
+        <img src="<?= $path_prefix ?>../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-16 w-16 rounded-full shadow-md">
     </div>
 
     <!-- Navigation + Logout wrapped in flex-col justify-between -->
@@ -17,30 +22,32 @@ $current_type = $_GET['type'] ?? null; // for booking type
         <nav class="p-5 flex flex-col gap-2 overflow-y-auto">
             <?php
             $navItems = [
-                'dashboard.php' => ['icon' => 'layout-dashboard', 'label' => 'Dashboard'],
-                'booking.php'   => [
+                $path_prefix . 'dashboard.php' => ['icon' => 'layout-dashboard', 'label' => 'Dashboard'],
+                'bookings'   => [
                     'icon'  => 'calendar-days',
                     'label' => 'Bookings',
                     'submenu' => [
-                        'Walk-in'   => 'bookings/walk-in_bookings.php',
-                        'Equipment' => 'bookings/equipment_bookings.php',
-                        'Facility'  => 'bookings/facility_bookings.php',
+                        'Walk-in'   => $path_prefix . 'bookings/walk-in_bookings.php',
+                        'Equipment' => $path_prefix . 'bookings/equipment_bookings.php',
+                        'Facility'  => $path_prefix . 'bookings/facility_bookings.php',
                     ],
                 ],
-                'facilities.php'=> ['icon' => 'building-2', 'label' => 'Facilities'],
-                'equipment.php' => ['icon' => 'wrench', 'label' => 'Equipment'],
+                $path_prefix . 'facilities.php'=> ['icon' => 'building-2', 'label' => 'Facilities'],
+                $path_prefix . 'equipment.php' => ['icon' => 'wrench', 'label' => 'Equipment'],
 
                 // ✅ New Maintenance link
-                'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance'],
+                $path_prefix . 'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance'],
 
-                'event.php'     => ['icon' => 'calendar-1', 'label' => 'Events'],
-                'users.php'     => ['icon' => 'users', 'label' => 'Users'],
-                'reports.php'   => ['icon' => 'newspaper', 'label' => 'Reports'],
-                'logs.php'      => ['icon' => 'history', 'label' => 'Logs'],
+                $path_prefix . 'event.php'     => ['icon' => 'calendar-1', 'label' => 'Events'],
+                $path_prefix . 'users.php'     => ['icon' => 'users', 'label' => 'Users'],
+                $path_prefix . 'reports.php'   => ['icon' => 'newspaper', 'label' => 'Reports'],
+                $path_prefix . 'logs.php'      => ['icon' => 'history', 'label' => 'Logs'],
             ];
 
             foreach($navItems as $file => $item):
-                $isActiveMain = ($current_page === $file) || ($current_page === 'booking.php' && isset($current_type));
+                // Check if current page matches the file (without path prefix for comparison)
+                $file_basename = basename($file);
+                $isActiveMain = ($current_page === $file_basename) || (isset($item['submenu']) && in_array($current_page, array_map('basename', array_values($item['submenu']))));
                 $activeMainClass = $isActiveMain ? 'bg-gradient-to-r from-green-800 to-green-900 shadow-lg scale-105' : 'hover:bg-green-600 hover:scale-105';
             ?>
                 <?php if(isset($item['submenu'])): ?>
@@ -54,7 +61,7 @@ $current_type = $_GET['type'] ?? null; // for booking type
                         </button>
                         <div class="flex flex-col gap-1 ml-4 mt-1 max-h-0 overflow-hidden transition-all duration-300 <?= $isActiveMain ? 'max-h-40' : '' ?>">
                             <?php foreach($item['submenu'] as $subLabel => $subLink): 
-                                $isActiveSub = $current_page === 'booking.php' && $current_type === strtolower($subLabel);
+                                $isActiveSub = basename($subLink) === $current_page;
                                 $subClass = $isActiveSub ? 'bg-green-800 shadow-lg' : 'hover:bg-green-600';
                             ?>
                                 <a href="<?= $subLink ?>" class="px-4 py-2 rounded-lg transition-all duration-200 <?= $subClass ?>"><?= $subLabel ?></a>
@@ -72,7 +79,7 @@ $current_type = $_GET['type'] ?? null; // for booking type
 
 		<!-- Logout -->
 		<div class="p-5 border-t border-green-600">
-			<a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
+			<a id="logoutLink" href="<?= $path_prefix ?>../auth/logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
 				<i data-lucide="log-out" class="w-6 h-6"></i>
 				<span class="font-medium text-md">Logout</span>
 			</a>

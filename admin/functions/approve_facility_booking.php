@@ -1,0 +1,67 @@
+<?php
+session_start();
+require_once __DIR__ . '/../../includes/db_connect.php';
+
+// Check if user is logged in and is admin
+if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
+    header("Location: ../../login.php");
+    exit();
+}
+
+// Check if ID is provided
+if (!isset($_GET['id']) || empty($_GET['id'])) {
+    $_SESSION['error'] = "No booking ID provided.";
+    header("Location: ../bookings/facility_bookings.php");
+    exit();
+}
+
+$booking_id = intval($_GET['id']);
+
+// First, check if this booking requires faculty approval and if it has been approved by faculty
+$check_stmt = $conn->prepare("
+    SELECT fb.faculty_id, fb.faculty_approved, fb.status, f.name as facility_name
+    FROM facility_bookings fb 
+    JOIN facilities f ON fb.facility_id = f.id 
+    WHERE fb.id = ?
+");
+$check_stmt->bind_param("i", $booking_id);
+$check_stmt->execute();
+$booking_data = $check_stmt->get_result()->fetch_assoc();
+$check_stmt->close();
+
+if (!$booking_data) {
+    $_SESSION['error'] = "Booking not found.";
+    header("Location: ../bookings/facility_bookings.php");
+    exit();
+}
+
+// Check if booking is in pending status
+if ($booking_data['status'] !== 'Pending') {
+    $_SESSION['error'] = "This booking is not in pending status and cannot be approved.";
+    header("Location: ../bookings/facility_bookings.php");
+    exit();
+}
+
+// Check if faculty approval is required and has been given
+if ($booking_data['faculty_id'] !== null) {
+    // This booking requires faculty approval
+    if ($booking_data['faculty_approved'] !== 'Yes') {
+        $_SESSION['error'] = "Cannot approve: Faculty approval is required first. This booking is awaiting faculty approval.";
+        header("Location: ../bookings/facility_bookings.php");
+        exit();
+    }
+}
+
+// Update booking status to Approved
+$stmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approved_at = NOW() WHERE id = ?");
+$stmt->bind_param("i", $booking_id);
+
+if ($stmt->execute()) {
+    $_SESSION['success'] = "Booking has been approved successfully.";
+} else {
+    $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
+}
+
+// Redirect back to facility bookings page
+header("Location: ../bookings/facility_bookings.php?tab=approved");
+exit();

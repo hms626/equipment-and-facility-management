@@ -1,83 +1,99 @@
+<?php
+$current_page = basename($_SERVER['PHP_SELF']);
+$current_type = $_GET['type'] ?? null; // for booking type
 
+// Determine the correct path prefix based on current directory
+$current_dir = dirname($_SERVER['PHP_SELF']);
+$is_in_bookings = strpos($current_dir, '/bookings') !== false;
+$path_prefix = $is_in_bookings ? '../' : '';
+?>
 
+<script src="https://unpkg.com/lucide@latest"></script>
 
-<?php $currentPage = basename($_SERVER['PHP_SELF']); ?>
-<div class="flex h-screen bg-gray-50">
-
-  <!-- Mobile Menu Overlay -->
-  <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity" onclick="toggleSidebar()"></div>
-
-  <!-- Sidebar -->
-  <aside id="sidebar" class="fixed inset-y-0 left-0 w-64 bg-white shadow-xl transform -translate-x-full md:translate-x-0 transition-transform z-50 rounded-tr-2xl rounded-br-2xl overflow-hidden">
-    
+<aside class="bg-green-700 text-white w-64 flex flex-col h-screen shadow-lg transition-all duration-300">
     <!-- Logo -->
-    <div class="flex items-center justify-center h-20 border-b bg-green-50">
-      <img src="../assets/logo.png" alt="FEU Roosevelt" class="h-12">
-      <span class="ml-2 text-xl font-bold text-green-700">FEU Student</span>
+    <div class="flex flex-col items-center justify-center p-5 border-b border-green-600 h-24">
+        <img src="<?= $path_prefix ?>../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-16 w-16 rounded-full shadow-md">
     </div>
 
-    <!-- Navigation -->
-    <nav class="flex-1 p-5">
-      <ul class="space-y-2">
-        <?php
-        $navItems = [
-          'dashboard.php'       => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'green'],
-          'bookings.php'        => ['icon' => 'calendar', 'label' => 'My Bookings', 'color' => 'emerald'],
-          'equipment.php'       => ['icon' => 'box', 'label' => 'Equipment', 'color' => 'teal'],
-          'facilities.php'      => ['icon' => 'layout', 'label' => 'Facilities', 'color' => 'lime'],
-          'settings.php'        => ['icon' => 'user-round-cog', 'label' => 'Settings', 'color' => 'green'],
-        ];
+    <!-- Navigation + Logout wrapped in flex-col justify-between -->
+    <div class="flex flex-col flex-1 justify-between">
+        <!-- Navigation -->
+        <nav class="p-5 flex flex-col gap-2 overflow-y-auto">
+            <?php
+            $navItems = [
+                $path_prefix . 'dashboard.php' => ['icon' => 'layout-dashboard', 'label' => 'Dashboard'],
+                'bookings'   => [
+                    'icon'  => 'calendar-days',
+                    'label' => 'Bookings',
+                    'submenu' => [
+                        'Walk-in'   => $path_prefix . 'bookings/walk-in_bookings.php',
+                        'Equipment' => $path_prefix . 'bookings/equipment_bookings.php',
+                        'Facility'  => $path_prefix . 'bookings/facility_bookings.php',
+                    ],
+                ],
+                $path_prefix . 'facilities.php'=> ['icon' => 'building-2', 'label' => 'Facilities'],
+                $path_prefix . 'equipment.php' => ['icon' => 'wrench', 'label' => 'Equipment'],
 
-        foreach ($navItems as $file => $item) {
-          $isActive = ($currentPage === $file);
-          $activeClass = $isActive ? "bg-{$item['color']}-100 shadow-md font-semibold" : "hover:bg-{$item['color']}-50 hover:shadow transition";
-          echo '<li>
-            <a href="'.$file.'" class="flex items-center gap-4 p-3 rounded-lg '.$activeClass.' relative group">
-              <i data-lucide="'.$item['icon'].'" class="w-6 h-6 text-'.$item['color'].'-700 group-hover:text-'.$item['color'].'-800 transition"></i>
-              <span class="text-gray-700">'.$item['label'].'</span>';
-          if ($isActive) {
-            echo '<span class="absolute left-0 top-0 bottom-0 w-1 bg-'.$item['color'].'-700 rounded-r-lg"></span>';
-          }
-          echo '</a></li>';
-        }
-        ?>
-        <li>
-            <a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
-            <i data-lucide="log-out" class="w-6 h-6"></i>
-            <span class="font-medium text-md">Logout</span>
-          </a>
-        </li>
-      </ul>
-    </nav>
-  </aside>
+                // ✅ New Maintenance link
+                $path_prefix . 'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance'],
+
+                $path_prefix . 'event.php'     => ['icon' => 'calendar-1', 'label' => 'Events'],
+                $path_prefix . 'users.php'     => ['icon' => 'users', 'label' => 'Users'],
+                $path_prefix . 'reports.php'   => ['icon' => 'newspaper', 'label' => 'Reports'],
+                $path_prefix . 'logs.php'      => ['icon' => 'history', 'label' => 'Logs'],
+            ];
+
+            foreach($navItems as $file => $item):
+                // Check if current page matches the file (without path prefix for comparison)
+                $file_basename = basename($file);
+                $isActiveMain = ($current_page === $file_basename) || (isset($item['submenu']) && in_array($current_page, array_map('basename', array_values($item['submenu']))));
+                $activeMainClass = $isActiveMain ? 'bg-gradient-to-r from-green-800 to-green-900 shadow-lg scale-105' : 'hover:bg-green-600 hover:scale-105';
+            ?>
+                <?php if(isset($item['submenu'])): ?>
+                    <div class="flex flex-col">
+                        <button class="flex items-center justify-between w-full gap-4 px-4 py-3 rounded-xl transition-all duration-300 <?= $activeMainClass ?>" onclick="toggleDropdown(this)">
+                            <div class="flex items-center gap-4">
+                                <i data-lucide="<?= $item['icon'] ?>" class="w-6 h-6"></i>
+                                <span class="font-medium text-md"><?= $item['label'] ?></span>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-300"></i>
+                        </button>
+                        <div class="flex flex-col gap-1 ml-4 mt-1 max-h-0 overflow-hidden transition-all duration-300 <?= $isActiveMain ? 'max-h-40' : '' ?>">
+                            <?php foreach($item['submenu'] as $subLabel => $subLink): 
+                                $isActiveSub = basename($subLink) === $current_page;
+                                $subClass = $isActiveSub ? 'bg-green-800 shadow-lg' : 'hover:bg-green-600';
+                            ?>
+                                <a href="<?= $subLink ?>" class="px-4 py-2 rounded-lg transition-all duration-200 <?= $subClass ?>"><?= $subLabel ?></a>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php else: ?>
+                    <a href="<?= $file ?>" class="flex items-center gap-4 px-4 py-3 rounded-xl transition-all duration-300 <?= $activeMainClass ?>">
+                        <i data-lucide="<?= $item['icon'] ?>" class="w-6 h-6"></i>
+                        <span class="font-medium text-md"><?= $item['label'] ?></span>
+                    </a>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </nav>
+
+		<!-- Logout -->
+		<div class="p-5 border-t border-green-600">
+			<a id="logoutLink" href="<?= $path_prefix ?>../auth/logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">
+				<i data-lucide="log-out" class="w-6 h-6"></i>
+				<span class="font-medium text-md">Logout</span>
+			</a>
+		</div>
+    </div>
+</aside>
 
 <!-- SweetAlert2 (for confirmation modal); safe to include multiple times -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://unpkg.com/lucide@latest"></script>
 
-  <!-- Main Content Wrapper -->
-  <div class="flex-1 md:ml-64">
-    <div class="flex items-center justify-between p-4 bg-white shadow md:hidden">
-      <button onclick="toggleSidebar()" class="text-green-700 focus:outline-none">
-        <i data-lucide="menu" class="w-6 h-6"></i>
-      </button>
-    </div>
-  </div>
-</div>
 
 <script>
-  function toggleSidebar() {
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('mobile-menu-overlay');
-    sidebar.classList.toggle('-translate-x-full');
-    overlay.classList.toggle('hidden');
-  }
+    lucide.createIcons();
 
-  lucide.createIcons();
-  
-</script>
-
-<script>
     function toggleDropdown(button) {
         const dropdown = button.nextElementSibling;
         const chevron = button.querySelector('i[data-lucide="chevron-down"]');

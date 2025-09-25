@@ -56,7 +56,7 @@ if (!$result) die("Query failed: " . $conn->error);
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EFMS | Walk-in Bookings</title>
-<link rel="icon" type="image/png" href="logo.png">
+<link rel="icon" type="image/png" href="../../assets/logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -66,7 +66,7 @@ if (!$result) die("Query failed: " . $conn->error);
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
-<?php include 'sidebar.php'; ?>
+<?php include '../sidebar.php'; ?>
 
 <main class="flex-1 p-6">
   <div class="flex items-center justify-between mb-6">

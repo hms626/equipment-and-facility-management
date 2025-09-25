@@ -446,8 +446,8 @@ document.getElementById("searchInput").addEventListener("keyup", function() {
     let cards = document.querySelectorAll("#equipmentList .equipment-card");
 
     cards.forEach(card => {
-        let name = card.querySelector(".equipment-name").textContent.toLowerCase();
-        let desc = card.querySelector(".equipment-desc").textContent.toLowerCase();
+        let name = card.querySelector("h2").textContent.toLowerCase();
+        let desc = card.querySelector("p").textContent.toLowerCase();
 
         if (name.includes(filter) || desc.includes(filter)) {
             card.style.display = "flex";
@@ -473,11 +473,12 @@ function deleteEquipment(id) {
     });
 }
 
-function editEquipment(id, name, desc, qty) {
+function editEquipment(id, name, desc, qty, type) {
     document.getElementById('edit_id').value = id;
     document.getElementById('edit_name').value = name;
     document.getElementById('edit_description').value = desc;
     document.getElementById('edit_quantity').value = qty;
+    document.getElementById('edit_type').value = type;
 
     document.getElementById('editModal').classList.remove('hidden');
     document.getElementById('editModal').classList.add('flex');

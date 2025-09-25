@@ -15,7 +15,7 @@ if (!isset($_GET['id'], $_GET['type'])) {
 $id   = intval($_GET['id']);
 $type = $_GET['type'];
 
-if ($type === 'Equipment') {
+if (strtolower($type) === 'equipment') {
     $sql = "
         SELECT b.id, b.equipment_id, e.name AS equipment_name,
                b.user_id,
@@ -71,7 +71,7 @@ if (!$booking) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Booking Details</title>
-<link rel="icon" type="image/png" href="logo.png">
+<link rel="icon" type="image/png" href="../../assets/logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
@@ -117,7 +117,7 @@ if (!$booking) {
 
         <dl class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm sm:text-base min-w-[300px]">
 
-            <?php if ($type === 'Equipment'): ?>
+            <?php if (strtolower($type) === 'equipment'): ?>
                 <div>
                     <dt class="font-semibold text-gray-600">Equipment</dt>
                     <dd class="mt-1 text-gray-800"><?= htmlspecialchars($booking['equipment_name']) ?></dd>
@@ -164,24 +164,26 @@ if (!$booking) {
                     <dd class="mt-1 text-gray-800"><?= date("g:i A", strtotime($booking['end_time'])) ?></dd>
                 </div>
                 <?php endif; ?>
-                <?php if ($booking['return_time'] !== '00:00:00'): ?>
+                <?php if (!empty($booking['return_time']) && $booking['return_time'] !== '00:00:00'): ?>
                 <div>
                     <dt class="font-semibold text-gray-600">Return Time</dt>
                     <dd class="mt-1 text-gray-800"><?= date("g:i A", strtotime($booking['return_time'])) ?></dd>
                 </div>
                 <?php endif; ?>
             <?php else: ?>
+                <?php if (isset($booking['facility_name'])): ?>
                 <div>
                     <dt class="font-semibold text-gray-600">Facility</dt>
                     <dd class="mt-1 text-gray-800"><?= htmlspecialchars($booking['facility_name']) ?></dd>
                 </div>
-                <?php if ($booking['booking_date'] !== '0000-00-00'): ?>
+                <?php endif; ?>
+                <?php if (isset($booking['booking_date']) && $booking['booking_date'] !== '0000-00-00'): ?>
                 <div>
                     <dt class="font-semibold text-gray-600">Booking Date</dt>
                     <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['booking_date'])) ?></dd>
                 </div>
                 <?php endif; ?>
-                <?php if ($booking['end_date'] !== '0000-00-00'): ?>
+                <?php if (isset($booking['end_date']) && $booking['end_date'] !== '0000-00-00'): ?>
                 <div>
                     <dt class="font-semibold text-gray-600">End Date</dt>
                     <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['end_date'])) ?></dd>

@@ -13,7 +13,7 @@ if (!isset($_SESSION['username'])) {
 }
 
 $today = new DateTime();
-$logoPath = 'logo.png'; // Ensure this file exists
+$logoPath = '../../assets/logo.png'; // Updated logo path
 
 // --- SEND BOOKING EMAIL FUNCTION ---
 function sendBookingEmail($email, $fullname, $facilityName, $from_date, $start_time, $end_time, $status, $note = null, $logoPath) {
@@ -227,10 +227,13 @@ foreach ($statuses as $status) {
                CONCAT(u.fname,' ',IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''),u.lname) AS requester,
                u.role, b.created_at, b.from_date, 'Facility' AS type, f.name AS item, 
                b.booked_date AS date, b.status, b.purpose, b.faculty_approved,
-               b.approved_at, b.returned_at, b.start_time, b.end_time
+               b.approved_at, b.returned_at, b.start_time, b.end_time,
+               b.faculty_id,
+               CONCAT(fac.fname, ' ', fac.lname) AS faculty_name
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN facilities f ON b.facility_id = f.id
+        LEFT JOIN users fac ON b.faculty_id = fac.id
         WHERE $cond
         ORDER BY date DESC
     ";
@@ -256,7 +259,7 @@ foreach ($statuses as $status) {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>EFMS | Facility Bookings</title>
-<link rel="icon" type="image/png" href="logo.png">
+<link rel="icon" type="image/png" href="../../assets/images/logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
@@ -266,7 +269,7 @@ foreach ($statuses as $status) {
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
-<?php include 'sidebar.php'; ?>
+<?php include '../sidebar.php'; ?>
 
 <main class="flex-1 p-6">
   <div class="flex items-center justify-between mb-4">
@@ -299,6 +302,7 @@ foreach ($statuses as $status) {
               <th class="p-3 text-left">Item</th>
               <th class="p-3 text-left">Request Date</th>
               <th class="p-3 text-left">Scheduled Date</th>
+              <th class="p-3 text-left">Faculty Approval</th>
               <th class="p-3 text-left">Approval Time</th>
               <th class="p-3 text-left">Time Slot</th>
               <th class="p-3 text-left">Status</th>
@@ -341,21 +345,48 @@ foreach ($statuses as $status) {
               <td class="p-3"><?php echo htmlspecialchars($row['item']); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['created_at'])); ?></td>
               <td class="p-3"><?php echo date("F j, Y", strtotime($row['from_date'])); ?></td>
+              <td class="p-3">
+                <?php if ($row['faculty_id'] !== null): ?>
+                  <?php if ($row['faculty_approved'] === 'Yes'): ?>
+                    <span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs">✓ Faculty Approved</span>
+                    <br><span class="text-xs text-gray-500">by <?= htmlspecialchars($row['faculty_name']) ?></span>
+                  <?php else: ?>
+                    <span class="px-2 py-1 bg-amber-100 text-amber-800 rounded-full text-xs">Pending Faculty Approval</span>
+                    <br><span class="text-xs text-gray-500"><?= htmlspecialchars($row['faculty_name']) ?></span>
+                  <?php endif; ?>
+                <?php else: ?>
+                  <span class="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs">Not Required</span>
+                <?php endif; ?>
+              </td>
               <td class="p-3"><?php echo !empty($row['approved_at']) ? date('M j, Y g:i A', strtotime($row['approved_at'])) : '—'; ?></td>
               <td class="p-3"><?php echo (!empty($row['start_time']) && !empty($row['end_time'])) ? date('g:i A', strtotime($row['start_time'])) . ' - ' . date('g:i A', strtotime($row['end_time'])) : '—'; ?></td>
               <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
               <td class="p-3 text-center flex flex-col items-center gap-1">
                 <small class="text-gray-500 text-xs"><?php echo $priorityText; ?></small>
                 <div class="flex gap-2 mt-1">
-                  <?php if ($isPending && ($row['role'] === 'faculty' || (!$isExpiredStudent && $row['faculty_approved'] === 'Yes'))): ?>
-                    <a href="?action=approve&id=<?php echo $row['id']; ?>&tab=<?php echo strtolower($status); ?>"
-                       class="p-2 rounded text-white bg-green-500 hover:bg-green-600" title="Approve">
+                  <?php if ($isPending): ?>
+                    <?php 
+                    // Check if faculty approval is required and given
+                    $canApprove = true;
+                    $approveTitle = "Approve";
+                    $approveClass = "p-2 rounded text-white bg-green-500 hover:bg-green-600 approve-btn";
+                    
+                    if ($row['faculty_id'] !== null && $row['faculty_approved'] !== 'Yes') {
+                        $canApprove = false;
+                        $approveTitle = "Faculty approval required first";
+                        $approveClass = "p-2 rounded text-white bg-gray-300 cursor-not-allowed";
+                    }
+                    ?>
+                    <button class="<?= $approveClass ?>" 
+                            data-id="<?= $row['id'] ?>" 
+                            title="<?= $approveTitle ?>"
+                            <?= !$canApprove ? 'disabled' : '' ?>>
                       <i data-lucide="check" class="w-4 h-4"></i>
-                    </a>
-                    <a href="javascript:rejectBooking(<?php echo $row['id']; ?>,'<?php echo strtolower($status); ?>')"
-                       class="p-2 rounded text-white bg-red-500 hover:bg-red-600" title="Reject">
+                    </button>
+                    <button class="p-2 rounded text-white bg-red-500 hover:bg-red-600 reject-btn" 
+                            data-id="<?= $row['id'] ?>" title="Reject">
                       <i data-lucide="x" class="w-4 h-4"></i>
-                    </a>
+                    </button>
                   <?php else: ?>
                     <!-- If not eligible to approve/reject, keep buttons disabled-looking but still allow delete -->
                     <button class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Approve Disabled" disabled>
@@ -414,6 +445,59 @@ function showTab(tabName) {
   }
 }
 
+// Approve booking
+document.querySelectorAll('.approve-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        // Check if button is disabled
+        if (this.disabled) {
+            Swal.fire({
+                title: 'Cannot Approve',
+                text: 'Faculty approval is required first before admin can approve this booking.',
+                icon: 'warning',
+                confirmButtonText: 'OK'
+            });
+            return;
+        }
+        
+        const bookingId = this.getAttribute('data-id');
+        Swal.fire({
+            title: 'Approve Booking?',
+            text: 'Are you sure you want to approve this booking?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#16a34a',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: 'Yes, approve it!',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = `../functions/approve_facility_booking.php?id=${bookingId}`;
+            }
+        });
+    });
+});
+
+// Reject booking
+document.querySelectorAll('.reject-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const bookingId = this.getAttribute('data-id');
+        Swal.fire({
+            title: 'Reject Booking?',
+            text: 'Are you sure you want to reject this booking?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: 'Yes, reject it!',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                window.location.href = `../functions/reject_facility_booking.php?id=${bookingId}`;
+            }
+        });
+    });
+});
+
 // Delete booking with tab persistence
 function deleteBooking(id, tab){
   Swal.fire({
@@ -430,29 +514,6 @@ function deleteBooking(id, tab){
     if(result.isConfirmed){
       // redirect with tab param so server redirects back to same tab
       window.location.href = '?action=delete&id=' + id + '&tab=' + tab;
-    }
-  });
-}
-
-// Reject booking with reason and tab persistence
-function rejectBooking(id, tab){
-  Swal.fire({
-    title: 'Reject Booking',
-    input: 'textarea',
-    inputLabel: 'Reason for rejection',
-    inputPlaceholder: 'Enter reason here...',
-    showCancelButton: true,
-    confirmButtonText: 'Reject',
-    confirmButtonColor: '#dc2626',
-    cancelButtonText: 'Cancel',
-    cancelButtonColor: '#6b7280',
-    reverseButtons: true,
-    inputValidator: (value) => {
-      if (!value) return 'Rejection reason is required!';
-    }
-  }).then((result)=>{
-    if(result.isConfirmed){
-      window.location.href = '?action=reject&id=' + id + '&note=' + encodeURIComponent(result.value) + '&tab=' + tab;
     }
   });
 }
