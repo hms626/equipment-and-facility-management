@@ -33,14 +33,13 @@ $_SESSION['fullname'] = $fullname ?? '';
 $_SESSION['email'] = $email ?? '';
 $stmt->close();
 
-// Fetch upcoming academic events
+// Fetch upcoming campus events (academic and non-academic)
 $today = date('Y-m-d');
 $events = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, grade_level
+    SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, event_type
     FROM event
-    WHERE LOWER(event_type)='academic'
-      AND (
+    WHERE (
         (date IS NOT NULL AND date <> '0000-00-00' AND date >= ?)
         OR (
           (date IS NULL OR date = '0000-00-00')
@@ -73,46 +72,6 @@ if ($result) {
     }
     // Sort by nearest upcoming start datetime
     usort($events, function($a, $b){
-        $aDate = (!empty($a['date']) && $a['date'] !== '0000-00-00') ? $a['date'] : $a['date_from'];
-        $bDate = (!empty($b['date']) && $b['date'] !== '0000-00-00') ? $b['date'] : $b['date_from'];
-        $aTime = !empty($a['start_time']) ? $a['start_time'] : '00:00:00';
-        $bTime = !empty($b['start_time']) ? $b['start_time'] : '00:00:00';
-        return strcmp($aDate . ' ' . $aTime, $bDate . ' ' . $bTime);
-    });
-}
-$stmt->close();
-
-// Fetch upcoming non-academic events (info section)
-$nonAcademic = [];
-$stmt = $conn->prepare("
-    SELECT name, description, date_from, date_to, start_time, image
-    FROM event
-    WHERE LOWER(event_type)='non-academic'
-      AND status='Upcoming'
-    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
-    LIMIT 6
-");
-$stmt->execute();
-$result = $stmt->get_result();
-if ($result) {
-    $nowDt = new DateTime('now');
-    while ($row = $result->fetch_assoc()) {
-        $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
-            ? $row['date']
-            : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
-        $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
-        if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
-        $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
-        if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
-        if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
-        if ($endDt < $nowDt) { continue; }
-
-        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
-            $row['date_to'] = $row['date_from'];
-        }
-        $nonAcademic[] = $row;
-    }
-    usort($nonAcademic, function($a, $b){
         $aDate = (!empty($a['date']) && $a['date'] !== '0000-00-00') ? $a['date'] : $a['date_from'];
         $bDate = (!empty($b['date']) && $b['date'] !== '0000-00-00') ? $b['date'] : $b['date_from'];
         $aTime = !empty($a['start_time']) ? $a['start_time'] : '00:00:00';
@@ -224,7 +183,7 @@ body { font-family: 'Poppins', sans-serif; }
           <option value="non-academic">Non-academic</option>
         </select>
       </div>
-      <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
+      <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Campus Events</h2>
       <?php if(!empty($events)): ?>
       <div id="academicSection" class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
         <?php foreach($events as $event): ?>
@@ -236,7 +195,12 @@ body { font-family: 'Poppins', sans-serif; }
             <div class="flex-1 p-4">
               <div class="flex items-center justify-between mb-1 flex-col sm:flex-row">
                 <h3 class="text-lg font-semibold text-gray-800"><?= htmlspecialchars($event['name']) ?></h3>
-                <span class="text-gray-500 text-sm mt-1 sm:mt-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
+                <div class="flex items-center gap-2 mt-1 sm:mt-0">
+                  <span class="px-2 py-0.5 text-xs rounded-full <?= strtolower($event['event_type'])==='academic' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700' ?>"><?= htmlspecialchars($event['event_type']) ?></span>
+                  <span class="text-gray-500 text-sm">
+                    <?= date('h:i A', strtotime($event['start_time'])) ?>
+                  </span>
+                </div>
               </div>
               <p class="text-gray-600 text-sm mb-2"><?= htmlspecialchars($event['description']) ?></p>
               <span class="text-gray-500 text-xs">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></span>
@@ -245,7 +209,7 @@ body { font-family: 'Poppins', sans-serif; }
         <?php endforeach; ?>
       </div>
       <?php else: ?>
-        <p class="text-gray-500">No upcoming academic events.</p>
+        <p class="text-gray-500">No upcoming campus events.</p>
       <?php endif; ?>
     </div>
 
@@ -394,13 +358,15 @@ window.addEventListener('scroll', positionNotifDropdown, true);
   const searchInput = document.getElementById('eventSearch');
   const typeSelect = document.getElementById('eventType');
   const academicSection = document.getElementById('academicSection');
-  // Note: admin page currently lists only academic cards; keep type switch for consistency
-
   function filterLists() {
     const term = (searchInput.value || '').toLowerCase();
+    const type = (typeSelect.value || 'all').toLowerCase();
     document.querySelectorAll('#academicSection .flex').forEach(card => {
       const text = card.textContent.toLowerCase();
-      card.style.display = text.includes(term) ? '' : 'none';
+      const badge = card.querySelector('span[class*="rounded-full"]');
+      const isAcademic = badge && /academic/i.test(badge.textContent || '');
+      const matchesType = type === 'all' || (type === 'academic' && isAcademic) || (type === 'non-academic' && !isAcademic);
+      card.style.display = (text.includes(term) && matchesType) ? '' : 'none';
     });
   }
   if (searchInput) searchInput.addEventListener('input', filterLists);

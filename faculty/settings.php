@@ -15,7 +15,6 @@ $alert = $_SESSION['alert'] ?? null;
 unset($_SESSION['alert']); // Clear it after reading
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = trim($_POST['email'] ?? '');
     $current_password = $_POST['current_password'] ?? '';
     $new_password = $_POST['new_password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
@@ -23,19 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Initialize alert array
     $post_alert = null;
 
-    // Update email
-    if (!empty($email)) {
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $post_alert = ['type' => 'error', 'message' => 'Invalid email format.'];
-        } else {
-            $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
-            $stmt->bind_param("si", $email, $user_id);
-            $post_alert = $stmt->execute()
-                ? ['type' => 'success', 'message' => 'Email updated successfully!']
-                : ['type' => 'error', 'message' => 'Failed to update email.'];
-            $stmt->close();
-        }
-    }
+    // Faculty email/department cannot be changed here
 
     // Update password
     if (!empty($current_password) && !empty($new_password) && !empty($confirm_password)) {
@@ -70,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Fetch latest user info
-$stmt = $conn->prepare("SELECT fname, mname, lname, username, email FROM users WHERE id=? LIMIT 1");
+$stmt = $conn->prepare("SELECT fname, mname, lname, username, email, department FROM users WHERE id=? LIMIT 1");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
@@ -135,21 +122,11 @@ body { font-family: 'Poppins', sans-serif; }
           </div>
           <div class="sm:col-span-2 mt-1">
             <label class="block text-gray-500 font-semibold mb-1">Email</label>
-            <?php if (!empty($user['email'])): ?>
-              <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                <span class="text-gray-800 font-medium"><?= htmlspecialchars($user['email']) ?></span>
-                <button type="button" 
-                        onclick="document.getElementById('emailEdit').classList.toggle('hidden');" 
-                        class="flex items-center gap-2 px-3 py-1 bg-green-500 text-white font-medium rounded-lg shadow hover:bg-green-600 hover:scale-105 transition transform duration-200 mt-1 sm:mt-0 w-full sm:w-auto justify-center text-sm">
-                  <i data-lucide="edit-2" class="w-4 h-4"></i> Edit
-                </button>
-              </div>
-              <input type="email" name="email" id="emailEdit" placeholder="Enter new email" 
-                     class="w-full mt-1 p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 hidden transition-all duration-200 text-sm">
-            <?php else: ?>
-              <input type="email" name="email" placeholder="Enter your email" required
-                     class="w-full p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
-            <?php endif; ?>
+            <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['email'] ?? '') ?></div>
+          </div>
+          <div>
+            <label class="block text-gray-500 font-semibold mb-1">Department</label>
+            <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['department'] ?? '') ?></div>
           </div>
         </div>
       </div>

@@ -39,6 +39,21 @@ foreach ($roles as $role) {
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Poppins', sans-serif; }
+    /* EFMS modal base styles to align Edit with Add modal */
+    .efms-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 50; padding: 1rem; }
+    .efms-modal-backdrop.show { display: flex; }
+    .efms-modal { background: #ffffff; border-radius: 1rem; width: 100%; max-width: 42rem; box-shadow: 0 10px 25px rgba(0,0,0,0.15); overflow: hidden; }
+    .efms-modal__header { display:flex; align-items:center; justify-content: space-between; padding: 1rem 1.5rem; color: #fff; background: linear-gradient(90deg, #047857, #059669); }
+    .efms-modal__title { font-weight: 600; font-size: 1.125rem; }
+    .efms-modal__close { color: rgba(255,255,255,0.8); }
+    .efms-modal__close:hover { color: #fff; }
+    .efms-modal__body { padding: 1.5rem; max-height: 70vh; overflow-y: auto; }
+    .efms-modal__footer { display:flex; justify-content: flex-end; gap: 0.5rem; padding: 0 1.5rem 1rem; }
+    .btn { border-radius: 0.5rem; padding: 0.5rem 1rem; }
+    .btn-primary { background: #059669; color: #fff; }
+    .btn-primary:hover { background: #047857; }
+    .btn-secondary { background: #e5e7eb; }
+    .btn-secondary:hover { background: #d1d5db; }
   </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -66,64 +81,88 @@ foreach ($roles as $role) {
     <form id="addUserForm" action="functions/add_user.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto pr-2">
       
       <!-- Username / Access ID -->
-      <div>
+      <div class="md:col-span-1">
         <label for="username" class="block font-semibold text-gray-700">Access ID</label>
         <input type="text" id="username" name="username" placeholder="R2023029811@feuroosevelt.edu.ph" required
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
       </div>
 
       <!-- Password -->
-      <div>
+      <div class="md:col-span-1">
         <label for="password" class="block font-semibold text-gray-700">Password</label>
         <input type="password" id="password" name="password" required
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
       </div>
 
       <!-- First Name -->
-      <div>
+      <div class="md:col-span-1">
         <label for="fname" class="block font-semibold text-gray-700">First Name</label>
         <input type="text" id="fname" name="fname" required
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
       </div>
 
       <!-- Middle Name -->
-      <div>
+      <div class="md:col-span-1">
         <label for="mname" class="block font-semibold text-gray-700">Middle Name</label>
         <input type="text" id="mname" name="mname"
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
       </div>
 
       <!-- Last Name -->
-      <div>
+      <div class="md:col-span-1">
         <label for="lname" class="block font-semibold text-gray-700">Last Name</label>
         <input type="text" id="lname" name="lname" required
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
       </div>
 
-      <!-- Department -->
-      <div>
-        <label for="department" class="block font-semibold text-gray-700">Department</label>
-        <input type="text" id="department" name="department" placeholder="IT, HRM, etc."
-          class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+      <!-- Department (Student only) -->
+      <div id="studentDeptGroup" class="hidden md:col-span-2">
+        <label for="department_group" class="block font-semibold text-gray-700">Department</label>
+        <select id="department_group" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+          <option value="">Select Department / Track</option>
+          <option value="TED">TED</option>
+          <option value="SHS">SHS</option>
+          <option value="JHS">JHS</option>
+          <option value="Elementary">Elementary</option>
+          <option value="Pre-School">Pre-School</option>
+        </select>
+        <div id="programGroup" class="hidden mt-3">
+          <label for="program" class="block font-semibold text-gray-700">Program</label>
+          <select id="program" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+            <option value="">Select Program</option>
+            <optgroup label="TED Programs">
+              <option value="BSIT">BSIT</option>
+              <option value="BSBA">BSBA</option>
+              <option value="BMMA">BMMA</option>
+            </optgroup>
+            <optgroup label="SHS Tracks">
+              <option value="STEM">STEM</option>
+              <option value="ABM">ABM</option>
+              <option value="HUMSS">HUMSS</option>
+              <option value="ICT">ICT</option>
+              <option value="GAS">GAS</option>
+            </optgroup>
+          </select>
+        </div>
+        <input type="hidden" id="department" name="department" value="">
       </div>
 
-      <div>
+      <div id="gradeLevelGroup" class="hidden md:col-span-1">
         <label for="grade_level" class="block font-semibold text-gray-700">Grade Level</label>
         <select id="grade_level" name="grade_level" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
-          <option value="All" selected>All (default)</option>
-          <option value="K-12">K-12</option>
-          <option value="TED">TED</option>
+          <option value="">Select Grade Level</option>
         </select>
       </div>
 
       <!-- Role -->
-      <div>
+      <div class="md:col-span-1">
         <label for="role" class="block font-semibold text-gray-700">Role</label>
         <select id="role" name="role" required
           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
           <option value="">Select Role</option>
+          <option value="admin">Admin</option>
+          <option value="faculty">Faculty</option>
           <option value="student">Student</option>
-          <option value="faculty">Teacher</option>
         </select>
       </div>
 
@@ -154,6 +193,79 @@ foreach ($roles as $role) {
   }
 
   addBtn.addEventListener('click', () => toggleModal(true));
+
+  // Role/Department toggle and grade-level auto-set
+  const roleSel = document.getElementById('role');
+  const deptGroup = document.getElementById('studentDeptGroup');
+  const deptSel = document.getElementById('department');
+  const deptGroupSel = document.getElementById('department_group');
+  const programSel = document.getElementById('program');
+  const programGroup = document.getElementById('programGroup');
+  // Add Program support: use department_group + program, then write to hidden department
+  const deptGroupSelect = document.createElement('select');
+  const programSelect = document.createElement('select');
+  const gradeSel = document.getElementById('grade_level');
+  const gradeGroup = document.getElementById('gradeLevelGroup');
+  function syncDeptVisibility(){
+    const isStudent = roleSel.value === 'student';
+    const isFaculty = roleSel.value === 'faculty';
+    if(isStudent){ deptGroup.classList.remove('hidden'); gradeGroup.classList.remove('hidden'); }
+    else if(isFaculty){ deptGroup.classList.remove('hidden'); gradeGroup.classList.add('hidden'); }
+    else {
+      deptGroup.classList.add('hidden'); gradeGroup.classList.add('hidden');
+      if(deptGroupSel) deptGroupSel.value='';
+      if(programSel) programSel.value='';
+      deptSel.value='';
+      gradeSel.value='';
+      if(programGroup) programGroup.classList.add('hidden');
+    }
+  }
+  function setGradeOptions(options){
+    gradeSel.innerHTML = '';
+    const mk = (v,t)=>{ const o=document.createElement('option'); o.value=v; o.textContent=t; return o; };
+    gradeSel.appendChild(mk('', 'Select Grade Level'));
+    options.forEach(([v,t])=> gradeSel.appendChild(mk(v,t)) );
+  }
+  function syncGradeFromDept(){
+    const deptGroupVal = (deptGroupSel && deptGroupSel.value) || '';
+    const programVal = (programSel && programSel.value) || '';
+    // write combined department string to hidden field
+    if(deptGroupVal==='TED' && programVal){ deptSel.value = programVal; }
+    else if(deptGroupVal==='SHS' && programVal){ deptSel.value = programVal; }
+    else { deptSel.value = deptGroupVal; }
+
+    if(['BSIT','BSBA','BMMA'].includes(programVal)){
+      setGradeOptions([
+        ['TED','First Year'],['TED','Second Year'],['TED','Third Year'],['TED','Fourth Year']
+      ]);
+    } else if(['STEM','ABM','HUMSS','ICT','GAS'].includes(programVal)){
+      setGradeOptions([
+        ['K-12','Grade 11'],['K-12','Grade 12']
+      ]);
+    } else if(deptGroupVal === 'JHS'){
+      setGradeOptions([
+        ['K-12','Grade 7'],['K-12','Grade 8'],['K-12','Grade 9'],['K-12','Grade 10']
+      ]);
+    } else if(deptGroupVal === 'Elementary'){
+      setGradeOptions([
+        ['K-12','Grade 1'],['K-12','Grade 2'],['K-12','Grade 3'],['K-12','Grade 4'],['K-12','Grade 5'],['K-12','Grade 6']
+      ]);
+    } else if(deptGroupVal === 'Pre-School'){
+      setGradeOptions([
+        ['K-12','Nursery'],['K-12','Kinder'],['K-12','Prep']
+      ]);
+    } else {
+      setGradeOptions([]);
+    }
+    // toggle program visibility
+    if(programGroup){ programGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }
+  }
+  roleSel.addEventListener('change', syncDeptVisibility);
+  if(deptGroupSel) deptGroupSel.addEventListener('change', syncGradeFromDept);
+  if(programSel) programSel.addEventListener('change', syncGradeFromDept);
+  // initialize
+  syncDeptVisibility();
+  syncGradeFromDept();
 </script>
 
 
@@ -190,7 +302,7 @@ foreach ($roles as $role) {
 <!-- User Management with Tabs -->
 <div class="p-5">
     <!-- Tabs -->
-    <div class="flex border-b border-gray-200 mb-4">
+<div class="flex border-b border-gray-200 mb-4" id="usersTabs">
         <button onclick="showTab('admins')" id="tab-admins"
             class="px-4 py-2 font-medium text-sm text-green-700 border-b-2 border-green-700">
             Admins
@@ -235,7 +347,8 @@ foreach ($roles as $role) {
                         data-lname="<?= htmlspecialchars($user['lname']) ?>"
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
                         data-role="<?= $user['role'] ?>"
-                        data-department="<?= htmlspecialchars($user['department']) ?>">
+                        data-department="<?= htmlspecialchars($user['department']) ?>"
+                        data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
                     </button>
                     <a href="functions/delete_user.php?id=<?= $user['id'] ?>"
@@ -292,7 +405,8 @@ foreach ($roles as $role) {
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
-                        data-department="<?= htmlspecialchars($user['department']) ?>">
+                        data-department="<?= htmlspecialchars($user['department']) ?>"
+                        data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
                     </button>
                     <a href="functions/delete_user.php?id=<?= $user['id'] ?>"
@@ -347,7 +461,8 @@ foreach ($roles as $role) {
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
-                        data-department="<?= htmlspecialchars($user['department']) ?>">
+                        data-department="<?= htmlspecialchars($user['department']) ?>"
+                        data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
                     </button>
                     <a href="functions/delete_user.php?id=<?= $user['id'] ?>"
@@ -370,6 +485,9 @@ function showTab(tabId) {
     document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.remove('border-green-700','text-green-700','border-b-2'));
     document.getElementById(tabId).classList.remove('hidden');
     document.getElementById('tab-' + tabId).classList.add('border-green-700','text-green-700','border-b-2');
+    // persist active tab in hash and localStorage
+    try { localStorage.setItem('adminUsersActiveTab', tabId); } catch(e) {}
+    if (location.hash !== '#' + tabId) history.replaceState(null, '', '#' + tabId);
 }
 
 // Live search for active tab only
@@ -415,6 +533,19 @@ function showTab(tabId) {
     document.getElementById(tabId).classList.remove('hidden');
     document.getElementById('tab-' + tabId).classList.add('border-green-700','text-green-700','border-b-2');
 }
+</script>
+
+<script>
+  // Restore active tab on load from hash/localStorage
+  (function(){
+    const hash = (location.hash || '').replace('#','');
+    const saved = (function(){ try { return localStorage.getItem('adminUsersActiveTab'); } catch(e){ return null; }})();
+    const tabId = hash || saved || 'admins';
+    if (tabId && document.getElementById('tab-' + tabId)) {
+      showTab(tabId);
+    }
+    // ensure tab click calls showTab (already wired via onclick)
+  })();
 </script>
 
 <!-- Lucide icons script at the bottom of your page -->
@@ -484,17 +615,42 @@ Swal.fire({
           <label class="block font-semibold text-gray-700">Username</label>
           <input type="text" id="eu-username" class="w-full px-4 py-2 border rounded-lg"/>
         </div>
-        <div>
+        <!-- Department (Student and Faculty) -->
+        <div id="eu-studentDeptGroup" class="hidden md:col-span-2">
           <label class="block font-semibold text-gray-700">Department</label>
-          <input type="text" id="eu-department" class="w-full px-4 py-2 border rounded-lg"/>
+          <select id="eu-department_group" class="w-full px-4 py-2 border rounded-lg">
+            <option value="">Select Department / Track</option>
+            <option value="TED">TED</option>
+            <option value="SHS">SHS</option>
+            <option value="JHS">JHS</option>
+            <option value="Elementary">Elementary</option>
+            <option value="Pre-School">Pre-School</option>
+          </select>
+          <div id="eu-programGroup" class="hidden mt-3">
+            <label class="block font-semibold text-gray-700">Program</label>
+            <select id="eu-program" class="w-full px-4 py-2 border rounded-lg">
+              <option value="">Select Program</option>
+              <optgroup label="TED Programs">
+                <option value="BSIT">BSIT</option>
+                <option value="BSBA">BSBA</option>
+                <option value="BMMA">BMMA</option>
+              </optgroup>
+              <optgroup label="SHS Tracks">
+                <option value="STEM">STEM</option>
+                <option value="ABM">ABM</option>
+                <option value="HUMSS">HUMSS</option>
+                <option value="ICT">ICT</option>
+                <option value="GAS">GAS</option>
+              </optgroup>
+            </select>
+          </div>
+          <input type="hidden" id="eu-department" class="w-full px-4 py-2 border rounded-lg" />
         </div>
-        <div>
+        <!-- Grade Level (Student only) -->
+        <div id="eu-gradeLevelGroup" class="hidden">
           <label class="block font-semibold text-gray-700">Grade Level</label>
           <select id="eu-grade" class="w-full px-4 py-2 border rounded-lg">
-            <option value="">—</option>
-            <option value="K-12">K-12</option>
-            <option value="TED">TED</option>
-            <option value="All">All</option>
+            <option value="">Select Grade Level</option>
           </select>
         </div>
         <div>
@@ -528,18 +684,122 @@ function toggleEdit(show){
   else { m.classList.add('hidden'); m.classList.remove('show'); }
 }
 
+// Edit modal role/department toggle and grade auto
+const euRole = document.getElementById('eu-role');
+const euDeptGroup = document.getElementById('eu-studentDeptGroup');
+const euDept = document.getElementById('eu-department');
+const euDeptGroupSel = document.getElementById('eu-department_group');
+const euProgramSel = document.getElementById('eu-program');
+const euProgramGroup = document.getElementById('eu-programGroup');
+const euGrade = document.getElementById('eu-grade');
+const euGradeGroup = document.getElementById('eu-grade') ? document.getElementById('eu-grade').closest('div') : null;
+function euSyncDept(){
+  const isStudent = euRole && euRole.value === 'student';
+  const isFaculty = euRole && euRole.value === 'faculty';
+  if(isStudent || isFaculty){ 
+    euDeptGroup.classList.remove('hidden'); 
+    if(isStudent && euGradeGroup) euGradeGroup.classList.remove('hidden');
+    else if(euGradeGroup) euGradeGroup.classList.add('hidden');
+  }
+  else { 
+    euDeptGroup.classList.add('hidden'); 
+    if(euGradeGroup) euGradeGroup.classList.add('hidden'); 
+    euDept.value=''; 
+    if(euGrade) euGrade.value=''; 
+  }
+}
+function euSyncGradeFromDept(){
+  const deptGroupVal = (euDeptGroupSel && euDeptGroupSel.value) || '';
+  const programVal = (euProgramSel && euProgramSel.value) || '';
+  if(deptGroupVal==='TED' && programVal){ euDept.value = programVal; }
+  else if(deptGroupVal==='SHS' && programVal){ euDept.value = programVal; }
+  else { euDept.value = deptGroupVal; }
+
+  if(['BSIT','BSBA','BMMA'].includes(programVal)){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    if(euProgramGroup){ euProgramGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="First Year">First Year</option>'+
+      '<option value="Second Year">Second Year</option>'+
+      '<option value="Third Year">Third Year</option>'+
+      '<option value="Fourth Year">Fourth Year</option>';
+  } else if(['STEM','ABM','HUMSS','ICT','GAS'].includes(programVal)){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    if(euProgramGroup){ euProgramGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 11">Grade 11</option>'+
+      '<option value="Grade 12">Grade 12</option>';
+  } else if(deptGroupVal === 'JHS'){
+    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 7">Grade 7</option>'+
+      '<option value="Grade 8">Grade 8</option>'+
+      '<option value="Grade 9">Grade 9</option>'+
+      '<option value="Grade 10">Grade 10</option>';
+  } else if(deptGroupVal === 'Elementary'){
+    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 1">Grade 1</option>'+
+      '<option value="Grade 2">Grade 2</option>'+
+      '<option value="Grade 3">Grade 3</option>'+
+      '<option value="Grade 4">Grade 4</option>'+
+      '<option value="Grade 5">Grade 5</option>'+
+      '<option value="Grade 6">Grade 6</option>';
+  } else if(deptGroupVal === 'Pre-School'){
+    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Nursery">Nursery</option>'+
+      '<option value="Kinder">Kinder</option>'+
+      '<option value="Prep">Prep</option>';
+  } else {
+    if(euProgramGroup){ euProgramGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }
+    if(euGradeGroup){ euGradeGroup.classList.add('hidden'); }
+    if(euGrade) euGrade.innerHTML = '<option value="">Select Grade Level</option>';
+  }
+}
+if(euRole){ euRole.addEventListener('change', euSyncDept); }
+if(euDeptGroupSel){ euDeptGroupSel.addEventListener('change', euSyncGradeFromDept); }
+if(euProgramSel){ euProgramSel.addEventListener('change', euSyncGradeFromDept); }
+
 document.querySelectorAll('.edit-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    const userRole = btn.dataset.role || 'student';
+    const userDept = btn.dataset.department || '';
+    const userGrade = btn.dataset.gradeLevel || '';
+
     document.getElementById('eu-id').value = btn.dataset.id || '';
     document.getElementById('eu-fname').value = btn.dataset.fname || '';
     document.getElementById('eu-mname').value = btn.dataset.mname || '';
     document.getElementById('eu-lname').value = btn.dataset.lname || '';
     document.getElementById('eu-username').value = btn.dataset.username || '';
-    document.getElementById('eu-department').value = btn.dataset.department || '';
-    document.getElementById('eu-role').value = btn.dataset.role || 'student';
+    document.getElementById('eu-role').value = userRole;
     document.getElementById('eu-status').value = btn.dataset.status || 'active';
-    // grade level can't be read from data attributes today; leave as is
+
+    // Set department/program based on user's department
+    let deptGroupVal = '';
+    let programVal = '';
+    
+    if (['BSIT', 'BSBA', 'BMMA'].includes(userDept)) {
+      deptGroupVal = 'TED';
+      programVal = userDept;
+    } else if (['STEM', 'ABM', 'HUMSS', 'ICT', 'GAS'].includes(userDept)) {
+      deptGroupVal = 'SHS';
+      programVal = userDept;
+    } else {
+      deptGroupVal = userDept;
+    }
+
+    if (euDeptGroupSel) euDeptGroupSel.value = deptGroupVal;
+    if (euProgramSel) euProgramSel.value = programVal;
+    document.getElementById('eu-department').value = userDept;
+    if (euGrade) euGrade.value = userGrade;
+
     toggleEdit(true);
+    euSyncDept();
+    euSyncGradeFromDept();
   });
 });
 
@@ -560,7 +820,15 @@ document.getElementById('eu-save').addEventListener('click', function(){
     .then(data=>{
       if(data.success){
         toggleEdit(false);
-        Swal.fire({toast:true,position:'top-end',icon:'success',title:'User updated',timer:1500,showConfirmButton:false}).then(()=>location.reload());
+        Swal.fire({toast:true,position:'top-end',icon:'success',title:'User updated',timer:1500,showConfirmButton:false}).then(()=>{
+          // Preserve active tab on reload
+          const activeTab = document.querySelector('.tab-content:not(.hidden)').id;
+          if(activeTab) {
+            localStorage.setItem('adminUsersActiveTab', activeTab);
+            location.hash = '#' + activeTab;
+          }
+          location.reload();
+        });
       }else{
         Swal.fire('Error', data.message || 'Update failed', 'error');
       }

@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Sep 17, 2025 at 06:24 PM
+-- Generation Time: Sep 25, 2025 at 11:19 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.1.25
 
@@ -161,7 +161,52 @@ INSERT INTO `admin_notifications` (`id`, `equipment_id`, `user_id`, `notificatio
 (67, 10, 30, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-15 10:02:33'),
 (68, 10, 14, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-15 10:03:01'),
 (69, 10, 16, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-15 10:03:01'),
-(70, 10, 30, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-15 10:03:01');
+(70, 10, 30, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-15 10:03:01'),
+(71, 10, 14, '', 'Equipment Returned', 'Equipment (ID: 10) was marked \'Returned\' by admin ID 14. Notes: s', 0, '2025-09-22 13:15:59'),
+(72, 10, 16, '', 'Equipment Returned', 'Equipment (ID: 10) was marked \'Returned\' by admin ID 14. Notes: s', 0, '2025-09-22 13:15:59'),
+(73, 10, 30, '', 'Equipment Returned', 'Equipment (ID: 10) was marked \'Returned\' by admin ID 14. Notes: s', 0, '2025-09-22 13:15:59'),
+(74, 10, 14, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 13:08:28'),
+(75, 10, 16, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 13:08:28'),
+(76, 10, 30, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 13:08:28'),
+(77, 13, 14, '', 'Equipment Available', 'Equipment (ID: 13) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 17:29:36'),
+(78, 13, 16, '', 'Equipment Available', 'Equipment (ID: 13) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 17:29:36'),
+(79, 13, 30, '', 'Equipment Available', 'Equipment (ID: 13) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 17:29:36'),
+(80, 13, 14, '', 'Equipment Returned', 'Equipment (ID: 13) was marked \'Returned\' by admin ID 14.', 0, '2025-09-25 17:32:37'),
+(81, 13, 16, '', 'Equipment Returned', 'Equipment (ID: 13) was marked \'Returned\' by admin ID 14.', 0, '2025-09-25 17:32:37'),
+(82, 13, 30, '', 'Equipment Returned', 'Equipment (ID: 13) was marked \'Returned\' by admin ID 14.', 0, '2025-09-25 17:32:37'),
+(83, 13, 14, '', 'Equipment Available', 'Equipment (ID: 13) was reset to \'Available\' by admin ID 14.', 0, '2025-09-25 17:35:56'),
+(84, 13, 16, '', 'Equipment Available', 'Equipment (ID: 13) was reset to \'Available\' by admin ID 14.', 0, '2025-09-25 17:35:56'),
+(85, 13, 30, '', 'Equipment Available', 'Equipment (ID: 13) was reset to \'Available\' by admin ID 14.', 0, '2025-09-25 17:35:56'),
+(86, 10, 14, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 17:36:10'),
+(87, 10, 16, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 17:36:10'),
+(88, 10, 30, '', 'Equipment Available', 'Equipment (ID: 10) was marked \'Available\' by admin ID 14.', 0, '2025-09-25 17:36:10'),
+(89, 10, 14, '', 'Equipment Available', 'Equipment (ID: 10) was reset to \'Available\' by admin ID 14.', 0, '2025-09-25 17:39:21'),
+(90, 10, 16, '', 'Equipment Available', 'Equipment (ID: 10) was reset to \'Available\' by admin ID 14.', 0, '2025-09-25 17:39:21'),
+(91, 10, 30, '', 'Equipment Available', 'Equipment (ID: 10) was reset to \'Available\' by admin ID 14.', 0, '2025-09-25 17:39:21'),
+(92, 13, 14, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14. Notes: test', 0, '2025-09-25 17:42:46'),
+(93, 13, 16, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14. Notes: test', 0, '2025-09-25 17:42:46'),
+(94, 13, 30, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14. Notes: test', 0, '2025-09-25 17:42:46'),
+(95, 13, 14, '', 'Equipment Available', 'Equipment (ID: 13) had 3 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:14'),
+(96, 13, 16, '', 'Equipment Available', 'Equipment (ID: 13) had 3 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:14'),
+(97, 13, 30, '', 'Equipment Available', 'Equipment (ID: 13) had 3 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:14'),
+(98, 13, 14, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:43:22'),
+(99, 13, 16, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:43:22'),
+(100, 13, 30, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:43:22'),
+(101, 13, 14, '', 'Equipment Available', 'Equipment (ID: 13) had 2 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:37'),
+(102, 13, 16, '', 'Equipment Available', 'Equipment (ID: 13) had 2 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:37'),
+(103, 13, 30, '', 'Equipment Available', 'Equipment (ID: 13) had 2 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:37'),
+(104, 13, 14, '', 'Equipment Available', 'Equipment (ID: 13) had 1 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:58'),
+(105, 13, 16, '', 'Equipment Available', 'Equipment (ID: 13) had 1 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:58'),
+(106, 13, 30, '', 'Equipment Available', 'Equipment (ID: 13) had 1 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:43:58'),
+(107, 13, 14, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:47:58'),
+(108, 13, 16, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:47:58'),
+(109, 13, 30, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:47:58'),
+(110, 13, 14, '', 'Equipment Available', 'Equipment (ID: 13) had 5 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:48:28'),
+(111, 13, 16, '', 'Equipment Available', 'Equipment (ID: 13) had 5 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:48:28'),
+(112, 13, 30, '', 'Equipment Available', 'Equipment (ID: 13) had 5 repaired to \'Available\' by admin ID 14.', 0, '2025-09-25 17:48:28'),
+(113, 13, 14, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:51:57'),
+(114, 13, 16, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:51:57'),
+(115, 13, 30, 'damaged', 'Equipment Damaged', 'Equipment (ID: 13) was marked \'Damaged\' by admin ID 14.', 0, '2025-09-25 17:51:57');
 
 -- --------------------------------------------------------
 
@@ -189,12 +234,12 @@ CREATE TABLE `equipment` (
 --
 
 INSERT INTO `equipment` (`id`, `name`, `description`, `quantity`, `image`, `status`, `equipment_type`, `created_at`, `updated_at`, `damaged_count`, `lost_count`, `stock`) VALUES
-(9, 'Volleyball Net', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 6, 'equip_68b25d6cc83602.46945021.jpg', '', 'Basic', '2025-08-30 02:09:48', '2025-09-16 00:41:36', 0, 0, 6),
-(10, 'Badminton Net', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 4, 'equip_68b25d88e63415.37197871.jpg', 'Damaged', 'Basic', '2025-08-30 02:10:17', '2025-09-16 00:41:36', 0, 2, 4),
-(11, 'Table', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 10, 'equip_68b25da41eeaa9.15816985.png', '', 'Basic', '2025-08-30 02:10:44', '2025-09-16 00:41:36', 0, 0, 10),
-(12, 'Television', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 4, 'equip_68b25f4e56c1c3.99543643.png', '', 'Advanced', '2025-08-30 02:17:50', '2025-09-16 00:41:36', 0, 0, 4),
-(13, 'HDMI Cable', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 10, 'equip_68b25f74be0be0.28589712.jpg', '', 'Advanced', '2025-08-30 02:18:28', '2025-09-16 00:41:36', 0, 0, 10),
-(14, 'Microphone', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 8, 'equip_68b25f8fd7dcb5.15453546.jpg', '', 'Advanced', '2025-08-30 02:18:55', '2025-09-16 00:41:36', 0, 0, 8);
+(9, 'Volleyball Net', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 6, 'equip_68b25d6cc83602.46945021.jpg', '', 'Basic', '2025-08-30 02:09:48', '2025-09-25 21:17:55', 0, 0, 6),
+(10, 'Badminton Net', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 4, 'equip_68b25d88e63415.37197871.jpg', 'Damaged', 'Basic', '2025-08-30 02:10:17', '2025-09-25 17:42:20', 0, 0, 4),
+(11, 'Table', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 10, 'equip_68b25da41eeaa9.15816985.png', '', 'Basic', '2025-08-30 02:10:44', '2025-09-25 21:17:55', 0, 0, 10),
+(12, 'Television', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 4, 'equip_68b25f4e56c1c3.99543643.png', '', 'Advanced', '2025-08-30 02:17:50', '2025-09-25 21:17:55', 0, 0, 4),
+(13, 'HDMI Cable', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 10, 'equip_68b25f74be0be0.28589712.jpg', 'Damaged', 'Advanced', '2025-08-30 02:18:28', '2025-09-25 17:51:57', 3, 0, 10),
+(14, 'Microphone', 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut.', 8, 'equip_68b25f8fd7dcb5.15453546.jpg', '', 'Advanced', '2025-08-30 02:18:55', '2025-09-25 21:17:55', 0, 0, 8);
 
 -- --------------------------------------------------------
 
@@ -217,6 +262,8 @@ CREATE TABLE `equipment_bookings` (
   `faculty_id` int(11) DEFAULT NULL,
   `faculty_approved` enum('Yes','No','','') NOT NULL,
   `status` enum('Pending','Approved','Rejected','Cancelled') DEFAULT 'Pending',
+  `approved_at` datetime DEFAULT NULL,
+  `returned_at` datetime DEFAULT NULL,
   `equipment_status` enum('Borrowed','Returned','Lost','Damaged') NOT NULL,
   `note` varchar(255) NOT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -230,19 +277,28 @@ CREATE TABLE `equipment_bookings` (
 -- Dumping data for table `equipment_bookings`
 --
 
-INSERT INTO `equipment_bookings` (`id`, `equipment_id`, `user_id`, `booking_date`, `return_time`, `start_time`, `end_time`, `from_date`, `to_date`, `quantity`, `purpose`, `faculty_id`, `faculty_approved`, `status`, `equipment_status`, `note`, `created_at`, `updated_at`, `rejection_reason`, `cancellation_reason`, `return_date`) VALUES
-(62, 14, 12, '2025-09-02 04:11:48', '10:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', 23, 'Yes', 'Approved', 'Borrowed', '', '2025-09-01 07:41:24', '2025-09-02 04:11:48', NULL, NULL, NULL),
-(63, 10, 12, '2025-09-15 09:32:34', '18:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'Yes', 'Approved', 'Returned', '', '2025-09-01 07:45:07', '2025-09-15 09:32:34', NULL, NULL, NULL),
-(64, 10, 12, '2025-09-02 04:12:14', '18:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'Yes', 'Rejected', 'Borrowed', 'mamaw ka tol ah', '2025-09-01 07:53:40', '2025-09-02 04:12:14', NULL, NULL, NULL),
-(65, 10, 12, '2025-09-15 09:32:34', '19:00', '00:00:00', '00:00:00', '2025-09-06', '0000-00-00', 1, 'asdfghjkl', NULL, 'Yes', 'Approved', 'Returned', '', '2025-09-01 07:54:26', '2025-09-15 09:32:34', NULL, NULL, NULL),
-(66, 13, 23, '2025-09-01 08:17:24', '10:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'No', 'Approved', 'Borrowed', '', '2025-09-01 08:00:51', '2025-09-01 08:17:24', NULL, NULL, NULL),
-(67, 11, 23, '2025-09-01 13:05:39', '18:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'Yes', 'Cancelled', 'Borrowed', '', '2025-09-01 08:03:47', '2025-09-01 13:05:39', NULL, 'Nvm', NULL),
-(68, 13, 34, '2025-09-06 15:13:23', '17:00', '00:00:00', '00:00:00', '2025-09-07', '0000-00-00', 1, 'presentation', 31, 'Yes', 'Approved', 'Borrowed', '', '2025-09-06 15:12:41', '2025-09-06 15:13:23', NULL, NULL, NULL),
-(69, 11, 34, '2025-09-10 14:28:21', '', '00:00:00', '00:00:00', '2025-09-15', '2025-09-18', 1, 'fdsfdsfdsf', NULL, 'Yes', 'Approved', 'Borrowed', '', '2025-09-10 14:27:00', '2025-09-10 14:28:21', NULL, NULL, NULL),
-(70, 11, 34, '2025-09-10 14:29:37', '16:40', '00:00:00', '00:00:00', '2025-09-11', '0000-00-00', 1, 'fdsafdsfd', NULL, 'Yes', 'Approved', 'Borrowed', '', '2025-09-10 14:29:11', '2025-09-10 14:29:37', NULL, NULL, NULL),
-(71, 11, 31, '2025-09-11 04:40:50', '16:04', '00:00:00', '00:00:00', '2025-09-11', '0000-00-00', 1, 'gfdsgfdsg', NULL, 'Yes', 'Rejected', 'Borrowed', 'ayos purpose tol', '2025-09-10 14:34:24', '2025-09-11 04:40:50', NULL, NULL, NULL),
-(72, 13, 34, '2025-09-11 05:19:11', '16:18', '00:00:00', '00:00:00', '2025-09-11', '0000-00-00', 1, 'present', 31, 'Yes', 'Approved', 'Borrowed', '', '2025-09-11 05:18:42', '2025-09-11 05:19:11', NULL, NULL, NULL),
-(73, 14, 34, '2025-09-11 05:20:38', '15:19', '00:00:00', '00:00:00', '2025-09-12', '0000-00-00', 1, 'present', 31, 'No', 'Rejected', 'Borrowed', '', '2025-09-11 05:20:04', '2025-09-11 05:20:38', 'fdsfdsa', NULL, NULL);
+INSERT INTO `equipment_bookings` (`id`, `equipment_id`, `user_id`, `booking_date`, `return_time`, `start_time`, `end_time`, `from_date`, `to_date`, `quantity`, `purpose`, `faculty_id`, `faculty_approved`, `status`, `approved_at`, `returned_at`, `equipment_status`, `note`, `created_at`, `updated_at`, `rejection_reason`, `cancellation_reason`, `return_date`) VALUES
+(62, 14, 12, '2025-09-23 13:31:49', '10:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 0, 'qwertyuiop', 23, 'Yes', 'Approved', NULL, '2025-09-23 21:31:49', 'Returned', '', '2025-09-01 07:41:24', '2025-09-23 13:31:49', NULL, NULL, NULL),
+(63, 10, 12, '2025-09-15 09:32:34', '18:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'Yes', 'Approved', NULL, NULL, 'Returned', '', '2025-09-01 07:45:07', '2025-09-15 09:32:34', NULL, NULL, NULL),
+(64, 10, 12, '2025-09-02 04:12:14', '18:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'Yes', 'Rejected', NULL, NULL, 'Borrowed', 'mamaw ka tol ah', '2025-09-01 07:53:40', '2025-09-02 04:12:14', NULL, NULL, NULL),
+(65, 10, 12, '2025-09-15 09:32:34', '19:00', '00:00:00', '00:00:00', '2025-09-06', '0000-00-00', 1, 'asdfghjkl', NULL, 'Yes', 'Approved', NULL, NULL, 'Returned', '', '2025-09-01 07:54:26', '2025-09-15 09:32:34', NULL, NULL, NULL),
+(66, 13, 23, '2025-09-23 13:31:51', '10:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 0, 'qwertyuiop', NULL, 'No', 'Approved', NULL, '2025-09-23 21:31:51', 'Returned', '', '2025-09-01 08:00:51', '2025-09-23 13:31:51', NULL, NULL, NULL),
+(67, 11, 23, '2025-09-01 13:05:39', '18:00', '00:00:00', '00:00:00', '2025-09-05', '0000-00-00', 1, 'qwertyuiop', NULL, 'Yes', 'Cancelled', NULL, NULL, 'Borrowed', '', '2025-09-01 08:03:47', '2025-09-01 13:05:39', NULL, 'Nvm', NULL),
+(68, 13, 34, '2025-09-23 13:21:00', '17:00', '00:00:00', '00:00:00', '2025-09-07', '0000-00-00', 0, 'presentation', 31, 'Yes', 'Approved', NULL, '2025-09-23 21:21:00', 'Returned', '', '2025-09-06 15:12:41', '2025-09-23 13:21:00', NULL, NULL, NULL),
+(69, 11, 34, '2025-09-23 13:21:07', '', '00:00:00', '00:00:00', '2025-09-15', '2025-09-18', 0, 'fdsfdsfdsf', NULL, 'Yes', 'Approved', NULL, '2025-09-23 21:21:07', 'Returned', '', '2025-09-10 14:27:00', '2025-09-23 13:21:07', NULL, NULL, NULL),
+(70, 11, 34, '2025-09-23 13:21:09', '16:40', '00:00:00', '00:00:00', '2025-09-11', '0000-00-00', 0, 'fdsafdsfd', NULL, 'Yes', 'Approved', NULL, '2025-09-23 21:21:09', 'Returned', '', '2025-09-10 14:29:11', '2025-09-23 13:21:09', NULL, NULL, NULL),
+(71, 11, 31, '2025-09-11 04:40:50', '16:04', '00:00:00', '00:00:00', '2025-09-11', '0000-00-00', 1, 'gfdsgfdsg', NULL, 'Yes', 'Rejected', NULL, NULL, 'Borrowed', 'ayos purpose tol', '2025-09-10 14:34:24', '2025-09-11 04:40:50', NULL, NULL, NULL),
+(72, 13, 34, '2025-09-23 13:20:56', '16:18', '00:00:00', '00:00:00', '2025-09-11', '0000-00-00', 0, 'present', 31, 'Yes', 'Approved', NULL, '2025-09-23 21:20:56', 'Returned', '', '2025-09-11 05:18:42', '2025-09-23 13:20:56', NULL, NULL, NULL),
+(73, 14, 34, '2025-09-11 05:20:38', '15:19', '00:00:00', '00:00:00', '2025-09-12', '0000-00-00', 1, 'present', 31, 'No', 'Rejected', NULL, NULL, 'Borrowed', '', '2025-09-11 05:20:04', '2025-09-11 05:20:38', 'fdsfdsa', NULL, NULL),
+(74, 10, 31, '2025-09-22 13:16:06', '21:10', '00:00:00', '00:00:00', '2025-09-22', '0000-00-00', 1, 'test', NULL, 'Yes', 'Approved', NULL, NULL, 'Returned', '', '2025-09-22 12:51:30', '2025-09-22 13:16:06', NULL, NULL, NULL),
+(75, 10, 34, '2025-09-23 14:33:30', '22:59', '00:00:00', '00:00:00', '2025-09-23', '0000-00-00', 0, 'test', NULL, 'Yes', 'Approved', '2025-09-23 21:32:02', '2025-09-23 22:33:30', 'Returned', '', '2025-09-23 12:59:47', '2025-09-23 14:33:30', NULL, NULL, NULL),
+(76, 13, 34, '2025-09-23 16:05:58', '13:00', '00:00:00', '00:00:00', '2025-09-23', '0000-00-00', 0, 'test 1', 31, 'Yes', 'Approved', '2025-09-23 22:31:41', '2025-09-24 00:05:58', 'Returned', '', '2025-09-23 13:02:26', '2025-09-23 16:05:58', NULL, NULL, NULL),
+(77, 13, 31, '2025-09-23 16:05:55', '10:30', '00:00:00', '00:00:00', '2025-09-23', '0000-00-00', 0, 'test 1', NULL, 'No', 'Approved', '2025-09-23 22:31:38', '2025-09-24 00:05:55', 'Returned', '', '2025-09-23 14:27:57', '2025-09-23 16:05:55', NULL, NULL, NULL),
+(78, 14, 31, '2025-09-23 16:06:02', '10:30', '00:00:00', '00:00:00', '2025-09-23', '0000-00-00', 0, 'test 1', NULL, 'No', 'Approved', '2025-09-23 22:31:34', '2025-09-24 00:06:02', 'Returned', '', '2025-09-23 14:28:23', '2025-09-23 16:06:02', NULL, NULL, NULL),
+(79, 11, 34, '2025-09-23 16:17:04', '10:30', '00:00:00', '00:00:00', '2025-09-24', '0000-00-00', 0, 'test 1', NULL, 'Yes', 'Approved', '2025-09-24 00:16:35', '2025-09-24 00:17:04', 'Returned', '', '2025-09-23 16:12:30', '2025-09-23 16:17:04', NULL, NULL, NULL),
+(80, 12, 34, '2025-09-25 17:52:48', '13:00', '00:00:00', '00:00:00', '2025-09-24', '0000-00-00', 1, 'test 1', 31, 'No', 'Rejected', NULL, NULL, 'Borrowed', '', '2025-09-23 16:13:12', '2025-09-25 17:52:48', 'test', NULL, NULL),
+(82, 10, 31, '2025-09-25 16:33:39', '10:30', '00:00:00', '00:00:00', '2025-09-26', '0000-00-00', 1, 'test', NULL, 'Yes', 'Approved', '2025-09-26 00:33:39', NULL, 'Borrowed', '', '2025-09-25 16:33:13', '2025-09-25 16:33:39', NULL, NULL, NULL),
+(83, 13, 31, '2025-09-25 17:28:30', '', '07:30:00', '17:00:00', '2025-09-26', '0000-00-00', 0, 'test', NULL, 'No', 'Approved', '2025-09-26 00:57:23', '2025-09-26 01:28:30', 'Returned', '', '2025-09-25 16:54:31', '2025-09-25 17:28:30', NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -387,6 +443,8 @@ CREATE TABLE `facility_bookings` (
   `start_time` time NOT NULL,
   `end_time` time NOT NULL,
   `status` enum('Pending','Approved','Rejected','Cancelled') DEFAULT 'Pending',
+  `approved_at` datetime DEFAULT NULL,
+  `returned_at` datetime DEFAULT NULL,
   `faculty_id` int(11) NOT NULL,
   `purpose` varchar(255) NOT NULL,
   `note` varchar(255) NOT NULL,
@@ -400,20 +458,22 @@ CREATE TABLE `facility_bookings` (
 -- Dumping data for table `facility_bookings`
 --
 
-INSERT INTO `facility_bookings` (`id`, `user_id`, `facility_id`, `booked_date`, `booking_date`, `from_date`, `to_date`, `end_date`, `start_time`, `end_time`, `status`, `faculty_id`, `purpose`, `note`, `faculty_approved`, `rejection_reason`, `created_at`, `cancellation_reason`) VALUES
-(1, 23, 5, '2025-08-30 02:48:26', '2025-08-30 02:48:26', '2025-09-03', '2025-09-03', '0000-00-00', '13:00:00', '15:00:00', 'Approved', 0, 'Meeting', '', 'Yes', '', '2025-08-30 02:48:26', NULL),
-(2, 23, 1, '2025-09-01 08:32:45', '2025-09-01 08:32:45', '2025-09-05', '2025-09-05', '0000-00-00', '07:00:00', '11:00:00', 'Approved', 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:32:45', NULL),
-(3, 23, 9, '2025-09-01 08:36:16', '2025-09-01 08:36:16', '2025-09-03', '2025-09-03', '0000-00-00', '10:00:00', '12:00:00', 'Approved', 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:36:16', NULL),
-(4, 12, 1, '2025-09-01 07:30:49', '2025-09-01 07:30:49', '2025-09-04', '2025-09-04', '0000-00-00', '07:00:00', '09:00:00', 'Pending', 24, 'qwertyuiop', '', 'No', '', '2025-09-01 07:30:49', NULL),
-(5, 12, 3, '2025-09-01 07:33:22', '2025-09-01 07:33:22', '2025-09-06', '2025-09-06', '0000-00-00', '08:00:00', '11:30:00', 'Pending', 23, 'qwertyuiop', '', 'No', '', '2025-09-01 07:33:22', NULL),
-(6, 12, 1, '2025-09-01 07:36:56', '2025-09-01 07:36:56', '2025-09-05', '2025-09-05', '0000-00-00', '13:00:00', '15:00:00', 'Pending', 24, 'qwertyuiop', '', 'No', '', '2025-09-01 07:36:56', NULL),
-(7, 12, 3, '2025-09-01 07:50:04', '2025-09-01 07:50:04', '2025-09-05', '2025-09-05', '0000-00-00', '07:00:00', '09:00:00', 'Pending', 23, 'asdfghjkl', '', 'No', '', '2025-09-01 07:50:04', NULL),
-(8, 12, 5, '2025-09-01 07:52:11', '2025-09-01 07:52:11', '2025-09-02', '2025-09-02', '0000-00-00', '10:00:00', '11:30:00', 'Pending', 23, 'qwertyuiop', '', 'No', '', '2025-09-01 07:52:11', NULL),
-(9, 12, 4, '2025-09-01 07:55:28', '2025-09-01 07:55:28', '2025-09-04', '2025-09-04', '0000-00-00', '13:00:00', '15:00:00', 'Pending', 23, 'qwertyuiop', '', 'No', '', '2025-09-01 07:55:28', NULL),
-(10, 23, 9, '2025-09-01 08:27:02', '2025-09-01 08:27:02', '2025-09-02', '2025-09-02', '0000-00-00', '07:00:00', '09:30:00', 'Approved', 0, 'asdfghjkl', '', 'Yes', '', '2025-09-01 08:27:02', NULL),
-(11, 23, 5, '2025-09-01 08:31:52', '2025-09-01 08:31:52', '2025-09-05', '2025-09-06', '0000-00-00', '00:00:00', '00:00:00', 'Approved', 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:31:52', NULL),
-(12, 23, 5, '2025-09-01 08:22:15', '2025-09-01 08:22:15', '2025-09-05', '2025-09-05', '0000-00-00', '09:00:00', '10:00:00', 'Approved', 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:22:15', NULL),
-(13, 34, 3, '2025-09-06 15:04:31', '2025-09-06 15:04:31', '2025-09-07', '2025-09-07', '0000-00-00', '07:00:00', '11:00:00', 'Approved', 31, 'testing', '', 'Yes', '', '2025-09-06 15:04:31', NULL);
+INSERT INTO `facility_bookings` (`id`, `user_id`, `facility_id`, `booked_date`, `booking_date`, `from_date`, `to_date`, `end_date`, `start_time`, `end_time`, `status`, `approved_at`, `returned_at`, `faculty_id`, `purpose`, `note`, `faculty_approved`, `rejection_reason`, `created_at`, `cancellation_reason`) VALUES
+(1, 23, 5, '2025-08-30 02:48:26', '2025-08-30 02:48:26', '2025-09-03', '2025-09-03', '0000-00-00', '13:00:00', '15:00:00', 'Approved', NULL, NULL, 0, 'Meeting', '', 'Yes', '', '2025-08-30 02:48:26', NULL),
+(2, 23, 1, '2025-09-01 08:32:45', '2025-09-01 08:32:45', '2025-09-05', '2025-09-05', '0000-00-00', '07:00:00', '11:00:00', 'Approved', NULL, NULL, 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:32:45', NULL),
+(3, 23, 9, '2025-09-01 08:36:16', '2025-09-01 08:36:16', '2025-09-03', '2025-09-03', '0000-00-00', '10:00:00', '12:00:00', 'Approved', NULL, NULL, 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:36:16', NULL),
+(4, 12, 1, '2025-09-01 07:30:49', '2025-09-01 07:30:49', '2025-09-04', '2025-09-04', '0000-00-00', '07:00:00', '09:00:00', 'Pending', NULL, NULL, 24, 'qwertyuiop', '', 'No', '', '2025-09-01 07:30:49', NULL),
+(5, 12, 3, '2025-09-01 07:33:22', '2025-09-01 07:33:22', '2025-09-06', '2025-09-06', '0000-00-00', '08:00:00', '11:30:00', 'Pending', NULL, NULL, 23, 'qwertyuiop', '', 'No', '', '2025-09-01 07:33:22', NULL),
+(6, 12, 1, '2025-09-01 07:36:56', '2025-09-01 07:36:56', '2025-09-05', '2025-09-05', '0000-00-00', '13:00:00', '15:00:00', 'Pending', NULL, NULL, 24, 'qwertyuiop', '', 'No', '', '2025-09-01 07:36:56', NULL),
+(7, 12, 3, '2025-09-01 07:50:04', '2025-09-01 07:50:04', '2025-09-05', '2025-09-05', '0000-00-00', '07:00:00', '09:00:00', 'Pending', NULL, NULL, 23, 'asdfghjkl', '', 'No', '', '2025-09-01 07:50:04', NULL),
+(8, 12, 5, '2025-09-01 07:52:11', '2025-09-01 07:52:11', '2025-09-02', '2025-09-02', '0000-00-00', '10:00:00', '11:30:00', 'Pending', NULL, NULL, 23, 'qwertyuiop', '', 'No', '', '2025-09-01 07:52:11', NULL),
+(9, 12, 4, '2025-09-01 07:55:28', '2025-09-01 07:55:28', '2025-09-04', '2025-09-04', '0000-00-00', '13:00:00', '15:00:00', 'Pending', NULL, NULL, 23, 'qwertyuiop', '', 'No', '', '2025-09-01 07:55:28', NULL),
+(10, 23, 9, '2025-09-01 08:27:02', '2025-09-01 08:27:02', '2025-09-02', '2025-09-02', '0000-00-00', '07:00:00', '09:30:00', 'Approved', NULL, NULL, 0, 'asdfghjkl', '', 'Yes', '', '2025-09-01 08:27:02', NULL),
+(11, 23, 5, '2025-09-01 08:31:52', '2025-09-01 08:31:52', '2025-09-05', '2025-09-06', '0000-00-00', '00:00:00', '00:00:00', 'Approved', NULL, NULL, 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:31:52', NULL),
+(12, 23, 5, '2025-09-01 08:22:15', '2025-09-01 08:22:15', '2025-09-05', '2025-09-05', '0000-00-00', '09:00:00', '10:00:00', 'Approved', NULL, NULL, 0, 'qwertyuiop', '', 'Yes', '', '2025-09-01 08:22:15', NULL),
+(13, 34, 3, '2025-09-06 15:04:31', '2025-09-06 15:04:31', '2025-09-07', '2025-09-07', '0000-00-00', '07:00:00', '11:00:00', 'Approved', NULL, NULL, 31, 'testing', '', 'Yes', '', '2025-09-06 15:04:31', NULL),
+(14, 34, 9, '2025-09-25 17:52:51', '2025-09-25 17:52:51', '2025-09-24', '2025-09-24', '0000-00-00', '07:30:00', '10:00:00', 'Rejected', NULL, NULL, 31, 'test 1', '', 'No', 'test', '2025-09-25 17:52:51', NULL),
+(15, 31, 1, '2025-09-25 16:38:17', '2025-09-25 16:38:17', '2025-09-27', '2025-09-27', '0000-00-00', '07:00:00', '11:00:00', 'Approved', '2025-09-26 00:38:17', NULL, 0, 'test', '', 'Yes', '', '2025-09-25 16:38:17', NULL);
 
 -- --------------------------------------------------------
 
@@ -463,134 +523,151 @@ CREATE TABLE `maintenance_logs` (
   `old_status` enum('Damaged','Lost','Overdue','Returned','') DEFAULT NULL,
   `new_status` enum('Damaged','Lost','Overdue','Returned','') DEFAULT NULL,
   `notes` text DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `ip_address` varchar(45) DEFAULT NULL,
+  `user_agent` text DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `maintenance_logs`
 --
 
-INSERT INTO `maintenance_logs` (`id`, `equipment_id`, `admin_id`, `action`, `old_status`, `new_status`, `notes`, `created_at`) VALUES
-(1, 9, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57'),
-(2, 10, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57'),
-(3, 11, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57'),
-(4, 12, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57'),
-(5, 13, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57'),
-(6, 14, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57'),
-(7, 9, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24'),
-(8, 10, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24'),
-(9, 11, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24'),
-(10, 12, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24'),
-(11, 13, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24'),
-(12, 14, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24'),
-(13, 9, 14, 'Bulk Status Update', '', 'Damaged', 'try', '2025-09-14 06:33:34'),
-(14, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:36'),
-(15, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:38'),
-(16, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:38'),
-(17, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:38'),
-(18, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40'),
-(19, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40'),
-(20, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40'),
-(21, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40'),
-(22, 9, 14, 'Bulk Status Update', 'Damaged', 'Lost', 'try', '2025-09-14 06:35:48'),
-(23, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:49'),
-(24, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50'),
-(25, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50'),
-(26, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50'),
-(27, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50'),
-(28, 12, 14, 'Status Update', '', 'Damaged', 'try', '2025-09-14 06:41:05'),
-(29, 9, 14, 'Bulk Status Update', 'Lost', '', 'try', '2025-09-14 06:44:19'),
-(30, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:20'),
-(31, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:20'),
-(32, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:20'),
-(33, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:21'),
-(34, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:21'),
-(35, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:21'),
-(36, 10, 14, 'Status Update', '', 'Overdue', '', '2025-09-14 06:46:42'),
-(37, 11, 14, 'Status Update', '', 'Lost', '', '2025-09-14 06:52:47'),
-(38, 12, 14, 'Status Update', 'Damaged', '', '', '2025-09-14 06:54:29'),
-(39, 9, 14, 'Bulk Status Update', '', 'Overdue', '', '2025-09-14 06:55:03'),
-(40, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04'),
-(41, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04'),
-(42, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04'),
-(43, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04'),
-(44, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04'),
-(45, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:05'),
-(46, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:05'),
-(47, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:06'),
-(48, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:06'),
-(49, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:06'),
-(50, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07'),
-(51, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07'),
-(52, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07'),
-(53, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07'),
-(54, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07'),
-(55, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08'),
-(56, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08'),
-(57, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08'),
-(58, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08'),
-(59, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08'),
-(60, 13, 14, 'Status Update', '', 'Damaged', '', '2025-09-14 07:14:55'),
-(61, 9, 14, 'Bulk Status Update', 'Overdue', 'Lost', '', '2025-09-14 07:16:03'),
-(62, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:05'),
-(63, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:06'),
-(64, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:06'),
-(65, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:06'),
-(66, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:07'),
-(67, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:07'),
-(68, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08'),
-(69, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08'),
-(70, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08'),
-(71, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08'),
-(72, 10, 16, 'Status Update', 'Overdue', 'Damaged', '', '2025-09-14 07:54:58'),
-(73, 13, 16, 'Status Update', 'Damaged', 'Lost', '', '2025-09-14 08:02:50'),
-(74, 10, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:03:07'),
-(75, 13, 16, 'Status Update', 'Lost', '', '', '2025-09-14 08:03:12'),
-(76, 11, 16, 'Status Update', 'Lost', 'Damaged', '', '2025-09-14 08:03:14'),
-(77, 11, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:03:23'),
-(78, 9, 16, 'Status Update', 'Lost', '', '', '2025-09-14 08:03:25'),
-(79, 10, 16, 'Status Update', '', 'Damaged', '', '2025-09-14 08:03:46'),
-(80, 12, 16, 'Status Update', '', 'Damaged', '', '2025-09-14 08:03:52'),
-(81, 11, 16, 'Status Update', '', 'Returned', '', '2025-09-14 08:03:59'),
-(82, 10, 14, 'Status Update', 'Damaged', '', '', '2025-09-14 08:07:50'),
-(85, 10, 14, 'Status Update', '', '', '', '2025-09-14 08:14:09'),
-(86, 12, 14, 'Status Update', 'Damaged', 'Lost', '', '2025-09-14 08:14:21'),
-(87, 10, 14, 'Status Update', '', 'Damaged', '', '2025-09-14 08:14:27'),
-(88, 14, 14, 'Status Update', '', '', '', '2025-09-14 08:14:36'),
-(89, 10, 14, 'Status Update', 'Damaged', '', '', '2025-09-14 08:14:42'),
-(90, 11, 14, 'Status Update', 'Returned', 'Damaged', '', '2025-09-14 08:18:50'),
-(91, 10, 14, 'Status Update', '', 'Damaged', '', '2025-09-14 08:19:57'),
-(92, 13, 16, 'Status Update', '', '', '', '2025-09-14 08:24:59'),
-(93, 12, 16, 'Status Update', 'Lost', '', '', '2025-09-14 08:25:30'),
-(94, 11, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:25:39'),
-(95, 10, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:25:42'),
-(96, 10, 16, 'Status Update', '', 'Lost', '', '2025-09-14 08:25:50'),
-(97, 13, 16, 'Status Update', '', 'Returned', '', '2025-09-14 08:27:35'),
-(98, 11, 16, 'Status Update', '', 'Overdue', '', '2025-09-14 08:27:58'),
-(99, 9, 16, 'Bulk Status Update', '', 'Damaged', '', '2025-09-14 08:31:35'),
-(100, 10, 16, 'Bulk Status Update', 'Lost', 'Damaged', '', '2025-09-14 08:31:35'),
-(101, 11, 16, 'Bulk Status Update', 'Overdue', 'Damaged', '', '2025-09-14 08:31:35'),
-(102, 12, 16, 'Bulk Status Update', '', 'Damaged', '', '2025-09-14 08:31:35'),
-(103, 13, 16, 'Bulk Status Update', 'Returned', 'Damaged', '', '2025-09-14 08:31:35'),
-(104, 14, 16, 'Bulk Status Update', '', 'Damaged', '', '2025-09-14 08:31:35'),
-(105, 9, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49'),
-(106, 10, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49'),
-(107, 11, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49'),
-(108, 12, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49'),
-(109, 13, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49'),
-(110, 14, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49'),
-(111, 10, 14, 'Bulk Status Update', 'Damaged', '', '', '2025-09-15 09:15:05'),
-(112, 13, 14, 'Bulk Status Update', 'Lost', '', '', '2025-09-15 09:15:05'),
-(113, 14, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05'),
-(114, 11, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05'),
-(115, 12, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05'),
-(116, 9, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05'),
-(117, 10, 14, 'Status Update', '', 'Lost', '', '2025-09-15 09:16:12'),
-(118, 10, 14, 'Status Update', 'Lost', 'Overdue', '', '2025-09-15 09:16:52'),
-(119, 10, 14, 'Status Update', 'Overdue', 'Returned', '', '2025-09-15 09:17:16'),
-(120, 10, 14, 'Status Update', 'Returned', 'Lost', '', '2025-09-15 10:01:57'),
-(121, 10, 14, 'Status Update', 'Damaged', '', '', '2025-09-15 10:02:33'),
-(122, 10, 14, 'Status Update', '', '', '', '2025-09-15 10:03:01');
+INSERT INTO `maintenance_logs` (`id`, `equipment_id`, `admin_id`, `action`, `old_status`, `new_status`, `notes`, `created_at`, `ip_address`, `user_agent`) VALUES
+(1, 9, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57', NULL, NULL),
+(2, 10, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57', NULL, NULL),
+(3, 11, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57', NULL, NULL),
+(4, 12, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57', NULL, NULL),
+(5, 13, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57', NULL, NULL),
+(6, 14, 14, 'Bulk Status Update', 'Damaged', 'Returned', '', '2025-09-11 16:54:57', NULL, NULL),
+(7, 9, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24', NULL, NULL),
+(8, 10, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24', NULL, NULL),
+(9, 11, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24', NULL, NULL),
+(10, 12, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24', NULL, NULL),
+(11, 13, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24', NULL, NULL),
+(12, 14, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-11 16:55:24', NULL, NULL),
+(13, 9, 14, 'Bulk Status Update', '', 'Damaged', 'try', '2025-09-14 06:33:34', NULL, NULL),
+(14, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:36', NULL, NULL),
+(15, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:38', NULL, NULL),
+(16, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:38', NULL, NULL),
+(17, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:38', NULL, NULL),
+(18, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40', NULL, NULL),
+(19, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40', NULL, NULL),
+(20, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40', NULL, NULL),
+(21, 9, 14, 'Bulk Status Update', 'Damaged', 'Damaged', 'try', '2025-09-14 06:33:40', NULL, NULL),
+(22, 9, 14, 'Bulk Status Update', 'Damaged', 'Lost', 'try', '2025-09-14 06:35:48', NULL, NULL),
+(23, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:49', NULL, NULL),
+(24, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50', NULL, NULL),
+(25, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50', NULL, NULL),
+(26, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50', NULL, NULL),
+(27, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 06:35:50', NULL, NULL),
+(28, 12, 14, 'Status Update', '', 'Damaged', 'try', '2025-09-14 06:41:05', NULL, NULL),
+(29, 9, 14, 'Bulk Status Update', 'Lost', '', 'try', '2025-09-14 06:44:19', NULL, NULL),
+(30, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:20', NULL, NULL),
+(31, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:20', NULL, NULL),
+(32, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:20', NULL, NULL),
+(33, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:21', NULL, NULL),
+(34, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:21', NULL, NULL),
+(35, 9, 14, 'Bulk Status Update', '', '', 'try', '2025-09-14 06:44:21', NULL, NULL),
+(36, 10, 14, 'Status Update', '', 'Overdue', '', '2025-09-14 06:46:42', NULL, NULL),
+(37, 11, 14, 'Status Update', '', 'Lost', '', '2025-09-14 06:52:47', NULL, NULL),
+(38, 12, 14, 'Status Update', 'Damaged', '', '', '2025-09-14 06:54:29', NULL, NULL),
+(39, 9, 14, 'Bulk Status Update', '', 'Overdue', '', '2025-09-14 06:55:03', NULL, NULL),
+(40, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04', NULL, NULL),
+(41, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04', NULL, NULL),
+(42, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04', NULL, NULL),
+(43, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04', NULL, NULL),
+(44, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:04', NULL, NULL),
+(45, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:05', NULL, NULL),
+(46, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', '', '2025-09-14 06:55:05', NULL, NULL),
+(47, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:06', NULL, NULL),
+(48, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:06', NULL, NULL),
+(49, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:06', NULL, NULL),
+(50, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07', NULL, NULL),
+(51, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07', NULL, NULL),
+(52, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07', NULL, NULL),
+(53, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07', NULL, NULL),
+(54, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:07', NULL, NULL),
+(55, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08', NULL, NULL),
+(56, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08', NULL, NULL),
+(57, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08', NULL, NULL),
+(58, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08', NULL, NULL),
+(59, 9, 14, 'Bulk Status Update', 'Overdue', 'Overdue', 'try', '2025-09-14 06:55:08', NULL, NULL),
+(60, 13, 14, 'Status Update', '', 'Damaged', '', '2025-09-14 07:14:55', NULL, NULL),
+(61, 9, 14, 'Bulk Status Update', 'Overdue', 'Lost', '', '2025-09-14 07:16:03', NULL, NULL),
+(62, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:05', NULL, NULL),
+(63, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:06', NULL, NULL),
+(64, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:06', NULL, NULL),
+(65, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:06', NULL, NULL),
+(66, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:07', NULL, NULL),
+(67, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:07', NULL, NULL),
+(68, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08', NULL, NULL),
+(69, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08', NULL, NULL),
+(70, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08', NULL, NULL),
+(71, 9, 14, 'Bulk Status Update', 'Lost', 'Lost', 'try', '2025-09-14 07:16:08', NULL, NULL),
+(72, 10, 16, 'Status Update', 'Overdue', 'Damaged', '', '2025-09-14 07:54:58', NULL, NULL),
+(73, 13, 16, 'Status Update', 'Damaged', 'Lost', '', '2025-09-14 08:02:50', NULL, NULL),
+(74, 10, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:03:07', NULL, NULL),
+(75, 13, 16, 'Status Update', 'Lost', '', '', '2025-09-14 08:03:12', NULL, NULL),
+(76, 11, 16, 'Status Update', 'Lost', 'Damaged', '', '2025-09-14 08:03:14', NULL, NULL),
+(77, 11, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:03:23', NULL, NULL),
+(78, 9, 16, 'Status Update', 'Lost', '', '', '2025-09-14 08:03:25', NULL, NULL),
+(79, 10, 16, 'Status Update', '', 'Damaged', '', '2025-09-14 08:03:46', NULL, NULL),
+(80, 12, 16, 'Status Update', '', 'Damaged', '', '2025-09-14 08:03:52', NULL, NULL),
+(81, 11, 16, 'Status Update', '', 'Returned', '', '2025-09-14 08:03:59', NULL, NULL),
+(82, 10, 14, 'Status Update', 'Damaged', '', '', '2025-09-14 08:07:50', NULL, NULL),
+(85, 10, 14, 'Status Update', '', '', '', '2025-09-14 08:14:09', NULL, NULL),
+(86, 12, 14, 'Status Update', 'Damaged', 'Lost', '', '2025-09-14 08:14:21', NULL, NULL),
+(87, 10, 14, 'Status Update', '', 'Damaged', '', '2025-09-14 08:14:27', NULL, NULL),
+(88, 14, 14, 'Status Update', '', '', '', '2025-09-14 08:14:36', NULL, NULL),
+(89, 10, 14, 'Status Update', 'Damaged', '', '', '2025-09-14 08:14:42', NULL, NULL),
+(90, 11, 14, 'Status Update', 'Returned', 'Damaged', '', '2025-09-14 08:18:50', NULL, NULL),
+(91, 10, 14, 'Status Update', '', 'Damaged', '', '2025-09-14 08:19:57', NULL, NULL),
+(92, 13, 16, 'Status Update', '', '', '', '2025-09-14 08:24:59', NULL, NULL),
+(93, 12, 16, 'Status Update', 'Lost', '', '', '2025-09-14 08:25:30', NULL, NULL),
+(94, 11, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:25:39', NULL, NULL),
+(95, 10, 16, 'Status Update', 'Damaged', '', '', '2025-09-14 08:25:42', NULL, NULL),
+(96, 10, 16, 'Status Update', '', 'Lost', '', '2025-09-14 08:25:50', NULL, NULL),
+(97, 13, 16, 'Status Update', '', 'Returned', '', '2025-09-14 08:27:35', NULL, NULL),
+(98, 11, 16, 'Status Update', '', 'Overdue', '', '2025-09-14 08:27:58', NULL, NULL),
+(99, 9, 16, 'Bulk Status Update', '', 'Damaged', '', '2025-09-14 08:31:35', NULL, NULL),
+(100, 10, 16, 'Bulk Status Update', 'Lost', 'Damaged', '', '2025-09-14 08:31:35', NULL, NULL),
+(101, 11, 16, 'Bulk Status Update', 'Overdue', 'Damaged', '', '2025-09-14 08:31:35', NULL, NULL),
+(102, 12, 16, 'Bulk Status Update', '', 'Damaged', '', '2025-09-14 08:31:35', NULL, NULL),
+(103, 13, 16, 'Bulk Status Update', 'Returned', 'Damaged', '', '2025-09-14 08:31:35', NULL, NULL),
+(104, 14, 16, 'Bulk Status Update', '', 'Damaged', '', '2025-09-14 08:31:35', NULL, NULL),
+(105, 9, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49', NULL, NULL),
+(106, 10, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49', NULL, NULL),
+(107, 11, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49', NULL, NULL),
+(108, 12, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49', NULL, NULL),
+(109, 13, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49', NULL, NULL),
+(110, 14, 16, 'Bulk Status Update', 'Damaged', '', '', '2025-09-14 08:31:49', NULL, NULL),
+(111, 10, 14, 'Bulk Status Update', 'Damaged', '', '', '2025-09-15 09:15:05', NULL, NULL),
+(112, 13, 14, 'Bulk Status Update', 'Lost', '', '', '2025-09-15 09:15:05', NULL, NULL),
+(113, 14, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05', NULL, NULL),
+(114, 11, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05', NULL, NULL),
+(115, 12, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05', NULL, NULL),
+(116, 9, 14, 'Bulk Status Update', '', '', '', '2025-09-15 09:15:05', NULL, NULL),
+(117, 10, 14, 'Status Update', '', 'Lost', '', '2025-09-15 09:16:12', NULL, NULL),
+(118, 10, 14, 'Status Update', 'Lost', 'Overdue', '', '2025-09-15 09:16:52', NULL, NULL),
+(119, 10, 14, 'Status Update', 'Overdue', 'Returned', '', '2025-09-15 09:17:16', NULL, NULL),
+(120, 10, 14, 'Status Update', 'Returned', 'Lost', '', '2025-09-15 10:01:57', NULL, NULL),
+(121, 10, 14, 'Status Update', 'Damaged', '', '', '2025-09-15 10:02:33', NULL, NULL),
+(122, 10, 14, 'Status Update', '', '', '', '2025-09-15 10:03:01', NULL, NULL),
+(123, 10, 14, 'Status Update', 'Damaged', 'Returned', 's', '2025-09-22 13:15:59', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0'),
+(124, 10, 14, 'Status Update', 'Returned', '', '', '2025-09-25 13:08:28', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(125, 13, 14, 'Status Update', '', '', '', '2025-09-25 17:29:36', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(126, 13, 14, 'Status Update', '', 'Returned', '', '2025-09-25 17:32:37', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(127, 13, 14, 'Bulk Status Update', 'Returned', '', '', '2025-09-25 17:35:56', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(128, 10, 14, 'Status Update', '', '', '', '2025-09-25 17:36:10', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(129, 10, 14, 'Bulk Status Update', '', '', '', '2025-09-25 17:39:21', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(130, 13, 14, 'Status Update', '', 'Damaged', 'test', '2025-09-25 17:42:46', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(131, 13, 14, 'Bulk Status Update', 'Damaged', '', '', '2025-09-25 17:43:14', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(132, 13, 14, 'Status Update', '', 'Damaged', '', '2025-09-25 17:43:22', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(133, 13, 14, 'Bulk Status Update', 'Damaged', '', '', '2025-09-25 17:43:37', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(134, 13, 14, 'Bulk Status Update', 'Damaged', '', '', '2025-09-25 17:43:58', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(135, 13, 14, 'Status Update', '', 'Damaged', '', '2025-09-25 17:47:58', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(136, 13, 14, 'Bulk Status Update', 'Damaged', '', '', '2025-09-25 17:48:28', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'),
+(137, 13, 14, 'Status Update', '', 'Damaged', '', '2025-09-25 17:51:57', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36');
 
 -- --------------------------------------------------------
 
@@ -631,9 +708,7 @@ CREATE TABLE `otp_rate_limits` (
 --
 
 INSERT INTO `otp_rate_limits` (`id`, `identifier`, `attempt_count`, `first_attempt_at`, `last_attempt_at`) VALUES
-(44, 'feur.admn3@gmail.com', 1, '2025-09-17 23:52:54', '2025-09-17 23:52:54'),
-(45, 'realcostacashout@gmail.com', 1, '2025-09-17 23:58:18', '2025-09-17 23:58:18'),
-(46, 'efmstest.faculty@gmail.com', 1, '2025-09-17 23:59:41', '2025-09-17 23:59:41');
+(80, 'feur.admn3@gmail.com', 2, '2025-09-26 05:15:06', '2025-09-26 05:17:00');
 
 -- --------------------------------------------------------
 
@@ -856,7 +931,92 @@ INSERT INTO `security_logs` (`id`, `user_id`, `ip_address`, `action`, `details`,
 (135, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-17 15:58:18'),
 (136, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-17 15:58:22'),
 (137, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-17 15:59:41'),
-(138, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-17 15:59:46');
+(138, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-17 15:59:46'),
+(139, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-20 11:36:25'),
+(140, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-20 11:36:29'),
+(141, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EMFS/login.php', 'info', '2025-09-20 11:40:27'),
+(142, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EMFS/login.php', 'info', '2025-09-20 11:40:30'),
+(143, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 05:33:45'),
+(144, 14, '::1', 'otp_send_failed', 'Failed to send OTP email', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 05:33:50'),
+(145, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 05:34:22'),
+(146, 14, '::1', 'otp_send_failed', 'Failed to send OTP email', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 05:34:26'),
+(147, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 05:35:43'),
+(148, 34, '::1', 'otp_send_failed', 'Failed to send OTP email', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 05:35:48'),
+(149, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 11:01:13'),
+(150, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 11:01:18'),
+(151, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 11:02:40'),
+(152, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 11:02:43'),
+(153, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 12:18:59'),
+(154, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 12:19:03'),
+(155, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 12:50:27'),
+(156, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 12:50:30'),
+(157, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 12:51:55'),
+(158, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EMFS/login.php', 'info', '2025-09-22 12:51:58'),
+(159, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 12:52:20'),
+(160, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 12:52:25'),
+(161, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 12:58:01'),
+(162, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 12:58:04'),
+(163, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 13:20:23'),
+(164, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 13:20:27'),
+(165, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 14:26:44'),
+(166, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 14:26:48'),
+(167, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 14:31:03'),
+(168, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 14:31:07'),
+(169, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 14:46:21'),
+(170, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 14:46:25'),
+(171, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 15:33:12'),
+(172, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 15:33:16'),
+(173, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 15:39:45'),
+(174, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 15:39:48'),
+(175, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 15:54:29'),
+(176, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 15:54:32'),
+(177, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 16:04:31'),
+(178, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 16:04:35'),
+(179, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 16:11:23'),
+(180, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 16:11:27'),
+(181, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 16:15:51'),
+(182, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/EFMS/login.php', 'info', '2025-09-23 16:15:54'),
+(183, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:27:47'),
+(184, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:27:51'),
+(185, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:31:57'),
+(186, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:32:01'),
+(187, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:36:01'),
+(188, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:36:05'),
+(189, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:44:17'),
+(190, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:44:22'),
+(191, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:46:48'),
+(192, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:46:51'),
+(193, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:47:52'),
+(194, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-24 05:47:56'),
+(195, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:08:54'),
+(196, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:08:59'),
+(197, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:09:45'),
+(198, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:09:49'),
+(199, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:10:52'),
+(200, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:10:56'),
+(201, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:14:27');
+INSERT INTO `security_logs` (`id`, `user_id`, `ip_address`, `action`, `details`, `user_agent`, `referer`, `severity`, `created_at`) VALUES
+(202, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-25 00:14:31'),
+(203, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 01:28:11'),
+(204, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 01:28:16'),
+(205, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 01:36:02'),
+(206, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 01:36:07'),
+(207, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:30:33'),
+(208, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:30:36'),
+(209, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:32:33'),
+(210, 31, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:32:36'),
+(211, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:47:15'),
+(212, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:47:19'),
+(213, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:55:22'),
+(214, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/Efms/login.php', 'info', '2025-09-25 16:55:25'),
+(215, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-25 19:23:42'),
+(216, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-25 19:23:46'),
+(217, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-25 20:04:04'),
+(218, 34, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'http://localhost/efms/login.php', 'info', '2025-09-25 20:04:08'),
+(219, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 21:15:06'),
+(220, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 21:15:10'),
+(221, 0, '::1', 'login_attempt', '', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 21:16:59'),
+(222, 14, '::1', 'password_verified', 'Password verified, OTP sent - failed attempts cleared', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', 'http://localhost/efms/login.php', 'info', '2025-09-25 21:17:03');
 
 -- --------------------------------------------------------
 
@@ -874,7 +1034,7 @@ CREATE TABLE `users` (
   `lname` varchar(255) NOT NULL,
   `email` varchar(255) NOT NULL,
   `department` varchar(255) NOT NULL,
-  `grade_level` enum('K-12','TED','All','') DEFAULT NULL,
+  `grade_level` varchar(50) DEFAULT NULL,
   `role` enum('admin','student','faculty') NOT NULL,
   `failed_attempts` int(25) NOT NULL,
   `account_status` varchar(255) NOT NULL,
@@ -894,19 +1054,22 @@ CREATE TABLE `users` (
 --
 
 INSERT INTO `users` (`id`, `username`, `password`, `fullname`, `fname`, `mname`, `lname`, `email`, `department`, `grade_level`, `role`, `failed_attempts`, `account_status`, `created_at`, `last_activity`, `last_login`, `last_login_ip`, `last_failed_login`, `login_attempts_today`, `password_changed_at`, `account_locked_at`, `account_locked_reason`) VALUES
-(14, 'A2023029003@feuroosevelt.edu.ph', '$2y$10$UjrTgQV5OfOB292asT.lN.ml/.3tgxuxNEfaWq7Z5i6l9Q5ahP.WW', 'James Leano', 'James', '', 'Leano', 'feur.admn3@gmail.com', '', NULL, 'admin', 0, 'active', '2025-08-19 00:28:38', '2025-09-17 23:53:25', NULL, NULL, '2025-09-11 04:49:59', 8, NULL, NULL, NULL),
+(14, 'A2023029003@feuroosevelt.edu.ph', '$2y$10$UjrTgQV5OfOB292asT.lN.ml/.3tgxuxNEfaWq7Z5i6l9Q5ahP.WW', 'James Leano', 'James', '', 'Leano', 'feur.admn3@gmail.com', '', NULL, 'admin', 0, 'active', '2025-08-19 00:28:38', '2025-09-26 05:17:10', NULL, NULL, '2025-09-11 04:49:59', 8, NULL, NULL, NULL),
 (16, 'A2023029009@feuroosevelt.edu.ph', '$2y$10$rjxX9.MSpt1bVr0ww/6y1um3aIA/c2tW.jH3SQyY0343/O/xHnlUK', 'Carl Catucod', 'Carl', '', 'Catucod', 'feuroosevelt.efms@gmail.com', '', NULL, 'admin', 0, 'active', '2025-08-19 03:48:42', '2025-09-14 16:23:21', NULL, NULL, '2025-09-14 08:22:46', 1, NULL, NULL, NULL),
-(30, 'ansonjunio22@gmail.com', '$2y$10$RQn1LjypS2xsqc/aCmET2e/H/BDtgePiGk5.bco8.brI.c2HCnzfi', '', 'anson', '', 'junio', '', '', NULL, 'admin', 0, '', '2025-09-06 07:16:26', NULL, '2025-09-06 07:39:01', '::1', NULL, 2, NULL, NULL, NULL),
-(31, 'F2023029805@feuroosevelt.edu.ph', '$2y$10$tJYXqtvs.ZhhSjQvb.jm0.LENbOAuf2FtznOMwc6MIkQaDliRWuE2', '', 'faculty 1', '', 'faculty1', 'efmstest.faculty@gmail.com', '', NULL, 'faculty', 0, '', '2025-09-06 07:17:37', '2025-09-18 00:00:03', NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(30, 'ansonjunio22@gmail.com', '$2y$10$RQn1LjypS2xsqc/aCmET2e/H/BDtgePiGk5.bco8.brI.c2HCnzfi', '', 'Anson', '', 'Junio', '', '', '', 'admin', 0, 'active', '2025-09-06 07:16:26', NULL, '2025-09-06 07:39:01', '::1', NULL, 2, NULL, NULL, NULL),
+(31, 'F2023029805@feuroosevelt.edu.ph', '$2y$10$tJYXqtvs.ZhhSjQvb.jm0.LENbOAuf2FtznOMwc6MIkQaDliRWuE2', '', 'faculty 1', '', 'faculty1', 'efmstest.faculty@gmail.com', 'BSIT', '', 'faculty', 0, 'active', '2025-09-06 07:17:37', '2025-09-26 00:32:46', NULL, NULL, NULL, 0, NULL, NULL, NULL),
 (32, 'F2023029810@feuroosevelt.edu.ph', '$2y$10$g.mY2WcymqdLzZaaMtwaVeKGFVXOxvwqp7LtVMFT6awyErcddXEse', '', 'faculty2', '', 'faculty2', 'efmstest.faculty@gmail.com', '', NULL, 'faculty', 0, '', '2025-09-06 07:18:06', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
 (33, 'F2023029815@feuroosevelt.edu.ph', '$2y$10$Ch3j2Ob3SD4bczLvWiQ7yeltVJfDdjuX7j2dGNoHgQO0tnwStz8IG', '', 'faculty3', '', 'faculty3', 'efmstest.faculty@gmail.com', '', NULL, 'faculty', 0, '', '2025-09-06 07:18:26', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
-(34, 'R2023029805@feuroosevelt.edu.ph', '$2y$10$p6fwm99DbSHut6lFo9paBuawl8ATQyUjyllkTn/JOWpD6f92LqurG', '', 'student1', '', 'student1', 'realcostacashout@gmail.com', '', 'TED', 'student', 0, 'active', '2025-09-06 07:18:56', '2025-09-17 23:58:40', NULL, NULL, NULL, 0, NULL, NULL, NULL),
-(35, 'R2023029810@feuroosevelt.edu.ph', '$2y$10$KJwCTk9H2wprcNLYCGeLBeQ..E/qqjsAh0qu8u6pMcMc3g/PveoEe', '', 'student2', '', 'student2', 'realcostacashout@gmail.com', '', 'TED', 'student', 0, 'active', '2025-09-06 07:19:39', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
-(36, 'R2023029815@feuroosevelt.edu.ph', '$2y$10$McXshaq.6OAIuoMHe/6VPu2qNsRTJ7Dp4mawotuFssAVh6o8oyBIC', '', 'student3', '', 'student3', 'realcostacashout@gmail.com', '', 'TED', 'student', 0, 'active', '2025-09-06 07:20:01', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
-(37, 'R2023029820@feuroosevelt.edu.ph', '$2y$10$YIXddZkmuRrScJGCDsydsutyjM20hvxMvtNatWXTjLcvVBuJBa15S', '', 'student4', '', 'student4', 'realcostacashout@gmail.com', '', 'K-12', 'student', 0, 'active', '2025-09-06 07:20:23', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
-(38, 'R2023029825@feuroosevelt.edu.ph', '$2y$10$Z9IDXJQWlwRMvI/DIPz9d.APfqbjPN749KVKP20ndha6CokeAJ.SC', '', 'student5', '', 'student5', 'realcostacashout@gmail.com', '', 'K-12', 'student', 0, 'active', '2025-09-06 08:55:40', '2025-09-06 16:59:55', NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(34, 'R2023029805@feuroosevelt.edu.ph', '$2y$10$p6fwm99DbSHut6lFo9paBuawl8ATQyUjyllkTn/JOWpD6f92LqurG', '', 'student1', '', 'student1', 'realcostacashout@gmail.com', 'BSIT', 'Fourth Year', 'student', 0, 'active', '2025-09-06 07:18:56', '2025-09-26 04:04:20', NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(35, 'R2023029810@feuroosevelt.edu.ph', '$2y$10$KJwCTk9H2wprcNLYCGeLBeQ..E/qqjsAh0qu8u6pMcMc3g/PveoEe', '', 'student2', '', 'student2', 'realcostacashout@gmail.com', 'Pre-School', 'Kinder', 'student', 0, 'active', '2025-09-06 07:19:39', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(36, 'R2023029815@feuroosevelt.edu.ph', '$2y$10$McXshaq.6OAIuoMHe/6VPu2qNsRTJ7Dp4mawotuFssAVh6o8oyBIC', '', 'student3', '', 'student3', 'realcostacashout@gmail.com', 'HUMSS', 'Grade 11', 'student', 0, 'active', '2025-09-06 07:20:01', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(37, 'R2023029820@feuroosevelt.edu.ph', '$2y$10$YIXddZkmuRrScJGCDsydsutyjM20hvxMvtNatWXTjLcvVBuJBa15S', '', 'student4', '', 'student4', 'realcostacashout@gmail.com', 'JHS', 'Grade 9', 'student', 0, 'active', '2025-09-06 07:20:23', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(38, 'R2023029825@feuroosevelt.edu.ph', '$2y$10$Z9IDXJQWlwRMvI/DIPz9d.APfqbjPN749KVKP20ndha6CokeAJ.SC', '', 'student5', '', 'student5', 'realcostacashout@gmail.com', 'Elementary', 'Grade 3', 'student', 0, 'active', '2025-09-06 08:55:40', '2025-09-06 16:59:55', NULL, NULL, NULL, 0, NULL, NULL, NULL),
 (39, 'F2023029820@feuroosevelt.edu.ph', '$2y$10$KLlXYiJSXF0yOr6rHUwQWO7bfrr9c9O/WdQ6qU7br50fV9/moKWKi', '', 'faculty4', '', 'faculty4', 'efmstest.faculty@gmail.com', '', NULL, 'faculty', 0, '', '2025-09-06 08:57:02', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
-(40, 'F2023029825@feuroosevelt.edu.ph', '$2y$10$qcYF.GtXJddJI/52qKzYMOB88inUkeXVsOvRRoSNKFjqh0FgPoZTW', '', 'faculty5', '', 'faculty5', 'efmstest.faculty@gmail.com', '', NULL, 'faculty', 0, '', '2025-09-06 08:57:31', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+(40, 'F2023029825@feuroosevelt.edu.ph', '$2y$10$qcYF.GtXJddJI/52qKzYMOB88inUkeXVsOvRRoSNKFjqh0FgPoZTW', '', 'faculty5', '', 'faculty5', 'efmstest.faculty@gmail.com', '', NULL, 'faculty', 0, '', '2025-09-06 08:57:31', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(41, 'R2022024671@feuroosevelt.edu.ph', '$2y$10$tP7RFX65YRS8cOj.mV4bVOg3G5y7SC710QXs8tcaA1XmvhqqJPU5a', '', 'Zack', '', 'Mejia', '', 'BSBA', 'First Year', 'student', 0, 'active', '2025-09-25 18:42:29', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(43, 'A2021029003@feuroosevelt.edu.ph', '$2y$10$we3sJ8yE7q36Cr3gFs2WT.jRqrQ6j/htOn9HLgPhy1iqpQX8oRQE6', '', 'fdsafds', 'dsafds', 'dsafdsaf', '', 'BSBA', 'Second Year', 'student', 0, 'active', '2025-09-25 19:20:48', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL),
+(44, 'F2021029854@feuroosevelt.edu.ph', '$2y$10$0fbPlD9Fk.sJ9S2EVn2Ybeusrm6PLXrxwJWCLdX5FS6pdGRoH68tW', '', 'dsdfsa', 'safs', 'safs', '', 'BSIT', '', 'faculty', 0, '', '2025-09-25 19:38:14', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -1036,7 +1199,82 @@ INSERT INTO `user_logs` (`id`, `user_id`, `username`, `role`, `action`, `details
 (248, 34, 'R2023029805@feuroosevelt.edu.ph', 'admin', 'Updated user: student5  student5 (R2023029825@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-17 22:47:21'),
 (249, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-17 23:53:25'),
 (250, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-17 23:58:40'),
-(251, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-18 00:00:03');
+(251, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-18 00:00:03'),
+(252, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-20 19:36:42'),
+(253, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-20 19:40:47'),
+(254, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-22 19:01:35'),
+(255, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-22 19:03:00'),
+(256, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-22 20:19:44'),
+(257, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-22 20:50:50'),
+(258, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-22 20:52:11'),
+(259, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 74', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-22 20:52:19'),
+(260, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 20:52:47'),
+(261, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 20:58:27'),
+(262, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 21:20:45'),
+(263, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 75', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-23 21:32:02'),
+(264, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 22:27:22'),
+(265, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 22:31:22'),
+(266, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 78', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-23 22:31:34'),
+(267, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 77', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-23 22:31:38'),
+(268, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 76', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-23 22:31:41'),
+(269, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 22:46:45'),
+(270, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'OTP verification failed: OTP has expired. Please request a new one.', NULL, NULL, NULL, NULL, '2025-09-23 23:39:30'),
+(271, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 23:40:02'),
+(272, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-23 23:56:46'),
+(273, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 00:05:01'),
+(274, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 00:11:43'),
+(275, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 00:16:05'),
+(276, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 81', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-24 00:16:20'),
+(277, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Approved equipment booking ID 79', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', NULL, '2025-09-24 00:16:35'),
+(278, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 13:28:00'),
+(279, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 13:32:44'),
+(280, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 13:36:19'),
+(281, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 13:44:59'),
+(282, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 13:46:59'),
+(283, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-24 13:48:19'),
+(284, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-25 08:09:13'),
+(285, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-25 08:10:08'),
+(286, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-25 08:11:11'),
+(287, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-25 08:14:50'),
+(288, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'OTP resent to email', NULL, NULL, NULL, NULL, '2025-09-25 09:33:32'),
+(289, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'OTP verification failed: Invalid OTP. Please try again.', NULL, NULL, NULL, NULL, '2025-09-25 09:33:42'),
+(290, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-25 09:33:55'),
+(291, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-25 09:36:16'),
+(292, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Deleted equipment booking ID 81', NULL, '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', NULL, '2025-09-25 09:37:45'),
+(293, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 00:31:08'),
+(294, 31, 'F2023029805@feuroosevelt.edu.ph', 'faculty', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 00:32:46'),
+(295, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'OTP verification failed: Invalid OTP. Please try again.', NULL, NULL, NULL, NULL, '2025-09-26 00:47:38'),
+(296, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 00:47:59'),
+(297, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 00:55:39'),
+(298, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: Anson  Junio (ansonjunio22@gmail.com)', NULL, NULL, NULL, NULL, '2025-09-26 02:14:46'),
+(299, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Added new user: Zack  Mejia (R2022024671@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 02:42:29'),
+(300, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student1  student1 (R2023029805@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:13:30'),
+(301, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student1  student1 (R2023029805@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:13:57'),
+(302, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student1  student1 (R2023029805@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:14:33'),
+(303, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student1  student1 (R2023029805@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:15:00'),
+(304, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Added new user: test 1234 Mejia (A2021026583@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:19:38'),
+(305, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Deleted user: test 1234 Mejia (A2021026583@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:20:20'),
+(306, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Added new user: fdsafds dsafds dsafdsaf (A2021029003@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:20:48'),
+(307, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: Zack  Mejia (R2022024671@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:21:17'),
+(308, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: Zack  Mejia (R2022024671@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:21:51'),
+(309, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student2  student2 (R2023029810@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:22:09'),
+(310, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 03:24:17'),
+(311, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: fdsafds dsafds dsafdsaf (A2021029003@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:36:14'),
+(312, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student3  student3 (R2023029815@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:36:52'),
+(313, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student4  student4 (R2023029820@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:37:07'),
+(314, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student5  student5 (R2023029825@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:37:21'),
+(315, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Added new user: dsdfsa safs safs (F2021029854@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 03:38:14'),
+(316, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: fdsafds dsafds dsafdsaf (A2021029003@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:01:31'),
+(317, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: Zack  Mejia (R2022024671@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:01:54'),
+(318, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student1  student1 (R2023029805@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:02:15'),
+(319, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student2  student2 (R2023029810@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:02:32'),
+(320, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student3  student3 (R2023029815@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:02:51'),
+(321, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student4  student4 (R2023029820@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:03:07'),
+(322, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: student5  student5 (R2023029825@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:03:19'),
+(323, 34, 'R2023029805@feuroosevelt.edu.ph', 'student', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 04:04:20'),
+(324, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Updated user: faculty 1  faculty1 (F2023029805@feuroosevelt.edu.ph)', NULL, NULL, NULL, NULL, '2025-09-26 04:26:33'),
+(325, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 05:15:28'),
+(326, 14, 'A2023029003@feuroosevelt.edu.ph', 'admin', 'Login successful (2FA verified)', NULL, NULL, NULL, NULL, '2025-09-26 05:17:10');
 
 -- --------------------------------------------------------
 
@@ -1278,7 +1516,8 @@ ALTER TABLE `users`
   ADD KEY `idx_username_status` (`username`,`account_status`),
   ADD KEY `idx_email` (`email`),
   ADD KEY `idx_failed_attempts` (`failed_attempts`),
-  ADD KEY `idx_users_grade_level` (`grade_level`);
+  ADD KEY `idx_users_grade_level` (`grade_level`),
+  ADD KEY `idx_users_dept_grade` (`department`(20),`grade_level`);
 
 --
 -- Indexes for table `user_logs`
@@ -1314,7 +1553,7 @@ ALTER TABLE `walkin_bookings`
 -- AUTO_INCREMENT for table `admin_notifications`
 --
 ALTER TABLE `admin_notifications`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=71;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=116;
 
 --
 -- AUTO_INCREMENT for table `equipment`
@@ -1326,7 +1565,7 @@ ALTER TABLE `equipment`
 -- AUTO_INCREMENT for table `equipment_bookings`
 --
 ALTER TABLE `equipment_bookings`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=74;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=84;
 
 --
 -- AUTO_INCREMENT for table `equipment_status_logs`
@@ -1362,7 +1601,7 @@ ALTER TABLE `facilities`
 -- AUTO_INCREMENT for table `facility_bookings`
 --
 ALTER TABLE `facility_bookings`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
 
 --
 -- AUTO_INCREMENT for table `ip_blocks`
@@ -1380,19 +1619,19 @@ ALTER TABLE `login_patterns`
 -- AUTO_INCREMENT for table `maintenance_logs`
 --
 ALTER TABLE `maintenance_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=123;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=138;
 
 --
 -- AUTO_INCREMENT for table `otps`
 --
 ALTER TABLE `otps`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=78;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=121;
 
 --
 -- AUTO_INCREMENT for table `otp_rate_limits`
 --
 ALTER TABLE `otp_rate_limits`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=47;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=81;
 
 --
 -- AUTO_INCREMENT for table `password_history`
@@ -1410,19 +1649,19 @@ ALTER TABLE `security_config`
 -- AUTO_INCREMENT for table `security_logs`
 --
 ALTER TABLE `security_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=139;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=223;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=41;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=45;
 
 --
 -- AUTO_INCREMENT for table `user_logs`
 --
 ALTER TABLE `user_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=252;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=327;
 
 --
 -- AUTO_INCREMENT for table `user_sessions`

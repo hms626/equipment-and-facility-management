@@ -1,0 +1,92 @@
+[33mcommit 52cc58294ecb9fb50e6a940b20b447fe2bcd6261[m
+Author: Carl12345678-aeron <carlcatucod71903@gmail.com>
+Date:   Wed Sep 24 10:06:38 2025 +0800
+
+    Update sidebar.php
+    
+    log out function
+
+[1mdiff --git a/student/sidebar.php b/student/sidebar.php[m
+[1mindex 37fd37a..413d6c5 100644[m
+[1m--- a/student/sidebar.php[m
+[1m+++ b/student/sidebar.php[m
+[36m@@ -42,15 +42,19 @@[m
+         }[m
+         ?>[m
+         <li>[m
+[31m-          <a href="../auth/logout.php" class="flex items-center gap-4 p-3 rounded-lg hover:bg-red-50 hover:shadow transition relative group">[m
+[31m-            <i data-lucide="log-out" class="w-6 h-6 text-red-600 group-hover:text-red-700 transition"></i>[m
+[31m-            <span class="text-red-600 font-medium">Logout</span>[m
+[32m+[m[32m            <a id="logoutLink" href="../auth/logout.php" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 hover:scale-105 transition-all duration-300">[m
+[32m+[m[32m            <i data-lucide="log-out" class="w-6 h-6"></i>[m
+[32m+[m[32m            <span class="font-medium text-md">Logout</span>[m
+           </a>[m
+         </li>[m
+       </ul>[m
+     </nav>[m
+   </aside>[m
+ [m
+[32m+[m[32m<!-- SweetAlert2 (for confirmation modal); safe to include multiple times -->[m
+[32m+[m[32m<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>[m
+[32m+[m[32m<script src="https://unpkg.com/lucide@latest"></script>[m
+[32m+[m
+   <!-- Main Content Wrapper -->[m
+   <div class="flex-1 md:ml-64">[m
+     <div class="flex items-center justify-between p-4 bg-white shadow md:hidden">[m
+[36m@@ -71,3 +75,56 @@[m
+ [m
+   lucide.createIcons();[m
+ </script>[m
+[32m+[m
+[32m+[m[32m<script>[m
+[32m+[m[32m    function toggleDropdown(button) {[m
+[32m+[m[32m        const dropdown = button.nextElementSibling;[m
+[32m+[m[32m        const chevron = button.querySelector('i[data-lucide="chevron-down"]');[m
+[32m+[m
+[32m+[m[32m        if(dropdown.style.maxHeight && dropdown.style.maxHeight !== '0px'){[m
+[32m+[m[32m            dropdown.style.maxHeight = '0';[m
+[32m+[m[32m            chevron.style.transform = 'rotate(0deg)';[m
+[32m+[m[32m        } else {[m
+[32m+[m[32m            dropdown.style.maxHeight = dropdown.scrollHeight + 'px';[m
+[32m+[m[32m            chevron.style.transform = 'rotate(180deg)';[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    // Open active dropdown on page load[m
+[32m+[m[32m    document.querySelectorAll('button').forEach(btn => {[m
+[32m+[m[32m        const dropdown = btn.nextElementSibling;[m
+[32m+[m[32m        if(dropdown && dropdown.classList.contains('max-h-40')){[m
+[32m+[m[32m            dropdown.style.maxHeight = dropdown.scrollHeight + 'px';[m
+[32m+[m[32m        }[m
+[32m+[m[32m    });[m
+[32m+[m
+[32m+[m	[32m// Logout confirmation[m
+[32m+[m	[32m(function(){[m
+[32m+[m		[32mconst logoutLink = document.getElementById('logoutLink');[m
+[32m+[m		[32mif(!logoutLink) return;[m
+[32m+[m		[32mlogoutLink.addEventListener('click', function(e){[m
+[32m+[m			[32me.preventDefault();[m
+[32m+[m			[32mconst href = this.getAttribute('href');[m
+[32m+[m			[32mif (window.Swal) {[m
+[32m+[m				[32mSwal.fire({[m
+[32m+[m					[32mtitle: 'Logout?',[m
+[32m+[m					[32mtext: 'Are you sure you want to logout?',[m
+[32m+[m					[32micon: 'question',[m
+[32m+[m					[32mshowCancelButton: true,[m
+[32m+[m					[32mconfirmButtonColor: '#dc2626',[m
+[32m+[m					[32mcancelButtonColor: '#6b7280',[m
+[32m+[m					[32mconfirmButtonText: 'Yes, logout',[m
+[32m+[m					[32mcancelButtonText: 'Cancel'[m
+[32m+[m				[32m}).then((result) => {[m
+[32m+[m					[32mif (result.isConfirmed) {[m
+[32m+[m						[32mwindow.location.href = href;[m
+[32m+[m					[32m}[m
+[32m+[m				[32m});[m
+[32m+[m			[32m} else {[m
+[32m+[m				[32mif (confirm('Are you sure you want to logout?')) {[m
+[32m+[m					[32mwindow.location.href = href;[m
+[32m+[m				[32m}[m
+[32m+[m			[32m}[m
+[32m+[m		[32m});[m
+[32m+[m	[32m})();[m
+[32m+[m[32m</script>[m

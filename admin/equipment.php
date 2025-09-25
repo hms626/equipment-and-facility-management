@@ -24,6 +24,7 @@ SELECT
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
     COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
+    GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END),0), 0) AS available_total,
     COALESCE(GROUP_CONCAT(DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
 FROM equipment e
 LEFT JOIN equipment_bookings b 
@@ -100,7 +101,7 @@ if (!$result) {
             </span>
             <div class="absolute top-3 left-3 flex flex-wrap gap-2">
                 <span class="bg-green-600 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
-                    Available: <?= $available ?>
+                    Available: <?= intval($available) ?>
                 </span>
                 <span class="bg-red-600 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
                     Damaged: <?= $damaged ?>

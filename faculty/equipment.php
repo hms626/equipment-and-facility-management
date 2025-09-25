@@ -9,7 +9,7 @@ if (!isset($_SESSION['username'])) {
 }
 
 function getEquipment($conn, $search = null) {
-    $sql = "SELECT id, name, description, quantity, equipment_type, image FROM equipment";
+    $sql = "SELECT id, name, description, quantity, equipment_type, image, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment";
     if (!empty($search)) {
         $sql .= " WHERE name LIKE ? OR description LIKE ? ";
     }
@@ -41,8 +41,10 @@ function getEquipment($conn, $search = null) {
             $bookedQty = (int)$resBooked->fetch_assoc()['total_booked'];
         }
 
-        // Calculate available quantity
-        $row['available'] = max(0, (int)$row['quantity'] - $bookedQty);
+        // Calculate available quantity (subtract damaged/lost)
+        $damaged = intval($row['damaged_count'] ?? 0);
+        $lost    = intval($row['lost_count'] ?? 0);
+        $row['available'] = max(0, (int)$row['quantity'] - $damaged - $lost - $bookedQty);
 
         $equipmentList[] = $row;
     }
@@ -188,10 +190,17 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <p class="text-xs text-gray-500 mt-1" id="quantityInfo"></p>
     </div>
 
-    <!-- Single-day return time -->
-    <div id="timeReturnGroup" class="hidden mb-4">
-      <label class="block font-medium mb-1 text-gray-700">Time of Return</label>
-      <input type="time" id="returnTime" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+    <!-- Single-day Start/End time -->
+    <div id="timeReturnGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block font-medium mb-1 text-gray-700">Start Time</label>
+        <input type="time" id="startTimeSingle" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+      </div>
+      <div>
+        <label class="block font-medium mb-1 text-gray-700">End Time</label>
+        <input type="time" id="returnTime" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+      </div>
+      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:00 PM</p>
     </div>
 
     <!-- Multi-day return date -->
@@ -199,6 +208,19 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <label class="block font-medium mb-1 text-gray-700">Return Date</label>
       <input type="date" id="returnDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
       <p class="text-xs text-gray-500 mt-1">Max 2 weeks after borrow date</p>
+    </div>
+
+    <!-- Multi-day Start/End time -->
+    <div id="timeRangeGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label class="block font-medium mb-1 text-gray-700">Start Time (First Day)</label>
+        <input type="time" id="startTimeRange" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+      </div>
+      <div>
+        <label class="block font-medium mb-1 text-gray-700">End Time (Last Day)</label>
+        <input type="time" id="endTimeRange" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+      </div>
+      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:00 PM</p>
     </div>
 
     <!-- Purpose -->
@@ -440,7 +462,11 @@ const bookingDateInput   = document.getElementById("bookingDate");
 const bookingTypeSelect  = document.getElementById("bookingType");
 const timeReturnGroup    = document.getElementById("timeReturnGroup");
 const dateReturnGroup    = document.getElementById("dateReturnGroup");
+const startTimeSingleInput = document.getElementById("startTimeSingle");
 const returnTimeInput    = document.getElementById("returnTime");
+const timeRangeGroup     = document.getElementById("timeRangeGroup");
+const startTimeRangeInput = document.getElementById("startTimeRange");
+const endTimeRangeInput   = document.getElementById("endTimeRange");
 const returnDateInput    = document.getElementById("returnDate");
 const closeModalBtn      = document.getElementById("closeModal");
 const saveBookingBtn     = document.getElementById("saveBooking");
@@ -513,6 +539,7 @@ bookingTypeSelect.addEventListener("change", function() {
 
   timeReturnGroup.classList.toggle("hidden", type !== "single");
   dateReturnGroup.classList.toggle("hidden", type !== "range");
+  timeRangeGroup.classList.toggle("hidden", type !== "range");
 });
 
 // Save booking (refresh booked-dates from server first, then validate & submit)
@@ -559,14 +586,29 @@ saveBookingBtn.addEventListener("click", () => {
 
     let payload = { equipment_id, type, purpose, quantity };
 
+    const toMinutes = (t) => { const [h,m] = (t||"").split(":"); return isNaN(parseInt(h))?null:(parseInt(h)*60+(parseInt(m||"0"))); };
+    const withinWindow = (mins) => mins !== null && mins >= 7*60+30 && mins <= 17*60;
+
     if (type === "single") {
       payload.from = bookingDateInput.value;
-      payload.time = returnTimeInput.value;
+      payload.start_time = startTimeSingleInput.value;
+      payload.end_time = returnTimeInput.value;
 
-      if (!payload.from || !payload.time) {
+      if (!payload.from || !payload.start_time || !payload.end_time) {
         saveBookingBtn.disabled = false;
         saveBookingBtn.innerHTML = originalText;
-        return Swal.fire("Incomplete", "Please select booking date and return time.", "warning");
+        return Swal.fire("Incomplete", "Please select date, start time and end time.", "warning");
+      }
+      const s = toMinutes(payload.start_time), e = toMinutes(payload.end_time);
+      if (s === null || e === null || e <= s) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+        return Swal.fire("Invalid time", "End time must be after start time.", "error");
+      }
+      if (!withinWindow(s) || !withinWindow(e)) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+        return Swal.fire("Time not allowed", "Bookings allowed only from 7:30 AM to 5:00 PM.", "error");
       }
       if (bookedDatesArray.includes(payload.from)) {
         saveBookingBtn.disabled = false;
@@ -576,17 +618,36 @@ saveBookingBtn.addEventListener("click", () => {
     } else if (type === "range") {
       payload.from = bookingDateInput.value;
       payload.to   = returnDateInput.value;
+      payload.start_time = startTimeRangeInput.value;
+      payload.end_time = endTimeRangeInput.value;
 
       if (!payload.from || !payload.to) {
         saveBookingBtn.disabled = false;
         saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Incomplete", "Please select both start and end dates.", "warning");
       }
+      if (!payload.start_time || !payload.end_time) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+        return Swal.fire("Incomplete", "Please set start and end time for the range.", "warning");
+      }
 
       if (payload.to < payload.from) {
         saveBookingBtn.disabled = false;
         saveBookingBtn.innerHTML = originalText;
         return Swal.fire("Invalid dates", "Return date cannot be earlier than booking date.", "error");
+      }
+
+      const s = toMinutes(payload.start_time), e = toMinutes(payload.end_time);
+      if (s === null || e === null) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+        return Swal.fire("Invalid time", "Please provide valid times.", "error");
+      }
+      if (!withinWindow(s) || !withinWindow(e)) {
+        saveBookingBtn.disabled = false;
+        saveBookingBtn.innerHTML = originalText;
+        return Swal.fire("Time not allowed", "Bookings allowed only from 7:30 AM to 5:00 PM.", "error");
       }
 
       const diffDays = (new Date(payload.to) - new Date(payload.from)) / (1000 * 60 * 60 * 24);

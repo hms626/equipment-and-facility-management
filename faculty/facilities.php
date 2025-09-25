@@ -20,7 +20,7 @@ function getFacilities($conn, $search = null) {
             f.image,
             f.floor,
             COALESCE(COUNT(b.id), 0) AS booked_count,
-            MAX(b.booking_date) AS latest_booking_date
+            MAX(CASE WHEN b.from_date IS NOT NULL THEN b.from_date ELSE b.booking_date END) AS latest_booking_date
         FROM facilities f
         LEFT JOIN facility_bookings b ON f.id = b.facility_id AND b.status='Approved'
     ";
@@ -145,7 +145,11 @@ $result = getFacilities($conn, $searchTerm);
                     <?= $typeIcon ?> <?= htmlspecialchars($row['name']) ?>
                 </h2>
                 <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
-                <p class="text-sm text-gray-500 mt-2">Latest Booking: <?= $displayDate ?></p>
+                <?php 
+                  $latest = !empty($row['latest_booking_date']) ? strtotime($row['latest_booking_date']) : null;
+                  $isPast = $latest && $latest < strtotime(date('Y-m-d'));
+                ?>
+                <p class="text-sm mt-2 <?= $isPast ? 'text-gray-400 line-through' : 'text-gray-500' ?>">Latest Booking: <?= $displayDate ?></p>
             </div>
             <div class="flex justify-between items-center mt-4">
                 <span class="text-sm font-semibold px-2 py-1 rounded-full shadow bg-green-100 text-green-700">

@@ -32,9 +32,19 @@ if (!$facility_id || !$from_date || !$start_time || !$end_time) {
 }
 
 try {
+    // Disallow past dates
+    if (strtotime($from_date) < strtotime(date('Y-m-d'))) throw new Exception('Cannot book past dates');
+
     $diffHrs = (strtotime($end_time) - strtotime($start_time)) / 3600;
     if ($diffHrs <= 0) throw new Exception("End time must be after start time");
     if ($diffHrs > 4) throw new Exception("You can only book up to 4 hours at a time.");
+
+    // Enforce time window 7:30 AM – 5:00 PM for students/faculty
+    $open  = strtotime('07:30');
+    $close = strtotime('17:00');
+    if (strtotime($start_time) < $open || strtotime($end_time) > $close) {
+        throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+    }
 
     // --- 1. Check total booked hours for this date ---
     $sqlDay = "SELECT start_time, end_time 

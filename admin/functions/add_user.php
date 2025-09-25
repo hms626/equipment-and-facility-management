@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $department = trim($_POST['department'] ?? '');
     $gradeLevel = trim($_POST['grade_level'] ?? '');
 
-    $valid_roles = ['student', 'faculty'];
+    $valid_roles = ['student', 'faculty', 'admin'];
     if (!in_array($role, $valid_roles)) {
         $_SESSION['user_error'] = "Invalid role selected.";
         header("Location: ../users.php");

@@ -217,22 +217,38 @@ function updateFormFields() {
   } else { // Equipment
     if (duration === 'one') {
       container.innerHTML = `
-        <div class="space-y-1">
-          <label class="font-semibold">Return Time</label>
-          <input type="time" name="return_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label class="font-semibold">Start Time</label>
+            <input type="time" name="start_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold">End Time</label>
+            <input type="time" name="end_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+          </div>
         </div>`;
     } else {
       if (role === 'faculty') {
         container.innerHTML = `<div class="text-red-600 font-semibold">Faculty cannot book equipment for multiple days.</div>`;
       } else {
         container.innerHTML = `
-          <div class="space-y-1">
-            <label class="font-semibold">Start Date</label>
-            <input type="date" name="start_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
-          </div>
-          <div class="space-y-1">
-            <label class="font-semibold">To Date</label>
-            <input type="date" name="end_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="font-semibold">Start Date</label>
+              <input type="date" name="start_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+            </div>
+            <div class="space-y-1">
+              <label class="font-semibold">To Date</label>
+              <input type="date" name="end_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+            </div>
+            <div class="space-y-1">
+              <label class="font-semibold">Start Time (First Day)</label>
+              <input type="time" name="start_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+            </div>
+            <div class="space-y-1">
+              <label class="font-semibold">End Time (Last Day)</label>
+              <input type="time" name="end_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+            </div>
           </div>`;
       }
     }

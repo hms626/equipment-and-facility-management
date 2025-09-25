@@ -49,6 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
             $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
 
+            // Restrict maintenance actions
+            if (!in_array($status, ['Damaged','Lost','Returned',''])) {
+                throw new Exception('Invalid status. Allowed: Damaged, Lost, Returned');
+            }
+
             $stmt = $conn->prepare("UPDATE equipment SET status = ?, updated_at = NOW() WHERE id = ?");
             if ($stmt === false) {
                 throw new Exception("Prepare failed: " . $conn->error);
@@ -73,6 +78,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit();
                 }
                 $conn->query("UPDATE equipment SET {$col} = GREATEST(0, {$col} + {$qty}) WHERE id = " . intval($id));
+            } elseif ($status === 'Returned') {
+                // Treat 'Returned' here as repaired: move from damaged back to available
+                $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
+                $q = $conn->query("SELECT COALESCE(damaged_count,0) AS dc FROM equipment WHERE id=".intval($id));
+                $rowq = $q ? $q->fetch_assoc() : null;
+                $damagedNow = intval($rowq['dc'] ?? 0);
+                if ($damagedNow <= 0) {
+                    // nothing to repair; keep status flow
+                } else {
+                    $apply = min($qty, $damagedNow);
+                    $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - {$apply}) WHERE id = " . intval($id));
+                }
+            }
+
+            // If no damaged/lost and no active borrowed, clear status to Available
+            $chk = $conn->query("SELECT 
+                COALESCE(damaged_count,0) AS dc,
+                COALESCE(lost_count,0) AS lc,
+                (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ".intval($id)." AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed
+            FROM equipment WHERE id=".intval($id));
+            $rowc = $chk ? $chk->fetch_assoc() : null;
+            if ($rowc && intval($rowc['dc']) === 0 && intval($rowc['lc']) === 0 && intval($rowc['borrowed']) === 0) {
+                $conn->query("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ".intval($id));
             }
 
             // Success response (status may or may not have changed, counters updated if applicable)
@@ -140,6 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $qty    = max(1, intval($_POST['qty'] ?? 1));
             $notes = $_POST['notes'] ?? '';
             $isReset = isset($_POST['reset_available']) && $_POST['reset_available'] == '1';
+            $resetQty = isset($_POST['reset_qty']) ? max(0, intval($_POST['reset_qty'])) : 0;
 
             $stmt = $conn->prepare("UPDATE equipment SET status = ?, updated_at = NOW() WHERE id = ?");
             if ($stmt === false) {
@@ -160,8 +189,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     if ($isReset) {
-                        $conn->query("UPDATE equipment SET damaged_count = 0, lost_count = 0, status = '' , updated_at = NOW() WHERE id = " . intval($id));
-                        $updatedCount++;
+                        // Full reset or partial reset by reset_qty
+                        if ($resetQty > 0) {
+                            $q = $conn->query("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id=".intval($id));
+                            $rowq = $q ? $q->fetch_assoc() : null;
+                            $dc = intval($rowq['dc'] ?? 0);
+                            $lc = intval($rowq['lc'] ?? 0);
+                            $toRepair = min($resetQty, $dc + $lc);
+                            if ($toRepair > 0) {
+                                $fromDamaged = min($dc, $toRepair);
+                                $fromLost = max(0, $toRepair - $fromDamaged);
+                                if ($fromDamaged > 0) {
+                                    $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - {$fromDamaged}), updated_at = NOW() WHERE id = ".intval($id));
+                                }
+                                if ($fromLost > 0) {
+                                    $conn->query("UPDATE equipment SET lost_count = GREATEST(0, lost_count - {$fromLost}), updated_at = NOW() WHERE id = ".intval($id));
+                                }
+                                $updatedCount++;
+                            }
+                        } else {
+                            // Full reset to available
+                            $conn->query("UPDATE equipment SET damaged_count = 0, lost_count = 0, status = '' , updated_at = NOW() WHERE id = " . intval($id));
+                            $updatedCount++;
+                        }
                     } else {
                         $stmt->bind_param("si", $status, $id);
                         $stmt->execute();
@@ -186,6 +236,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             exit();
                         }
                         $conn->query("UPDATE equipment SET {$col} = GREATEST(0, {$col} + {$qty}) WHERE id = " . intval($id));
+                    } elseif (!$isReset && $status === 'Returned') {
+                        // Bulk repair: decrement damaged_count
+                        $q = $conn->query("SELECT COALESCE(damaged_count,0) AS dc FROM equipment WHERE id=".intval($id));
+                        $rowq = $q ? $q->fetch_assoc() : null;
+                        $damagedNow = intval($rowq['dc'] ?? 0);
+                        if ($damagedNow > 0) {
+                            $apply = min($qty, $damagedNow);
+                            $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - {$apply}) WHERE id = " . intval($id));
+                        }
+                    }
+
+                    // Normalize to Available if no damaged/lost and no borrowed
+                    $chk = $conn->query("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc, (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ".intval($id)." AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed FROM equipment WHERE id=".intval($id));
+                    $rowc = $chk ? $chk->fetch_assoc() : null;
+                    if ($rowc && intval($rowc['dc']) === 0 && intval($rowc['lc']) === 0 && intval($rowc['borrowed']) === 0) {
+                        $conn->query("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ".intval($id));
                     }
 
                     // Write maintenance log if table exists
@@ -199,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         
                         $stmtLog = $conn->prepare("INSERT INTO maintenance_logs (equipment_id, admin_id, action, old_status, new_status, notes, ip_address, user_agent, created_at) VALUES (?, ?, 'Bulk Status Update', ?, ?, ?, ?, ?, NOW())");
                         if ($stmtLog) {
-                            $new_status = $isReset ? '' : $status;
+                            $new_status = $isReset ? 'Available' : $status;
                             $stmtLog->bind_param("iisssss", $id, $admin_id, $old_status, $new_status, $notes, $ip_address, $user_agent);
                             $stmtLog->execute();
                             $stmtLog->close();
@@ -209,9 +275,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Insert bell notifications for admins if table exists
                     if (($isReset || $stmt->affected_rows > 0) && $checkTable('admin_notifications')) {
                         $notification_type = strtolower($status ?: 'available');
-                        $title = "Equipment " . ($status === '' ? 'Available' : $status);
+                        $title = "Equipment " . ($isReset ? 'Available' : ($status === '' ? 'Available' : $status));
                         $message = $isReset 
-                            ? "Equipment (ID: {$id}) was reset to 'Available' by admin ID {$admin_id}."
+                            ? ( ($resetQty>0)
+                                ? "Equipment (ID: {$id}) had {$resetQty} repaired to 'Available' by admin ID {$admin_id}."
+                                : "Equipment (ID: {$id}) was reset to 'Available' by admin ID {$admin_id}."
+                              )
                             : "Equipment (ID: {$id}) was bulk marked '" . ($status === '' ? 'Available' : $status) . "' by admin ID {$admin_id}.";
                         if (!empty($notes)) { $message .= " Notes: {$notes}"; }
                         $admins_q = $conn->query("SELECT id FROM users WHERE role = 'admin'");

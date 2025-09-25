@@ -88,29 +88,63 @@ try {
 
     // ✅ Insert booking
     if ($type === 'single') {
-        $from_date   = $data['from'] ?? '';
-        $return_time = $data['time'] ?? '';
-        if (!$from_date || !$return_time) throw new Exception("Please select from date and return time");
+        $from_date  = $data['from'] ?? '';
+        $start_time = $data['start_time'] ?? '';
+        $end_time   = $data['end_time'] ?? '';
+        if (!$from_date || !$start_time || !$end_time) throw new Exception("Please provide date, start and end time");
+
+        // Disallow past dates
+        if (strtotime($from_date) < strtotime(date('Y-m-d'))) {
+            throw new Exception('Cannot book past dates');
+        }
+
+        $s = strtotime($start_time);
+        $e = strtotime($end_time);
+        if ($e <= $s) throw new Exception("Return time must be after start time");
+
+        // Enforce time windows for students/faculty (7:30-17:00)
+        $role = $_SESSION['role'] ?? 'student';
+        if ($role !== 'admin') {
+            $open  = strtotime('07:30');
+            $close = strtotime('17:00');
+            if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+        }
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
-            (equipment_id, user_id, from_date, return_time, quantity, purpose, status, faculty_id, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (equipment_id, user_id, from_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iississis", $equipment_id, $user_id, $from_date, $return_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+        $stmt->bind_param("iisssissis", $equipment_id, $user_id, $from_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
 
     } elseif ($type === 'range') {
-        $from_date = $data['from'] ?? '';
-        $to_date   = $data['to'] ?? '';
+        $from_date  = $data['from'] ?? '';
+        $to_date    = $data['to'] ?? '';
+        $start_time = $data['start_time'] ?? '';
+        $end_time   = $data['end_time'] ?? '';
         if (!$from_date || !$to_date) throw new Exception("Please select both start and end dates");
         if ($to_date < $from_date) throw new Exception("End date cannot be earlier than start date");
+        if (!$start_time || !$end_time) throw new Exception('Please provide start time and end time');
+
+        // Disallow past start date
+        if (strtotime($from_date) < strtotime(date('Y-m-d'))) {
+            throw new Exception('Cannot book past dates');
+        }
+
+        // enforce time windows for students/faculty
+        $role = $_SESSION['role'] ?? 'student';
+        if ($role !== 'admin') {
+            $s = strtotime($start_time); $e = strtotime($end_time);
+            $open  = strtotime('07:30'); $close = strtotime('17:00');
+            if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+        }
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
-            (equipment_id, user_id, from_date, to_date, quantity, purpose, status, faculty_id, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iississis", $equipment_id, $user_id, $from_date, $to_date, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+        $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
 
     } else {
         throw new Exception("Invalid booking type");

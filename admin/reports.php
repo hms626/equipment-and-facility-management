@@ -102,9 +102,17 @@ body { font-family: 'Poppins', sans-serif; }
     left: 50%;
     transform: translate(-50%, -50%);
     font-weight: bold;
-    font-size: 1.5rem;
+    font-size: 1.25rem;
     color: #111827;
 }
+.efms-card { background:#ffffff; border-radius: 0.75rem; padding: 1.5rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1); transition: box-shadow 150ms ease; }
+.efms-card:hover { box-shadow: 0 12px 20px -4px rgba(0,0,0,0.12), 0 6px 8px -6px rgba(0,0,0,0.12); }
+.efms-card h2 { font-weight: 700; font-size: 1.125rem; margin-bottom: 1rem; }
+.efms-subtle { color:#374151; }
+.efms-header { display:flex; align-items:center; justify-content: space-between; margin-bottom: 1.5rem; }
+.efms-title { font-size: 1.5rem; font-weight: 700; color:#064e3b; }
+.efms-primary-btn { display:flex; align-items:center; gap:0.5rem; background:#10B981; color:#fff; font-weight:600; padding:0.5rem 1rem; border-radius:0.5rem; box-shadow: 0 6px 14px rgba(16,185,129,0.25); }
+.efms-primary-btn:hover { background:#059669; }
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -113,12 +121,9 @@ body { font-family: 'Poppins', sans-serif; }
 
 <main class="flex-1 bg-gray-100 min-h-screen p-6">
 
-<div class="flex items-center justify-between mb-6">
-    <h1 class="text-2xl font-bold">Analytics</h1>
-    <a 
-        href="generate_report.php" 
-        class="flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white font-semibold px-4 py-2 rounded-lg shadow-lg transition">
-        <!-- Using a download icon (Heroicons style) -->
+<div class="efms-header">
+    <h1 class="efms-title">Analytics</h1>
+    <a href="generate_report.php" class="efms-primary-btn">
         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 12v8m0 0l-4-4m4 4l4-4M12 4v8"/>
         </svg>
@@ -130,7 +135,7 @@ body { font-family: 'Poppins', sans-serif; }
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
     <!-- Booking Distribution Donut -->
-    <div class="bg-white rounded-xl p-6 shadow hover:shadow-lg transition relative text-center">
+    <div class="efms-card relative text-center">
         <h2 class="font-bold text-xl mb-4">Booking Distribution</h2>
         <canvas id="bookingDistributionDonut"></canvas>
         <div class="chart-center-text"><?= $equipmentRate ?>%</div>
@@ -142,7 +147,7 @@ body { font-family: 'Poppins', sans-serif; }
     </div>
 
     <!-- Equipment Donut (Basic + Advanced) -->
-    <div class="bg-white rounded-xl p-6 shadow hover:shadow-lg transition text-center">
+    <div class="efms-card text-center">
         <h2 class="font-bold text-xl mb-4">Equipment Bookings</h2>
         <canvas id="equipmentDonut"></canvas>
         <p class="mt-4 font-semibold">Top Booked Items:</p>
@@ -157,7 +162,7 @@ body { font-family: 'Poppins', sans-serif; }
     </div>
 
     <!-- Advanced Facility Donut -->
-    <div class="bg-white rounded-xl p-6 shadow hover:shadow-lg transition text-center">
+    <div class="efms-card text-center">
         <h2 class="font-bold text-xl mb-4">Facilities</h2>
         <canvas id="facilityDonut"></canvas>
         <p class="mt-4 font-semibold">Top Floors:</p>

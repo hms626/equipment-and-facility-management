@@ -13,6 +13,11 @@ $status_filter = $_GET['status'] ?? '';
 $type_filter   = $_GET['type'] ?? '';
 $search        = $_GET['search'] ?? '';
 
+// Build query and ensure overdue auto-mark: if there are borrowed bookings past end boundary, set status Overdue
+$conn->query("UPDATE equipment e SET e.status='Overdue', e.updated_at = NOW() WHERE EXISTS (SELECT 1 FROM equipment_bookings b WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed' AND ( (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE()) OR ( (b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND b.end_time < TIME(NOW()) ) ) )");
+// Auto-mark Available when no active borrowed and no damaged/lost and not overdue
+$conn->query("UPDATE equipment e LEFT JOIN (SELECT equipment_id, COALESCE(SUM(CASE WHEN status='Approved' AND equipment_status='Borrowed' AND quantity>0 THEN quantity ELSE 0 END),0) AS active_borrowed FROM equipment_bookings GROUP BY equipment_id) x ON x.equipment_id=e.id SET e.status='' , e.updated_at = NOW() WHERE COALESCE(e.damaged_count,0)=0 AND COALESCE(e.lost_count,0)=0 AND COALESCE(x.active_borrowed,0)=0 AND e.status <> 'Overdue'");
+
 // Build query
 $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
 $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
@@ -260,12 +265,14 @@ $stats = $stats_result->fetch_assoc();
                             <div class="inline-flex">
                                 <button onclick="toggleActions(this)" class="inline-flex items-center justify-center bg-gray-700 text-white font-semibold px-3 py-1.5 rounded-md shadow hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-600 focus:ring-offset-1 transition">Actions ▾</button>
                             </div>
-                            <div class="hidden absolute z-10 mt-2 w-40 bg-white border rounded shadow actions-menu">
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openUpdateModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>, <?= (int)$row['available_total'] ?>)">Update</button>
+                            <div class="hidden absolute z-10 mt-2 w-56 bg-white border rounded shadow actions-menu">
+                                <div class="border-b px-3 py-2 text-xs text-gray-500">Quick Actions</div>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openUpdateModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>, <?= (int)$row['available_total'] ?>)">Mark Damaged/Lost/Returned</button>
                                 <?php if ((int)$row['active_bookings'] > 0): ?>
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="returnAll(<?= $row['id'] ?>)">Return All</button>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="returnAll(<?= $row['id'] ?>)">Return All Borrowed</button>
                                 <?php endif; ?>
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="adjustCounters(<?= $row['id'] ?>, <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>)">Adjust Counters</button>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openRepairModal(<?= $row['id'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>)">Repair to Available…</button>
+                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="adjustCounters(<?= $row['id'] ?>, <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>)">Adjust Counters…</button>
                             </div>
                         </td>
                     </tr>
@@ -331,7 +338,6 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
             <select id="status" class="swal2-input">
                 <option value="Damaged">Damaged</option>
                 <option value="Lost">Lost</option>
-                <option value="Overdue">Overdue</option>
                 <option value="Returned">Returned</option>
                 <option value="">Available</option>
             </select>
@@ -363,6 +369,38 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
         }
     });
     setTimeout(() => attachReturnsHandler(id), 0);
+}
+
+function openRepairModal(id, damaged, lost){
+    const totalFixable = (parseInt(damaged||0,10) + parseInt(lost||0,10));
+    if (totalFixable <= 0) {
+        Swal.fire('Info','Nothing to repair.','info');
+        return;
+    }
+    Swal.fire({
+        title: 'Repair to Available',
+        html: `
+            <div class="text-left text-sm mb-2">
+                <div class="mb-1">Damaged: <b>${damaged}</b> | Lost: <b>${lost}</b></div>
+                <div>Enter how many items to mark as Available.</div>
+            </div>
+            <input id="repairQty" type="number" min="1" max="${totalFixable}" value="${Math.min(1,totalFixable)}" class="swal2-input" placeholder="Quantity (max: ${totalFixable})" />
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'Apply',
+        preConfirm: () => {
+            const val = Math.max(1, parseInt(document.getElementById('repairQty').value||'1',10));
+            if (val > totalFixable) {
+                Swal.showValidationMessage(`Maximum allowed is ${totalFixable}. You entered ${val}.`);
+                return false;
+            }
+            const body = new URLSearchParams();
+            body.append('ids', String(id));
+            body.append('reset_available','1');
+            body.append('reset_qty', String(val));
+            return fetch('update_equipment.php', { method:'POST', body }).then(r=>r.json());
+        }
+    }).then(res=>{ if(res.isConfirmed){ Swal.fire('Done','Availability updated.','success').then(()=>location.reload()); }});
 }
 
 function returnAll(id){

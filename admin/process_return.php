@@ -28,7 +28,7 @@ try {
     $stmt->bind_result($equipment_id, $qty, $equip_status);
     if (!$stmt->fetch()) {
         $stmt->close();
-        throw new Exception('Booking not found or not borrowable');
+        throw new Exception('Return not allowed: booking is not currently borrowed.');
     }
     $stmt->close();
 

@@ -62,6 +62,6 @@ if ($stmt->execute()) {
     $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
 }
 
-// Redirect back to equipment bookings page
-header("Location: ../bookings/equipment_bookings.php?tab=approved");
+// Redirect back to equipment bookings page without forcing a tab switch
+header("Location: ../bookings/equipment_bookings.php");
 exit();

@@ -28,8 +28,14 @@ try {
     // Optionally, bump equipment updated_at
     $conn->query("UPDATE equipment SET updated_at = NOW() WHERE id = " . intval($equipment_id));
 
+    if ($affected <= 0) {
+        $conn->rollback();
+        echo json_encode(['success' => false, 'message' => 'No borrowed bookings found to return for this equipment.']);
+        exit();
+    }
+
     $conn->commit();
-    echo json_encode(['success' => true, 'message' => ($affected > 0 ? (string)$affected : '0') . ' booking(s) marked Returned']);
+    echo json_encode(['success' => true, 'message' => (string)$affected . ' booking(s) marked Returned']);
 } catch (Throwable $t) {
     if ($conn && $conn->in_transaction) $conn->rollback();
     echo json_encode(['success' => false, 'message' => $t->getMessage()]);

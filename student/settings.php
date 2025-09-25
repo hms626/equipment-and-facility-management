@@ -13,29 +13,11 @@ if (!$user_id) die("User not found.");
 $alert = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = trim($_POST['email'] ?? '');
-    $department = trim($_POST['department'] ?? '');
-    $grade_level = trim($_POST['grade_level'] ?? '');
     $current_password = $_POST['current_password'] ?? '';
     $new_password = $_POST['new_password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
-    if (!empty($email) || !empty($department) || !empty($grade_level)) {
-        // Update profile fields (grade_level only if column exists)
-        $hasGrade = $conn->query("SHOW COLUMNS FROM users LIKE 'grade_level'");
-        if ($hasGrade && $hasGrade->num_rows > 0) {
-            $stmt = $conn->prepare("UPDATE users SET email=COALESCE(NULLIF(?,''), email), department=COALESCE(NULLIF(?,''), department), grade_level=COALESCE(NULLIF(?,''), grade_level) WHERE id=?");
-            $stmt->bind_param("sssi", $email, $department, $grade_level, $user_id);
-        } else {
-            $stmt = $conn->prepare("UPDATE users SET email=COALESCE(NULLIF(?,''), email), department=COALESCE(NULLIF(?,''), department) WHERE id=?");
-            $stmt->bind_param("ssi", $email, $department, $user_id);
-        }
-        $alert = $stmt->execute()
-            ? ['type' => 'success', 'message' => 'Email updated successfully!']
-            : ['type' => 'error', 'message' => 'Failed to update email.'];
-        $stmt->close();
-    }
-
+    // Students cannot modify email/department/program/grade_level
     if (!empty($current_password) && !empty($new_password) && !empty($confirm_password)) {
         if ($new_password !== $confirm_password) {
             $alert = ['type' => 'error', 'message' => 'New password and confirm password do not match.'];
@@ -128,35 +110,16 @@ $fullName = $user['fname'] . ' ' . ($user['mname'] ? $user['mname'].' ' : '') . 
 
         <div class="sm:col-span-2 mt-2">
           <label class="block text-gray-500 font-semibold mb-1">Email</label>
-          <?php if (!empty($user['email'])): ?>
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-              <span class="text-gray-800 font-medium"><?= htmlspecialchars($user['email']) ?></span>
-              <button type="button" 
-                      onclick="document.getElementById('emailEdit').classList.toggle('hidden');" 
-                      class="flex items-center gap-2 px-3 py-2 bg-green-500 text-white font-medium rounded-lg shadow hover:bg-green-600 hover:scale-105 transition transform duration-200 mt-2 sm:mt-0 w-full sm:w-auto justify-center">
-                <i data-lucide="edit-2" class="w-4 h-4"></i> Update Email
-              </button>
-            </div>
-            <input type="email" name="email" id="emailEdit" placeholder="Enter new email" 
-                   class="w-full mt-3 p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 hidden transition-all duration-200">
-          <?php else: ?>
-            <input type="email" name="email" placeholder="Enter your email" required
-                   class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200">
-          <?php endif; ?>
+          <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['email'] ?? '') ?></div>
         </div>
 
         <div>
           <label class="block text-gray-500 font-semibold mb-1">Department</label>
-          <input type="text" name="department" value="<?= htmlspecialchars($user['department'] ?? '') ?>" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200" placeholder="e.g., K-12, TED">
+          <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['department'] ?? '') ?></div>
         </div>
         <div>
           <label class="block text-gray-500 font-semibold mb-1">Grade Level</label>
-          <select name="grade_level" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition-all duration-200">
-            <option value="">—</option>
-            <option value="K-12" <?= ($user['grade_level'] ?? '')==='K-12' ? 'selected' : '' ?>>K-12</option>
-            <option value="TED" <?= ($user['grade_level'] ?? '')==='TED' ? 'selected' : '' ?>>TED</option>
-            <option value="All" <?= ($user['grade_level'] ?? '')==='All' ? 'selected' : '' ?>>All</option>
-          </select>
+          <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['grade_level'] ?? '') ?></div>
         </div>
       </div>
     </div>

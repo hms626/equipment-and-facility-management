@@ -43,9 +43,14 @@ $sql = "SELECT
     eb.purpose,
     eb.created_at AS request_date,
     eb.from_date AS scheduled_date,
-    DATE_FORMAT(eb.to_date, '%h:%i %p') AS time_returned,
+    eb.start_time,
+    eb.end_time,
+    eb.return_date,
+    eb.return_time,
     DATE_FORMAT(eb.approved_at, '%h:%i %p') AS approved_time,
     eb.status AS final_status,
+    eb.equipment_status,
+    eb.quantity,
     eb.from_date,
     eb.to_date,
     eb.faculty_id,
@@ -132,7 +137,7 @@ while ($row = $result->fetch_assoc()) {
                     <th class="p-3 text-left">Purpose</th>
                     <th class="p-3 text-left">Request Date</th>
                     <th class="p-3 text-left">Scheduled Date</th>
-                    <th class="p-3 text-left">Time Returned</th>
+                    <th class="p-3 text-left">Due</th>
                     <th class="p-3 text-left">Faculty Approval</th>
                     <th class="p-3 text-left">Approved Time</th>
                     <th class="p-3 text-left">Final Status</th>
@@ -154,7 +159,26 @@ while ($row = $result->fetch_assoc()) {
                             <td class="p-3"><?= htmlspecialchars($booking['purpose']) ?></td>
                             <td class="p-3"><?= date('M d, Y', strtotime($booking['request_date'])) ?></td>
                             <td class="p-3"><?= date('M d, Y', strtotime($booking['scheduled_date'])) ?></td>
-                            <td class="p-3"><?= $booking['time_returned'] ?? '—' ?></td>
+                            <td class="p-3">
+                                <?php if ($booking['final_status'] === 'Approved'): ?>
+                                  <?php 
+                                    $dueDate = !empty($booking['to_date']) && $booking['to_date'] !== '0000-00-00' ? $booking['to_date'] : $booking['from_date'];
+                                    $dueTime = !empty($booking['end_time']) ? $booking['end_time'] : ($booking['return_time'] ?? null);
+                                    $dueTs   = $dueDate ? strtotime($dueDate . ' ' . ($dueTime ?: '23:59:59')) : null;
+                                    $isOver  = $dueTs ? ($dueTs < time()) : false;
+                                  ?>
+                                  <?php if ($dueTs): ?>
+                                    <span class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full <?= $isOver ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700' ?>">
+                                      <?= date('M d, Y', strtotime($dueDate)) ?><?= $dueTime ? (', ' . date('g:i A', strtotime($dueTime))) : '' ?>
+                                      <?php if ($isOver): ?><span class="ml-1">(Overdue)</span><?php else: ?><span class="ml-1">(On time)</span><?php endif; ?>
+                                    </span>
+                                  <?php else: ?>
+                                    —
+                                  <?php endif; ?>
+                                <?php else: ?>
+                                  —
+                                <?php endif; ?>
+                            </td>
                             <td class="p-3">
                                 <?php if ($booking['faculty_id'] !== null): ?>
                                     <?php if ($booking['faculty_approved'] === 'Yes'): ?>
@@ -218,6 +242,21 @@ while ($row = $result->fetch_assoc()) {
                                         <button class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Reject Disabled" disabled>
                                             <i data-lucide="x" class="w-4 h-4"></i>
                                         </button>
+                                        <?php if ($active_tab == 'approved'): ?>
+                                          <?php $canReturn = ($booking['equipment_status'] === 'Borrowed' && (int)$booking['quantity'] > 0); ?>
+                                          <div class="relative inline-block text-left">
+                                            <button class="p-2 rounded text-white <?= $canReturn ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-gray-300 cursor-not-allowed' ?> return-menu-btn" <?= $canReturn ? '' : 'disabled' ?>>
+                                              <i data-lucide="undo-2" class="w-4 h-4"></i>
+                                            </button>
+                                            <?php if ($canReturn): ?>
+                                            <div class="hidden absolute right-0 mt-2 w-44 bg-white border border-gray-200 rounded-md shadow-lg z-20 py-1 return-menu">
+                                              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 return-btn" data-id="<?= $booking['id'] ?>" data-qty="<?= (int)$booking['quantity'] ?>" data-status="Returned">Returned</button>
+                                              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 return-btn" data-id="<?= $booking['id'] ?>" data-qty="<?= (int)$booking['quantity'] ?>" data-status="Damaged">Damaged</button>
+                                              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-100 return-btn" data-id="<?= $booking['id'] ?>" data-qty="<?= (int)$booking['quantity'] ?>" data-status="Lost">Lost</button>
+                                            </div>
+                                            <?php endif; ?>
+                                          </div>
+                                        <?php endif; ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -289,6 +328,68 @@ document.querySelectorAll('.reject-btn').forEach(btn => {
             }
         });
     });
+});
+
+// Return booking
+// Toggle return menu
+document.querySelectorAll('.return-menu-btn').forEach(btn => {
+  btn.addEventListener('click', function(e){
+    e.stopPropagation();
+    const menu = this.parentElement.querySelector('.return-menu');
+    document.querySelectorAll('.return-menu').forEach(m => { if (m!==menu) m.classList.add('hidden'); });
+    if (menu) menu.classList.toggle('hidden');
+  });
+});
+document.addEventListener('click', ()=>{
+  document.querySelectorAll('.return-menu').forEach(m => m.classList.add('hidden'));
+});
+
+// Handle return actions (Returned/Damaged/Lost)
+document.querySelectorAll('.return-btn').forEach(btn => {
+  btn.addEventListener('click', function(){
+    const bookingId = this.getAttribute('data-id');
+    const qty = parseInt(this.getAttribute('data-qty')||'0');
+    const markStatus = this.getAttribute('data-status') || 'Returned';
+    if (!bookingId || qty <= 0) return;
+
+    Swal.fire({
+      title: `Mark as ${markStatus}?`,
+      text: 'Confirm quantity to apply.',
+      icon: 'question',
+      input: 'number',
+      inputAttributes: { min: 1, max: qty, step: 1 },
+      inputValue: qty,
+      showCancelButton: true,
+      confirmButtonColor: '#16a34a',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Confirm',
+      preConfirm: (val) => {
+        const v = parseInt(val);
+        if (!v || v < 1 || v > qty) {
+          Swal.showValidationMessage('Enter a valid quantity between 1 and ' + qty);
+          return false;
+        }
+        return v;
+      }
+    }).then(res => {
+      if (!res.isConfirmed) return;
+      const returnQty = res.value;
+      fetch('../process_return.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ booking_id: bookingId, return_qty: returnQty, mark_status: markStatus })
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire('Done', `${markStatus} recorded.`, 'success').then(()=>location.reload());
+        } else {
+          Swal.fire('Error', data.message || 'Unable to process.', 'error');
+        }
+      })
+      .catch(err => Swal.fire('Error', String(err), 'error'));
+    });
+  });
 });
 </script>
 
