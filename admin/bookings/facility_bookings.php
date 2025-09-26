@@ -362,10 +362,10 @@ foreach ($statuses as $status) {
               <td class="p-3"><?php echo (!empty($row['start_time']) && !empty($row['end_time'])) ? date('g:i A', strtotime($row['start_time'])) . ' - ' . date('g:i A', strtotime($row['end_time'])) : '—'; ?></td>
               <td class="p-3"><span class="px-2 py-1 rounded <?php echo $statusClass; ?>"><?php echo $row['status']; ?></span></td>
               <td class="p-3 text-center flex flex-col items-center gap-1">
-                <small class="text-gray-500 text-xs"><?php echo $priorityText; ?></small>
-                <div class="flex gap-2 mt-1">
+                <small class="text-gray-500 text-xs pointer-events-none"><?php echo $priorityText; ?></small>
+                <div class="flex gap-2 mt-1 relative z-10">
                   <?php if ($isPending): ?>
-                    <?php 
+                    <?php   
                     // Check if faculty approval is required and given
                     $canApprove = true;
                     $approveTitle = "Approve";
@@ -377,35 +377,35 @@ foreach ($statuses as $status) {
                         $approveClass = "p-2 rounded text-white bg-gray-300 cursor-not-allowed";
                     }
                     ?>
-                    <button class="<?= $approveClass ?>" 
+                    <button type="button" aria-label="Approve booking #<?= $row['id'] ?>" class="<?= $approveClass ?>" 
                             data-id="<?= $row['id'] ?>" 
                             title="<?= $approveTitle ?>"
                             <?= !$canApprove ? 'disabled' : '' ?>>
                       <i data-lucide="check" class="w-4 h-4"></i>
                     </button>
-                    <button class="p-2 rounded text-white bg-red-500 hover:bg-red-600 reject-btn" 
+                    <button type="button" aria-label="Reject booking #<?= $row['id'] ?>" class="p-2 rounded text-white bg-red-500 hover:bg-red-600 reject-btn" 
                             data-id="<?= $row['id'] ?>" title="Reject">
                       <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                   <?php else: ?>
                     <!-- If not eligible to approve/reject, keep buttons disabled-looking but still allow delete -->
-                    <button class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Approve Disabled" disabled>
+                    <button type="button" class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Approve Disabled" disabled aria-disabled="true" aria-label="Approve Disabled">
                       <i data-lucide="check" class="w-4 h-4"></i>
                     </button>
-                    <button class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Reject Disabled" disabled>
+                    <button type="button" class="p-2 rounded text-white bg-gray-300 cursor-not-allowed" title="Reject Disabled" disabled aria-disabled="true" aria-label="Reject Disabled">
                       <i data-lucide="x" class="w-4 h-4"></i>
                     </button>
                   <?php endif; ?>
 
                   <!-- Delete always available, passes tab -->
                   <a href="javascript:deleteBooking(<?php echo $row['id']; ?>,'<?php echo strtolower($status); ?>')"
-                     class="p-2 rounded text-white bg-gray-600 hover:bg-gray-700" title="Delete">
+                     class="p-2 rounded text-white bg-gray-600 hover:bg-gray-700" title="Delete" aria-label="Delete booking #<?php echo $row['id']; ?>" role="button">
                     <i data-lucide="trash" class="w-4 h-4"></i>
                   </a>
 
                   <!-- View -->
                   <a href="view-booking.php?id=<?php echo $row['id']; ?>&type=Facility"
-                     class="p-2 rounded text-white bg-blue-500 hover:bg-blue-600" title="View">
+                     class="p-2 rounded text-white bg-blue-500 hover:bg-blue-600" title="View" aria-label="View booking #<?php echo $row['id']; ?>" role="button">
                     <i data-lucide="eye" class="w-4 h-4"></i>
                   </a>
                 </div>
@@ -427,7 +427,7 @@ lucide.createIcons();
 
 // showTab: hides all and shows selected
 function showTab(tabName) {
-  ['pending','approved','rejected'].forEach(t=>{
+  ['pending','approved','rejected','history'].forEach(t=>{
     const content = document.getElementById('content-'+t);
     const tabBtn = document.getElementById('tab-'+t);
     if(content) content.classList.add('hidden');
