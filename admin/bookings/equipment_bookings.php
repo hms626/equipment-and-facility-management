@@ -104,8 +104,20 @@ while ($row = $result->fetch_assoc()) {
 <?php include '../sidebar.php'; ?>
 
 <main class="flex-1 p-6">
-    <div class="flex items-center justify-between mb-6">
-        <h1 class="text-3xl font-bold text-green-700">Equipment Bookings</h1>
+    <!-- Header Bar -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-bold text-green-700">Equipment Bookings</h1>
+                <p class="text-gray-600 text-sm mt-1">Manage equipment reservations and approvals</p>
+            </div>
+            <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                Refresh
+            </button>
+        </div>
     </div>
     
     <!-- Tabs -->

@@ -36,28 +36,14 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
         exit();
     }
 
-    // Prepare update statement including program and grade_level when columns exist
-    $hasProgram = $conn->query("SHOW COLUMNS FROM users LIKE 'program'");
-    $hasGrade = $conn->query("SHOW COLUMNS FROM users LIKE 'grade_level'");
-    if ($hasProgram && $hasProgram->num_rows > 0 && $hasGrade && $hasGrade->num_rows > 0) {
-        $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, grade_level=?, program=?, role=?, account_status=? WHERE id=?");
-        $stmt->bind_param("sssssssssi", $fname, $mname, $lname, $username, $department, $grade_level, $program, $role, $account_status, $id);
-    } elseif ($hasGrade && $hasGrade->num_rows > 0) {
-        $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, grade_level=?, role=?, account_status=? WHERE id=?");
-        $stmt->bind_param("ssssssssi", $fname, $mname, $lname, $username, $department, $grade_level, $role, $account_status, $id);
-    } else {
-        $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, role=?, account_status=? WHERE id=?");
-        $stmt->bind_param("sssssssi", $fname, $mname, $lname, $username, $department, $role, $account_status, $id);
-    }
+    // Update user (ensure fields are updated in their correct columns)
+    $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, program=?, grade_level=?, role=?, account_status=? WHERE id=?");
+    $stmt->bind_param("sssssssssi", $fname, $mname, $lname, $username, $department, $program, $grade_level, $role, $account_status, $id);
 
     if(!$stmt){
         echo json_encode(['success'=>false,'message'=>$conn->error]);
         exit();
     }
-
-    // Update user (ensure fields are updated in their correct columns)
-    $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, program=?, grade_level=?, role=?, account_status=? WHERE id=?");
-    $stmt->bind_param("sssssssssi", $fname, $mname, $lname, $username, $department, $program, $grade_level, $role, $account_status, $id);
 
     if($stmt->execute()){
         // --- Add log for this action ---

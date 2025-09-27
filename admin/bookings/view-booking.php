@@ -129,16 +129,21 @@ $isEquipment = strtolower($type) === 'equipment';
 
 <div class="max-w-5xl mx-auto space-y-6">
 
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-green-700 flex items-center gap-3">
-            <i data-lucide="file-text" class="w-6 h-6 sm:w-7 sm:h-7"></i>
-            Booking Details
-        </h1>
-        <a href="javascript:history.back()" 
-        class="px-4 sm:px-5 py-2 bg-gray-600 text-white rounded-lg shadow hover:bg-gray-700 flex items-center gap-2 transition">
-            <i data-lucide="arrow-left" class="w-4 h-4 sm:w-5 sm:h-5"></i> Back
-        </a>
+    <!-- Header Bar -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-bold text-green-700">Booking Details</h1>
+                <p class="text-gray-600 text-sm mt-1">View comprehensive booking information and status</p>
+            </div>
+            <a href="javascript:history.back()" 
+               class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition-colors flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                </svg>
+                Back
+            </a>
+        </div>
     </div>
 
     <div class="bg-white rounded-2xl shadow-md p-5 sm:p-7 border border-gray-100">

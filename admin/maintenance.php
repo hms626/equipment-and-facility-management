@@ -159,14 +159,24 @@ $stats = $stats_result->fetch_assoc();
 <?php include 'sidebar.php'; ?>
 
 <main class="flex-1 bg-gray-100 min-h-screen">
-    <!-- Top Bar -->
-    <div class="flex justify-between items-center p-5 bg-white shadow">
-        <h1 class="text-2xl font-bold text-green-700">Equipment Maintenance</h1>
-        <div class="flex gap-2">
-            <button onclick="exportReport()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center gap-2">
-                <i data-lucide="download" class="w-5 h-5"></i> Export Report
-            </button>
-            <button onclick="openBulkUpdateModal()" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
+    <!-- Header Bar -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-bold text-green-700">Equipment Maintenance</h1>
+                <p class="text-gray-600 text-sm mt-1">Manage equipment status, maintenance, and inventory tracking</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    Refresh
+                </button>
+                <button onclick="exportReport()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center gap-2">
+                    <i data-lucide="download" class="w-5 h-5"></i> Export Report
+                </button>
+                <button onclick="openBulkUpdateModal()" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
                 <i data-lucide="wrench" class="w-5 h-5"></i> Bulk Update
             </button>
             <button onclick="resetSelectedToAvailable()" class="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition flex items-center gap-2">

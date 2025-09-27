@@ -48,33 +48,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $post_alert = $ok ? ['type' => 'success', 'message' => 'Password updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update password.'];
             }
         }
-    } elseif ($action === 'email') {
-        $new_email = trim($_POST['new_email'] ?? '');
-        $confirm_email = trim($_POST['confirm_email'] ?? '');
-
-        if ($new_email === '' || $confirm_email === '') {
-            $post_alert = ['type' => 'error', 'message' => 'Please enter and confirm your new email.'];
-        } elseif (!filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
-            $post_alert = ['type' => 'error', 'message' => 'Please enter a valid email address.'];
-        } elseif (strcasecmp($new_email, $confirm_email) !== 0) {
-            $post_alert = ['type' => 'error', 'message' => 'New email and confirm email do not match.'];
-        } else {
-            $stmt = $conn->prepare("SELECT id FROM users WHERE email=? AND id<>? LIMIT 1");
-            $stmt->bind_param("si", $new_email, $user_id);
-            $stmt->execute();
-            $stmt->store_result();
-            if ($stmt->num_rows > 0) {
-                $stmt->close();
-                $post_alert = ['type' => 'error', 'message' => 'Email is already in use.'];
-            } else {
-                $stmt->close();
-                $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
-                $stmt->bind_param("si", $new_email, $user_id);
-                $ok = $stmt->execute();
-                $stmt->close();
-                $post_alert = $ok ? ['type' => 'success', 'message' => 'Email updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update email.'];
-            }
-        }
     }
 
     // Store alert in session and redirect to prevent resubmission
@@ -155,6 +128,10 @@ body { font-family: 'Poppins', sans-serif; }
             <label class="block text-gray-500 font-semibold mb-1">Department</label>
             <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['department'] ?? '') ?></div>
           </div>
+          <div>
+            <label class="block text-gray-500 font-semibold mb-1">Program</label>
+            <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['program'] ?? '') ?></div>
+          </div>
         </div>
       </div>
 
@@ -184,32 +161,6 @@ body { font-family: 'Poppins', sans-serif; }
       </div>
     </form>
 
-    <!-- Email Update Card -->
-    <form method="POST" class="space-y-3 md:space-y-4">
-      <div class="bg-white shadow rounded-xl p-3 md:p-5 border border-gray-200 hover:shadow-lg transition duration-300">
-        <h2 class="text-md md:text-lg font-semibold text-gray-700 mb-2 md:mb-3 flex items-center gap-2">
-          <i data-lucide="mail" class="w-5 h-5 text-green-600"></i> Change Email
-        </h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-          <div class="sm:col-span-2">
-            <label class="block text-gray-500 font-semibold mb-1">Current Email</label>
-            <input type="email" value="<?= htmlspecialchars($user['email'] ?? '') ?>" readonly class="w-full p-2 border rounded-lg bg-gray-100 text-sm">
-          </div>
-          <div>
-            <label class="block text-gray-500 font-semibold mb-1">New Email</label>
-            <input type="email" name="new_email" required class="w-full p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
-          </div>
-          <div>
-            <label class="block text-gray-500 font-semibold mb-1">Confirm New Email</label>
-            <input type="email" name="confirm_email" required class="w-full p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
-          </div>
-        </div>
-        <div class="mt-2">
-          <input type="hidden" name="action" value="email">
-          <button type="submit" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition w-full sm:w-auto font-medium text-sm md:text-base">Update Email</button>
-        </div>
-      </div>
-    </form>
   </div>
 </main>
 

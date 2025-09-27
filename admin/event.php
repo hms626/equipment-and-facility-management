@@ -4,6 +4,10 @@ require_once __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/path_helpers.php';
 date_default_timezone_set('Asia/Manila');
 
+// Ensure department and program columns exist in event table
+$conn->query("ALTER TABLE event ADD COLUMN IF NOT EXISTS department VARCHAR(50) NULL");
+$conn->query("ALTER TABLE event ADD COLUMN IF NOT EXISTS program VARCHAR(50) NULL");
+
 // Fetch all events
 $events = $conn->query("SELECT * FROM event ORDER BY date DESC, date_from DESC");
 
@@ -125,8 +129,24 @@ $stmt->close();
 <?php include 'sidebar.php'; ?>
 
 <main class="flex-1 p-6">
+  <!-- Header Bar -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-green-700">Manage Events</h1>
+        <p class="text-gray-600 text-sm mt-1">Create, edit, and manage academic and non-academic events</p>
+      </div>
+      <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+        Refresh
+      </button>
+    </div>
+  </div>
+
+  <!-- Filters and Actions -->
   <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6">
-    <h1 class="text-2xl font-bold text-green-700">Manage Events</h1>
     <div class="flex flex-col md:flex-row gap-2 md:items-center w-full md:w-auto">
       <div class="flex items-center gap-2 w-full md:w-72">
         <input id="searchInput" type="text" placeholder="Search title or description" class="w-full border rounded-lg px-3 py-2" oninput="applyFilters()">
@@ -158,7 +178,8 @@ $stmt->close();
       <thead>
         <tr class="bg-gray-100 text-green-700">
           <th class="px-4 py-2">Title</th>
-          <th class="px-4 py-2">Description</th>
+          <th class="px-4 py-2">Department</th>
+          <th class="px-4 py-2">Program</th>
           <th class="px-4 py-2">Date</th>
           <th class="px-4 py-2">Start Time</th>
           <th class="px-4 py-2">End Time</th>
@@ -192,13 +213,17 @@ $stmt->close();
             else { $computedStatus = 'Ongoing'; }
           }
         ?>
-        <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . $row['description'])) ?>">
+        <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . ($row['department'] ?? '') . ' ' . ($row['program'] ?? ''))) ?>">
           <td class="px-4 py-2 font-medium text-gray-900"><?= htmlspecialchars($row['name']) ?></td>
           <td class="px-4 py-2 text-gray-600">
-            <?php 
-              $desc = htmlspecialchars($row['description']);
-              echo mb_strlen($desc) > 80 ? mb_substr($desc, 0, 80) . '…' : $desc;
-            ?>
+            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+              <?= htmlspecialchars($row['department'] ?? 'All') ?>
+            </span>
+          </td>
+          <td class="px-4 py-2 text-gray-600">
+            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
+              <?= htmlspecialchars($row['program'] ?? 'All') ?>
+            </span>
           </td>
           <td class="px-4 py-2">
             <?php
@@ -250,9 +275,18 @@ $stmt->close();
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
           
-          <td class="px-4 py-2 space-x-2">
-            <button onclick='openModal("edit", <?= json_encode($row) ?>)' class="text-blue-600">Edit</button>
-            <button onclick="deleteEvent(<?= $row['id'] ?>)" class="text-red-600">Delete</button>
+          <td class="px-4 py-2">
+            <div class="flex items-center gap-2">
+              <button onclick='viewEvent(<?= json_encode($row) ?>)' class="bg-green-100 text-green-700 px-3 py-1 rounded-lg hover:bg-green-200 text-sm transition-colors">
+                View
+              </button>
+              <button onclick='openModal("edit", <?= json_encode($row) ?>)' class="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg hover:bg-blue-200 text-sm transition-colors">
+                Edit
+              </button>
+              <button onclick="deleteEvent(<?= $row['id'] ?>)" class="bg-red-100 text-red-700 px-3 py-1 rounded-lg hover:bg-red-200 text-sm transition-colors">
+                Delete
+              </button>
+            </div>
           </td>
         </tr>
       <?php endwhile; ?>
@@ -319,41 +353,6 @@ $stmt->close();
           <div>
             <label class="block text-sm font-semibold">End Time</label>
             <input type="time" name="time_end" id="time_end" class="w-full border rounded-lg px-3 py-2">
-          </div>
-          <div>
-            <label class="block text-sm font-semibold">Grade Level</label>
-            <select name="grade_level" id="grade_level" class="w-full border rounded-lg px-3 py-2">
-              <option value="">Select program</option>
-              <optgroup label="TED Programs">
-                <option value="TED - BSIT">BSIT</option>
-                <option value="TED - BSBA">BSBA</option>
-                <option value="TED - BMMA">BMMA</option>
-              </optgroup>
-              <optgroup label="SHS Tracks">
-                <option value="SHS - STEM">STEM</option>
-                <option value="SHS - ABM">ABM</option>
-                <option value="SHS - HUMSS">HUMSS</option>
-                <option value="SHS - ICT">ICT</option>
-                <option value="SHS - GAS">GAS</option>
-              </optgroup>
-              <optgroup label="Junior Highschool">
-                <option value="JHS - Grade 7">Grade 7</option>
-                <option value="JHS - Grade 8">Grade 8</option>
-                <option value="JHS - Grade 9">Grade 9</option>
-                <option value="JHS - Grade 10">Grade 10</option>
-              </optgroup>
-              <optgroup label="Elementary">
-                <option value="Elementary - Grade 1">Grade 1</option>
-                <option value="Elementary - Grade 2">Grade 2</option>
-                <option value="Elementary - Grade 3">Grade 3</option>
-                <option value="Elementary - Grade 4">Grade 4</option>
-                <option value="Elementary - Grade 5">Grade 5</option>
-                <option value="Elementary - Grade 6">Grade 6</option>
-              </optgroup>
-              <optgroup label="Kindergarten">
-                <option value="Kindergarten">Kindergarten</option>
-              </optgroup>
-            </select>
           </div>
           <!-- Status removed: computed automatically on save -->
           <div class="md:col-span-2">
@@ -481,7 +480,7 @@ $stmt->close();
             </div>
           </div>
 
-          <!-- New fields for Role, Grade Level, Program, and Department -->
+          <!-- Access Control Fields -->
           <div class="md:col-span-2">
             <h3 class="text-sm font-bold text-gray-700 mb-2">Access Control</h3>
             <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -495,30 +494,26 @@ $stmt->close();
                 </select>
               </div>
               <div>
-                <label class="block text-sm font-semibold">Grade Level</label>
-                <select name="grade_level" id="grade_level" class="w-full border rounded-lg px-3 py-2">
+                <label class="block text-sm font-semibold">Department</label>
+                <select name="department" id="department" class="w-full border rounded-lg px-3 py-2">
                   <option value="all">All</option>
-                  <?php foreach ($gradeLevels as $gradeLevel): ?>
-                      <option value="<?= htmlspecialchars($gradeLevel) ?>"><?= htmlspecialchars($gradeLevel) ?></option>
-                  <?php endforeach; ?>
+                  <option value="TED">TED</option>
+                  <option value="SHS">SHS</option>
+                  <option value="JHS">JHS</option>
+                  <option value="Elementary">Elementary</option>
+                  <option value="Pre-School">Pre-School</option>
                 </select>
               </div>
               <div>
                 <label class="block text-sm font-semibold">Program</label>
                 <select name="program" id="program" class="w-full border rounded-lg px-3 py-2">
                   <option value="all">All</option>
-                  <?php foreach ($programs as $program): ?>
-                      <option value="<?= htmlspecialchars($program) ?>"><?= htmlspecialchars($program) ?></option>
-                  <?php endforeach; ?>
                 </select>
               </div>
               <div>
-                <label class="block text-sm font-semibold">Department</label>
-                <select name="department" id="department" class="w-full border rounded-lg px-3 py-2">
+                <label class="block text-sm font-semibold">Grade Level</label>
+                <select name="grade_level" id="grade_level" class="w-full border rounded-lg px-3 py-2">
                   <option value="all">All</option>
-                  <?php foreach ($departments as $department): ?>
-                      <option value="<?= htmlspecialchars($department) ?>"><?= htmlspecialchars($department) ?></option>
-                  <?php endforeach; ?>
                 </select>
               </div>
             </div>
@@ -534,6 +529,98 @@ $stmt->close();
 </div>
 
 <script>
+  // Make PHP data available to JavaScript
+  const eventFacilitiesMap = <?= json_encode($eventFacilitiesMap) ?>;
+  const eventEquipmentMap = <?= json_encode($eventEquipmentMap) ?>;
+
+  // Access Control Dropdown Logic (Department → Program → Grade Level)
+  const deptSel = document.getElementById('department');
+  const programSel = document.getElementById('program');
+  const gradeSel = document.getElementById('grade_level');
+
+  function setProgramOptions(deptVal) {
+    if (!programSel) return;
+    
+    programSel.innerHTML = '';
+    const mk = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+    programSel.appendChild(mk('all', 'All'));
+    
+    if (deptVal === 'TED') {
+      const tedGroup = document.createElement('optgroup');
+      tedGroup.label = 'TED Programs';
+      tedGroup.appendChild(mk('BSIT', 'BSIT'));
+      tedGroup.appendChild(mk('BSBA', 'BSBA'));
+      tedGroup.appendChild(mk('BMMA', 'BMMA'));
+      programSel.appendChild(tedGroup);
+    } else if (deptVal === 'SHS') {
+      const shsGroup = document.createElement('optgroup');
+      shsGroup.label = 'SHS Tracks';
+      shsGroup.appendChild(mk('STEM', 'STEM'));
+      shsGroup.appendChild(mk('ABM', 'ABM'));
+      shsGroup.appendChild(mk('HUMSS', 'HUMSS'));
+      shsGroup.appendChild(mk('ICT', 'ICT'));
+      shsGroup.appendChild(mk('GAS', 'GAS'));
+      programSel.appendChild(shsGroup);
+    }
+  }
+
+  function setGradeOptions(programVal) {
+    if (!gradeSel) return;
+    
+    gradeSel.innerHTML = '';
+    const mk = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+    gradeSel.appendChild(mk('all', 'All'));
+    
+    if (['BSIT', 'BSBA', 'BMMA'].includes(programVal)) {
+      gradeSel.appendChild(mk('First Year', 'First Year'));
+      gradeSel.appendChild(mk('Second Year', 'Second Year'));
+      gradeSel.appendChild(mk('Third Year', 'Third Year'));
+      gradeSel.appendChild(mk('Fourth Year', 'Fourth Year'));
+    } else if (['STEM', 'ABM', 'HUMSS', 'ICT', 'GAS'].includes(programVal)) {
+      gradeSel.appendChild(mk('Grade 11', 'Grade 11'));
+      gradeSel.appendChild(mk('Grade 12', 'Grade 12'));
+    } else if (programVal === 'all') {
+      // Show all grade levels when "All" is selected
+      gradeSel.appendChild(mk('First Year', 'First Year'));
+      gradeSel.appendChild(mk('Second Year', 'Second Year'));
+      gradeSel.appendChild(mk('Third Year', 'Third Year'));
+      gradeSel.appendChild(mk('Fourth Year', 'Fourth Year'));
+      gradeSel.appendChild(mk('Grade 11', 'Grade 11'));
+      gradeSel.appendChild(mk('Grade 12', 'Grade 12'));
+      gradeSel.appendChild(mk('Grade 7', 'Grade 7'));
+      gradeSel.appendChild(mk('Grade 8', 'Grade 8'));
+      gradeSel.appendChild(mk('Grade 9', 'Grade 9'));
+      gradeSel.appendChild(mk('Grade 10', 'Grade 10'));
+      gradeSel.appendChild(mk('Grade 1', 'Grade 1'));
+      gradeSel.appendChild(mk('Grade 2', 'Grade 2'));
+      gradeSel.appendChild(mk('Grade 3', 'Grade 3'));
+      gradeSel.appendChild(mk('Grade 4', 'Grade 4'));
+      gradeSel.appendChild(mk('Grade 5', 'Grade 5'));
+      gradeSel.appendChild(mk('Grade 6', 'Grade 6'));
+      gradeSel.appendChild(mk('Kindergarten', 'Kindergarten'));
+    }
+  }
+
+  function syncAccessControl() {
+    const deptVal = deptSel.value;
+    const programVal = programSel.value;
+    
+    // Update program options based on department
+    setProgramOptions(deptVal);
+    
+    // Update grade level options based on program
+    setGradeOptions(programVal);
+  }
+
+  // Event listeners
+  if (deptSel) deptSel.addEventListener('change', syncAccessControl);
+  if (programSel) programSel.addEventListener('change', function() {
+    setGradeOptions(this.value);
+  });
+
+  // Initialize
+  syncAccessControl();
+
   // Equipment checkbox toggle
   document.querySelectorAll('.equipment-checkbox').forEach(chk => {
     chk.addEventListener('change', function() {
@@ -667,6 +754,10 @@ $stmt->close();
       document.getElementById('grade_level').value = data.grade_level;
       document.getElementById('event_type').value = data.event_type;
       document.getElementById('time_end').value = data.end_time || '';
+      document.getElementById('department').value = data.department || 'all';
+      document.getElementById('program').value = data.program || 'all';
+      // Trigger access control dropdown logic
+      syncAccessControl();
       // status is auto-computed on backend; no input to set
 
       // Reset all equipment first
@@ -777,6 +868,229 @@ $stmt->close();
   }
   toggleSection('toggleFacilities', 'facilityGrid', '.facility-cb');
   toggleSection('toggleEquipment', 'equipmentGrid', '.equipment-checkbox', '.equipment-qty');
+
+  function viewEvent(event) {
+    // Parse extras if available
+    let extras = {};
+    if (event.extras) {
+      try {
+        extras = JSON.parse(event.extras);
+      } catch (e) {
+        extras = {};
+      }
+    }
+
+    // Format date display
+    let dateDisplay = '';
+    if (event.date && event.date !== '0000-00-00') {
+      dateDisplay = new Date(event.date).toLocaleDateString();
+    } else if (event.date_from) {
+      dateDisplay = new Date(event.date_from).toLocaleDateString();
+      if (event.date_to && event.date_to !== '0000-00-00' && event.date_to !== event.date_from) {
+        dateDisplay += ' - ' + new Date(event.date_to).toLocaleDateString();
+      }
+    }
+
+    // Format time display
+    let timeDisplay = '';
+    if (event.start_time) {
+      timeDisplay = event.start_time.substring(0, 5);
+      if (event.end_time) {
+        timeDisplay += ' - ' + event.end_time.substring(0, 5);
+      }
+    }
+
+    // Get facilities and equipment for this event
+    const facilities = eventFacilitiesMap[event.id] || [];
+    const equipment = eventEquipmentMap[event.id] || [];
+
+    // Calculate event status
+    let eventStatus = 'Upcoming';
+    const now = new Date();
+    if (event.date_from) {
+      const startDate = new Date(event.date_from);
+      const endDate = event.date_to ? new Date(event.date_to) : startDate;
+      if (now < startDate) {
+        eventStatus = 'Upcoming';
+      } else if (now > endDate) {
+        eventStatus = 'Completed';
+      } else {
+        eventStatus = 'Ongoing';
+      }
+    }
+
+    // Create comprehensive HTML content like booking details
+    let content = `
+      <div class="text-left space-y-6">
+        <!-- Event Header -->
+        <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+          <h3 class="text-xl font-bold text-green-800 mb-2">${event.name}</h3>
+          <p class="text-green-700 text-sm">${event.description || 'No description provided'}</p>
+        </div>
+        
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Left Column: Event Information -->
+          <div class="bg-white rounded-lg border border-gray-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+              </svg>
+              Event Information
+            </h4>
+            <div class="space-y-3 text-sm">
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Event ID:</span>
+                <span class="text-gray-900">#${event.id}</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Date:</span>
+                <span class="text-gray-900">${dateDisplay || 'Not specified'}</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Time:</span>
+                <span class="text-gray-900">${timeDisplay || 'Not specified'}</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Status:</span>
+                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
+                  eventStatus === 'Upcoming' ? 'bg-blue-100 text-blue-700' :
+                  eventStatus === 'Ongoing' ? 'bg-green-100 text-green-700' :
+                  'bg-gray-100 text-gray-700'
+                }">${eventStatus}</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Event Type:</span>
+                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
+                  event.event_type === 'Academic' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
+                }">${event.event_type || 'Not specified'}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Access Control -->
+          <div class="bg-white rounded-lg border border-gray-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+              </svg>
+              Access Control
+            </h4>
+            <div class="space-y-3 text-sm">
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Department:</span>
+                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
+                  ${event.department || 'All'}
+                </span>
+              </div>
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Program:</span>
+                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
+                  ${event.program || 'All'}
+                </span>
+              </div>
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Grade Level:</span>
+                <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
+                  ${event.grade_level || 'All'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Additional Information -->
+        <div class="bg-white rounded-lg border border-gray-200 p-4">
+          <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+            <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            Additional Information
+          </h4>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+            ${extras.location ? `
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Location:</span>
+                <span class="text-gray-900">${extras.location}</span>
+              </div>
+            ` : ''}
+            ${extras.organizer ? `
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Organizer:</span>
+                <span class="text-gray-900">${extras.organizer}</span>
+              </div>
+            ` : ''}
+            ${extras.speakers ? `
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Speakers:</span>
+                <span class="text-gray-900">${extras.speakers}</span>
+              </div>
+            ` : ''}
+            ${extras.cta_text ? `
+              <div class="flex justify-between">
+                <span class="font-medium text-gray-600">Call to Action:</span>
+                <span class="text-gray-900">${extras.cta_text}</span>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+        
+        <!-- Facilities Section -->
+        ${facilities.length > 0 ? `
+          <div class="bg-white rounded-lg border border-gray-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
+              </svg>
+              Reserved Facilities
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              ${facilities.map(facility => `<span class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-medium">${facility}</span>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+        
+        <!-- Equipment Section -->
+        ${equipment.length > 0 ? `
+          <div class="bg-white rounded-lg border border-gray-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+              </svg>
+              Reserved Equipment
+            </h4>
+            <div class="flex flex-wrap gap-2">
+              ${equipment.map(item => `<span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-sm font-medium">${item}</span>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+        
+        <!-- Highlights Section -->
+        ${extras.highlights ? `
+          <div class="bg-white rounded-lg border border-gray-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"></path>
+              </svg>
+              Event Highlights
+            </h4>
+            <p class="text-sm text-gray-700 leading-relaxed">${extras.highlights}</p>
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    Swal.fire({
+      title: 'Event Details',
+      html: content,
+      width: '900px',
+      showCloseButton: true,
+      showConfirmButton: false,
+      customClass: {
+        popup: 'text-left'
+      }
+    });
+  }
 
   function deleteEvent(id) {
     Swal.fire({

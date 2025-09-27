@@ -65,7 +65,7 @@ if (strpos($currentDir, '/bookings') !== false) {
             'icon' => 'calendar-days',
             'label' => 'Bookings',
             'color' => 'emerald',
-            'badge' => '5',
+            'badge' => null,
             'desc' => 'Manage Reservations',
             'submenu' => [
               'Walk-in' => 'bookings/walk-in_bookings.php',
@@ -75,7 +75,7 @@ if (strpos($currentDir, '/bookings') !== false) {
           ],
           'facilities.php' => ['icon' => 'building-2', 'label' => 'Facilities', 'color' => 'teal', 'badge' => null, 'desc' => 'Room & Space Management'],
           'equipment.php' => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'purple', 'badge' => null, 'desc' => 'Inventory Management'],
-          'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance', 'color' => 'amber', 'badge' => '2', 'desc' => 'System Maintenance'],
+          'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance', 'color' => 'amber', 'badge' => null, 'desc' => 'System Maintenance'],
           'event.php' => ['icon' => 'calendar-plus', 'label' => 'Events', 'color' => 'indigo', 'badge' => null, 'desc' => 'Event Management'],
           'users.php' => ['icon' => 'users', 'label' => 'Users', 'color' => 'blue', 'badge' => null, 'desc' => 'User Administration'],
           'reports.php' => ['icon' => 'file-text', 'label' => 'Reports', 'color' => 'orange', 'badge' => null, 'desc' => 'Analytics & Reports'],

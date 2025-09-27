@@ -69,12 +69,29 @@ if (!$result) die("Query failed: " . $conn->error);
 <?php include '../sidebar.php'; ?>
 
 <main class="flex-1 p-6">
-  <div class="flex items-center justify-between mb-6">
-    <h1 class="text-3xl font-bold text-green-700">Walk-in Bookings</h1>
-    <a href="../functions/add-booking.php" 
-       class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-medium transition">
-       + Add Booking
-    </a>
+  <!-- Header Bar -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-green-700">Walk-in Bookings</h1>
+        <p class="text-gray-600 text-sm mt-1">Manage walk-in equipment and facility reservations</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          Refresh
+        </button>
+        <a href="../functions/add-booking.php" 
+           class="bg-green-700 hover:bg-green-800 text-white px-4 py-2 rounded-lg font-medium transition flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+          </svg>
+          Add Booking
+        </a>
+      </div>
+    </div>
   </div>
 
   <?php if (isset($_SESSION['success'])): ?>
@@ -149,12 +166,20 @@ if (!$result) die("Query failed: " . $conn->error);
     <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
   </td>
   <td class="p-3">
-    <button
-      onclick="confirmDelete(<?= (int)$row['id'] ?>)"
-      class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-    >
-      Delete
-    </button>
+    <div class="flex gap-2">
+      <button
+        onclick="viewWalkinBooking(<?= (int)$row['id'] ?>)"
+        class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm"
+      >
+        View
+      </button>
+      <button
+        onclick="confirmDelete(<?= (int)$row['id'] ?>)"
+        class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+      >
+        Delete
+      </button>
+    </div>
   </td>
 </tr>
         <?php
@@ -179,6 +204,146 @@ if (!$result) die("Query failed: " . $conn->error);
 
 <script>
 lucide.createIcons();
+
+function viewWalkinBooking(id) {
+  // Fetch booking details via AJAX
+  fetch(`../functions/get_walkin_booking.php?id=${id}`)
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        const booking = data.booking;
+        
+        // Format date display
+        let dateDisplay = '';
+        if (booking.from_date && booking.from_date !== '0000-00-00') {
+          dateDisplay = new Date(booking.from_date).toLocaleDateString();
+          if (booking.to_date && booking.to_date !== '0000-00-00' && booking.to_date !== booking.from_date) {
+            dateDisplay += ' - ' + new Date(booking.to_date).toLocaleDateString();
+          }
+        }
+
+        // Format time display
+        let timeDisplay = '';
+        if (booking.start_time && booking.start_time !== '00:00:00') {
+          timeDisplay = booking.start_time.substring(0, 5);
+          if (booking.end_time && booking.end_time !== '00:00:00') {
+            timeDisplay += ' - ' + booking.end_time.substring(0, 5);
+          }
+        }
+
+        // Create comprehensive HTML content
+        let content = `
+          <div class="text-left space-y-6">
+            <!-- Booking Header -->
+            <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+              <h3 class="text-xl font-bold text-green-800 mb-2">Walk-in Booking #${booking.id}</h3>
+              <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
+            </div>
+            
+            <!-- Main Content Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <!-- Left Column: Booking Information -->
+              <div class="bg-white rounded-lg border border-gray-200 p-4">
+                <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                  </svg>
+                  Booking Information
+                </h4>
+                <div class="space-y-3 text-sm">
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Booking ID:</span>
+                    <span class="text-gray-900">#${booking.id}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Date:</span>
+                    <span class="text-gray-900">${dateDisplay || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Time:</span>
+                    <span class="text-gray-900">${timeDisplay || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Type:</span>
+                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
+                      booking.booking_type === 'Equipment' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
+                    }">${booking.booking_type || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Status:</span>
+                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Walk-in</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Column: Requester Information -->
+              <div class="bg-white rounded-lg border border-gray-200 p-4">
+                <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+                  </svg>
+                  Requester Information
+                </h4>
+                <div class="space-y-3 text-sm">
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Name:</span>
+                    <span class="text-gray-900">${booking.requester || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Role:</span>
+                    <span class="text-gray-900">${booking.role || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Department:</span>
+                    <span class="text-gray-900">${booking.department || 'Not specified'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Item Information -->
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                </svg>
+                ${booking.booking_type} Details
+              </h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="flex justify-between">
+                  <span class="font-medium text-gray-600">Item:</span>
+                  <span class="text-gray-900">${booking.item_name || 'Not specified'}</span>
+                </div>
+                ${booking.purpose ? `
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Purpose:</span>
+                    <span class="text-gray-900">${booking.purpose}</span>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+
+        Swal.fire({
+          title: 'Walk-in Booking Details',
+          html: content,
+          width: '900px',
+          showCloseButton: true,
+          showConfirmButton: false,
+          customClass: {
+            popup: 'text-left'
+          }
+        });
+      } else {
+        Swal.fire('Error', 'Failed to load booking details', 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      Swal.fire('Error', 'Failed to load booking details', 'error');
+    });
+}
 
 function confirmDelete(id) {
   Swal.fire({

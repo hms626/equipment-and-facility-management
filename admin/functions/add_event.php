@@ -90,11 +90,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $conn->query("ALTER TABLE event ADD COLUMN IF NOT EXISTS extras TEXT NULL");
 
         $sql = "INSERT INTO event 
-                (name, description, date_from, date_to, start_time, end_time, grade_level, event_type, status, created_at, extras) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)";
+                (name, description, date_from, date_to, start_time, end_time, grade_level, event_type, status, department, program, created_at, extras) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)";
         $stmt = $conn->prepare($sql);
         $extrasJson = null; // temporary, will update after uploads
-        $stmt->bind_param("ssssssssss", $title, $description, $date_from, $date_to, $time_start, $time_end, $grade_level, $event_type, $status, $extrasJson);
+        $department = $_POST['department'] ?? 'all';
+        $program = $_POST['program'] ?? 'all';
+        $stmt->bind_param("ssssssssssss", $title, $description, $date_from, $date_to, $time_start, $time_end, $grade_level, $event_type, $status, $department, $program, $extrasJson);
 
         if (!$stmt->execute()) {
             throw new Exception("SQL Error (Insert Event): " . $stmt->error);

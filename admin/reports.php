@@ -96,7 +96,7 @@ $facilityRate = $totalBookings ? round($advancedFacilityTotal/$totalBookings*100
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #16a34a 0%, #eab308 100%); }
 .chart-center-text {
     position: absolute;
     top: 50%;
@@ -120,7 +120,7 @@ body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
 }
 .stat-card {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #16a34a 0%, #eab308 100%);
     color: white;
     border-radius: 1rem;
     padding: 1.5rem;
@@ -144,18 +144,27 @@ body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #
 
 <main class="flex-1 min-h-screen p-6" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
-<div class="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-    <div>
-        <h1 class="text-3xl font-bold text-gray-800 mb-2">Analytics Dashboard</h1>
-        <p class="text-gray-600">Monitor your facility and equipment booking performance</p>
-    </div>
-    <div class="flex items-center gap-3">
-        <a href="generate_report.php" class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-green-500 via-emerald-500 to-green-600 text-white font-semibold shadow-lg hover:shadow-xl transition-transform hover:-translate-y-0.5">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16h8m-8-4h8m3 6V8.414A2 2 0 0 0 19.414 7L15 2.586A2 2 0 0 0 13.586 2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2ZM13 3v4a1 1 0 0 0 1 1h4"/>
-            </svg>
-            <span>Generate Report</span>
-        </a>
+<!-- Header Bar -->
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-2xl font-bold text-green-700">Analytics Dashboard</h1>
+            <p class="text-gray-600 text-sm mt-1">Monitor your facility and equipment booking performance</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="generate_report.php" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 16h8m-8-4h8m3 6V8.414A2 2 0 0 0 19.414 7L15 2.586A2 2 0 0 0 13.586 2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2ZM13 3v4a1 1 0 0 0 1 1h4"/>
+                </svg>
+                Generate Report
+            </a>
+            <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                Refresh
+            </button>
+        </div>
     </div>
 </div>
 
@@ -222,10 +231,10 @@ body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #
                     </div>
                 </div>
 
-                <div class="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-white p-4 shadow-sm">
+                <div class="rounded-2xl border border-green-100 bg-gradient-to-r from-green-50 to-white p-4 shadow-sm">
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-3">
-                            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/10 text-blue-600">
+                            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-green-500/10 text-green-600">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.75 12 4l9 5.75M4.5 10.5v7.75A1.75 1.75 0 0 0 6.25 20H9.5v-4.25a2.25 2.25 0 0 1 4.5 0V20h3.25A1.75 1.75 0 0 0 19.5 18.25V10.5M8.25 20h7.5" />
                                 </svg>
@@ -341,7 +350,7 @@ new Chart(document.getElementById('bookingDistributionDonut').getContext('2d'), 
     data: {
         labels: ['Equipment','Facilities'],
         datasets: [{
-            data: [<?= $basicEquipmentTotal + $advancedEquipmentTotal ?>, <?= $advancedFacilityTotal ?>],
+            data: [<?= max(1, $basicEquipmentTotal + $advancedEquipmentTotal) ?>, <?= max(1, $advancedFacilityTotal) ?>],
             backgroundColor: ['#10B981','#3B82F6']
         }]
     },
@@ -367,9 +376,9 @@ new Chart(document.getElementById('bookingDistributionDonut').getContext('2d'), 
 new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
     type: 'doughnut',
     data: {
-        labels: <?= json_encode(array_merge($basicLabels,$advancedLabels)) ?>,
+        labels: <?= json_encode(empty(array_merge($basicLabels,$advancedLabels)) ? ['No Data'] : array_merge($basicLabels,$advancedLabels)) ?>,
         datasets: [{
-            data: <?= json_encode(array_merge($basicData,$advancedData)) ?>,
+            data: <?= json_encode(empty(array_merge($basicData,$advancedData)) ? [1] : array_merge($basicData,$advancedData)) ?>,
             backgroundColor: ['#34D399','#10B981','#059669','#047857','#065F46','#064E3B','#FACC15','#F59E0B','#D97706','#B45309','#78350F','#451A03']
         }]
     },
@@ -395,9 +404,9 @@ new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
 new Chart(document.getElementById('facilityDonut').getContext('2d'), {
     type: 'doughnut',
     data: {
-        labels: <?= json_encode($floorLabels) ?>,
+        labels: <?= json_encode(empty($floorLabels) ? ['No Data'] : $floorLabels) ?>,
         datasets: [{
-            data: <?= json_encode($floorData) ?>,
+            data: <?= json_encode(empty($floorData) ? [1] : $floorData) ?>,
             backgroundColor: ['#60A5FA','#3B82F6','#2563EB','#1D4ED8','#1E40AF','#1E3A8A']
         }]
     },

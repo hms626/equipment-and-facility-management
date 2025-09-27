@@ -37,7 +37,7 @@ $stmt->close();
 $today = date('Y-m-d');
 $academicEvents = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, event_type, image
+    SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, event_type, image, extras
     FROM event
     WHERE LOWER(event_type)='academic'
       AND (
@@ -83,7 +83,7 @@ $stmt->close();
 // Fetch upcoming non-academic events
 $nonAcademicEvents = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, end_time, event_type, image
+    SELECT id, name, description, date, date_from, date_to, start_time, end_time, event_type, image, extras
     FROM event
     WHERE LOWER(event_type)='non-academic'
       AND (
@@ -194,15 +194,35 @@ body { font-family: 'Poppins', sans-serif; }
 
 <main class="flex-1 bg-gray-100 min-h-screen p-5">
 
-<!-- Welcome + Notifications -->
-<div class="mb-6 fade-in flex items-center justify-between">
+<!-- Header Bar -->
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 fade-in">
+  <div class="flex items-center justify-between">
   <div>
-    <h1 class="text-3xl font-bold text-green-700">Welcome, Admin <?= htmlspecialchars($_SESSION['fname'] ?? '') ?>!</h1>
-    <p id="datetime" class="text-gray-600 mt-1"></p>
+      <h1 class="text-2xl font-bold text-green-700">Admin Dashboard</h1>
+      <p class="text-gray-600 text-sm mt-1">System overview, analytics, and administrative controls</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <p id="datetime" class="text-gray-600 text-sm"></p>
+      <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+        Refresh
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Welcome Message -->
+<div class="mb-6 fade-in">
+  <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 border border-green-200">
+    <h2 class="text-xl font-semibold text-green-800">Welcome back, <?= htmlspecialchars($_SESSION['fname'] ?? 'Admin') ?>!</h2>
+    <p class="text-green-700 text-sm mt-1">Here's what's happening in your system today</p>
+  </div>
   </div>
 
   <!-- Notification Bell -->
-  <div class="relative">
+<div class="relative mb-6">
     <button id="notifBell" class="relative focus:outline-none text-2xl">
       🔔
       <span id="notifCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
@@ -266,8 +286,17 @@ body { font-family: 'Poppins', sans-serif; }
                     <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
                   <?php endif; ?>
                 </div>
-                <?php if (!empty($event['description'])): ?>
-                  <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($event['description']) ?></p>
+                <?php 
+                  // Get card subtitle from extras, fallback to description
+                  $cardSubtitle = '';
+                  if (!empty($event['extras'])) {
+                    $extras = json_decode($event['extras'], true);
+                    $cardSubtitle = $extras['card_subtitle'] ?? '';
+                  }
+                  $displayText = !empty($cardSubtitle) ? $cardSubtitle : $event['description'];
+                ?>
+                <?php if (!empty($displayText)): ?>
+                  <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($displayText) ?></p>
                 <?php endif; ?>
                 <?php if (!empty($event['grade_level'])): ?>
                   <p class="text-gray-500 text-xs mt-1">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></p>
@@ -335,8 +364,17 @@ body { font-family: 'Poppins', sans-serif; }
                     <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($ev['start_time'])) ?></span>
                   <?php endif; ?>
                 </div>
-                <?php if (!empty($ev['description'])): ?>
-                <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($ev['description']) ?></p>
+                <?php 
+                  // Get card subtitle from extras, fallback to description
+                  $cardSubtitle = '';
+                  if (!empty($ev['extras'])) {
+                    $extras = json_decode($ev['extras'], true);
+                    $cardSubtitle = $extras['card_subtitle'] ?? '';
+                  }
+                  $displayText = !empty($cardSubtitle) ? $cardSubtitle : $ev['description'];
+                ?>
+                <?php if (!empty($displayText)): ?>
+                <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($displayText) ?></p>
                 <?php endif; ?>
                 <div class="mt-3 flex justify-end">
                   <button onclick="openEventModal(<?= (int)$ev['id'] ?>)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">Learn more</button>

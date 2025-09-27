@@ -100,13 +100,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Update the core event record
         $sql = "UPDATE event 
                 SET name=?, description=?, date=NULL, date_from=?, date_to=?, 
-                    start_time=?, end_time=?, grade_level=?, event_type=?, status=?, image=IFNULL(?, image)
+                    start_time=?, end_time=?, grade_level=?, event_type=?, status=?, department=?, program=?, image=IFNULL(?, image)
                 WHERE id=?";
         $stmt = $conn->prepare($sql);
+        $department = $_POST['department'] ?? 'all';
+        $program = $_POST['program'] ?? 'all';
         $stmt->bind_param(
-            "ssssssssssi",
+            "ssssssssssssi",
             $name, $description, $date_from, $date_to, $start_time, $end_time,
-            $grade_level, $event_type, $status, $image, $id
+            $grade_level, $event_type, $status, $department, $program, $image, $id
         );
         if (!$stmt->execute()) {
             throw new Exception("Error updating event: " . $stmt->error);

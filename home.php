@@ -716,7 +716,7 @@ date_default_timezone_set('Asia/Manila');
     <div class="row g-4 justify-content-center">
       <?php
         $today = date('Y-m-d');
-        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image
+        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image, extras
                 FROM event 
                 WHERE event_type = 'Non-academic' AND status = 'Upcoming'
                   AND (
@@ -799,10 +799,19 @@ date_default_timezone_set('Asia/Manila');
                   <?= htmlspecialchars($row['name']) ?>
                 </a>
               </h5>
-              <?php if (!empty($row['description'])): ?>
+              <?php 
+                // Get card subtitle from extras, fallback to description
+                $cardSubtitle = '';
+                if (!empty($row['extras'])) {
+                  $extras = json_decode($row['extras'], true);
+                  $cardSubtitle = $extras['card_subtitle'] ?? '';
+                }
+                $displayText = !empty($cardSubtitle) ? $cardSubtitle : $row['description'];
+              ?>
+              <?php if (!empty($displayText)): ?>
                 <p class="card-text text-muted small mb-0" 
                    style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
-                  <?= htmlspecialchars($row['description']) ?>
+                  <?= htmlspecialchars($displayText) ?>
                 </p>
               <?php endif; ?>
               <div class="mt-3 d-flex justify-content-end">

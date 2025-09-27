@@ -22,22 +22,25 @@ if (!isset($_SESSION['fname'])) {
     $stmt->close();
 }
 
-// Fetch user ID, fullname, and email
-$stmt = $conn->prepare("SELECT id, fullname, email FROM users WHERE username = ? LIMIT 1");
+// Fetch user ID, fullname, email, department, program, and grade level
+$stmt = $conn->prepare("SELECT id, fullname, email, department, program, grade_level FROM users WHERE username = ? LIMIT 1");
 $stmt->bind_param("s", $username);
 $stmt->execute();
-$stmt->bind_result($user_id, $fullname, $email);
+$stmt->bind_result($user_id, $fullname, $email, $department, $program, $grade_level);
 $stmt->fetch();
 $_SESSION['user_id'] = $user_id ?? null;
 $_SESSION['fullname'] = $fullname ?? '';
 $_SESSION['email'] = $email ?? '';
+$_SESSION['department'] = $department ?? '';
+$_SESSION['program'] = $program ?? '';
+$_SESSION['grade_level'] = $grade_level ?? '';
 $stmt->close();
 
-// Fetch upcoming academic events
+// Fetch upcoming academic events with access control for faculty
 $today = date('Y-m-d');
 $events = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, grade_level, image
+    SELECT id, name, description, date, date_from, date_to, start_time, grade_level, image, extras, department, program
     FROM event
     WHERE LOWER(event_type)='academic'
       AND (
@@ -47,9 +50,34 @@ $stmt = $conn->prepare("
           AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= ?
         )
       )
+      AND (
+        (department = 'all' OR department = '' OR department IS NULL OR department = ?)
+        AND (program = 'all' OR program = '' OR program IS NULL OR program = ?)
+        AND (
+          grade_level = 'All' 
+          OR grade_level = '' 
+          OR grade_level IS NULL
+          OR grade_level = ?
+          OR (
+            ? = 'TED' AND grade_level IN ('First Year', 'Second Year', 'Third Year', 'Fourth Year')
+          )
+          OR (
+            ? = 'SHS' AND grade_level IN ('Grade 11', 'Grade 12')
+          )
+          OR (
+            ? = 'JHS' AND grade_level IN ('Grade 7', 'Grade 8', 'Grade 9', 'Grade 10')
+          )
+          OR (
+            ? = 'Elementary' AND grade_level IN ('Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6')
+          )
+          OR (
+            ? = 'Pre-School' AND grade_level IN ('Pre-K', 'Kindergarten')
+          )
+        )
+      )
     ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
 ");
-$stmt->bind_param("ss", $today, $today);
+$stmt->bind_param("ssssssssss", $today, $today, $department, $program, $grade_level, $department, $department, $department, $department, $department);
 $stmt->execute();
 $result = $stmt->get_result();
 if ($result) {
@@ -150,10 +178,31 @@ $stmt->close();
     </div>
   <?php endif; ?>
 
-  <!-- Welcome & User Info -->
+  <!-- Header Bar -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 fade-in">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-green-700">Faculty Dashboard</h1>
+        <p class="text-gray-600 text-sm mt-1">Academic events, bookings, and faculty resources</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <p id="datetime" class="text-gray-600 text-sm"></p>
+        <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome Message -->
   <div class="mb-6 fade-in">
-    <h1 class="text-3xl font-bold text-green-700">Welcome, Teacher <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h1>
-    <p id="datetime" class="text-gray-600 mt-1"></p>
+    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-200">
+      <h2 class="text-xl font-semibold text-blue-800">Welcome back, <?= htmlspecialchars($_SESSION['fname'] ?? $fname) ?>!</h2>
+      <p class="text-blue-700 text-sm mt-1">Here are your upcoming academic events and activities</p>
+    </div>
   </div>
 
   <!-- Filters -->

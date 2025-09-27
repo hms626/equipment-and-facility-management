@@ -99,7 +99,21 @@ $stmt->close();
         
         <div class="flex-1 p-6">
             <div class="max-w-4xl mx-auto">
-                <h1 class="text-3xl font-bold text-gray-800 mb-8">Admin Settings</h1>
+                <!-- Header Bar -->
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h1 class="text-2xl font-bold text-green-700">Admin Settings</h1>
+                            <p class="text-gray-600 text-sm mt-1">Manage your account settings and preferences</p>
+                        </div>
+                        <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                            </svg>
+                            Refresh
+                        </button>
+                    </div>
+                </div>
                 
                 <?php if ($alert): ?>
                 <div class="mb-6 p-4 rounded-lg <?= $alert['type'] === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' ?>">
@@ -153,8 +167,8 @@ $stmt->close();
                     <!-- Change Password Card -->
                     <div class="bg-white shadow-lg rounded-2xl p-6 border border-gray-200 hover:shadow-2xl transition duration-300">
                         <div class="flex items-center gap-3 mb-6">
-                            <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                                <i data-lucide="lock" class="w-6 h-6 text-blue-600"></i>
+                            <div class="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center">
+                                <i data-lucide="lock" class="w-6 h-6 text-yellow-600"></i>
                             </div>
                             <h2 class="text-xl font-semibold text-gray-800">Change Password</h2>
                         </div>
@@ -163,26 +177,26 @@ $stmt->close();
                             <div>
                                 <label class="block text-gray-500 font-semibold mb-1">Current Password</label>
                                 <input type="password" name="current_password" 
-                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500" 
                                        placeholder="Enter current password">
                             </div>
                             
                             <div>
                                 <label class="block text-gray-500 font-semibold mb-1">New Password</label>
                                 <input type="password" name="new_password" 
-                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500" 
                                        placeholder="Enter new password">
                             </div>
                             
                             <div>
                                 <label class="block text-gray-500 font-semibold mb-1">Confirm New Password</label>
                                 <input type="password" name="confirm_password" 
-                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" 
+                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500" 
                                        placeholder="Confirm new password">
                             </div>
                             
                             <input type="hidden" name="action" value="password">
-                            <button type="submit" class="w-full bg-blue-500 text-white py-3 px-4 rounded-lg hover:bg-blue-600 transition duration-200 font-semibold">
+                            <button type="submit" class="w-full bg-yellow-500 text-white py-3 px-4 rounded-lg hover:bg-yellow-600 transition duration-200 font-semibold">
                                 Update Password
                             </button>
                         </form>

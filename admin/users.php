@@ -61,12 +61,25 @@ foreach ($roles as $role) {
     <?php include 'sidebar.php'; ?>
 
 <main class="flex-1 bg-gray-100 min-h-screen">
-    <!-- Top Bar -->
-    <div class="flex justify-between items-center p-5 bg-white shadow">
-        <h1 class="text-2xl font-bold text-green-700">Users</h1>
-        <button class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2" id="openAddUser">
-            <i data-lucide="plus" class="w-5 h-5"></i> Add User
-        </button>
+    <!-- Header Bar -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 m-5 mb-0">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-bold text-green-700">User Management</h1>
+                <p class="text-gray-600 text-sm mt-1">Manage user accounts, roles, and permissions</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    Refresh
+                </button>
+                <button class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2" id="openAddUser">
+                    <i data-lucide="plus" class="w-5 h-5"></i> Add User
+                </button>
+            </div>
+        </div>
     </div>
 
 <!-- Add User Modal -->
@@ -148,7 +161,7 @@ foreach ($roles as $role) {
       </div>
 
       <div id="gradeLevelGroup" class="hidden md:col-span-1">
-        <label for="grade_level" class="block font-semibold text-gray-700">Grade Level</label>
+        <label for="grade_level" class="block font-semibold text-gray-700">Grade Level <span class="text-gray-500 text-sm">(optional)</span></label>
         <select id="grade_level" name="grade_level" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
           <option value="">Select Grade Level</option>
         </select>
@@ -226,12 +239,40 @@ foreach ($roles as $role) {
     gradeSel.appendChild(mk('', 'Select Grade Level'));
     options.forEach(([v,t])=> gradeSel.appendChild(mk(v,t)) );
   }
+  function setProgramOptions(deptGroupVal){
+    if(!programSel) return;
+    
+    programSel.innerHTML = '';
+    const mk = (v,t)=>{ const o=document.createElement('option'); o.value=v; o.textContent=t; return o; };
+    programSel.appendChild(mk('', 'Select Program'));
+    
+    if(deptGroupVal === 'TED'){
+      const tedGroup = document.createElement('optgroup');
+      tedGroup.label = 'TED Programs';
+      tedGroup.appendChild(mk('BSIT', 'BSIT'));
+      tedGroup.appendChild(mk('BSBA', 'BSBA'));
+      tedGroup.appendChild(mk('BMMA', 'BMMA'));
+      programSel.appendChild(tedGroup);
+    } else if(deptGroupVal === 'SHS'){
+      const shsGroup = document.createElement('optgroup');
+      shsGroup.label = 'SHS Tracks';
+      shsGroup.appendChild(mk('STEM', 'STEM'));
+      shsGroup.appendChild(mk('ABM', 'ABM'));
+      shsGroup.appendChild(mk('HUMSS', 'HUMSS'));
+      shsGroup.appendChild(mk('ICT', 'ICT'));
+      shsGroup.appendChild(mk('GAS', 'GAS'));
+      programSel.appendChild(shsGroup);
+    }
+  }
   function syncGradeFromDept(){
     const deptGroupVal = (deptGroupSel && deptGroupSel.value) || '';
     const programVal = (programSel && programSel.value) || '';
 
     // Assign department group value to department field
     deptSel.value = deptGroupVal;
+
+    // Update program options based on department
+    setProgramOptions(deptGroupVal);
 
     // Ensure program value is populated correctly
     if (programSel) {
@@ -340,12 +381,13 @@ foreach ($roles as $role) {
                 <td class="p-3 flex gap-2">
                     <button class="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg hover:bg-blue-200 text-sm edit-btn"
                         data-id="<?= $user['id'] ?>" 
-                        data-fname="<?= htmlspecialchars($user['fname']) ?>"
-                        data-mname="<?= htmlspecialchars($user['mname']) ?>"
-                        data-lname="<?= htmlspecialchars($user['lname']) ?>"
+                        data-fname="<?= htmlspecialchars($user['fname']) ?>" 
+                        data-mname="<?= htmlspecialchars($user['mname']) ?>" 
+                        data-lname="<?= htmlspecialchars($user['lname']) ?>" 
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
-                        data-role="<?= $user['role'] ?>"
-                        data-department="<?= htmlspecialchars($user['department']) ?>"
+                        data-role="<?= $user['role'] ?>" 
+                        data-department="<?= htmlspecialchars($user['department']) ?>" 
+                        data-program="<?= htmlspecialchars($user['program'] ?? '') ?>"
                         data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
                     </button>
@@ -406,6 +448,7 @@ foreach ($roles as $role) {
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
                         data-department="<?= htmlspecialchars($user['department']) ?>"
+                        data-program="<?= htmlspecialchars($user['program'] ?? '') ?>"
                         data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
                     </button>
@@ -464,6 +507,7 @@ foreach ($roles as $role) {
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
                         data-department="<?= htmlspecialchars($user['department']) ?>"
+                        data-program="<?= htmlspecialchars($user['program'] ?? '') ?>"
                         data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
                     </button>
@@ -650,7 +694,7 @@ Swal.fire({
         </div>
         <!-- Grade Level (Student only) -->
         <div id="eu-gradeLevelGroup" class="hidden">
-          <label class="block font-semibold text-gray-700">Grade Level</label>
+          <label class="block font-semibold text-gray-700">Grade Level <span class="text-gray-500 text-sm">(optional)</span></label>
           <select id="eu-grade" class="w-full px-4 py-2 border rounded-lg">
             <option value="">Select Grade Level</option>
           </select>
@@ -710,12 +754,40 @@ function euSyncDept(){
     if(euGrade) euGrade.value=''; 
   }
 }
+function euSetProgramOptions(deptGroupVal){
+  if(!euProgramSel) return;
+  
+  euProgramSel.innerHTML = '';
+  const mk = (v,t)=>{ const o=document.createElement('option'); o.value=v; o.textContent=t; return o; };
+  euProgramSel.appendChild(mk('', 'Select Program'));
+  
+  if(deptGroupVal === 'TED'){
+    const tedGroup = document.createElement('optgroup');
+    tedGroup.label = 'TED Programs';
+    tedGroup.appendChild(mk('BSIT', 'BSIT'));
+    tedGroup.appendChild(mk('BSBA', 'BSBA'));
+    tedGroup.appendChild(mk('BMMA', 'BMMA'));
+    euProgramSel.appendChild(tedGroup);
+  } else if(deptGroupVal === 'SHS'){
+    const shsGroup = document.createElement('optgroup');
+    shsGroup.label = 'SHS Tracks';
+    shsGroup.appendChild(mk('STEM', 'STEM'));
+    shsGroup.appendChild(mk('ABM', 'ABM'));
+    shsGroup.appendChild(mk('HUMSS', 'HUMSS'));
+    shsGroup.appendChild(mk('ICT', 'ICT'));
+    shsGroup.appendChild(mk('GAS', 'GAS'));
+    euProgramSel.appendChild(shsGroup);
+  }
+}
 function euSyncGradeFromDept(){
   const deptGroupVal = (euDeptGroupSel && euDeptGroupSel.value) || '';
   const programVal = (euProgramSel && euProgramSel.value) || '';
 
   // Assign department group value to department field
   euDept.value = deptGroupVal;
+
+  // Update program options based on department
+  euSetProgramOptions(deptGroupVal);
 
   // Ensure program value is populated correctly
   if (euProgramSel) {
@@ -787,6 +859,7 @@ document.getElementById('eu-save').addEventListener('click', function(){
     lname: document.getElementById('eu-lname').value.trim(),
     username: document.getElementById('eu-username').value.trim(),
     department: document.getElementById('eu-department').value.trim(),
+    program: document.getElementById('eu-program').value.trim(),
     role: document.getElementById('eu-role').value,
     account_status: document.getElementById('eu-status').value,
     grade_level: document.getElementById('eu-grade').value

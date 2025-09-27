@@ -59,7 +59,7 @@
         $navItems = [
           'dashboard.php'         => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'blue', 'badge' => null, 'desc' => 'Overview & Analytics'],
           'bookings.php'          => ['icon' => 'calendar-days', 'label' => 'My Bookings', 'color' => 'indigo', 'badge' => null, 'desc' => 'Manage Reservations'],
-          'approval_requests.php' => ['icon' => 'check-circle-2', 'label' => 'Approval Requests', 'color' => 'amber', 'badge' => '3', 'desc' => 'Pending Approvals'],
+          'approval_requests.php' => ['icon' => 'check-circle-2', 'label' => 'Approval Requests', 'color' => 'amber', 'badge' => null, 'desc' => 'Pending Approvals'],
           'equipment.php'         => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'purple', 'badge' => null, 'desc' => 'Inventory Management'],
           'facilities.php'        => ['icon' => 'building', 'label' => 'Facilities', 'color' => 'orange', 'badge' => null, 'desc' => 'Room & Space Management'],
           'settings.php'          => ['icon' => 'settings', 'label' => 'Settings', 'color' => 'slate', 'badge' => null, 'desc' => 'Account Preferences'],
