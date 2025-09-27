@@ -167,7 +167,7 @@ $stmt->close();
           <th class="px-4 py-2">Facilities</th>
           <th class="px-4 py-2">Equipment</th>
           <th class="px-4 py-2">Status</th>
-          <th class="px-4 py-2">Image</th>
+          
           <th class="px-4 py-2">Actions</th>
         </tr>
       </thead>
@@ -249,17 +249,7 @@ $stmt->close();
             ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
-          <td class="px-4 py-2">
-            <?php 
-              $imgSrc = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
-              $imgFs  = $imgSrc ? event_image_filesystem_path($imgSrc) : null;
-            ?>
-            <?php if ($imgSrc && $imgFs && file_exists($imgFs)): ?>
-              <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="h-10 w-14 object-cover rounded border" />
-            <?php else: ?>
-              <span class="text-gray-500">No</span>
-            <?php endif; ?>
-          </td>
+          
           <td class="px-4 py-2 space-x-2">
             <button onclick='openModal("edit", <?= json_encode($row) ?>)' class="text-blue-600">Edit</button>
             <button onclick="deleteEvent(<?= $row['id'] ?>)" class="text-red-600">Delete</button>
@@ -333,10 +323,36 @@ $stmt->close();
           <div>
             <label class="block text-sm font-semibold">Grade Level</label>
             <select name="grade_level" id="grade_level" class="w-full border rounded-lg px-3 py-2">
-              <option value="">-- Select --</option>
-              <option value="K-12">K-12</option>
-              <option value="TED">TED</option>
-              <option value="All">All</option>
+              <option value="">Select program</option>
+              <optgroup label="TED Programs">
+                <option value="TED - BSIT">BSIT</option>
+                <option value="TED - BSBA">BSBA</option>
+                <option value="TED - BMMA">BMMA</option>
+              </optgroup>
+              <optgroup label="SHS Tracks">
+                <option value="SHS - STEM">STEM</option>
+                <option value="SHS - ABM">ABM</option>
+                <option value="SHS - HUMSS">HUMSS</option>
+                <option value="SHS - ICT">ICT</option>
+                <option value="SHS - GAS">GAS</option>
+              </optgroup>
+              <optgroup label="Junior Highschool">
+                <option value="JHS - Grade 7">Grade 7</option>
+                <option value="JHS - Grade 8">Grade 8</option>
+                <option value="JHS - Grade 9">Grade 9</option>
+                <option value="JHS - Grade 10">Grade 10</option>
+              </optgroup>
+              <optgroup label="Elementary">
+                <option value="Elementary - Grade 1">Grade 1</option>
+                <option value="Elementary - Grade 2">Grade 2</option>
+                <option value="Elementary - Grade 3">Grade 3</option>
+                <option value="Elementary - Grade 4">Grade 4</option>
+                <option value="Elementary - Grade 5">Grade 5</option>
+                <option value="Elementary - Grade 6">Grade 6</option>
+              </optgroup>
+              <optgroup label="Kindergarten">
+                <option value="Kindergarten">Kindergarten</option>
+              </optgroup>
             </select>
           </div>
           <!-- Status removed: computed automatically on save -->

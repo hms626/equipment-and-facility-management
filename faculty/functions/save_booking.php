@@ -95,12 +95,14 @@ try {
             if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
         }
 
+        $to_date = $from_date; // ensure to_date is populated for single-day bookings
+
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
-            (equipment_id, user_id, from_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iisssissis", $equipment_id, $user_id, $from_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+        $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
 
     } elseif ($type === 'range') {
         $from_date  = $data['from'] ?? '';

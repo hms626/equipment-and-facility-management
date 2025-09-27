@@ -1,12 +1,18 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+date_default_timezone_set('Asia/Manila');
 
 // Redirect if not logged in
 if (!isset($_SESSION['username'])) {
     header("Location: ../login.php");
     exit();
 }
+
+// Auto cleanup outdated bookings
+define('RUN_CLEANUP', true);
+require_once __DIR__ . '/../includes/auto_cleanup_bookings.php';
+$cleanupResult = cleanupOutdatedBookings($conn);
 
 // Fetch all facilities with their approved bookings
 $sql = "

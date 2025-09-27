@@ -98,7 +98,7 @@ $fcStmt->close();
             <td class="p-3"><?php echo !empty($r['returned_at']) ? date('g:i A', strtotime($r['returned_at'])) : '—'; ?></td>
             <td class="p-3"><span class="px-3 py-1 rounded-full bg-gray-200 text-gray-700"><?php echo htmlspecialchars($r['status']); ?></span></td>
             <td class="p-3">
-              <a href="../admin/bookings/view-booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=Equipment" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm">View</a>
+              <a href="view_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=Equipment" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm">View</a>
             </td>
           </tr>
           <?php endforeach; ?>
@@ -135,7 +135,7 @@ $fcStmt->close();
             <td class="p-3"><?php echo (!empty($r['start_time']) && !empty($r['end_time'])) ? date('g:i A', strtotime($r['start_time'])) . ' - ' . date('g:i A', strtotime($r['end_time'])) : '—'; ?></td>
             <td class="p-3"><span class="px-3 py-1 rounded-full bg-gray-200 text-gray-700"><?php echo htmlspecialchars($r['status']); ?></span></td>
             <td class="p-3">
-              <a href="../admin/bookings/view-booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=Facility" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm">View</a>
+              <a href="view_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=Facility" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm">View</a>
             </td>
           </tr>
           <?php endforeach; ?>

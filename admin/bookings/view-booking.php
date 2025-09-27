@@ -17,17 +17,35 @@ $type = $_GET['type'];
 
 if (strtolower($type) === 'equipment') {
     $sql = "
-        SELECT b.id, b.equipment_id, e.name AS equipment_name,
-               b.user_id,
-               CONCAT(
-                   u.fname, ' ',
-                   IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname, 1), '. '), ''),
-                   u.lname
-               ) AS fullname,
-               u.role,
-               b.booking_date, b.return_time, b.start_time, b.end_time,
-               b.from_date, b.to_date, b.quantity, b.purpose, b.note,
-               b.status, b.created_at, b.updated_at
+        SELECT 
+            b.id,
+            b.equipment_id,
+            e.name AS item_name,
+            e.description AS item_description,
+            e.image AS item_image,
+            b.user_id,
+            u.fname,
+            u.mname,
+            u.lname,
+            u.email,
+            u.department,
+            u.grade_level,
+            u.role,
+            b.booking_date,
+            b.return_time,
+            b.start_time,
+            b.end_time,
+            b.from_date,
+            b.to_date,
+            b.quantity,
+            b.purpose,
+            b.note,
+            b.status,
+            b.created_at,
+            b.updated_at,
+            b.approved_at,
+            b.returned_at,
+            b.equipment_status
         FROM equipment_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN equipment e ON b.equipment_id = e.id
@@ -36,16 +54,36 @@ if (strtolower($type) === 'equipment') {
     ";
 } else {
     $sql = "
-        SELECT b.id, b.facility_id, f.name AS facility_name,
-               b.user_id,
-               CONCAT(
-                   u.fname, ' ',
-                   IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname, 1), '. '), ''),
-                   u.lname
-               ) AS fullname,
-               u.role,
-               b.booking_date, b.end_date, b.purpose, b.note,
-               b.status, b.created_at
+        SELECT 
+            b.id,
+            b.facility_id,
+            f.name AS item_name,
+            f.description AS item_description,
+            f.image AS item_image,
+            f.capacity,
+            f.floor,
+            b.user_id,
+            u.fname,
+            u.mname,
+            u.lname,
+            u.email,
+            u.department,
+            u.grade_level,
+            u.role,
+            b.booking_date,
+            b.from_date,
+            b.to_date,
+            b.start_time,
+            b.end_time,
+            b.end_date,
+            b.purpose,
+            b.note,
+            b.status,
+            b.created_at,
+            b.approved_at,
+            b.returned_at,
+            b.faculty_approved,
+            b.rejection_reason
         FROM facility_bookings b
         JOIN users u ON b.user_id = u.id
         JOIN facilities f ON b.facility_id = f.id
@@ -64,6 +102,17 @@ $stmt->close();
 if (!$booking) {
     die("Booking not found.");
 }
+
+$requesterName = trim(($booking['fname'] ?? '') . ' ' . (!empty($booking['mname']) ? $booking['mname'] . ' ' : '') . ($booking['lname'] ?? ''));
+$requesterRole = isset($booking['role']) ? ucfirst($booking['role']) : '';
+$requesterEmail = $booking['email'] ?? '';
+$requesterDepartment = $booking['department'] ?? '';
+$requesterGrade = $booking['grade_level'] ?? '';
+$bookingIdDisplay = '#' . str_pad($booking['id'], 6, '0', STR_PAD_LEFT);
+$itemName = $booking['item_name'] ?? '';
+$itemDescription = $booking['item_description'] ?? '';
+$itemImage = $booking['item_image'] ?? '';
+$isEquipment = strtolower($type) === 'equipment';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -92,133 +141,178 @@ if (!$booking) {
         </a>
     </div>
 
-    <!-- Requester Information Card -->
-    <div class="bg-white rounded-2xl shadow-md p-4 sm:p-6 border border-gray-100">
-        <h2 class="text-lg sm:text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-            <i data-lucide="user" class="w-5 h-5 sm:w-6 sm:h-6 text-green-600"></i> Requester Information
-        </h2>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="bg-white rounded-2xl shadow-md p-5 sm:p-7 border border-gray-100">
+        <div class="grid md:grid-cols-2 gap-8">
             <div>
-                <label class="block text-sm font-medium text-gray-500">Requested By</label>
-                <input type="text" value="<?= htmlspecialchars($booking['fullname']) ?> (<?= ucfirst($booking['role']) ?>)" readonly class="w-full mt-1 p-2 sm:p-3 border rounded-lg bg-gray-50 text-gray-800 font-medium">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                    <i data-lucide="user" class="w-5 h-5 text-green-600"></i> Booking Information
+                </h2>
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-sm text-gray-500">Booking ID</label>
+                        <p class="font-semibold text-gray-900"><?= htmlspecialchars($bookingIdDisplay) ?></p>
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-500">Item Name</label>
+                        <p class="font-semibold text-gray-900"><?= htmlspecialchars($itemName) ?></p>
+                    </div>
+                    <?php if ($isEquipment && !empty($booking['quantity'])): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Quantity</label>
+                        <p class="font-medium text-gray-800"><?= (int)$booking['quantity'] ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!$isEquipment && !empty($booking['capacity'])): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Capacity</label>
+                        <p class="font-medium text-gray-800"><?= (int)$booking['capacity'] ?> people</p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!$isEquipment && isset($booking['floor']) && $booking['floor'] !== ''): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Floor</label>
+                        <p class="font-medium text-gray-800">Floor <?= htmlspecialchars($booking['floor']) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($isEquipment && !empty($booking['equipment_status'])): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Equipment Status</label>
+                        <p class="font-medium text-gray-800"><?= htmlspecialchars($booking['equipment_status']) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['purpose'])): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Purpose</label>
+                        <p class="font-medium text-gray-900"><?= htmlspecialchars($booking['purpose']) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Status</label>
+                        <?php
+                            $statusClass = 'bg-gray-100 text-gray-700';
+                            if ($booking['status'] === 'Approved') $statusClass = 'bg-green-100 text-green-700';
+                            elseif ($booking['status'] === 'Pending') $statusClass = 'bg-yellow-100 text-yellow-700';
+                            elseif ($booking['status'] === 'Rejected') $statusClass = 'bg-red-100 text-red-700';
+                        ?>
+                        <span class="inline-flex px-3 py-1 rounded-full text-sm font-semibold <?= $statusClass ?>">
+                            <?= htmlspecialchars(ucfirst($booking['status'])) ?>
+                        </span>
+                    </div>
+                    <?php if ($booking['status'] === 'Rejected' && !empty($booking['note'])): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Rejection Note</label>
+                        <p class="font-medium text-red-600"><?= htmlspecialchars($booking['note']) ?></p>
+                    </div>
+                    <?php endif; ?>
+                </div>
             </div>
+
             <div>
-                <label class="block text-sm font-medium text-gray-500">Booking ID</label>
-                <input type="text" value="<?= $booking['id'] ?>" readonly class="w-full mt-1 p-2 sm:p-3 border rounded-lg bg-gray-50 text-gray-800 font-medium">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                    <i data-lucide="clock" class="w-5 h-5 text-green-600"></i> Schedule Details
+                </h2>
+                <div class="space-y-3">
+                    <?php if (!empty($booking['created_at'])): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Request Date</label>
+                        <p class="font-medium text-gray-800"><?= date('F j, Y g:i A', strtotime($booking['created_at'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($isEquipment && !empty($booking['from_date']) && $booking['from_date'] !== '0000-00-00'): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Booking Period</label>
+                        <p class="font-medium text-gray-800">
+                            <?= date('F j, Y', strtotime($booking['from_date'])) ?>
+                            <?php if (!empty($booking['to_date']) && $booking['to_date'] !== '0000-00-00' && $booking['to_date'] !== $booking['from_date']): ?>
+                                &ndash; <?= date('F j, Y', strtotime($booking['to_date'])) ?>
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!$isEquipment && !empty($booking['booking_date']) && $booking['booking_date'] !== '0000-00-00'): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Booking Date</label>
+                        <p class="font-medium text-gray-800"><?= date('F j, Y', strtotime($booking['booking_date'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!$isEquipment && !empty($booking['to_date']) && $booking['to_date'] !== '0000-00-00' && $booking['to_date'] !== $booking['from_date']): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">End Date</label>
+                        <p class="font-medium text-gray-800"><?= date('F j, Y', strtotime($booking['to_date'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['start_time']) && $booking['start_time'] !== '00:00:00'): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Time Slot</label>
+                        <p class="font-medium text-gray-800">
+                            <?= date('g:i A', strtotime($booking['start_time'])) ?>
+                            <?php if (!empty($booking['end_time']) && $booking['end_time'] !== '00:00:00'): ?>
+                                &ndash; <?= date('g:i A', strtotime($booking['end_time'])) ?>
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['return_time']) && $booking['return_time'] !== '00:00:00'): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Return Time</label>
+                        <p class="font-medium text-gray-800"><?= date('g:i A', strtotime($booking['return_time'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['approved_at']) && $booking['approved_at'] !== '0000-00-00 00:00:00'): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Approved At</label>
+                        <p class="font-medium text-gray-800"><?= date('F j, Y g:i A', strtotime($booking['approved_at'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['returned_at']) && $booking['returned_at'] !== '0000-00-00 00:00:00'): ?>
+                    <div>
+                        <label class="text-sm text-gray-500">Returned At</label>
+                        <p class="font-medium text-gray-800"><?= date('F j, Y g:i A', strtotime($booking['returned_at'])) ?></p>
+                    </div>
+                    <?php endif; ?>
+                </div>
             </div>
+        </div>
+
+        <div class="mt-8 grid md:grid-cols-2 gap-8">
+            <div>
+                <h3 class="text-lg font-semibold text-gray-800 mb-3">Requester Details</h3>
+                <div class="space-y-2 text-sm sm:text-base">
+                    <div>
+                        <span class="text-gray-500">Requested By:</span>
+                        <p class="font-medium text-gray-900"><?= htmlspecialchars($requesterName !== '' ? $requesterName : 'N/A') ?><?= $requesterRole ? ' (' . htmlspecialchars($requesterRole) . ')' : '' ?></p>
+                    </div>
+                    <div>
+                        <span class="text-gray-500">Email:</span>
+                        <p class="font-medium text-gray-900"><?= $requesterEmail ? htmlspecialchars($requesterEmail) : 'N/A' ?></p>
+                    </div>
+                    <div>
+                        <span class="text-gray-500">Department:</span>
+                        <p class="font-medium text-gray-900"><?= $requesterDepartment ? htmlspecialchars($requesterDepartment) : 'N/A' ?></p>
+                    </div>
+                    <?php if ($requesterGrade): ?>
+                    <div>
+                        <span class="text-gray-500">Grade Level:</span>
+                        <p class="font-medium text-gray-900"><?= htmlspecialchars($requesterGrade) ?></p>
+                    </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <?php if (!empty($itemDescription)): ?>
+            <div>
+                <h3 class="text-lg font-semibold text-gray-800 mb-3">Item Description</h3>
+                <p class="text-gray-700 leading-relaxed text-sm sm:text-base"><?= nl2br(htmlspecialchars($itemDescription)) ?></p>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 
-    <!-- Booking Information Card -->
-    <div class="bg-white shadow-lg rounded-2xl p-4 sm:p-6 border border-gray-100 overflow-x-auto">
-        <h2 class="text-lg sm:text-2xl font-bold text-gray-800 mb-6 flex items-center gap-2">
-            <i data-lucide="calendar" class="w-5 h-5 sm:w-7 sm:h-7 text-green-600"></i> Booking Information
-        </h2>
-
-        <dl class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-sm sm:text-base min-w-[300px]">
-
-            <?php if (strtolower($type) === 'equipment'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Equipment</dt>
-                    <dd class="mt-1 text-gray-800"><?= htmlspecialchars($booking['equipment_name']) ?></dd>
-                </div>
-                <?php if (!empty($booking['quantity'])): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Quantity</dt>
-                    <dd class="mt-1 text-gray-800"><?= $booking['quantity'] ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if (!empty($booking['purpose'])): ?>
-                <div class="md:col-span-2">
-                    <dt class="font-semibold text-gray-600">Purpose</dt>
-                    <dd class="mt-1 text-blue-700 font-medium"><?= htmlspecialchars($booking['purpose']) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if ($booking['booking_date'] !== '0000-00-00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Booking Date</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['booking_date'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if ($booking['from_date'] !== '0000-00-00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">From Date</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['from_date'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if ($booking['to_date'] !== '0000-00-00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">To Date</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['to_date'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if ($booking['start_time'] !== '00:00:00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Start Time</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("g:i A", strtotime($booking['start_time'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if ($booking['end_time'] !== '00:00:00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">End Time</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("g:i A", strtotime($booking['end_time'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if (!empty($booking['return_time']) && $booking['return_time'] !== '00:00:00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Return Time</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("g:i A", strtotime($booking['return_time'])) ?></dd>
-                </div>
-                <?php endif; ?>
-            <?php else: ?>
-                <?php if (isset($booking['facility_name'])): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Facility</dt>
-                    <dd class="mt-1 text-gray-800"><?= htmlspecialchars($booking['facility_name']) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if (isset($booking['booking_date']) && $booking['booking_date'] !== '0000-00-00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">Booking Date</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['booking_date'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if (isset($booking['end_date']) && $booking['end_date'] !== '0000-00-00'): ?>
-                <div>
-                    <dt class="font-semibold text-gray-600">End Date</dt>
-                    <dd class="mt-1 text-gray-800"><?= date("F j, Y", strtotime($booking['end_date'])) ?></dd>
-                </div>
-                <?php endif; ?>
-                <?php if (!empty($booking['purpose'])): ?>
-                <div class="md:col-span-2">
-                    <dt class="font-semibold text-gray-600">Purpose</dt>
-                    <dd class="mt-1 text-blue-700 font-medium"><?= htmlspecialchars($booking['purpose']) ?></dd>
-                </div>
-                <?php endif; ?>
-            <?php endif; ?>
-
-            <div>
-                <dt class="font-semibold text-gray-600">Status</dt>
-                <dd class="mt-1">
-                    <span class="px-4 py-1 rounded-full text-sm font-semibold
-                        <?php if ($booking['status'] === 'Pending') echo 'bg-yellow-100 text-yellow-800';
-                              elseif ($booking['status'] === 'Approved') echo 'bg-green-100 text-green-800';
-                              elseif ($booking['status'] === 'Rejected') echo 'bg-red-100 text-red-800';
-                              else echo 'bg-gray-100 text-gray-700'; ?>">
-                        <?= ucfirst($booking['status']) ?>
-                    </span>
-                </dd>
-            </div>
-
-            <?php if ($booking['status'] === 'Rejected' && !empty($booking['note'])): ?>
-            <div class="md:col-span-2">
-                <dt class="font-semibold text-gray-600">Rejection Note</dt>
-                <dd class="mt-1 text-red-600 font-medium"><?= htmlspecialchars($booking['note']) ?></dd>
-            </div>
-            <?php endif; ?>
-
-        </dl>
+    <?php if (!empty($itemImage)): ?>
+    <div class="bg-white rounded-2xl shadow-md p-5 sm:p-7 border border-gray-100">
+        <h2 class="text-xl font-semibold text-gray-800 mb-4">Item Image</h2>
+        <img src="../uploads/<?= htmlspecialchars($itemImage) ?>" alt="<?= htmlspecialchars($itemName) ?>" class="w-full max-w-xl rounded-xl shadow-md">
     </div>
+    <?php endif; ?>
 </div>
 
 <script>

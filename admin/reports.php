@@ -94,86 +94,242 @@ $facilityRate = $totalBookings ? round($advancedFacilityTotal/$totalBookings*100
 <link rel="icon" type="image/png" href="../assets/logo.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-body { font-family: 'Poppins', sans-serif; }
+body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
 .chart-center-text {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
     font-weight: bold;
-    font-size: 1.25rem;
-    color: #111827;
+    font-size: 1.5rem;
+    color: #1f2937;
 }
-.efms-card { background:#ffffff; border-radius: 0.75rem; padding: 1.5rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1); transition: box-shadow 150ms ease; }
-.efms-card:hover { box-shadow: 0 12px 20px -4px rgba(0,0,0,0.12), 0 6px 8px -6px rgba(0,0,0,0.12); }
-.efms-card h2 { font-weight: 700; font-size: 1.125rem; margin-bottom: 1rem; }
-.efms-subtle { color:#374151; }
-.efms-header { display:flex; align-items:center; justify-content: space-between; margin-bottom: 1.5rem; }
-.efms-title { font-size: 1.5rem; font-weight: 700; color:#064e3b; }
-.efms-primary-btn { display:flex; align-items:center; gap:0.5rem; background:#10B981; color:#fff; font-weight:600; padding:0.5rem 1rem; border-radius:0.5rem; box-shadow: 0 6px 14px rgba(16,185,129,0.25); }
-.efms-primary-btn:hover { background:#059669; }
+.analytics-card { 
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: 1rem;
+    padding: 1.75rem;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    transition: all 0.3s ease;
+}
+.analytics-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+.stat-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 1rem;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+}
+.stat-card::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+}
 </style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 min-h-screen p-6" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
-<div class="efms-header">
-    <h1 class="efms-title">Analytics</h1>
-    <a href="generate_report.php" class="efms-primary-btn">
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 12v8m0 0l-4-4m4 4l4-4M12 4v8"/>
-        </svg>
-        Generate
-    </a>
+<div class="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div>
+        <h1 class="text-3xl font-bold text-gray-800 mb-2">Analytics Dashboard</h1>
+        <p class="text-gray-600">Monitor your facility and equipment booking performance</p>
+    </div>
+    <div class="flex items-center gap-3">
+        <a href="generate_report.php" class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-green-500 via-emerald-500 to-green-600 text-white font-semibold shadow-lg hover:shadow-xl transition-transform hover:-translate-y-0.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16h8m-8-4h8m3 6V8.414A2 2 0 0 0 19.414 7L15 2.586A2 2 0 0 0 13.586 2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2ZM13 3v4a1 1 0 0 0 1 1h4"/>
+            </svg>
+            <span>Generate Report</span>
+        </a>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+    <div class="stat-card">
+        <h3 class="text-lg font-semibold mb-2">Total Bookings</h3>
+        <p class="text-4xl font-bold"><?= $totalBookings ?></p>
+        <p class="text-sm opacity-90 mt-1">All time bookings</p>
+    </div>
+    <div class="stat-card">
+        <h3 class="text-lg font-semibold mb-2">Equipment Rate</h3>
+        <p class="text-4xl font-bold"><?= $equipmentRate ?>%</p>
+        <p class="text-sm opacity-90 mt-1">Of total bookings</p>
+    </div>
+    <div class="stat-card">
+        <h3 class="text-lg font-semibold mb-2">Facility Rate</h3>
+        <p class="text-4xl font-bold"><?= $facilityRate ?>%</p>
+        <p class="text-sm opacity-90 mt-1">Of total bookings</p>
+    </div>
 </div>
 
 
 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
     <!-- Booking Distribution Donut -->
-    <div class="efms-card relative text-center">
-        <h2 class="font-bold text-xl mb-4">Booking Distribution</h2>
-        <canvas id="bookingDistributionDonut"></canvas>
-        <div class="chart-center-text"><?= $equipmentRate ?>%</div>
-        <p class="mt-4 text-left font-semibold">Breakdown:</p>
-        <ul class="mt-2 space-y-1">
-            <li class="flex justify-between"><span>Equipment</span><span class="text-green-700 font-semibold"><?= $basicEquipmentTotal + $advancedEquipmentTotal ?></span></li>
-            <li class="flex justify-between"><span>Facilities</span><span class="text-blue-700 font-semibold"><?= $advancedFacilityTotal ?></span></li>
-        </ul>
+    <div class="analytics-card relative">
+        <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+            <div>
+                <h2 class="font-bold text-xl text-gray-800">Booking Distribution</h2>
+                <p class="text-sm text-gray-500">Share of total bookings across equipment and facilities.</p>
+            </div>
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 text-xs font-semibold text-emerald-600 shadow">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+                Updated <?= date('M d, Y') ?>
+            </span>
+        </div>
+
+        <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+            <div class="relative mx-auto h-56 w-56">
+                <canvas id="bookingDistributionDonut"></canvas>
+                <div class="chart-center-text text-emerald-600 text-2xl"><?= $equipmentRate ?>%</div>
+            </div>
+            <div class="space-y-4">
+                <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6v12a2 2 0 0 0 2 2h3.5l1.5 1.5L12.5 20H18a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z" />
+                                </svg>
+                            </span>
+                            <div>
+                                <p class="text-xs uppercase tracking-wide text-emerald-500">Equipment</p>
+                                <p class="text-lg font-semibold text-gray-800"><?= $basicEquipmentTotal + $advancedEquipmentTotal ?> bookings</p>
+                            </div>
+                        </div>
+                        <span class="text-sm font-semibold text-emerald-600 bg-emerald-500/10 px-3 py-1 rounded-full"><?= $equipmentRate ?>%</span>
+                    </div>
+                    <div class="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100">
+                        <div class="h-full rounded-full bg-emerald-500" style="width: <?= min(100, $equipmentRate) ?>%"></div>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-white p-4 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/10 text-blue-600">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.75 12 4l9 5.75M4.5 10.5v7.75A1.75 1.75 0 0 0 6.25 20H9.5v-4.25a2.25 2.25 0 0 1 4.5 0V20h3.25A1.75 1.75 0 0 0 19.5 18.25V10.5M8.25 20h7.5" />
+                                </svg>
+                            </span>
+                            <div>
+                                <p class="text-xs uppercase tracking-wide text-blue-500">Facilities</p>
+                                <p class="text-lg font-semibold text-gray-800"><?= $advancedFacilityTotal ?> bookings</p>
+                            </div>
+                        </div>
+                        <span class="text-sm font-semibold text-blue-600 bg-blue-500/10 px-3 py-1 rounded-full"><?= $facilityRate ?>%</span>
+                    </div>
+                    <div class="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
+                        <div class="h-full rounded-full bg-blue-500" style="width: <?= min(100, $facilityRate) ?>%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Equipment Donut (Basic + Advanced) -->
-    <div class="efms-card text-center">
-        <h2 class="font-bold text-xl mb-4">Equipment Bookings</h2>
-        <canvas id="equipmentDonut"></canvas>
-        <p class="mt-4 font-semibold">Top Booked Items:</p>
-        <ul class="mt-2 space-y-1 text-left">
-            <?php foreach(array_merge($basicTop,$advancedTop) as $item): ?>
-                <li class="flex justify-between px-2 py-1 bg-green-50 rounded">
-                    <span><?= $item['name'] ?></span>
-                    <span class="font-semibold text-green-700"><?= $item['total_booked'] ?></span>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+    <?php $topEquipment = array_slice(array_merge($basicTop, $advancedTop), 0, 5); ?>
+    <div class="analytics-card">
+        <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+            <div>
+                <h2 class="font-bold text-xl text-gray-800">Equipment Bookings</h2>
+                <p class="text-sm text-gray-500">Demand across most requested equipment categories.</p>
+            </div>
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 text-xs font-semibold text-emerald-600 shadow">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h10m-5 5h11" />
+                </svg>
+                <?= count($topEquipment) ?> tracked items
+            </span>
+        </div>
+
+        <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+            <div class="relative mx-auto h-56 w-56">
+                <canvas id="equipmentDonut"></canvas>
+            </div>
+            <div class="space-y-3">
+                <?php $totalEquipment = max(1, $basicEquipmentTotal + $advancedEquipmentTotal); ?>
+                <?php foreach ($topEquipment as $index => $item): ?>
+                    <?php $percent = round(($item['total_booked'] / $totalEquipment) * 100, 1); ?>
+                    <div class="rounded-2xl border border-emerald-100 bg-white p-3 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 font-semibold">#<?= $index + 1 ?></span>
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($item['name']) ?>"><?= htmlspecialchars($item['name']) ?></p>
+                                    <p class="text-xs text-gray-500"><?= $item['total_booked'] ?> bookings • <?= $percent ?>%</p>
+                                </div>
+                            </div>
+                            <span class="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full">Trending</span>
+                        </div>
+                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100">
+                            <div class="h-full rounded-full bg-emerald-500" style="width: <?= min(100, $percent) ?>%"></div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
     </div>
 
-    <!-- Advanced Facility Donut -->
-    <div class="efms-card text-center">
-        <h2 class="font-bold text-xl mb-4">Facilities</h2>
-        <canvas id="facilityDonut"></canvas>
-        <p class="mt-4 font-semibold">Top Floors:</p>
-        <ul class="mt-2 space-y-1 text-left">
-            <?php foreach ($floorTop as $item): ?>
-                <li class="flex justify-between px-2 py-1 bg-blue-50 rounded">
-                    <span>Floor <?= $item['floor'] ?></span>
-                    <span class="font-semibold text-blue-700"><?= $item['total_booked'] ?></span>
-                </li>
-            <?php endforeach; ?>
-        </ul>
+    <?php $topFloors = array_slice($floorTop, 0, 5); ?>
+    <div class="analytics-card">
+        <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+            <div>
+                <h2 class="font-bold text-xl text-gray-800">Facility Utilization</h2>
+                <p class="text-sm text-gray-500">Floors and spaces with the highest booking activity.</p>
+            </div>
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/80 text-xs font-semibold text-blue-600 shadow">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 3h16v18H4V3Zm5 0v18M4 8h16M4 14h16" />
+                </svg>
+                <?= count($topFloors) ?> active floors
+            </span>
+        </div>
+
+        <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+            <div class="relative mx-auto h-56 w-56">
+                <canvas id="facilityDonut"></canvas>
+            </div>
+            <div class="space-y-3">
+                <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
+                <?php foreach ($topFloors as $index => $item): ?>
+                    <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
+                    <div class="rounded-2xl border border-blue-100 bg-white p-3 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/10 text-blue-600 font-semibold">#<?= $index + 1 ?></span>
+                                <div>
+                                    <p class="text-sm font-semibold text-gray-800">Floor <?= htmlspecialchars($item['floor']) ?></p>
+                                    <p class="text-xs text-gray-500"><?= $item['total_booked'] ?> bookings • <?= $percent ?>%</p>
+                                </div>
+                            </div>
+                            <span class="text-xs font-semibold text-blue-600 bg-blue-500/10 px-2.5 py-1 rounded-full">High usage</span>
+                        </div>
+                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
+                            <div class="h-full rounded-full bg-blue-500" style="width: <?= min(100, $percent) ?>%"></div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
     </div>
 
 </div>
