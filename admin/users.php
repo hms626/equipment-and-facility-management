@@ -128,7 +128,7 @@ foreach ($roles as $role) {
         </select>
         <div id="programGroup" class="hidden mt-3">
           <label for="program" class="block font-semibold text-gray-700">Program</label>
-          <select id="program" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+          <select id="program" name="program" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
             <option value="">Select Program</option>
             <optgroup label="TED Programs">
               <option value="BSIT">BSIT</option>
@@ -229,36 +229,34 @@ foreach ($roles as $role) {
   function syncGradeFromDept(){
     const deptGroupVal = (deptGroupSel && deptGroupSel.value) || '';
     const programVal = (programSel && programSel.value) || '';
-    // write combined department string to hidden field
-    if(deptGroupVal==='TED' && programVal){ deptSel.value = programVal; }
-    else if(deptGroupVal==='SHS' && programVal){ deptSel.value = programVal; }
-    else { deptSel.value = deptGroupVal; }
+
+    // Assign department group value to department field
+    deptSel.value = deptGroupVal;
+
+    // Ensure program value is populated correctly
+    if (programSel) {
+      programSel.value = programVal;
+    }
 
     if(['BSIT','BSBA','BMMA'].includes(programVal)){
       setGradeOptions([
-        ['TED','First Year'],['TED','Second Year'],['TED','Third Year'],['TED','Fourth Year']
+        ['First Year','First Year'],['Second Year','Second Year'],['Third Year','Third Year'],['Fourth Year','Fourth Year']
       ]);
     } else if(['STEM','ABM','HUMSS','ICT','GAS'].includes(programVal)){
       setGradeOptions([
-        ['K-12','Grade 11'],['K-12','Grade 12']
-      ]);
-    } else if(deptGroupVal === 'JHS'){
-      setGradeOptions([
-        ['K-12','Grade 7'],['K-12','Grade 8'],['K-12','Grade 9'],['K-12','Grade 10']
-      ]);
-    } else if(deptGroupVal === 'Elementary'){
-      setGradeOptions([
-        ['K-12','Grade 1'],['K-12','Grade 2'],['K-12','Grade 3'],['K-12','Grade 4'],['K-12','Grade 5'],['K-12','Grade 6']
-      ]);
-    } else if(deptGroupVal === 'Pre-School'){
-      setGradeOptions([
-        ['K-12','Nursery'],['K-12','Kinder'],['K-12','Prep']
+        ['Grade 11','Grade 11'],['Grade 12','Grade 12']
       ]);
     } else {
       setGradeOptions([]);
     }
-    // toggle program visibility
-    if(programGroup){ programGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }
+
+    // Toggle program visibility
+    if(programGroup){
+      programGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS'));
+    }
+
+    // Debugging log to verify program value
+    console.log("Program Value:", programVal);
   }
   roleSel.addEventListener('change', syncDeptVisibility);
   if(deptGroupSel) deptGroupSel.addEventListener('change', syncGradeFromDept);
@@ -373,6 +371,7 @@ foreach ($roles as $role) {
                 <th class="p-3 text-left">Full Name</th>
                 <th class="p-3 text-left">Access ID</th>
                 <th class="p-3 text-left">Department</th>
+                <th class="p-3 text-left">Program</th>
                 <th class="p-3 text-left">Grade Level</th>
                 <th class="p-3 text-left">Role</th>
                 <th class="p-3 text-left">Account Status</th>
@@ -381,7 +380,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT id, fname, mname, lname, username, department, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, department, program, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -392,8 +391,9 @@ foreach ($roles as $role) {
             <tr class="border-b hover:bg-gray-50">
                 <td class="p-3"><?= $fullname ?></td>
                 <td class="p-3"><?= htmlspecialchars($user['username']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($user['department']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($user['grade_level'] ?? '') ?></td>
+                <td class="p-3"><?= htmlspecialchars($user['department'] ?? 'N/A') ?></td>
+                <td class="p-3"><?= htmlspecialchars($user['program'] ?? 'N/A') ?></td>
+                <td class="p-3"><?= htmlspecialchars($user['grade_level'] ?? 'N/A') ?></td>
                 <td class="p-3"><span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">Student</span></td>
                 <td class="p-3"><?= $status_label ?></td>
                 <td class="p-3 flex gap-2">
@@ -431,6 +431,7 @@ foreach ($roles as $role) {
                 <th class="p-3 text-left">Full Name</th>
                 <th class="p-3 text-left">Access ID</th>
                 <th class="p-3 text-left">Department</th>
+                <th class="p-3 text-left">Program</th>
                 <th class="p-3 text-left">Role</th>
                 <th class="p-3 text-left">Account Status</th>
                 <th class="p-3 text-left">Actions</th>
@@ -438,7 +439,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT * FROM users WHERE role='faculty' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, department, program, role, account_status FROM users WHERE role='faculty' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -449,7 +450,8 @@ foreach ($roles as $role) {
             <tr class="border-b hover:bg-gray-50">
                 <td class="p-3"><?= $fullname ?></td>
                 <td class="p-3"><?= htmlspecialchars($user['username']) ?></td>
-                <td class="p-3"><?= htmlspecialchars($user['department']) ?></td>
+                <td class="p-3"><?= htmlspecialchars($user['department'] ?? 'N/A') ?></td>
+                <td class="p-3"><?= htmlspecialchars($user['program'] ?? 'N/A') ?></td>
                 <td class="p-3"><span class="px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-700">Faculty</span></td>
                 <td class="p-3"><?= $status_label ?></td>
                 <td class="p-3 flex gap-2">
@@ -711,9 +713,14 @@ function euSyncDept(){
 function euSyncGradeFromDept(){
   const deptGroupVal = (euDeptGroupSel && euDeptGroupSel.value) || '';
   const programVal = (euProgramSel && euProgramSel.value) || '';
-  if(deptGroupVal==='TED' && programVal){ euDept.value = programVal; }
-  else if(deptGroupVal==='SHS' && programVal){ euDept.value = programVal; }
-  else { euDept.value = deptGroupVal; }
+
+  // Assign department group value to department field
+  euDept.value = deptGroupVal;
+
+  // Ensure program value is populated correctly
+  if (euProgramSel) {
+    euProgramSel.value = programVal;
+  }
 
   if(['BSIT','BSBA','BMMA'].includes(programVal)){
     if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
@@ -729,31 +736,6 @@ function euSyncGradeFromDept(){
     euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
       '<option value="Grade 11">Grade 11</option>'+
       '<option value="Grade 12">Grade 12</option>';
-  } else if(deptGroupVal === 'JHS'){
-    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
-    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
-    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
-      '<option value="Grade 7">Grade 7</option>'+
-      '<option value="Grade 8">Grade 8</option>'+
-      '<option value="Grade 9">Grade 9</option>'+
-      '<option value="Grade 10">Grade 10</option>';
-  } else if(deptGroupVal === 'Elementary'){
-    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
-    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
-    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
-      '<option value="Grade 1">Grade 1</option>'+
-      '<option value="Grade 2">Grade 2</option>'+
-      '<option value="Grade 3">Grade 3</option>'+
-      '<option value="Grade 4">Grade 4</option>'+
-      '<option value="Grade 5">Grade 5</option>'+
-      '<option value="Grade 6">Grade 6</option>';
-  } else if(deptGroupVal === 'Pre-School'){
-    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
-    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
-    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
-      '<option value="Nursery">Nursery</option>'+
-      '<option value="Kinder">Kinder</option>'+
-      '<option value="Prep">Prep</option>';
   } else {
     if(euProgramGroup){ euProgramGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }
     if(euGradeGroup){ euGradeGroup.classList.add('hidden'); }
@@ -768,6 +750,7 @@ document.querySelectorAll('.edit-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const userRole = btn.dataset.role || 'student';
     const userDept = btn.dataset.department || '';
+    const userProgram = btn.dataset.program || ''; // Added program dataset
     const userGrade = btn.dataset.gradeLevel || '';
 
     document.getElementById('eu-id').value = btn.dataset.id || '';
@@ -778,22 +761,15 @@ document.querySelectorAll('.edit-btn').forEach(btn => {
     document.getElementById('eu-role').value = userRole;
     document.getElementById('eu-status').value = btn.dataset.status || 'active';
 
-    // Set department/program based on user's department
+    // Set department/program based on user's department and program
     let deptGroupVal = '';
-    let programVal = '';
-    
-    if (['BSIT', 'BSBA', 'BMMA'].includes(userDept)) {
-      deptGroupVal = 'TED';
-      programVal = userDept;
-    } else if (['STEM', 'ABM', 'HUMSS', 'ICT', 'GAS'].includes(userDept)) {
-      deptGroupVal = 'SHS';
-      programVal = userDept;
-    } else {
+
+    if (['TED', 'SHS', 'JHS', 'Elementary', 'Pre-School'].includes(userDept)) {
       deptGroupVal = userDept;
     }
 
     if (euDeptGroupSel) euDeptGroupSel.value = deptGroupVal;
-    if (euProgramSel) euProgramSel.value = programVal;
+    if (euProgramSel) euProgramSel.value = userProgram; // Set program value directly
     document.getElementById('eu-department').value = userDept;
     if (euGrade) euGrade.value = userGrade;
 

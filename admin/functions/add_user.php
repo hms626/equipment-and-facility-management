@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $mname      = trim($_POST['mname']); // optional
     $lname      = trim($_POST['lname']);
     $department = trim($_POST['department'] ?? '');
+    $program    = trim($_POST['program'] ?? '');
     $gradeLevel = trim($_POST['grade_level'] ?? '');
 
     $valid_roles = ['student', 'faculty', 'admin'];
@@ -21,15 +22,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $hashed_password = password_hash($password, PASSWORD_DEFAULT);
 
-    // Insert new user (include department and grade_level if column exists)
-    $hasGrade = $conn->query("SHOW COLUMNS FROM users LIKE 'grade_level'");
-    if ($hasGrade && $hasGrade->num_rows > 0) {
-        $stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, department, grade_level, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssssss", $username, $hashed_password, $fname, $mname, $lname, $department, $gradeLevel, $role);
-    } else {
-        $stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, department, role) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssssss", $username, $hashed_password, $fname, $mname, $lname, $department, $role);
-    }
+    // Insert new user (ensure fields are inserted into their correct columns)
+    $stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, department, program, grade_level, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("sssssssss", $username, $hashed_password, $fname, $mname, $lname, $department, $program, $gradeLevel, $role);
+
+    // Debugging log
+    error_log("Add User POST Data: " . print_r($_POST, true));
+
+    // Debugging log for field mapping
+    error_log("Add User - Department: $department, Program: $program, Grade Level: $gradeLevel");
 
     if ($stmt->execute()) {
         $_SESSION['user_success'] = "User added successfully!";
