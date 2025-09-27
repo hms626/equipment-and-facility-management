@@ -13,14 +13,17 @@ if (!$user_id) die("User not found.");
 $alert = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $current_password = $_POST['current_password'] ?? '';
-    $new_password = $_POST['new_password'] ?? '';
-    $confirm_password = $_POST['confirm_password'] ?? '';
+    $action = $_POST['action'] ?? '';
 
-    // Students cannot modify email/department/program/grade_level
-    if (!empty($current_password) && !empty($new_password) && !empty($confirm_password)) {
+    if ($action === 'password') {
+        $current_password = $_POST['current_password'] ?? '';
+        $new_password = $_POST['new_password'] ?? '';
+        $confirm_password = $_POST['confirm_password'] ?? '';
+
         if ($new_password !== $confirm_password) {
             $alert = ['type' => 'error', 'message' => 'New password and confirm password do not match.'];
+        } elseif (strlen($new_password) < 8 || !preg_match('/[A-Za-z]/', $new_password) || !preg_match('/\d/', $new_password)) {
+            $alert = ['type' => 'error', 'message' => 'Password must be at least 8 characters and include letters and numbers.'];
         } else {
             $stmt = $conn->prepare("SELECT password FROM users WHERE id=? LIMIT 1");
             $stmt->bind_param("i", $user_id);
@@ -29,16 +32,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->fetch();
             $stmt->close();
 
-            if (!password_verify($current_password, $hashed_password)) {
+            if (!$hashed_password || !password_verify($current_password, $hashed_password)) {
                 $alert = ['type' => 'error', 'message' => 'Current password is incorrect.'];
             } else {
                 $new_hashed = password_hash($new_password, PASSWORD_DEFAULT);
                 $stmt = $conn->prepare("UPDATE users SET password=? WHERE id=?");
                 $stmt->bind_param("si", $new_hashed, $user_id);
-                $alert = $stmt->execute()
-                    ? ['type' => 'success', 'message' => 'Password updated successfully!']
-                    : ['type' => 'error', 'message' => 'Failed to update password.'];
+                $ok = $stmt->execute();
                 $stmt->close();
+                $alert = $ok ? ['type' => 'success', 'message' => 'Password updated successfully!']
+                             : ['type' => 'error', 'message' => 'Failed to update password.'];
+            }
+        }
+    } elseif ($action === 'email') {
+        $new_email = trim($_POST['new_email'] ?? '');
+        $confirm_email = trim($_POST['confirm_email'] ?? '');
+
+        if ($new_email === '' || $confirm_email === '') {
+            $alert = ['type' => 'error', 'message' => 'Please enter and confirm your new email.'];
+        } elseif (!filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
+            $alert = ['type' => 'error', 'message' => 'Please enter a valid email address.'];
+        } elseif (strcasecmp($new_email, $confirm_email) !== 0) {
+            $alert = ['type' => 'error', 'message' => 'New email and confirm email do not match.'];
+        } else {
+            // Check if email already in use by another user
+            $stmt = $conn->prepare("SELECT id FROM users WHERE email=? AND id<>? LIMIT 1");
+            $stmt->bind_param("si", $new_email, $user_id);
+            $stmt->execute();
+            $stmt->store_result();
+            if ($stmt->num_rows > 0) {
+                $stmt->close();
+                $alert = ['type' => 'error', 'message' => 'Email is already in use.'];
+            } else {
+                $stmt->close();
+                $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
+                $stmt->bind_param("si", $new_email, $user_id);
+                $ok = $stmt->execute();
+                $stmt->close();
+                $alert = $ok ? ['type' => 'success', 'message' => 'Email updated successfully!']
+                             : ['type' => 'error', 'message' => 'Failed to update email.'];
             }
         }
     }
@@ -125,26 +157,50 @@ $fullName = $user['fname'] . ' ' . ($user['mname'] ? $user['mname'].' ' : '') . 
     </div>
 
     <!-- Password Update Card -->
-    <div class="bg-white shadow-lg rounded-2xl p-6 border border-gray-200 hover:shadow-2xl transition duration-300">
+    <form method="POST" class="bg-white shadow-lg rounded-2xl p-6 border border-gray-200 hover:shadow-2xl transition duration-300">
+      <input type="hidden" name="action" value="password">
       <h2 class="text-lg md:text-xl font-semibold text-gray-700 mb-4 flex items-center gap-2">
         <i data-lucide="lock" class="w-5 h-5 text-green-600"></i> Change Password
       </h2>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
         <div>
           <label class="block text-gray-500 font-semibold mb-1">Current Password</label>
-          <input type="password" name="current_password" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+          <input type="password" name="current_password" required class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
         </div>
         <div>
           <label class="block text-gray-500 font-semibold mb-1">New Password</label>
-          <input type="password" name="new_password" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+          <input type="password" name="new_password" minlength="8" required class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="At least 8 chars, letters & numbers">
         </div>
         <div class="sm:col-span-2">
           <label class="block text-gray-500 font-semibold mb-1">Confirm New Password</label>
-          <input type="password" name="confirm_password" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+          <input type="password" name="confirm_password" required class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
         </div>
       </div>
-      <button type="submit" class="mt-4 px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition w-full sm:w-auto font-medium">Update Account</button>
-    </div>
+      <button type="submit" class="mt-4 px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition w-full sm:w-auto font-medium">Update Password</button>
+    </form>
+
+    <!-- Email Update Card -->
+    <form method="POST" class="bg-white shadow-lg rounded-2xl p-6 border border-gray-200 hover:shadow-2xl transition duration-300">
+      <input type="hidden" name="action" value="email">
+      <h2 class="text-lg md:text-xl font-semibold text-gray-700 mb-4 flex items-center gap-2">
+        <i data-lucide="mail" class="w-5 h-5 text-green-600"></i> Change Email
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+        <div class="sm:col-span-2">
+          <label class="block text-gray-500 font-semibold mb-1">Current Email</label>
+          <input type="email" value="<?= htmlspecialchars($user['email'] ?? '') ?>" readonly class="w-full p-3 border rounded-lg bg-gray-100">
+        </div>
+        <div>
+          <label class="block text-gray-500 font-semibold mb-1">New Email</label>
+          <input type="email" name="new_email" required class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+        </div>
+        <div>
+          <label class="block text-gray-500 font-semibold mb-1">Confirm New Email</label>
+          <input type="email" name="confirm_email" required class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+        </div>
+      </div>
+      <button type="submit" class="mt-4 px-6 py-3 bg-green-500 text-white rounded-lg hover:bg-green-600 transition w-full sm:w-auto font-medium">Update Email</button>
+    </form>
 
   </div>
 </main>
