@@ -37,7 +37,7 @@ $stmt->close();
 $today = date('Y-m-d');
 $events = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, grade_level
+    SELECT id, name, description, date, date_from, date_to, start_time, grade_level, image
     FROM event
     WHERE LOWER(event_type)='academic'
       AND (
@@ -166,80 +166,91 @@ $stmt->close();
     </select>
   </div>
 
-  <!-- Upcoming Academic Events -->
-  <div class="fade-in" id="academicSection">
-    <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
-    <?php if (!empty($events)): ?>
-      <div class="space-y-4">
-        <?php foreach($events as $event): ?>
-          <div class="flex flex-col md:flex-row bg-white rounded-xl shadow-md overflow-hidden hover:shadow-xl transition duration-300">
-            
-            <!-- Date section -->
-            <div class="bg-green-700 text-white px-4 py-4 flex flex-row md:flex-col items-center justify-center md:w-24 w-full">
-              <span class="text-xl font-bold md:text-xl mr-2 md:mr-0"><?= date('d', strtotime($event['date_from'])) ?></span>
-              <span class="text-sm uppercase"><?= date('M', strtotime($event['date_from'])) ?></span>
-            </div>
-            
-            <!-- Event details -->
-            <div class="flex-1 p-4">
-              <div class="flex items-center justify-between mb-1 flex-col sm:flex-row">
-            <a href="../event_details.php?id=<?= urlencode($event['id']) ?>" class="text-lg font-semibold text-green-700 hover:underline">
+
+<!-- Upcoming Academic Events -->
+<div class="fade-in mt-10" id="academicSection">
+  <h2 class="text-2xl font-semibold text-gray-800 mb-6">Upcoming Academic Events</h2>
+  <?php if (!empty($events)): ?>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <?php foreach($events as $event): ?>
+    <div class="bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
+      <div class="h-36 bg-gray-100">
+        <?php 
+          require_once __DIR__ . '/../includes/path_helpers.php';
+          $imgSrc = !empty($event['image']) ? event_image_src_from_db($event['image']) : null;
+          $imgFs  = $imgSrc ? event_image_filesystem_path($imgSrc) : null;
+        ?>
+        <?php if ($imgSrc && $imgFs && file_exists($imgFs)): ?>
+          <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
+        <?php endif; ?>
+      </div>
+      <div class="p-4">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-md font-semibold text-gray-800 truncate">
+            <a href="../event_details.php?id=<?= urlencode($event['id']) ?>" class="hover:underline text-green-700">
               <?= htmlspecialchars($event['name']) ?>
             </a>
-                <span class="text-gray-500 text-sm mt-1 sm:mt-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
-              </div>
-              <p class="text-gray-600 text-sm mb-2"><?= htmlspecialchars($event['description']) ?></p>
-                <span class="text-gray-500 text-xs">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></span>
-              <div class="mt-3">
-                <button onclick="openEventModal(<?= (int)$event['id'] ?>)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">Learn more</button>
-              </div>
-            </div>
-          </div>
-        <?php endforeach; ?>
-      </div>
-    <?php else: ?>
-      <p class="text-gray-500">No upcoming academic events.</p>
-    <?php endif; ?>
-  </div>
-
-  <!-- Campus Events (Non-academic) -->
-  <div class="fade-in mt-10" id="nonAcademicSection">
-    <h2 class="text-2xl font-semibold text-gray-800 mb-6">Campus Events</h2>
-    <?php if (!empty($nonAcademic)): ?>
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <?php foreach($nonAcademic as $ev): ?>
-      <div class="bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
-        <div class="h-36 bg-gray-100">
-          <?php 
-            require_once __DIR__ . '/../includes/path_helpers.php';
-            $imgSrc = !empty($ev['image']) ? event_image_src_from_db($ev['image']) : null;
-            $imgFs  = $imgSrc ? event_image_filesystem_path($imgSrc) : null;
-          ?>
-          <?php if ($imgSrc && $imgFs && file_exists($imgFs)): ?>
-            <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
+          </h3>
+          <?php if(!empty($event['start_time'])): ?>
+            <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
           <?php endif; ?>
         </div>
-        <div class="p-4">
-          <div class="flex items-center justify-between mb-1">
-            <h3 class="text-md font-semibold text-gray-800 truncate"><?= htmlspecialchars($ev['name']) ?></h3>
-            <?php if(!empty($ev['start_time'])): ?>
-              <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($ev['start_time'])) ?></span>
-            <?php endif; ?>
-          </div>
-          <?php if (!empty($ev['description'])): ?>
-          <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($ev['description']) ?></p>
-          <?php endif; ?>
-          <div class="mt-3 flex justify-end">
-            <button onclick="openEventModal(<?= (int)$ev['id'] ?>)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">Learn more</button>
-          </div>
+        <?php if (!empty($event['description'])): ?>
+          <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($event['description']) ?></p>
+        <?php endif; ?>
+        <p class="text-gray-500 text-xs mt-1">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></p>
+        <div class="mt-3 flex justify-end">
+          <button onclick="openEventModal(<?= (int)$event['id'] ?>)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">
+            Learn more
+          </button>
         </div>
       </div>
-      <?php endforeach; ?>
     </div>
-    <?php else: ?>
-      <p class="text-gray-500">No campus events at this time.</p>
-    <?php endif; ?>
+    <?php endforeach; ?>
   </div>
+  <?php else: ?>
+    <p class="text-gray-500">No upcoming academic events.</p>
+  <?php endif; ?>
+</div>
+
+<!-- Campus Events (Non-academic) -->
+<div class="fade-in mt-10" id="nonAcademicSection">
+  <h2 class="text-2xl font-semibold text-gray-800 mb-6">Campus Events</h2>
+  <?php if (!empty($nonAcademic)): ?>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <?php foreach($nonAcademic as $ev): ?>
+    <div class="bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
+      <div class="h-36 bg-gray-100">
+        <?php 
+          require_once __DIR__ . '/../includes/path_helpers.php';
+          $imgSrc = !empty($ev['image']) ? event_image_src_from_db($ev['image']) : null;
+          $imgFs  = $imgSrc ? event_image_filesystem_path($imgSrc) : null;
+        ?>
+        <?php if ($imgSrc && $imgFs && file_exists($imgFs)): ?>
+          <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
+        <?php endif; ?>
+      </div>
+      <div class="p-4">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-md font-semibold text-gray-800 truncate"><?= htmlspecialchars($ev['name']) ?></h3>
+          <?php if(!empty($ev['start_time'])): ?>
+            <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($ev['start_time'])) ?></span>
+          <?php endif; ?>
+        </div>
+        <?php if (!empty($ev['description'])): ?>
+        <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($ev['description']) ?></p>
+        <?php endif; ?>
+        <div class="mt-3 flex justify-end">
+          <button onclick="openEventModal(<?= (int)$ev['id'] ?>)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">Learn more</button>
+        </div>
+      </div>
+    </div>
+    <?php endforeach; ?>
+  </div>
+  <?php else: ?>
+    <p class="text-gray-500">No campus events at this time.</p>
+  <?php endif; ?>
+</div>
 
 </main>
 

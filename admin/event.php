@@ -56,6 +56,53 @@ while ($row = $result->fetch_assoc()) {
         'type' => $row['equipment_type'],
     ];
 }
+
+// Fetch distinct values for Role, Grade Level, Program, and Department from Users table
+$roles = $gradeLevels = $programs = $departments = [];
+
+// Debugging: Add error handling for SQL queries
+function checkStmt($stmt, $query) {
+    global $conn;
+    if (!$stmt) {
+        die("SQL Error: " . $query . " - " . $conn->error);
+    }
+}
+
+$stmt = $conn->prepare("SELECT DISTINCT role FROM users");
+checkStmt($stmt, "SELECT DISTINCT role FROM users");
+$stmt->execute();
+$result = $stmt->get_result();
+while ($row = $result->fetch_assoc()) {
+    $roles[] = $row['role'];
+}
+$stmt->close();
+
+$stmt = $conn->prepare("SELECT DISTINCT grade_level FROM users");
+checkStmt($stmt, "SELECT DISTINCT grade_level FROM users");
+$stmt->execute();
+$result = $stmt->get_result();
+while ($row = $result->fetch_assoc()) {
+    $gradeLevels[] = $row['grade_level'];
+}
+$stmt->close();
+
+$stmt = $conn->prepare("SELECT DISTINCT program FROM users");
+checkStmt($stmt, "SELECT DISTINCT program FROM users");
+$stmt->execute();
+$result = $stmt->get_result();
+while ($row = $result->fetch_assoc()) {
+    $programs[] = $row['program'];
+}
+$stmt->close();
+
+$stmt = $conn->prepare("SELECT DISTINCT department FROM users");
+checkStmt($stmt, "SELECT DISTINCT department FROM users");
+$stmt->execute();
+$result = $stmt->get_result();
+while ($row = $result->fetch_assoc()) {
+    $departments[] = $row['department'];
+}
+$stmt->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -414,6 +461,49 @@ while ($row = $result->fetch_assoc()) {
                   <input type="file" name="banner_image" id="banner_image" class="border rounded-lg px-3 py-2 w-full" accept="image/*">
                   <img id="bannerImagePreview" src="" alt="Banner Preview" class="h-16 w-24 object-cover rounded border hidden" />
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- New fields for Role, Grade Level, Program, and Department -->
+          <div class="md:col-span-2">
+            <h3 class="text-sm font-bold text-gray-700 mb-2">Access Control</h3>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div>
+                <label class="block text-sm font-semibold">Role</label>
+                <select name="role" id="role" class="w-full border rounded-lg px-3 py-2">
+                  <option value="all">All</option>
+                  <?php foreach ($roles as $role): ?>
+                      <option value="<?= htmlspecialchars($role) ?>"><?= htmlspecialchars($role) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold">Grade Level</label>
+                <select name="grade_level" id="grade_level" class="w-full border rounded-lg px-3 py-2">
+                  <option value="all">All</option>
+                  <?php foreach ($gradeLevels as $gradeLevel): ?>
+                      <option value="<?= htmlspecialchars($gradeLevel) ?>"><?= htmlspecialchars($gradeLevel) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold">Program</label>
+                <select name="program" id="program" class="w-full border rounded-lg px-3 py-2">
+                  <option value="all">All</option>
+                  <?php foreach ($programs as $program): ?>
+                      <option value="<?= htmlspecialchars($program) ?>"><?= htmlspecialchars($program) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-semibold">Department</label>
+                <select name="department" id="department" class="w-full border rounded-lg px-3 py-2">
+                  <option value="all">All</option>
+                  <?php foreach ($departments as $department): ?>
+                      <option value="<?= htmlspecialchars($department) ?>"><?= htmlspecialchars($department) ?></option>
+                  <?php endforeach; ?>
+                </select>
               </div>
             </div>
           </div>
