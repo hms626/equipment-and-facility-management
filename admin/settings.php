@@ -14,51 +14,62 @@ $alert = null;
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $current_password = $_POST['current_password'] ?? '';
-    $new_password = $_POST['new_password'] ?? '';
-    $confirm_password = $_POST['confirm_password'] ?? '';
-    $new_email = trim($_POST['email'] ?? '');
+    $action = $_POST['action'] ?? '';
 
-    // Update email if provided
-    if (!empty($new_email)) {
-        if (!filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
-            $alert = ['type' => 'error', 'message' => 'Invalid email format.'];
+    if ($action === 'email') {
+        $new_email = trim($_POST['new_email'] ?? '');
+        $confirm_email = trim($_POST['confirm_email'] ?? '');
+
+        if ($new_email === '' || $confirm_email === '') {
+            $alert = ['type' => 'error', 'message' => 'Please enter and confirm your new email.'];
+        } elseif (!filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
+            $alert = ['type' => 'error', 'message' => 'Please enter a valid email address.'];
+        } elseif (strcasecmp($new_email, $confirm_email) !== 0) {
+            $alert = ['type' => 'error', 'message' => 'New email and confirm email do not match.'];
         } else {
-            $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
+            $stmt = $conn->prepare("SELECT id FROM users WHERE email=? AND id<>? LIMIT 1");
             $stmt->bind_param("si", $new_email, $user_id);
-            $alert = $stmt->execute()
-                ? ['type' => 'success', 'message' => 'Email updated successfully!']
-                : ['type' => 'error', 'message' => 'Failed to update email.'];
-            $stmt->close();
+            $stmt->execute();
+            $stmt->store_result();
+            if ($stmt->num_rows > 0) {
+                $stmt->close();
+                $alert = ['type' => 'error', 'message' => 'Email is already in use.'];
+            } else {
+                $stmt->close();
+                $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
+                $stmt->bind_param("si", $new_email, $user_id);
+                $ok = $stmt->execute();
+                $stmt->close();
+                $alert = $ok ? ['type' => 'success', 'message' => 'Email updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update email.'];
+            }
         }
-    }
+    } elseif ($action === 'password') {
+        $current_password = $_POST['current_password'] ?? '';
+        $new_password = $_POST['new_password'] ?? '';
+        $confirm_password = $_POST['confirm_password'] ?? '';
 
-    // Update password if provided
-    if (!empty($current_password) && !empty($new_password) && !empty($confirm_password)) {
         if ($new_password !== $confirm_password) {
             $alert = ['type' => 'error', 'message' => 'New password and confirm password do not match.'];
+        } elseif (strlen($new_password) < 8 || !preg_match('/[A-Za-z]/', $new_password) || !preg_match('/\d/', $new_password)) {
+            $alert = ['type' => 'error', 'message' => 'Password must be at least 8 characters and include letters and numbers.'];
         } else {
             $stmt = $conn->prepare("SELECT password FROM users WHERE id=? LIMIT 1");
             $stmt->bind_param("i", $user_id);
             $stmt->execute();
-            $result = $stmt->get_result();
-            
-            if ($result->num_rows > 0) {
-                $user = $result->fetch_assoc();
-                if (password_verify($current_password, $user['password'])) {
-                    $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-                    $stmt = $conn->prepare("UPDATE users SET password=? WHERE id=?");
-                    $stmt->bind_param("si", $hashed_password, $user_id);
-                    $alert = $stmt->execute()
-                        ? ['type' => 'success', 'message' => 'Password updated successfully!']
-                        : ['type' => 'error', 'message' => 'Failed to update password.'];
-                } else {
-                    $alert = ['type' => 'error', 'message' => 'Current password is incorrect.'];
-                }
-            } else {
-                $alert = ['type' => 'error', 'message' => 'User not found.'];
-            }
+            $stmt->bind_result($hashed_password);
+            $stmt->fetch();
             $stmt->close();
+
+            if (!$hashed_password || !password_verify($current_password, $hashed_password)) {
+                $alert = ['type' => 'error', 'message' => 'Current password is incorrect.'];
+            } else {
+                $hashed_new = password_hash($new_password, PASSWORD_DEFAULT);
+                $stmt = $conn->prepare("UPDATE users SET password=? WHERE id=?");
+                $stmt->bind_param("si", $hashed_new, $user_id);
+                $ok = $stmt->execute();
+                $stmt->close();
+                $alert = $ok ? ['type' => 'success', 'message' => 'Password updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update password.'];
+            }
         }
     }
 }
@@ -118,12 +129,21 @@ $stmt->close();
                             </div>
                             
                             <div>
-                                <label class="block text-gray-500 font-semibold mb-1">Email</label>
-                                <input type="email" name="email" value="<?= htmlspecialchars($user['email'] ?? '') ?>" 
+                                <label class="block text-gray-500 font-semibold mb-1">Current Email</label>
+                                <input type="email" value="<?= htmlspecialchars($user['email'] ?? '') ?>" readonly 
                                        class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" 
-                                       placeholder="Enter your email">
+                                       >
+                            </div>
+                            <div>
+                                <label class="block text-gray-500 font-semibold mb-1">New Email</label>
+                                <input type="email" name="new_email" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Enter new email" required>
+                            </div>
+                            <div>
+                                <label class="block text-gray-500 font-semibold mb-1">Confirm New Email</label>
+                                <input type="email" name="confirm_email" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Confirm new email" required>
                             </div>
                             
+                            <input type="hidden" name="action" value="email">
                             <button type="submit" class="w-full bg-green-500 text-white py-3 px-4 rounded-lg hover:bg-green-600 transition duration-200 font-semibold">
                                 Update Email
                             </button>
@@ -161,6 +181,7 @@ $stmt->close();
                                        placeholder="Confirm new password">
                             </div>
                             
+                            <input type="hidden" name="action" value="password">
                             <button type="submit" class="w-full bg-blue-500 text-white py-3 px-4 rounded-lg hover:bg-blue-600 transition duration-200 font-semibold">
                                 Update Password
                             </button>
