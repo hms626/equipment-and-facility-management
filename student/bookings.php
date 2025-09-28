@@ -58,52 +58,167 @@ $fcStmt->close();
     </div>
   <?php endif; ?>
 
-  <!-- Top Bar -->
-  <div class="flex justify-between items-center mb-6">
-    <h1 class="text-2xl font-bold text-green-700">Your Bookings</h1>
+  <!-- Header Bar -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-green-700">My Bookings</h1>
+        <p class="text-gray-600 text-sm mt-1">View and manage your equipment and facility reservations</p>
+      </div>
+      <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+        </svg>
+        Refresh
+      </button>
+    </div>
   </div>
 
-  <div class="bg-white rounded-xl shadow p-5 overflow-x-auto">
-    <div class="mb-4">
-      <button onclick="switchTab('equipment')" id="tab-equipment" class="px-3 py-1 rounded bg-green-700 text-white mr-2">Equipment Bookings</button>
-      <button onclick="switchTab('facility')" id="tab-facility" class="px-3 py-1 rounded bg-gray-200 text-gray-700">Facility Bookings</button>
-    </div>
+  <!-- Tabs -->
+  <div class="flex space-x-3 mb-6">
+    <button onclick="switchTab('all')" id="tab-all" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-green-700 text-white">All Bookings</button>
+    <button onclick="switchTab('equipment')" id="tab-equipment" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Equipment</button>
+    <button onclick="switchTab('facility')" id="tab-facility" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Facilities</button>
+  </div>
+
+  <div class="bg-white rounded-2xl shadow-lg overflow-x-auto">
     
 
-    <!-- Equipment Table -->
-    <div id="table-equipment">
-      <table class="w-full table-auto border-collapse">
-        <thead>
-          <tr class="bg-green-100 text-left">
-            <th class="p-3">#</th>
-            <th class="p-3">Item</th>
-            <th class="p-3">Request Date</th>
-            <th class="p-3">Scheduled Date</th>
-            <th class="p-3">Approval Time</th>
-            <th class="p-3">Date Returned</th>
-            <th class="p-3">Time Returned</th>
-            <th class="p-3">Status</th>
-            <th class="p-3">Actions</th>
+    <!-- All Bookings Table -->
+    <div id="table-all">
+      <table class="w-full border-collapse text-sm">
+        <thead class="bg-green-700 text-white sticky top-0">
+          <tr>
+            <th class="p-3 text-left">#</th>
+            <th class="p-3 text-left">Booking ID</th>
+            <th class="p-3 text-left">Type</th>
+            <th class="p-3 text-left">Item/Facility Name</th>
+            <th class="p-3 text-left">Date & Time of Use</th>
+            <th class="p-3 text-left">Status</th>
+            <th class="p-3 text-left">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          <?php $i=1; foreach($equipmentBookings as $r): ?>
-          <tr class="border-b hover:bg-gray-50">
-            <td class="p-3"><?php echo $i++; ?></td>
-            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
-            <td class="p-3"><?php echo date('F j, Y', strtotime($r['request_date'])); ?></td>
-            <td class="p-3"><?php echo date('F j, Y', strtotime($r['scheduled_date'])); ?></td>
-            <td class="p-3"><?php echo !empty($r['approved_at']) ? date('M j, Y g:i A', strtotime($r['approved_at'])) : '—'; ?></td>
-            <td class="p-3"><?php echo !empty($r['returned_at']) ? date('F j, Y', strtotime($r['returned_at'])) : '—'; ?></td>
-            <td class="p-3"><?php echo !empty($r['returned_at']) ? date('g:i A', strtotime($r['returned_at'])) : '—'; ?></td>
-            <td class="p-3"><span class="px-3 py-1 rounded-full bg-gray-200 text-gray-700"><?php echo htmlspecialchars($r['status']); ?></span></td>
+        <tbody class="divide-y divide-gray-200">
+          <?php 
+          $allBookings = array_merge($equipmentBookings, $facilityBookings);
+          usort($allBookings, function($a, $b) {
+              return strtotime($b['request_date']) - strtotime($a['request_date']);
+          });
+          $i = 1; 
+          foreach($allBookings as $r): 
+            $booking_type = in_array($r, $equipmentBookings) ? 'Equipment' : 'Facility';
+            $date_time = date('F j, Y', strtotime($r['scheduled_date']));
+            if ($booking_type === 'Facility' && !empty($r['start_time']) && !empty($r['end_time'])) {
+              $date_time .= ' (' . date('g:i A', strtotime($r['start_time'])) . ' - ' . date('g:i A', strtotime($r['end_time'])) . ')';
+            }
+            
+            // Status badge styling
+            $status_lower = strtolower($r['status']);
+            $status_class = 'bg-gray-100 text-gray-700';
+            if ($status_lower === 'approved') {
+                $status_class = 'bg-green-100 text-green-700';
+            } elseif ($status_lower === 'pending') {
+                $status_class = 'bg-yellow-100 text-yellow-800';
+            } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
+                $status_class = 'bg-red-100 text-red-700';
+            }
+          ?>
+          <tr class="hover:bg-gray-50">
+            <td class="p-3 font-medium"><?php echo $i++; ?></td>
+            <td class="p-3">#<?php echo str_pad($r['booking_id'], 6, '0', STR_PAD_LEFT); ?></td>
             <td class="p-3">
-              <a href="view_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=Equipment" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm">View</a>
+              <span class="px-2 py-1 text-xs font-semibold rounded-full <?= $booking_type === 'Equipment' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700' ?>">
+                <?= $booking_type ?>
+              </span>
+            </td>
+            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3"><?php echo $date_time; ?></td>
+            <td class="p-3">
+              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                <?php echo htmlspecialchars($r['status']); ?>
+              </span>
+            </td>
+            <td class="p-3">
+              <div class="flex gap-2">
+                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                        class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
+                  View
+                </button>
+                <?php if ($r['status'] === 'Pending'): ?>
+                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=<?= strtolower($booking_type) ?>" 
+                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                    Cancel
+                  </a>
+                <?php endif; ?>
+              </div>
+            </td>
+          </tr>
+          <?php endforeach; ?>
+          <?php if(empty($allBookings)): ?>
+          <tr><td colspan="7" class="text-center p-8 text-gray-500">No bookings found.</td></tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Equipment Table -->
+    <div id="table-equipment" style="display:none;">
+      <table class="w-full border-collapse text-sm">
+        <thead class="bg-green-700 text-white sticky top-0">
+          <tr>
+            <th class="p-3 text-left">#</th>
+            <th class="p-3 text-left">Booking ID</th>
+            <th class="p-3 text-left">Equipment Name</th>
+            <th class="p-3 text-left">Date & Time of Use</th>
+            <th class="p-3 text-left">Status</th>
+            <th class="p-3 text-left">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200">
+          <?php $i=1; foreach($equipmentBookings as $r): 
+            $date_time = date('F j, Y', strtotime($r['scheduled_date']));
+            
+            // Status badge styling
+            $status_lower = strtolower($r['status']);
+            $status_class = 'bg-gray-100 text-gray-700';
+            if ($status_lower === 'approved') {
+                $status_class = 'bg-green-100 text-green-700';
+            } elseif ($status_lower === 'pending') {
+                $status_class = 'bg-yellow-100 text-yellow-800';
+            } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
+                $status_class = 'bg-red-100 text-red-700';
+            }
+          ?>
+          <tr class="hover:bg-gray-50">
+            <td class="p-3 font-medium"><?php echo $i++; ?></td>
+            <td class="p-3">#<?php echo str_pad($r['booking_id'], 6, '0', STR_PAD_LEFT); ?></td>
+            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3"><?php echo $date_time; ?></td>
+            <td class="p-3">
+              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                <?php echo htmlspecialchars($r['status']); ?>
+              </span>
+            </td>
+            <td class="p-3">
+              <div class="flex gap-2">
+                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                        class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
+                  View
+                </button>
+                <?php if ($r['status'] === 'Pending'): ?>
+                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=equipment" 
+                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                    Cancel
+                  </a>
+                <?php endif; ?>
+              </div>
             </td>
           </tr>
           <?php endforeach; ?>
           <?php if(empty($equipmentBookings)): ?>
-          <tr><td colspan="9" class="text-center p-4 text-gray-500">No equipment bookings.</td></tr>
+          <tr><td colspan="6" class="text-center p-8 text-gray-500">No equipment bookings.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -111,36 +226,64 @@ $fcStmt->close();
 
     <!-- Facility Table -->
     <div id="table-facility" style="display:none;">
-      <table class="w-full table-auto border-collapse">
-        <thead>
-          <tr class="bg-green-100 text-left">
-            <th class="p-3">#</th>
-            <th class="p-3">Facility</th>
-            <th class="p-3">Request Date</th>
-            <th class="p-3">Scheduled Date</th>
-            <th class="p-3">Approval Time</th>
-            <th class="p-3">Time Slot</th>
-            <th class="p-3">Status</th>
-            <th class="p-3">Actions</th>
+      <table class="w-full border-collapse text-sm">
+        <thead class="bg-green-700 text-white sticky top-0">
+          <tr>
+            <th class="p-3 text-left">#</th>
+            <th class="p-3 text-left">Booking ID</th>
+            <th class="p-3 text-left">Facility Name</th>
+            <th class="p-3 text-left">Date & Time of Use</th>
+            <th class="p-3 text-left">Status</th>
+            <th class="p-3 text-left">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          <?php $i=1; foreach($facilityBookings as $r): ?>
-          <tr class="border-b hover:bg-gray-50">
-            <td class="p-3"><?php echo $i++; ?></td>
+        <tbody class="divide-y divide-gray-200">
+          <?php $i=1; foreach($facilityBookings as $r): 
+            $date_time = date('F j, Y', strtotime($r['scheduled_date']));
+            if (!empty($r['start_time']) && !empty($r['end_time'])) {
+              $date_time .= ' (' . date('g:i A', strtotime($r['start_time'])) . ' - ' . date('g:i A', strtotime($r['end_time'])) . ')';
+            }
+            
+            // Status badge styling
+            $status_lower = strtolower($r['status']);
+            $status_class = 'bg-gray-100 text-gray-700';
+            if ($status_lower === 'approved') {
+                $status_class = 'bg-green-100 text-green-700';
+            } elseif ($status_lower === 'pending') {
+                $status_class = 'bg-yellow-100 text-yellow-800';
+            } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
+                $status_class = 'bg-red-100 text-red-700';
+            }
+          ?>
+          <tr class="hover:bg-gray-50">
+            <td class="p-3 font-medium"><?php echo $i++; ?></td>
+            <td class="p-3">#<?php echo str_pad($r['booking_id'], 6, '0', STR_PAD_LEFT); ?></td>
             <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
-            <td class="p-3"><?php echo date('F j, Y', strtotime($r['request_date'])); ?></td>
-            <td class="p-3"><?php echo date('F j, Y', strtotime($r['scheduled_date'])); ?></td>
-            <td class="p-3"><?php echo !empty($r['approved_at']) ? date('M j, Y g:i A', strtotime($r['approved_at'])) : '—'; ?></td>
-            <td class="p-3"><?php echo (!empty($r['start_time']) && !empty($r['end_time'])) ? date('g:i A', strtotime($r['start_time'])) . ' - ' . date('g:i A', strtotime($r['end_time'])) : '—'; ?></td>
-            <td class="p-3"><span class="px-3 py-1 rounded-full bg-gray-200 text-gray-700"><?php echo htmlspecialchars($r['status']); ?></span></td>
+            <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
-              <a href="view_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=Facility" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm">View</a>
+              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                <?php echo htmlspecialchars($r['status']); ?>
+              </span>
+            </td>
+            <td class="p-3">
+              <div class="flex gap-2">
+                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                        class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
+                  View
+                </button>
+                <?php if ($r['status'] === 'Pending'): ?>
+                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=facility" 
+                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                    Cancel
+                  </a>
+                <?php endif; ?>
+              </div>
             </td>
           </tr>
           <?php endforeach; ?>
           <?php if(empty($facilityBookings)): ?>
-          <tr><td colspan="8" class="text-center p-4 text-gray-500">No facility bookings.</td></tr>
+          <tr><td colspan="6" class="text-center p-8 text-gray-500">No facility bookings.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -150,26 +293,214 @@ $fcStmt->close();
 </main>
 
 <script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
+lucide.createIcons();
+
+function viewBooking(id) {
+  // Fetch booking details via AJAX
+  fetch(`functions/get_booking_details.php?id=${id}`)
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        const booking = data.booking;
+        
+        // Format date display
+        let dateDisplay = '';
+        if (booking.from_date && booking.from_date !== '0000-00-00') {
+          dateDisplay = new Date(booking.from_date).toLocaleDateString();
+          if (booking.to_date && booking.to_date !== '0000-00-00' && booking.to_date !== booking.from_date) {
+            dateDisplay += ' - ' + new Date(booking.to_date).toLocaleDateString();
+          }
+        } else if (booking.booking_date && booking.booking_date !== '0000-00-00') {
+          dateDisplay = new Date(booking.booking_date).toLocaleDateString();
+        }
+
+        // Format time display
+        let timeDisplay = '';
+        if (booking.start_time && booking.start_time !== '00:00:00') {
+          timeDisplay = booking.start_time.substring(0, 5);
+          if (booking.end_time && booking.end_time !== '00:00:00') {
+            timeDisplay += ' - ' + booking.end_time.substring(0, 5);
+          }
+        }
+
+        // Create comprehensive HTML content
+        let content = `
+          <div class="text-left space-y-6">
+            <!-- Booking Header -->
+            <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+              <h3 class="text-xl font-bold text-green-800 mb-2">${booking.booking_type} Booking #${booking.id}</h3>
+              <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
+            </div>
+            
+            <!-- Main Content Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <!-- Left Column: Booking Information -->
+              <div class="bg-white rounded-lg border border-gray-200 p-4">
+                <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                  </svg>
+                  Booking Information
+                </h4>
+                <div class="space-y-3 text-sm">
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Booking ID:</span>
+                    <span class="text-gray-900">#${booking.id}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Date:</span>
+                    <span class="text-gray-900">${dateDisplay || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Time:</span>
+                    <span class="text-gray-900">${timeDisplay || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Type:</span>
+                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
+                      booking.booking_type === 'Equipment' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'
+                    }">${booking.booking_type || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Status:</span>
+                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
+                      booking.status === 'Approved' ? 'bg-green-100 text-green-700' :
+                      booking.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' :
+                      booking.status === 'Rejected' ? 'bg-red-100 text-red-700' :
+                      'bg-gray-100 text-gray-700'
+                    }">${booking.status || 'Not specified'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Column: Your Information -->
+              <div class="bg-white rounded-lg border border-gray-200 p-4">
+                <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                  </svg>
+                  Your Information
+                </h4>
+                <div class="space-y-3 text-sm">
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Name:</span>
+                    <span class="text-gray-900">${booking.requester || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Role:</span>
+                    <span class="text-gray-900">${booking.role || 'Not specified'}</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Department:</span>
+                    <span class="text-gray-900">${booking.department || 'Not specified'}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Item Information -->
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                </svg>
+                ${booking.booking_type} Details
+              </h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="flex justify-between">
+                  <span class="font-medium text-gray-600">Item:</span>
+                  <span class="text-gray-900">${booking.item_name || 'Not specified'}</span>
+                </div>
+                ${booking.purpose ? `
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Purpose:</span>
+                    <span class="text-gray-900">${booking.purpose}</span>
+                  </div>
+                ` : ''}
+                ${booking.booking_type === 'Equipment' && booking.quantity ? `
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Quantity:</span>
+                    <span class="text-gray-900">${booking.quantity}</span>
+                  </div>
+                ` : ''}
+                ${booking.booking_type === 'Facility' && booking.capacity ? `
+                  <div class="flex justify-between">
+                    <span class="font-medium text-gray-600">Capacity:</span>
+                    <span class="text-gray-900">${booking.capacity} people</span>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+
+        Swal.fire({
+          title: 'Booking Details',
+          html: content,
+          width: '900px',
+          showCloseButton: true,
+          showConfirmButton: false,
+          customClass: {
+            popup: 'text-left'
+          }
+        });
+      } else {
+        Swal.fire('Error', 'Failed to load booking details', 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      Swal.fire('Error', 'Failed to load booking details', 'error');
+    });
+}
+
 function switchTab(which){
+  const all = document.getElementById('table-all');
   const eq = document.getElementById('table-equipment');
   const fc = document.getElementById('table-facility');
+  const tall = document.getElementById('tab-all');
   const teq = document.getElementById('tab-equipment');
   const tfc = document.getElementById('tab-facility');
-  const showEq = which==='equipment';
-  if (eq) eq.style.display = showEq ? '' : 'none';
-  if (fc) fc.style.display = showEq ? 'none' : '';
-  if (teq && tfc){
-    if (showEq){
+  
+  // Hide all tables
+  if (all) all.style.display = 'none';
+  if (eq) eq.style.display = 'none';
+  if (fc) fc.style.display = 'none';
+  
+  // Reset all tab buttons
+  if (tall) {
+    tall.classList.remove('bg-green-700','text-white');
+    tall.classList.add('bg-gray-200','text-gray-700');
+  }
+  if (teq) {
+    teq.classList.remove('bg-green-700','text-white');
+    teq.classList.add('bg-gray-200','text-gray-700');
+  }
+  if (tfc) {
+    tfc.classList.remove('bg-green-700','text-white');
+    tfc.classList.add('bg-gray-200','text-gray-700');
+  }
+  
+  // Show selected table and activate tab
+  if (which === 'all') {
+    if (all) all.style.display = '';
+    if (tall) {
+      tall.classList.add('bg-green-700','text-white');
+      tall.classList.remove('bg-gray-200','text-gray-700');
+    }
+  } else if (which === 'equipment') {
+    if (eq) eq.style.display = '';
+    if (teq) {
       teq.classList.add('bg-green-700','text-white');
       teq.classList.remove('bg-gray-200','text-gray-700');
-      tfc.classList.remove('bg-green-700','text-white');
-      tfc.classList.add('bg-gray-200','text-gray-700');
-    } else {
+    }
+  } else if (which === 'facility') {
+    if (fc) fc.style.display = '';
+    if (tfc) {
       tfc.classList.add('bg-green-700','text-white');
       tfc.classList.remove('bg-gray-200','text-gray-700');
-      teq.classList.remove('bg-green-700','text-white');
-      teq.classList.add('bg-gray-200','text-gray-700');
     }
   }
 }
