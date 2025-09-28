@@ -144,11 +144,11 @@ $fcStmt->close();
                   View
                 </button>
                 <?php if ($r['status'] === 'Pending'): ?>
-                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=<?= strtolower($booking_type) ?>" 
-                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                  <button type="button"
+                          class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                          onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, '<?= strtolower($booking_type) ?>')">
                     Cancel
-                  </a>
+                  </button>
                 <?php endif; ?>
               </div>
             </td>
@@ -206,11 +206,11 @@ $fcStmt->close();
                   View
                 </button>
                 <?php if ($r['status'] === 'Pending'): ?>
-                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=equipment" 
-                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                  <button type="button"
+                          class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                          onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, 'equipment')">
                     Cancel
-                  </a>
+                  </button>
                 <?php endif; ?>
               </div>
             </td>
@@ -271,11 +271,11 @@ $fcStmt->close();
                   View
                 </button>
                 <?php if ($r['status'] === 'Pending'): ?>
-                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=facility" 
-                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                  <button type="button"
+                          class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                          onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, 'facility')">
                     Cancel
-                  </a>
+                  </button>
                 <?php endif; ?>
               </div>
             </td>
@@ -453,6 +453,54 @@ function viewBooking(id) {
       console.error('Error:', error);
       Swal.fire('Error', 'Failed to load booking details', 'error');
     });
+}
+
+function cancelBooking(id, type) {
+  Swal.fire({
+    title: 'Cancel Booking',
+    text: 'Are you sure you want to cancel this booking?',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    cancelButtonColor: '#6b7280',
+    confirmButtonText: 'Yes, cancel it',
+    cancelButtonText: 'Keep booking'
+  }).then(result => {
+    if (!result.isConfirmed) {
+      return;
+    }
+
+    const params = new URLSearchParams({
+      id: String(id),
+      booking_type: type
+    });
+
+    fetch('functions/cancel_booking.php', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: params.toString()
+    })
+      .then(resp => resp.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire({
+            title: 'Cancelled',
+            text: data.message || 'Booking has been cancelled.',
+            icon: 'success',
+            confirmButtonColor: '#16a34a'
+          }).then(() => {
+            window.location.href = 'bookings.php';
+          });
+        } else {
+          Swal.fire('Error', data.message || 'Failed to cancel booking.', 'error');
+        }
+      })
+      .catch(() => {
+        Swal.fire('Error', 'Failed to cancel booking.', 'error');
+      });
+  });
 }
 
 function switchTab(which){

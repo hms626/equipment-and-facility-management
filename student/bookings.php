@@ -12,7 +12,30 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
 $username = $_SESSION['username'];
 
 // Fetch Equipment bookings for this user (student view)
-$eqStmt = $conn->prepare("SELECT b.id AS booking_id, e.name AS item_name, b.created_at AS request_date, b.from_date AS scheduled_date, b.approved_at, b.returned_at, b.status FROM equipment_bookings b JOIN equipment e ON b.equipment_id=e.id JOIN users u ON b.user_id=u.id WHERE u.username=? ORDER BY b.created_at DESC");
+$eqStmt = $conn->prepare("
+    SELECT 
+        b.id AS booking_id,
+        e.name AS item_name,
+        b.created_at AS request_date,
+        b.from_date AS scheduled_date,
+        b.approved_at,
+        b.returned_at,
+        b.status,
+        b.faculty_id,
+        b.faculty_approved,
+        CONCAT(
+            fu.fname,
+            ' ',
+            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+            fu.lname
+        ) AS faculty_name
+    FROM equipment_bookings b
+    JOIN equipment e ON b.equipment_id = e.id
+    JOIN users u ON b.user_id = u.id
+    LEFT JOIN users fu ON b.faculty_id = fu.id
+    WHERE u.username = ?
+    ORDER BY b.created_at DESC
+");
 if (!$eqStmt) { die("Prepare failed: " . $conn->error); }
 $eqStmt->bind_param("s", $username);
 $eqStmt->execute();
@@ -21,13 +44,85 @@ $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqStmt->close();
 
 // Fetch Facility bookings for this user (student view)
-$fcStmt = $conn->prepare("SELECT b.id AS booking_id, f.name AS item_name, b.created_at AS request_date, b.from_date AS scheduled_date, b.start_time, b.end_time, b.approved_at, b.status FROM facility_bookings b JOIN facilities f ON b.facility_id=f.id JOIN users u ON b.user_id=u.id WHERE u.username=? ORDER BY b.created_at DESC");
+$fcStmt = $conn->prepare("
+    SELECT 
+        b.id AS booking_id,
+        f.name AS item_name,
+        b.created_at AS request_date,
+        b.from_date AS scheduled_date,
+        b.start_time,
+        b.end_time,
+        b.approved_at,
+        b.status,
+        b.faculty_id,
+        b.faculty_approved,
+        CONCAT(
+            fu.fname,
+            ' ',
+            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+            fu.lname
+        ) AS faculty_name
+    FROM facility_bookings b
+    JOIN facilities f ON b.facility_id = f.id
+    JOIN users u ON b.user_id = u.id
+    LEFT JOIN users fu ON b.faculty_id = fu.id
+    WHERE u.username = ?
+    ORDER BY b.created_at DESC
+");
 if (!$fcStmt) { die("Prepare failed: " . $conn->error); }
 $fcStmt->bind_param("s", $username);
 $fcStmt->execute();
 $fcRes = $fcStmt->get_result();
 $facilityBookings = $fcRes ? $fcRes->fetch_all(MYSQLI_ASSOC) : [];
 $fcStmt->close();
+
+if (!function_exists('getFacultyStatusBadge')) {
+    function getFacultyStatusBadge(array $row): array
+    {
+        $requiresFaculty   = !empty($row['faculty_id']);
+        $facultyStatusRaw  = strtolower(trim($row['faculty_approved'] ?? ''));
+        $bookingStatusRaw  = strtolower(trim($row['status'] ?? ''));
+        $cancelledStatuses = ['cancelled', 'canceled'];
+
+        if (in_array($bookingStatusRaw, $cancelledStatuses, true)) {
+            return [
+                'class' => '',
+                'label' => ''
+            ];
+        }
+
+        $facultyDisplayName = trim($row['faculty_name'] ?? '');
+        if ($facultyDisplayName === '') {
+            $facultyDisplayName = 'Faculty';
+        }
+
+        if (!$requiresFaculty) {
+            return [
+                'class' => 'bg-gray-100 text-gray-600',
+                'label' => 'Faculty approval not required'
+            ];
+        }
+
+        if ($facultyStatusRaw === 'yes') {
+            return [
+                'class' => 'bg-green-100 text-green-700',
+                'label' => 'Faculty approved (' . $facultyDisplayName . ')'
+            ];
+        }
+
+        if ($facultyStatusRaw === 'no' && $bookingStatusRaw === 'rejected') {
+            return [
+                'class' => 'bg-red-100 text-red-700',
+                'label' => 'Faculty rejected (' . $facultyDisplayName . ')'
+            ];
+        }
+
+        return [
+            'class' => 'bg-yellow-100 text-yellow-700',
+            'label' => 'Pending faculty approval (' . $facultyDisplayName . ')'
+        ];
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -122,6 +217,7 @@ $fcStmt->close();
             } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
                 $status_class = 'bg-red-100 text-red-700';
             }
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
@@ -134,9 +230,16 @@ $fcStmt->close();
             <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
-              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                <?php echo htmlspecialchars($r['status']); ?>
-              </span>
+                <div class="flex flex-col gap-1">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                  <?php echo htmlspecialchars($r['status']); ?>
+                </span>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
+              </div>
             </td>
             <td class="p-3">
               <div class="flex gap-2">
@@ -145,11 +248,11 @@ $fcStmt->close();
                   View
                 </button>
                 <?php if ($r['status'] === 'Pending'): ?>
-                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=<?= strtolower($booking_type) ?>" 
-                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                  <button type="button"
+                          class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                          onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, '<?= strtolower($booking_type) ?>')">
                     Cancel
-                  </a>
+                  </button>
                 <?php endif; ?>
               </div>
             </td>
@@ -189,6 +292,7 @@ $fcStmt->close();
             } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
                 $status_class = 'bg-red-100 text-red-700';
             }
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
@@ -196,9 +300,16 @@ $fcStmt->close();
             <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
-              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                <?php echo htmlspecialchars($r['status']); ?>
-              </span>
+              <div class="flex flex-col gap-1">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                  <?php echo htmlspecialchars($r['status']); ?>
+                </span>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
+              </div>
             </td>
             <td class="p-3">
               <div class="flex gap-2">
@@ -207,11 +318,11 @@ $fcStmt->close();
                   View
                 </button>
                 <?php if ($r['status'] === 'Pending'): ?>
-                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=equipment" 
-                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                  <button type="button"
+                          class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                          onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, 'equipment')">
                     Cancel
-                  </a>
+                  </button>
                 <?php endif; ?>
               </div>
             </td>
@@ -254,6 +365,7 @@ $fcStmt->close();
             } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
                 $status_class = 'bg-red-100 text-red-700';
             }
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
@@ -261,9 +373,14 @@ $fcStmt->close();
             <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
-              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                <?php echo htmlspecialchars($r['status']); ?>
-              </span>
+              <div class="flex flex-col gap-1">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                  <?php echo htmlspecialchars($r['status']); ?>
+                </span>
+                <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                  <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                </span>
+              </div>
             </td>
             <td class="p-3">
               <div class="flex gap-2">
@@ -272,11 +389,11 @@ $fcStmt->close();
                   View
                 </button>
                 <?php if ($r['status'] === 'Pending'): ?>
-                  <a href="functions/cancel_booking.php?id=<?php echo (int)$r['booking_id']; ?>&type=facility" 
-                     class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-                     onclick="return confirm('Are you sure you want to cancel this booking?')">
+                  <button type="button"
+                          class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
+                          onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, 'facility')">
                     Cancel
-                  </a>
+                  </button>
                 <?php endif; ?>
               </div>
             </td>
@@ -326,6 +443,44 @@ function viewBooking(id) {
         }
 
         // Create comprehensive HTML content
+        const requiresFaculty = Boolean(booking.faculty_id);
+        const facultyStatusRaw = (booking.faculty_approved || '').trim().toLowerCase();
+        const bookingStatusRaw = (booking.status || '').trim().toLowerCase();
+        const cancelledStatuses = ['cancelled', 'canceled'];
+        const facultyDisplayName = (booking.faculty_name && booking.faculty_name.trim() !== '')
+          ? booking.faculty_name
+          : 'Faculty';
+
+        let facultyBadgeClass = 'bg-gray-100 text-gray-600';
+        let facultyLabelText = 'Faculty approval not required';
+
+        if (requiresFaculty) {
+          if (cancelledStatuses.includes(bookingStatusRaw)) {
+            facultyBadgeClass = '';
+            facultyLabelText = '';
+          } else if (facultyStatusRaw === 'yes') {
+            facultyBadgeClass = 'bg-green-100 text-green-700';
+            facultyLabelText = `Faculty approved (${facultyDisplayName})`;
+          } else if (facultyStatusRaw === 'no' && bookingStatusRaw === 'rejected') {
+            facultyBadgeClass = 'bg-red-100 text-red-700';
+            facultyLabelText = `Faculty rejected (${facultyDisplayName})`;
+          } else {
+            facultyBadgeClass = 'bg-yellow-100 text-yellow-700';
+            facultyLabelText = `Pending faculty approval (${facultyDisplayName})`;
+          }
+        }
+
+        const facultyStatusHtml = facultyBadgeClass === ''
+          ? ''
+          : `
+          <div class="flex justify-between">
+            <span class="font-medium text-gray-600">Faculty Status:</span>
+            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${facultyBadgeClass}">
+              ${facultyLabelText}
+            </span>
+          </div>
+        `;
+
         let content = `
           <div class="text-left space-y-6">
             <!-- Booking Header -->
@@ -372,6 +527,7 @@ function viewBooking(id) {
                       'bg-gray-100 text-gray-700'
                     }">${booking.status || 'Not specified'}</span>
                   </div>
+                  ${facultyStatusHtml}
                 </div>
               </div>
 
@@ -454,6 +610,54 @@ function viewBooking(id) {
       console.error('Error:', error);
       Swal.fire('Error', 'Failed to load booking details', 'error');
     });
+}
+
+function cancelBooking(id, type) {
+  Swal.fire({
+    title: 'Cancel Booking',
+    text: 'Are you sure you want to cancel this booking?',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    cancelButtonColor: '#6b7280',
+    confirmButtonText: 'Yes, cancel it',
+    cancelButtonText: 'Keep booking'
+  }).then(result => {
+    if (!result.isConfirmed) {
+      return;
+    }
+
+    const params = new URLSearchParams({
+      id: String(id),
+      booking_type: type
+    });
+
+    fetch('functions/cancel_booking.php', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: params.toString()
+    })
+      .then(resp => resp.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire({
+            title: 'Cancelled',
+            text: data.message || 'Booking has been cancelled.',
+            icon: 'success',
+            confirmButtonColor: '#16a34a'
+          }).then(() => {
+            window.location.href = 'bookings.php';
+          });
+        } else {
+          Swal.fire('Error', data.message || 'Failed to cancel booking.', 'error');
+        }
+      })
+      .catch(() => {
+        Swal.fire('Error', 'Failed to cancel booking.', 'error');
+      });
+  });
 }
 
 function switchTab(which){

@@ -11,17 +11,26 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
 
 $username = $_SESSION['username'];
 
-$bookingType = $_POST['booking_type'] ?? '';
-$bookingDate = $_POST['from_date'] ?? '';
-$reason = $_POST['reason'] ?? '';
+$bookingId   = $_POST['id'] ?? $_GET['id'] ?? null;
+$bookingType = $_POST['booking_type'] ?? $_GET['type'] ?? '';
+$reason      = trim($_POST['reason'] ?? '') ?: 'Cancelled by faculty';
 
-if(!$bookingType || !$bookingDate || !$reason){
+if(!$bookingId || !$bookingType){
     echo json_encode(['success'=>false,'message'=>'Missing data']);
     exit();
 }
 
-// Determine table
-if($bookingType === 'Equipment'){
+$bookingId = (int) $bookingId;
+if($bookingId <= 0){
+    echo json_encode(['success'=>false,'message'=>'Invalid booking ID']);
+    exit();
+}
+
+if($bookingType === 'equipment'){
+    $table = 'equipment_bookings';
+} elseif($bookingType === 'facility'){
+    $table = 'facility_bookings';
+} elseif($bookingType === 'Equipment'){
     $table = 'equipment_bookings';
 } elseif($bookingType === 'Facility'){
     $table = 'facility_bookings';
@@ -30,22 +39,30 @@ if($bookingType === 'Equipment'){
     exit();
 }
 
-// Update the booking status and save the cancellation reason
-$stmt = $conn->prepare("
-    UPDATE $table b
-    JOIN users u ON b.user_id=u.id
-    SET b.status='Cancelled', b.cancellation_reason=?
-    WHERE u.username=? AND b.from_date=? AND b.status='Pending'
-");
+$userStmt = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+$userStmt->bind_param("s", $username);
+$userStmt->execute();
+$userResult = $userStmt->get_result();
+$userRow = $userResult->fetch_assoc();
+$userStmt->close();
+
+if(!$userRow){
+    echo json_encode(['success'=>false,'message'=>'User not found']);
+    exit();
+}
+
+$userId = (int) $userRow['id'];
+
+$stmt = $conn->prepare("UPDATE $table SET status='Cancelled', cancellation_reason=? WHERE id=? AND user_id=? AND status='Pending'");
 
 if(!$stmt){
     echo json_encode(['success'=>false,'message'=>'Prepare failed: '.$conn->error]);
     exit();
 }
 
-$stmt->bind_param("sss", $reason, $username, $bookingDate);
+$stmt->bind_param("sii", $reason, $bookingId, $userId);
 
-if($stmt->execute()){
+if($stmt->execute() && $stmt->affected_rows > 0){
     echo json_encode(['success'=>true,'message'=>'Booking has been cancelled.']);
 } else {
     echo json_encode(['success'=>false,'message'=>'Failed to cancel booking.']);

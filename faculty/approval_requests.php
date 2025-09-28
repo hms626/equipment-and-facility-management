@@ -20,7 +20,7 @@ $facultyStmt->close();
 
 // Pagination
 $limit = 10;
-$page = isset($_GET['page']) && is_numeric($_GET['page']) ? (int)$_GET['page'] : 1;
+$page = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
 $offset = ($page - 1) * $limit;
 
 /* ---------- COUNT: advanced equipment + facilities ---------- */
@@ -30,12 +30,27 @@ $countSql = "
         SELECT b.id
         FROM equipment_bookings b
         JOIN equipment e ON b.equipment_id = e.id
-        WHERE b.faculty_id = ? AND e.equipment_type = 'advanced'
+        WHERE b.faculty_id = ?
+          AND e.equipment_type = 'advanced'
+          AND b.status = 'Pending'
+          AND (
+                b.faculty_approved IS NULL
+             OR b.faculty_approved = ''
+             OR LOWER(b.faculty_approved) IN ('no','pending')
+          )
+
         UNION ALL
+
         SELECT f.id
         FROM facility_bookings f
         JOIN facilities fa ON f.facility_id = fa.id
         WHERE f.faculty_id = ?
+          AND f.status = 'Pending'
+          AND (
+                f.faculty_approved IS NULL
+             OR f.faculty_approved = ''
+             OR LOWER(f.faculty_approved) IN ('no','pending')
+          )
     ) AS combined
 ";
 $countStmt = $conn->prepare($countSql);
@@ -65,7 +80,14 @@ $sql = "
         FROM equipment_bookings b
         JOIN equipment e ON b.equipment_id = e.id
         JOIN users u ON b.user_id = u.id
-        WHERE b.faculty_id = ? AND e.equipment_type = 'advanced'
+        WHERE b.faculty_id = ?
+          AND e.equipment_type = 'advanced'
+          AND b.status = 'Pending'
+          AND (
+                b.faculty_approved IS NULL
+             OR b.faculty_approved = ''
+             OR LOWER(b.faculty_approved) IN ('no','pending')
+          )
 
         UNION ALL
 
@@ -79,12 +101,18 @@ $sql = "
             NULL AS quantity,
             f.status,
             f.faculty_approved,
-            NULL AS rejection_reason,      -- facility_bookings has no rejection_reason
+            NULL AS rejection_reason,
             'facility' AS booking_type
         FROM facility_bookings f
         JOIN facilities fa ON f.facility_id = fa.id
         JOIN users u ON f.user_id = u.id
         WHERE f.faculty_id = ?
+          AND f.status = 'Pending'
+          AND (
+                f.faculty_approved IS NULL
+             OR f.faculty_approved = ''
+             OR LOWER(f.faculty_approved) IN ('no','pending')
+          )
     ) AS combined
     ORDER BY combined.booking_date DESC
     LIMIT ? OFFSET ?

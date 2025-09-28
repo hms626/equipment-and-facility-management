@@ -11,19 +11,23 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
 
 $username = $_SESSION['username'];
 
-$bookingType = $_POST['booking_type'] ?? '';
-$bookingDate = $_POST['from_date'] ?? '';
-$reason = $_POST['reason'] ?? '';
+$bookingId   = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+$bookingType = strtolower(trim($_POST['booking_type'] ?? ''));
+$reason      = trim($_POST['reason'] ?? '');
 
-if(!$bookingType || !$bookingDate || !$reason){
+if ($bookingId <= 0 || $bookingType === '') {
     echo json_encode(['success'=>false,'message'=>'Missing data']);
     exit();
 }
 
+if ($reason === '') {
+    $reason = 'Cancelled by student';
+}
+
 // Determine table
-if($bookingType === 'Equipment'){
+if($bookingType === 'equipment'){
     $table = 'equipment_bookings';
-} elseif($bookingType === 'Facility'){
+} elseif($bookingType === 'facility'){
     $table = 'facility_bookings';
 } else {
     echo json_encode(['success'=>false,'message'=>'Invalid booking type']);
@@ -33,9 +37,9 @@ if($bookingType === 'Equipment'){
 // Update the booking status and save the cancellation reason
 $stmt = $conn->prepare("
     UPDATE $table b
-    JOIN users u ON b.user_id=u.id
-    SET b.status='Cancelled', b.cancellation_reason=?
-    WHERE u.username=? AND b.from_date=? AND b.status='Pending'
+    JOIN users u ON b.user_id = u.id
+    SET b.status = 'Cancelled', b.cancellation_reason = ?
+    WHERE u.username = ? AND b.id = ? AND b.status = 'Pending'
 ");
 
 if(!$stmt){
@@ -43,7 +47,7 @@ if(!$stmt){
     exit();
 }
 
-$stmt->bind_param("sss", $reason, $username, $bookingDate);
+$stmt->bind_param("ssi", $reason, $username, $bookingId);
 
 if($stmt->execute()){
     echo json_encode(['success'=>true,'message'=>'Booking has been cancelled.']);

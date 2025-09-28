@@ -18,6 +18,23 @@ function formatDate($date) {
     return ($date && $date !== '0000-00-00') ? date("F j, Y", strtotime($date)) : '-';
 }
 
+// --- Pagination & Tab Handling ---
+$limit  = 10;
+$page   = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+$requestedPage = $page;
+
+$validTabs = ['pending', 'approved', 'rejected', 'history'];
+$statusLabels = [
+    'pending'  => 'Pending',
+    'approved' => 'Approved',
+    'rejected' => 'Rejected',
+];
+
+$currentTab = isset($_GET['tab']) ? strtolower($_GET['tab']) : 'pending';
+if (!in_array($currentTab, $validTabs, true)) {
+    $currentTab = 'pending';
+}
+
 // --- DELETE BOOKING (POST with CSRF token) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['csrf_token'])) {
     if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -43,20 +60,72 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
         $_SESSION['error'] = "Failed to delete facility booking. Please try again.";
     }
     $stmt->close();
-    header("Location: facility_bookings.php");
+
+    $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
+    if (!in_array($redirectTab, $validTabs, true)) {
+        $redirectTab = 'pending';
+    }
+    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+
+    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+    header("Location: {$redirectUrl}");
     exit();
 }
 
-// --- FETCH FACILITY BOOKINGS WITH PAGINATION ---
-$limit  = 10;
-$page   = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
-$offset = ($page - 1) * $limit;
+// --- STATUS COUNTS FOR TABS ---
+$statusCounts = [
+    'pending'  => 0,
+    'approved' => 0,
+    'rejected' => 0,
+];
+$historyCount = 0;
+$countsQuery = "SELECT status, COUNT(*) AS total FROM facility_bookings GROUP BY status";
+if ($countsResult = $conn->query($countsQuery)) {
+    while ($countRow = $countsResult->fetch_assoc()) {
+        $statusKey = strtolower($countRow['status'] ?? '');
+        $countValue = (int) $countRow['total'];
+        if (isset($statusCounts[$statusKey])) {
+            $statusCounts[$statusKey] = $countValue;
+        }
+        if (strtolower($countRow['status']) !== 'pending') {
+            $historyCount += $countValue;
+        }
+    }
+}
 
-// Count total rows
-$countSql = "SELECT COUNT(*) AS total FROM facility_bookings";
-$countResult = $conn->query($countSql);
-$totalRows   = $countResult->fetch_assoc()['total'];
-$totalPages  = max(1, ceil($totalRows / $limit));
+// --- FILTERED FETCH ---
+$whereClause      = '';
+$whereClauseCount = '';
+$bindTypes        = '';
+$bindValues       = [];
+
+if ($currentTab === 'history') {
+    $whereClause = "WHERE fb.status <> 'Pending'";
+    $whereClauseCount = "WHERE status <> 'Pending'";
+} elseif (isset($statusLabels[$currentTab])) {
+    $whereClause = "WHERE fb.status = ?";
+    $whereClauseCount = "WHERE status = ?";
+    $bindTypes .= 's';
+    $bindValues[] = $statusLabels[$currentTab];
+}
+
+// Count total rows for filter
+$countSql = "SELECT COUNT(*) AS total FROM facility_bookings {$whereClauseCount}";
+$countStmt = $conn->prepare($countSql);
+if ($bindTypes !== '') {
+    $countStmt->bind_param($bindTypes, ...$bindValues);
+}
+$countStmt->execute();
+$countStmt->bind_result($totalRows);
+$countStmt->fetch();
+$countStmt->close();
+$totalRows = $totalRows ? (int) $totalRows : 0;
+
+$totalPages  = max(1, (int) ceil($totalRows / $limit));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $limit;
 
 // Fetch bookings with user and facility data
 $sql = "
@@ -64,18 +133,47 @@ $sql = "
            CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
            u.role,
            u.department,
-           f.name AS item_name
+           f.name AS item_name,
+           CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name
     FROM facility_bookings fb
     JOIN users u ON fb.user_id = u.id
     JOIN facilities f ON fb.facility_id = f.id
+    LEFT JOIN users fu ON fb.faculty_id = fu.id
+    {$whereClause}
     ORDER BY fb.created_at DESC
     LIMIT ? OFFSET ?
 ";
 $stmt = $conn->prepare($sql);
-$stmt->bind_param("ii", $limit, $offset);
+$dataBindTypes = $bindTypes . 'ii';
+$dataBindValues = array_merge($bindValues, [$limit, $offset]);
+$stmt->bind_param($dataBindTypes, ...$dataBindValues);
 $stmt->execute();
 $result = $stmt->get_result();
 if (!$result) die("Query failed: " . $conn->error);
+
+// Configuration for tab badges
+$tabsConfig = [
+    'pending' => [
+        'label' => 'Pending',
+        'count' => $statusCounts['pending'],
+        'icon'  => 'clock'
+    ],
+    'approved' => [
+        'label' => 'Approved',
+        'count' => $statusCounts['approved'],
+        'icon'  => 'check-circle'
+    ],
+    'rejected' => [
+        'label' => 'Rejected',
+        'count' => $statusCounts['rejected'],
+        'icon'  => 'x-circle'
+    ],
+    'history' => [
+        'label' => 'History',
+        'count' => $historyCount,
+        'icon'  => 'history'
+    ],
+];
 
 // Status badge mapping
 $statusClasses = [
@@ -103,7 +201,7 @@ $statusClasses = [
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>body{font-family:'Poppins',sans-serif;}</style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include '../sidebar.php'; ?>
 
@@ -127,8 +225,26 @@ $statusClasses = [
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
           </svg>
-          + Add Booking
+          Add Booking
         </a>
+      </div>
+    </div>
+    <div class="mt-6">
+      <div class="flex flex-wrap gap-3">
+        <?php foreach ($tabsConfig as $slug => $tab): 
+              $isActive = $slug === $currentTab;
+              $baseClasses = 'flex items-center gap-2 px-4 py-2 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400';
+              $activeClasses = 'bg-green-600 text-white border-green-600 shadow-md';
+              $inactiveClasses = 'bg-gray-50 text-gray-700 border-gray-200 hover:border-green-400 hover:bg-green-50';
+        ?>
+          <a href="?tab=<?= urlencode($slug) ?>&page=1" class="<?= $baseClasses ?> <?= $isActive ? $activeClasses : $inactiveClasses ?>">
+            <i data-lucide="<?= htmlspecialchars($tab['icon']) ?>" class="w-4 h-4"></i>
+            <span class="font-semibold text-sm"><?= htmlspecialchars($tab['label']) ?></span>
+            <span class="inline-flex items-center justify-center text-xs font-bold rounded-full <?= $isActive ? 'bg-white text-green-600' : 'bg-green-100 text-green-700' ?> min-w-[1.75rem] h-6 px-2">
+              <?= (int) $tab['count'] ?>
+            </span>
+          </a>
+        <?php endforeach; ?>
       </div>
     </div>
   </div>
@@ -167,9 +283,45 @@ $statusClasses = [
       <tbody class="divide-y divide-gray-200">
         <?php
         $counter = $offset + 1;
+        if ($result->num_rows === 0):
+        ?>
+        <tr>
+          <td colspan="12" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+        </tr>
+        <?php
+        else:
         while ($row = $result->fetch_assoc()):
             $statusLower = strtolower($row['status']);
             $statusClass = $statusClasses[$statusLower] ?? 'bg-gray-100 text-gray-700';
+            $isPending   = $statusLower === 'pending';
+            $facultyStatusRaw = strtolower(trim($row['faculty_approved'] ?? ''));
+            $facultyStatus = $facultyStatusRaw;
+            if ($statusLower === 'pending' && $facultyStatusRaw === 'no') {
+                // booking is pending again after previous rejection; treat as awaiting confirmation
+                $facultyStatus = 'pending';
+            }
+            $requiresFaculty = !empty($row['faculty_id']);
+            $facultyBadgeClass = 'bg-gray-100 text-gray-600';
+            $facultyLabel = 'Faculty approval not required';
+            $cancelledStatuses = ['cancelled', 'canceled'];
+            if ($requiresFaculty) {
+                $facultyName = trim($row['faculty_name'] ?? '');
+                $facultyDisplayName = $facultyName !== '' ? htmlspecialchars($facultyName) : 'Faculty';
+                if (in_array($statusLower, $cancelledStatuses, true)) {
+                    $facultyBadgeClass = '';
+                    $facultyLabel = '';
+                } elseif ($facultyStatus === 'yes') {
+                    $facultyBadgeClass = 'bg-green-100 text-green-700';
+                    $facultyLabel = 'Faculty approved (' . $facultyDisplayName . ')';
+                } elseif ($facultyStatus === 'no') {
+                    $facultyBadgeClass = 'bg-red-100 text-red-700';
+                    $facultyLabel = 'Faculty rejected (' . $facultyDisplayName . ')';
+                } else {
+                    $facultyBadgeClass = 'bg-yellow-100 text-yellow-700';
+                    $facultyLabel = 'Pending faculty approval' . ($facultyDisplayName !== 'Faculty' ? ' (' . $facultyDisplayName . ')' : '');
+                }
+            }
+            $canAdminApprove = $isPending && (!$requiresFaculty || $facultyStatus === 'yes');
         ?>
         <tr class="hover:bg-gray-50">
           <td class="p-3 font-medium"><?= $counter ?></td>
@@ -183,16 +335,36 @@ $statusClasses = [
           <td class="p-3"><?= $row['start_time'] !== '00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-' ?></td>
           <td class="p-3"><?= $row['end_time'] !== '00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-' ?></td>
           <td class="p-3">
-            <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= htmlspecialchars($row['status']) ?></span>
+            <div class="flex flex-col gap-1">
+              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= htmlspecialchars($row['status']) ?></span>
+              <?php if (!empty($facultyLabel)): ?>
+                <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $facultyBadgeClass ?>"><?= htmlspecialchars($facultyLabel) ?></span>
+              <?php endif; ?>
+            </div>
           </td>
           <td class="p-3">
             <div class="flex gap-2">
               <button
                 onclick="viewFacilityBooking(<?= (int)$row['id'] ?>)"
-                class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm"
+                class="px-3 py-1 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 text-sm"
               >
                 View
               </button>
+              <?php if ($isPending): ?>
+              <button
+                onclick="handleFacilityAction(<?= (int)$row['id'] ?>, 'approve')"
+                <?= $canAdminApprove ? '' : 'disabled title="Awaiting faculty approval"' ?>
+                class="px-3 py-1 rounded-lg text-sm <?= $canAdminApprove ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-gray-200 text-gray-500 cursor-not-allowed' ?>"
+              >
+                Approve
+              </button>
+              <button
+                onclick="handleFacilityAction(<?= (int)$row['id'] ?>, 'reject')"
+                class="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm"
+              >
+                Reject
+              </button>
+              <?php endif; ?>
               <button
                 onclick="confirmDelete(<?= (int)$row['id'] ?>)"
                 class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
@@ -205,6 +377,7 @@ $statusClasses = [
         <?php
         $counter++;
         endwhile;
+        endif;
         ?>
       </tbody>
     </table>
@@ -212,11 +385,11 @@ $statusClasses = [
 
   <!-- Pagination -->
   <div class="mt-6 flex justify-center items-center gap-4">
-    <a href="?page=<?= max(1, $page-1) ?>" class="flex items-center px-4 py-2 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition">
+    <a href="?tab=<?= urlencode($currentTab) ?>&page=<?= max(1, $page-1) ?>" class="flex items-center px-4 py-2 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition <?= $page <= 1 ? 'pointer-events-none opacity-60' : '' ?>">
       <i data-lucide="chevron-left" class="w-4 h-4 mr-1"></i> Prev
     </a>
     <span class="px-4 py-2 text-gray-700 font-medium">Page <?= $page ?> of <?= $totalPages ?></span>
-    <a href="?page=<?= min($totalPages, $page+1) ?>" class="flex items-center px-4 py-2 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition">
+    <a href="?tab=<?= urlencode($currentTab) ?>&page=<?= min($totalPages, $page+1) ?>" class="flex items-center px-4 py-2 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition <?= $page >= $totalPages ? 'pointer-events-none opacity-60' : '' ?>">
       Next <i data-lucide="chevron-right" class="w-4 h-4 ml-1"></i>
     </a>
   </div>
@@ -227,7 +400,7 @@ lucide.createIcons();
 
 function viewFacilityBooking(id) {
   // Fetch booking details via AJAX
-  fetch(`../functions/get_facility_booking.php?id=${id}`)
+  fetch(`get_facility_booking.php?id=${id}`)
     .then(response => response.json())
     .then(data => {
       if (data.success) {
@@ -382,25 +555,74 @@ function confirmDelete(id) {
     focusCancel: true
   }).then((result) => {
     if (result.isConfirmed) {
-      // Create a form and submit it
+      const body = document.body;
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = 'facility_bookings.php';
-      
-      const deleteIdInput = document.createElement('input');
-      deleteIdInput.type = 'hidden';
-      deleteIdInput.name = 'delete_id';
-      deleteIdInput.value = id;
-      
+
       const csrfInput = document.createElement('input');
       csrfInput.type = 'hidden';
       csrfInput.name = 'csrf_token';
       csrfInput.value = '<?= $_SESSION['csrf_token'] ?>';
-      
-      form.appendChild(deleteIdInput);
+
+      const deleteIdInput = document.createElement('input');
+      deleteIdInput.type = 'hidden';
+      deleteIdInput.name = 'delete_id';
+      deleteIdInput.value = id;
+
+      const tabInput = document.createElement('input');
+      tabInput.type = 'hidden';
+      tabInput.name = 'current_tab';
+      tabInput.value = body.dataset.currentTab || 'pending';
+
+      const pageInput = document.createElement('input');
+      pageInput.type = 'hidden';
+      pageInput.name = 'current_page';
+      pageInput.value = body.dataset.currentPage || '1';
+
       form.appendChild(csrfInput);
+      form.appendChild(deleteIdInput);
+      form.appendChild(tabInput);
+      form.appendChild(pageInput);
       document.body.appendChild(form);
       form.submit();
+    }
+  });
+}
+
+function handleFacilityAction(id, action) {
+  const actionConfig = {
+    approve: {
+      title: 'Approve Booking',
+      text: 'Confirm approval for this facility booking?',
+      confirmText: 'Approve',
+      confirmColor: '#16a34a',
+      url: `../functions/approve_facility_booking.php?id=${id}`
+    },
+    reject: {
+      title: 'Reject Booking',
+      text: 'Reject this facility booking? This action cannot be undone.',
+      confirmText: 'Reject',
+      confirmColor: '#f59e0b',
+      url: `../functions/reject_facility_booking.php?id=${id}`
+    }
+  };
+
+  const config = actionConfig[action];
+  if (!config) return;
+
+  Swal.fire({
+    title: config.title,
+    text: config.text,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: config.confirmText,
+    confirmButtonColor: config.confirmColor,
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280'
+  }).then(result => {
+    if (result.isConfirmed) {
+      window.location.href = config.url;
     }
   });
 }

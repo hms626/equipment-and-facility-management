@@ -56,12 +56,20 @@ if ($booking_data['faculty_id'] !== null) {
 $stmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW() WHERE id = ?");
 $stmt->bind_param("i", $booking_id);
 
+$nextTab = 'approved';
+if (isset($_GET['next_tab'])) {
+    $allowedTabs = ['pending', 'approved', 'rejected', 'history'];
+    $candidate   = strtolower($_GET['next_tab']);
+    if (in_array($candidate, $allowedTabs, true)) {
+        $nextTab = $candidate;
+    }
+}
+
 if ($stmt->execute()) {
     $_SESSION['success'] = "Booking has been approved successfully.";
 } else {
     $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
 }
 
-// Redirect back to equipment bookings page without forcing a tab switch
-header("Location: ../bookings/equipment_bookings.php");
+header("Location: ../bookings/equipment_bookings.php?tab=" . urlencode($nextTab));
 exit();

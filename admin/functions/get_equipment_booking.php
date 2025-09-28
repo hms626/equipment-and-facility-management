@@ -26,12 +26,14 @@ $sql = "
            u.grade_level,
            u.email,
            e.name AS item_name,
-           e.description AS item_description,A
+           e.description AS item_description,
            e.image AS item_image,
-           e.quantity AS total_quantity
+           e.quantity AS total_quantity,
+           CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name
     FROM equipment_bookings eb
     JOIN users u ON eb.user_id = u.id
     JOIN equipment e ON eb.equipment_id = e.id
+    LEFT JOIN users fu ON eb.faculty_id = fu.id
     WHERE eb.id = ?
     LIMIT 1
 ";

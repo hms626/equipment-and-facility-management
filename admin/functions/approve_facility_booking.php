@@ -52,6 +52,15 @@ if ($booking_data['faculty_id'] !== null) {
     }
 }
 
+$nextTab = 'approved';
+if (isset($_GET['next_tab'])) {
+    $allowedTabs = ['pending', 'approved', 'rejected', 'history'];
+    $candidate   = strtolower($_GET['next_tab']);
+    if (in_array($candidate, $allowedTabs, true)) {
+        $nextTab = $candidate;
+    }
+}
+
 // Update booking status to Approved
 $stmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approved_at = NOW() WHERE id = ?");
 $stmt->bind_param("i", $booking_id);
@@ -62,6 +71,5 @@ if ($stmt->execute()) {
     $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
 }
 
-// Redirect back to facility bookings page
-header("Location: ../bookings/facility_bookings.php?tab=approved");
+header("Location: ../bookings/facility_bookings.php?tab=" . urlencode($nextTab));
 exit();
