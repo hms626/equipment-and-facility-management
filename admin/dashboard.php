@@ -221,20 +221,112 @@ body { font-family: 'Poppins', sans-serif; }
   </div>
   </div>
 
-  <!-- Notification Bell -->
-<div class="relative mb-6">
-    <button id="notifBell" class="relative focus:outline-none text-2xl">
-      🔔
-      <span id="notifCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
-    </button>
-    <!-- Dropdown -->
-    <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-96 max-w-[90vw] bg-white border border-gray-200 rounded-lg shadow-lg z-[9999] max-h-96 overflow-y-auto">
-      <ul id="notifList" class="divide-y divide-gray-200">
-        <li class="p-3 text-gray-500 text-sm">No notifications</li>
-      </ul>
-    </div>
-  </div>
+<!-- Replace the old notification bell section with this -->
+<div class="fixed top-6 right-6 z-[9999]">
+  <button id="notifPanelBtn" class="relative bg-white shadow-lg rounded-full p-3 border border-gray-200 hover:bg-green-50 transition focus:outline-none flex items-center gap-2">
+    <svg class="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+    </svg>
+    <span id="notifPanelCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
+  </button>
 </div>
+<div id="notifPanel" class="fixed top-0 right-0 h-full w-96 max-w-[90vw] bg-white border-l border-gray-200 shadow-2xl z-[99999] transition-transform duration-300 ease-in-out transform translate-x-full flex flex-col">
+  <div class="flex items-center justify-between p-5 border-b border-gray-100">
+    <h3 class="text-lg font-semibold text-green-700">Notifications</h3>
+    <button onclick="closeNotifPanel()" class="text-gray-400 hover:text-green-700 transition">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
+  </div>
+  <ul id="notifPanelList" class="flex-1 overflow-y-auto divide-y divide-gray-100 p-2">
+    <li class="p-4 text-gray-500 text-sm">No notifications</li>
+  </ul>
+</div>
+<div id="notifPanelOverlay" class="fixed inset-0 bg-black bg-opacity-30 z-[99998] hidden" onclick="closeNotifPanel()"></div>
+<!-- End notification panel -->
+
+<!-- ...existing code... -->
+
+<script>
+// --- Notification Panel Logic ---
+const notifPanelBtn = document.getElementById('notifPanelBtn');
+const notifPanel = document.getElementById('notifPanel');
+const notifPanelOverlay = document.getElementById('notifPanelOverlay');
+const notifPanelCount = document.getElementById('notifPanelCount');
+const notifPanelList = document.getElementById('notifPanelList');
+
+function openNotifPanel() {
+  notifPanel.style.transform = 'translateX(0)';
+  notifPanelOverlay.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeNotifPanel() {
+  notifPanel.style.transform = 'translateX(100%)';
+  notifPanelOverlay.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+if (notifPanelBtn) {
+  notifPanelBtn.addEventListener('click', openNotifPanel);
+}
+if (notifPanelOverlay) {
+  notifPanelOverlay.addEventListener('click', closeNotifPanel);
+}
+
+// Fetch notifications and update panel
+function fetchNotificationsPanel() {
+  fetch('fetch_notifications.php')
+    .then(response => response.json())
+    .then(data => {
+      notifPanelList.innerHTML = "";
+      if (data.length > 0) {
+        notifPanelCount.textContent = data.length;
+        notifPanelCount.classList.remove("hidden");
+        data.forEach(n => {
+          const li = document.createElement('li');
+          li.className = "p-4 text-sm text-gray-700 hover:bg-green-50 transition flex flex-col gap-1";
+          const time = n.created_at ? new Date(n.created_at.replace(' ', 'T')).toLocaleString() : '';
+          const title = n.title ? `<span class='font-semibold text-green-700'>${n.title}</span>` : '';
+          li.innerHTML = `
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-green-600 flex-shrink-0"></div>
+              <div class="flex-1 min-w-0">
+                <div>${title}${title && n.message ? ': ' : ''}${(n.message||'')}</div>
+                <div class="text-xs text-gray-400 mt-0.5">${time}</div>
+              </div>
+              <button class="ml-2 text-gray-400 hover:text-red-600 transition" title="Dismiss" onclick="this.parentElement.parentElement.remove();">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+          `;
+          notifPanelList.appendChild(li);
+        });
+      } else {
+        notifPanelCount.classList.add("hidden");
+        notifPanelList.innerHTML = `<li class="p-4 text-gray-500 text-sm">No new notifications</li>`;
+      }
+    })
+    .catch(err => console.error("Error fetching notifications:", err));
+}
+
+setInterval(fetchNotificationsPanel, 10000);
+fetchNotificationsPanel();
+
+// Close panel on Escape
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' && notifPanelOverlay && !notifPanelOverlay.classList.contains('hidden')) {
+    closeNotifPanel();
+  }
+});
+</script>
+
+<!-- ...existing code... -->
 
   <!-- Dashboard Grid: Events Left / Bookings Right -->
   <div class="grid md:grid-cols-2 gap-6">
