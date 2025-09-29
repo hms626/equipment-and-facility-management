@@ -1,6 +1,8 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/system_functions.php';
+efms_require_login(['faculty']);
 date_default_timezone_set('Asia/Manila');
 
 // Redirect if not logged in or not a faculty
@@ -222,7 +224,7 @@ $stmt->close();
   <?php if (!empty($events)): ?>
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
     <?php foreach($events as $event): ?>
-    <div class="bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
+    <div class="bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden relative">
       <div class="h-36 bg-gray-100">
         <?php 
           require_once __DIR__ . '/../includes/path_helpers.php';
@@ -233,6 +235,23 @@ $stmt->close();
           <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
         <?php endif; ?>
       </div>
+      <?php 
+        $now = new DateTime('now');
+        $startDateStr = (!empty($event['date']) && $event['date'] !== '0000-00-00') ? $event['date'] : ($event['date_from'] ?? null);
+        $endDateStr = (!empty($event['date']) && $event['date'] !== '0000-00-00') ? $event['date'] : (!empty($event['date_to']) && $event['date_to'] !== '0000-00-00' ? $event['date_to'] : ($event['date_from'] ?? null));
+        $startTimeStr = !empty($event['start_time']) ? $event['start_time'] : '00:00:00';
+        $endTimeStr = !empty($event['end_time']) ? $event['end_time'] : ( !empty($event['start_time']) ? $event['start_time'] : '23:59:59');
+        if (preg_match('/^\d{2}:\d{2}$/', $startTimeStr)) { $startTimeStr .= ':00'; }
+        if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+        $sdt = $startDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $startDateStr.' '.$startTimeStr) : null;
+        if(!$sdt && $startDateStr){ $sdt = DateTime::createFromFormat('Y-m-d', $startDateStr); if($sdt){ $sdt->setTime(0,0,0);} }
+        $edt = $endDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $endDateStr.' '.$endTimeStr) : null;
+        if(!$edt && $endDateStr){ $edt = DateTime::createFromFormat('Y-m-d', $endDateStr); if($edt){ $edt->setTime(23,59,59);} }
+        $isOngoing = ($sdt && $edt && $now >= $sdt && $now <= $edt);
+      ?>
+      <?php if ($isOngoing): ?>
+        <span class="absolute top-2 right-2 bg-emerald-600 text-white text-xs font-semibold px-2 py-0.5 rounded">Ongoing</span>
+      <?php endif; ?>
       <div class="p-4">
         <div class="flex items-center justify-between mb-1">
           <h3 class="text-md font-semibold text-gray-800 truncate">

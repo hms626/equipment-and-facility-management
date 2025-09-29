@@ -1,6 +1,8 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/system_functions.php';
+efms_require_login(['admin']);
 
 // Redirect if not logged in or not admin
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
@@ -234,55 +236,65 @@ $stats = $stats_result->fetch_assoc();
         <button type="submit" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm">Apply</button>
     </form>
 </div>
-    <!-- Equipment Table -->
+    <!-- Equipment Table (Redesigned) -->
     <div class="p-5">
-        <div class="bg-white rounded-lg shadow overflow-x-auto">
+        <div class="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+            <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-4 py-2 flex items-center gap-3 z-10">
+                <input type="checkbox" id="selectAll">
+                <div class="ml-auto flex items-center gap-2 text-sm">
+                    <button onclick="exportReport()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white flex items-center gap-2"><i data-lucide="download" class="w-4 h-4"></i>Export</button>
+                    <button onclick="openBulkUpdateModal()" class="px-3 py-1.5 rounded-lg bg-green-700 text-white flex items-center gap-2"><i data-lucide="wrench" class="w-4 h-4"></i>Bulk Update</button>
+                    <button onclick="resetSelectedToAvailable()" class="px-3 py-1.5 rounded-lg bg-gray-700 text-white flex items-center gap-2"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Reset</button>
+                </div>
+            </div>
             <table class="min-w-full text-sm">
-                <thead class="bg-gray-100">
-                    <tr>
-                        <th class="px-4 py-2 text-left"><input type="checkbox" id="selectAll"></th>
+                <thead class="bg-gray-50 sticky top-[42px] z-10">
+                    <tr class="text-gray-700">
                         <th class="px-4 py-2 text-left">Image</th>
                         <th class="px-4 py-2 text-left">Name</th>
                         <th class="px-4 py-2 text-left">Type</th>
-                        <th class="px-4 py-2 text-left">Damaged</th>
-                        <th class="px-4 py-2 text-left">Lost</th>
-                        <th class="px-4 py-2 text-left">Available</th>
-                        <th class="px-4 py-2 text-left">Quantity</th>
+                        <th class="px-4 py-2 text-left">Physical Status</th>
+                        <th class="px-4 py-2 text-left">Booking Alerts</th>
+                        <th class="px-4 py-2 text-left">Qty Breakdown</th>
                         <th class="px-4 py-2 text-left">Active Bookings</th>
+                        <th class="px-4 py-2 text-left">Last Maint.</th>
                         <th class="px-4 py-2 text-left">Last Updated</th>
                         <th class="px-4 py-2 text-left">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php while ($row = $result->fetch_assoc()): ?>
-                    <tr class="border-b hover:bg-gray-50">
-                        <td class="px-4 py-2"><input type="checkbox" class="equipment-checkbox" value="<?= $row['id'] ?>" data-available="<?= intval($row['available_total']) ?>" data-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"></td>
+                    <?php
+                        $phys = efms_physical_status((int)$row['quantity'], (int)$row['damaged_count'], (int)$row['lost_count'], (string)$row['status']);
+                        $alert = efms_booking_alert($conn, (int)$row['id']);
+                        $qtyTip = "Damaged: {$row['damaged_count']} | Lost: {$row['lost_count']} | Available: {$row['available_total']} | Qty: {$row['quantity']}";
+                        $alertTip = "Overdue: ".(int)($alert['meta']['overdue']??0)." | Due Soon: ".(int)($alert['meta']['pending']??0)." | Conflict: ".(((int)($alert['meta']['conflict']??0))? 'Yes':'No');
+                    ?>
+                    <tr class="border-t">
                         <td class="px-4 py-2">
-                            <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
-                                 alt="<?= htmlspecialchars($row['name']) ?>" 
-                                 class="w-12 h-12 object-cover rounded">
+                            <img src="uploads/<?= htmlspecialchars($row['image']) ?>" alt="<?= htmlspecialchars($row['name']) ?>" class="w-12 h-12 object-cover rounded">
                         </td>
-                        <td class="px-4 py-2 font-semibold"><?= htmlspecialchars($row['name']) ?></td>
+                        <td class="px-4 py-2 font-semibold">
+                            <div><?= htmlspecialchars($row['name']) ?></div>
+                            <div class="text-xs text-gray-500 line-clamp-1" title="<?= htmlspecialchars($row['description']) ?>"><?= htmlspecialchars($row['description']) ?></div>
+                        </td>
                         <td class="px-4 py-2"><?= htmlspecialchars($row['type']) ?></td>
-                        
-                        <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-red-100 text-red-700 font-semibold"><?= intval($row['damaged_count']) ?></span></td>
-                        <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-orange-100 text-orange-700 font-semibold"><?= intval($row['lost_count']) ?></span></td>
-                        <td class="px-4 py-2"><span class="px-2 py-1 rounded bg-green-100 text-green-700 font-semibold"><?= intval($row['available_total']) ?></span></td>
-                        <td class="px-4 py-2"><?= $row['quantity'] ?></td>
-                        <td class="px-4 py-2"><?= $row['active_bookings'] ?></td>
-                        <td class="px-4 py-2"><?= date('Y-m-d', strtotime($row['updated_at'])) ?></td>
-                        <td class="px-4 py-2 relative">
-                            <div class="inline-flex">
-                                <button onclick="toggleActions(this)" class="inline-flex items-center justify-center bg-gray-700 text-white font-semibold px-3 py-1.5 rounded-md shadow hover:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-gray-600 focus:ring-offset-1 transition">Actions ▾</button>
+                        <td class="px-4 py-2"><span class="px-2 py-1 rounded-full text-xs font-semibold <?= $phys['class'] ?>" title="<?= htmlspecialchars("{$row['damaged_count']} damaged out of {$row['quantity']}") ?>"><?= htmlspecialchars($phys['label']) ?></span></td>
+                        <td class="px-4 py-2 text-right"><span class="px-2 py-1 rounded-full text-xs font-semibold <?= $alert['class'] ?>" title="<?= htmlspecialchars($alertTip) ?>"><?= htmlspecialchars($alert['label']) ?></span></td>
+                        <td class="px-4 py-2">
+                            <div class="flex flex-wrap items-center gap-1" title="<?= htmlspecialchars($qtyTip) ?>">
+                                <span class="chip chip-available">Avail: <?= (int)$row['available_total'] ?></span>
+                                <span class="chip chip-damaged">Dam: <?= (int)$row['damaged_count'] ?></span>
+                                <span class="chip chip-lost">Lost: <?= (int)$row['lost_count'] ?></span>
+                                <span class="chip chip-qty">Qty: <?= (int)$row['quantity'] ?></span>
                             </div>
-                            <div class="hidden absolute z-10 mt-2 w-56 bg-white border rounded shadow actions-menu">
-                                <div class="border-b px-3 py-2 text-xs text-gray-500">Quick Actions</div>
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openUpdateModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>, <?= (int)$row['available_total'] ?>)">Mark Damaged/Lost/Returned</button>
-                                <?php if ((int)$row['active_bookings'] > 0): ?>
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="returnAll(<?= $row['id'] ?>)">Return All Borrowed</button>
-                                <?php endif; ?>
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="openRepairModal(<?= $row['id'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>)">Repair to Available…</button>
-                                <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick="adjustCounters(<?= $row['id'] ?>, <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] ?>)">Adjust Counters…</button>
+                        </td>
+                        <td class="px-4 py-2"><?= (int)$row['active_bookings'] ?></td>
+                        <td class="px-4 py-2"><?= date('Y-m-d', strtotime($row['updated_at'])) ?></td>
+                        <td class="px-4 py-2"><?= date('Y-m-d H:i', strtotime($row['updated_at'])) ?></td>
+                        <td class="px-4 py-2">
+                            <div class="relative inline-block">
+                                <button class="manage-trigger px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs" data-manage='{"id":<?= (int)$row['id'] ?>,"name":"<?= addslashes($row['name']) ?>","qty":<?= (int)$row['quantity'] ?>,"damaged":<?= (int)$row['damaged_count'] ?>,"lost":<?= (int)$row['lost_count'] ?>,"booked":<?= (int)$row['active_bookings'] ?>,"available":<?= (int)$row['available_total'] ?>}'>Manage ▾</button>
                             </div>
                         </td>
                     </tr>
@@ -320,6 +332,44 @@ $stats = $stats_result->fetch_assoc();
 <script>
 lucide.createIcons();
 
+// Floating menu actions (reuse equipment popover behavior)
+// Dropdown toggle behavior: single open at a time, toggle close on click again
+let openPopover = null;
+document.addEventListener('click', (e)=>{
+  const btn = e.target.closest('.manage-trigger');
+  if(!btn){
+    if(openPopover && !e.target.closest('.floating-popover')){ openPopover.remove(); openPopover=null; }
+    return;
+  }
+  e.preventDefault();
+  // Toggle if same button
+  if(openPopover && openPopover.__owner === btn){ openPopover.remove(); openPopover=null; return; }
+  if(openPopover){ openPopover.remove(); openPopover=null; }
+  // Build Manage menu with single entry to open modal
+  const payload = (()=>{ try { return JSON.parse(btn.getAttribute('data-manage')); } catch(_) { return {}; } })();
+  const wrap = document.createElement('div');
+  wrap.className='floating-popover';
+  wrap.__owner = btn;
+  Object.assign(wrap.style,{position:'fixed',zIndex:9999,background:'#fff',border:'1px solid #e5e7eb',borderRadius:'8px',boxShadow:'0 4px 6px rgba(0,0,0,.1)',minWidth:'180px'});
+  const item = document.createElement('button');
+  item.type='button'; item.style.cssText='display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 12px;background:#fff;cursor:pointer;border:0;font-size:12px';
+  const i=document.createElement('i'); i.setAttribute('data-lucide','settings'); i.className='w-4 h-4'; item.appendChild(i);
+  const s=document.createElement('span'); s.textContent='Manage'; item.appendChild(s);
+  item.addEventListener('click',()=>{ if(openPopover){ openPopover.remove(); openPopover=null; } openUpdateModal(payload.id, payload.name, payload.qty, payload.damaged, payload.lost, payload.booked, payload.available); });
+  wrap.appendChild(item);
+  document.body.appendChild(wrap);
+  if(window.lucide&&window.lucide.createIcons) window.lucide.createIcons();
+  const r=btn.getBoundingClientRect();
+  wrap.style.top = `${Math.round(r.bottom+6)}px`;
+  wrap.style.left = `${Math.round(r.right-200)}px`;
+  openPopover = wrap;
+});
+
+function fetchMark(id,status){
+  const body=new URLSearchParams(); body.append('id',id); body.append('status',status); body.append('qty','1');
+  return fetch('update_equipment.php',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body}).then(r=>r.json()).then(()=>location.reload());
+}
+
 function openBulkUpdateModal() {
     document.getElementById('bulkUpdateModal').classList.remove('hidden');
 }
@@ -333,10 +383,10 @@ function exportReport() {
 
 function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
     Swal.fire({
-        title: 'Update Equipment Status',
+        title: 'Update Equipment',
         html: `
             <div class="text-left text-sm mb-2">
-                <div class="font-semibold text-gray-800 mb-1">${name}</div>
+                <div class="font-semibold text-gray-800 mb-2 flex items-center gap-2"><i data-lucide="settings" class="w-4 h-4 text-gray-600"></i><span>${name}</span></div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                     <div class="chip chip-qty">Quantity: <span class="font-semibold">${qty}</span></div>
                     <div class="chip chip-available">Available: <span class="font-semibold">${available}</span></div>
@@ -345,16 +395,26 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
                     <div class="chip chip-booked">Booked: <span class="font-semibold">${booked}</span></div>
                 </div>
             </div>
-            <select id="status" class="swal2-input">
-                <option value="Damaged">Damaged</option>
-                <option value="Lost">Lost</option>
-                <option value="Returned">Returned</option>
-                <option value="">Available</option>
-            </select>
-            <input id="qty" type="number" min="1" value="1" max="${available}" class="swal2-input" placeholder="Quantity (max: ${available})" />
-            <textarea id="notes" class="swal2-textarea" placeholder="Notes"></textarea>
-            <hr class=\"my-3\" />
-            <button type=\"button\" id=\"manageReturnsBtn\" class=\"swal2-confirm swal2-styled\" style=\"background-color:#2563eb\">Manage Returns</button>
+            <div class="text-left">
+              <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="list-checks" class="inline w-4 h-4 mr-1"></i>Condition</label>
+              <select id="status" class="swal2-input" style="box-sizing:border-box">
+                  <option value="Damaged">Damaged</option>
+                  <option value="Lost">Lost</option>
+                  <option value="Returned">Under Repair</option>
+                  <option value="">Available</option>
+              </select>
+            </div>
+            <div class="text-left">
+              <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="hash" class="inline w-4 h-4 mr-1"></i>Quantity</label>
+              <input id="qty" type="number" min="1" value="1" max="${available}" class="swal2-input" style="box-sizing:border-box" placeholder="Quantity (max: ${available})" />
+            </div>
+            <div class="text-left">
+              <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="sticky-note" class="inline w-4 h-4 mr-1"></i>Notes</label>
+              <textarea id="notes" class="swal2-textarea" style="box-sizing:border-box" placeholder="Reason or notes (max 500)"></textarea>
+            </div>
+            <div class="mt-2">
+              <button type=\"button\" id=\"manageReturnsBtn\" class=\"swal2-confirm swal2-styled\" style=\"background-color:#2563eb\">Manage Returns</button>
+            </div>
         `,
         showCancelButton: true,
         confirmButtonText: 'Update',
@@ -363,6 +423,10 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
             const status = document.getElementById('status').value;
             const qty = Math.max(1, parseInt(document.getElementById('qty').value||'1',10));
             const notes = document.getElementById('notes').value;
+            if (notes.length > 500) {
+                Swal.showValidationMessage('Notes must be 500 characters or less.');
+                return false;
+            }
             if ((status === 'Damaged' || status === 'Lost') && qty > Number(available)) {
                 Swal.showValidationMessage(`Maximum allowed is ${available}. You entered ${qty}.`);
                 return false;
@@ -440,6 +504,9 @@ function toggleActions(btn){
   const menu = btn.parentElement.parentElement.querySelector('.actions-menu');
   document.querySelectorAll('.actions-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
   menu.classList.toggle('hidden');
+  // Close on outside click
+  function onDoc(e){ if(!e.target.closest('.actions-menu') && !e.target.closest('button')){ menu.classList.add('hidden'); document.removeEventListener('click', onDoc); } }
+  setTimeout(()=>document.addEventListener('click', onDoc),0);
 }
 
 function attachReturnsHandler(equipmentId){

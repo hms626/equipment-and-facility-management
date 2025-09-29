@@ -64,7 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (in_array($status, ['Damaged', 'Lost'])) {
                 $col = $status === 'Damaged' ? 'damaged_count' : 'lost_count';
                 // compute remaining quantity
-                $q = $conn->query("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id=".intval($id));
+                $q = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id = ?");
+                if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
                 $rowq = $q ? $q->fetch_assoc() : null;
                 $booked = 0;
                 $qb = $conn->prepare("SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status = 'Approved'");
@@ -77,30 +78,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     echo json_encode($response);
                     exit();
                 }
-                $conn->query("UPDATE equipment SET {$col} = GREATEST(0, {$col} + {$qty}) WHERE id = " . intval($id));
+                if ($col === 'damaged_count') {
+                    $stmtUpd = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count + ?), updated_at = NOW() WHERE id = ?");
+                } else {
+                    $stmtUpd = $conn->prepare("UPDATE equipment SET lost_count = GREATEST(0, lost_count + ?), updated_at = NOW() WHERE id = ?");
+                }
+                if($stmtUpd){ $stmtUpd->bind_param('ii', $qty, $id); $stmtUpd->execute(); $stmtUpd->close(); }
             } elseif ($status === 'Returned') {
                 // Treat 'Returned' here as repaired: move from damaged back to available
                 $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
-                $q = $conn->query("SELECT COALESCE(damaged_count,0) AS dc FROM equipment WHERE id=".intval($id));
-                $rowq = $q ? $q->fetch_assoc() : null;
+                $q = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc FROM equipment WHERE id = ?");
+                if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
                 $damagedNow = intval($rowq['dc'] ?? 0);
                 if ($damagedNow <= 0) {
                     // nothing to repair; keep status flow
                 } else {
                     $apply = min($qty, $damagedNow);
-                    $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - {$apply}) WHERE id = " . intval($id));
+                    $stmtUpd = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
+                    if($stmtUpd){ $stmtUpd->bind_param('ii', $apply, $id); $stmtUpd->execute(); $stmtUpd->close(); }
                 }
             }
 
             // If no damaged/lost and no active borrowed, clear status to Available
-            $chk = $conn->query("SELECT 
-                COALESCE(damaged_count,0) AS dc,
-                COALESCE(lost_count,0) AS lc,
-                (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ".intval($id)." AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed
-            FROM equipment WHERE id=".intval($id));
-            $rowc = $chk ? $chk->fetch_assoc() : null;
+            $chk = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc, (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed FROM equipment WHERE id = ?");
+            if($chk){ $chk->bind_param('ii',$id,$id); $chk->execute(); $rowc = $chk->get_result()->fetch_assoc(); $chk->close(); }
             if ($rowc && intval($rowc['dc']) === 0 && intval($rowc['lc']) === 0 && intval($rowc['borrowed']) === 0) {
-                $conn->query("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ".intval($id));
+                $stmtClr = $conn->prepare("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ?");
+                if($stmtClr){ $stmtClr->bind_param('i',$id); $stmtClr->execute(); $stmtClr->close(); }
             }
 
             // Success response (status may or may not have changed, counters updated if applicable)
@@ -154,10 +158,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
 
             if ($d !== 0) {
-                $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count + (" . $d . ")), updated_at = NOW() WHERE id = " . $id);
+                $stmtD = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count + (?)), updated_at = NOW() WHERE id = ?");
+                if($stmtD){ $stmtD->bind_param('ii', $d, $id); $stmtD->execute(); $stmtD->close(); }
             }
             if ($l !== 0) {
-                $conn->query("UPDATE equipment SET lost_count = GREATEST(0, lost_count + (" . $l . ")), updated_at = NOW() WHERE id = " . $id);
+                $stmtL = $conn->prepare("UPDATE equipment SET lost_count = GREATEST(0, lost_count + (?)), updated_at = NOW() WHERE id = ?");
+                if($stmtL){ $stmtL->bind_param('ii', $l, $id); $stmtL->execute(); $stmtL->close(); }
             }
 
             $response['success'] = true;
@@ -191,8 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($isReset) {
                         // Full reset or partial reset by reset_qty
                         if ($resetQty > 0) {
-                            $q = $conn->query("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id=".intval($id));
-                            $rowq = $q ? $q->fetch_assoc() : null;
+                            $q = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id = ?");
+                            if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
                             $dc = intval($rowq['dc'] ?? 0);
                             $lc = intval($rowq['lc'] ?? 0);
                             $toRepair = min($resetQty, $dc + $lc);
@@ -200,16 +206,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $fromDamaged = min($dc, $toRepair);
                                 $fromLost = max(0, $toRepair - $fromDamaged);
                                 if ($fromDamaged > 0) {
-                                    $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - {$fromDamaged}), updated_at = NOW() WHERE id = ".intval($id));
+                                    $stmtRD = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
+                                    if($stmtRD){ $stmtRD->bind_param('ii', $fromDamaged, $id); $stmtRD->execute(); $stmtRD->close(); }
                                 }
                                 if ($fromLost > 0) {
-                                    $conn->query("UPDATE equipment SET lost_count = GREATEST(0, lost_count - {$fromLost}), updated_at = NOW() WHERE id = ".intval($id));
+                                    $stmtRL = $conn->prepare("UPDATE equipment SET lost_count = GREATEST(0, lost_count - ?), updated_at = NOW() WHERE id = ?");
+                                    if($stmtRL){ $stmtRL->bind_param('ii', $fromLost, $id); $stmtRL->execute(); $stmtRL->close(); }
                                 }
                                 $updatedCount++;
                             }
                         } else {
                             // Full reset to available
-                            $conn->query("UPDATE equipment SET damaged_count = 0, lost_count = 0, status = '' , updated_at = NOW() WHERE id = " . intval($id));
+                            $stmtR = $conn->prepare("UPDATE equipment SET damaged_count = 0, lost_count = 0, status = '' , updated_at = NOW() WHERE id = ?");
+                            if($stmtR){ $stmtR->bind_param('i',$id); $stmtR->execute(); $stmtR->close(); }
                             $updatedCount++;
                         }
                     } else {
@@ -222,8 +231,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$isReset && in_array($status, ['Damaged', 'Lost'])) {
                         $col = $status === 'Damaged' ? 'damaged_count' : 'lost_count';
                         // compute remaining for each id
-                        $q = $conn->query("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id=".intval($id));
-                        $rowq = $q ? $q->fetch_assoc() : null;
+                        $q = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id = ?");
+                        if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
                         $booked = 0;
                         $qb = $conn->prepare("SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status = 'Approved'");
                         if ($qb) { $qb->bind_param("i", $id); $qb->execute(); $qb->bind_result($booked); $qb->fetch(); $qb->close(); }
@@ -235,23 +244,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             echo json_encode($response);
                             exit();
                         }
-                        $conn->query("UPDATE equipment SET {$col} = GREATEST(0, {$col} + {$qty}) WHERE id = " . intval($id));
+                        if ($col === 'damaged_count') {
+                            $stmtU = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count + ?), updated_at = NOW() WHERE id = ?");
+                        } else {
+                            $stmtU = $conn->prepare("UPDATE equipment SET lost_count = GREATEST(0, lost_count + ?), updated_at = NOW() WHERE id = ?");
+                        }
+                        if($stmtU){ $stmtU->bind_param('ii', $qty, $id); $stmtU->execute(); $stmtU->close(); }
                     } elseif (!$isReset && $status === 'Returned') {
                         // Bulk repair: decrement damaged_count
-                        $q = $conn->query("SELECT COALESCE(damaged_count,0) AS dc FROM equipment WHERE id=".intval($id));
-                        $rowq = $q ? $q->fetch_assoc() : null;
+                        $q = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc FROM equipment WHERE id = ?");
+                        if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
                         $damagedNow = intval($rowq['dc'] ?? 0);
                         if ($damagedNow > 0) {
                             $apply = min($qty, $damagedNow);
-                            $conn->query("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - {$apply}) WHERE id = " . intval($id));
+                            $stmtU = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
+                            if($stmtU){ $stmtU->bind_param('ii', $apply, $id); $stmtU->execute(); $stmtU->close(); }
                         }
                     }
 
                     // Normalize to Available if no damaged/lost and no borrowed
-                    $chk = $conn->query("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc, (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ".intval($id)." AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed FROM equipment WHERE id=".intval($id));
-                    $rowc = $chk ? $chk->fetch_assoc() : null;
+                    $chk = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc, (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed FROM equipment WHERE id = ?");
+                    if($chk){ $chk->bind_param('ii',$id,$id); $chk->execute(); $rowc = $chk->get_result()->fetch_assoc(); $chk->close(); }
                     if ($rowc && intval($rowc['dc']) === 0 && intval($rowc['lc']) === 0 && intval($rowc['borrowed']) === 0) {
-                        $conn->query("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ".intval($id));
+                        $stmtClr = $conn->prepare("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ?");
+                        if($stmtClr){ $stmtClr->bind_param('i',$id); $stmtClr->execute(); $stmtClr->close(); }
                     }
 
                     // Write maintenance log if table exists

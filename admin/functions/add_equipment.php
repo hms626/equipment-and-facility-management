@@ -13,6 +13,11 @@ if(isset($_POST['add_equipment'])){
     $description = $_POST['description'];
     $quantity = intval($_POST['quantity']);
     $type = $_POST['type']; // ✅ Capture Equipment Type
+    if (!in_array($type, ['Basic','Advanced'], true)) {
+        $_SESSION['error'] = 'Invalid equipment type selected.';
+        header('Location: ../equipment.php');
+        exit();
+    }
     $sub_category = isset($_POST['sub_category']) ? $_POST['sub_category'] : null; // ✅ Capture Sub-Category
 
     // Handle image

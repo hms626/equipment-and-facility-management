@@ -448,15 +448,17 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
       <input type="hidden" name="form_timestamp" value="<?= time() ?>">
 
       <div>
-        <label for="username" class="block mb-1 font-semibold text-gray-700">Access ID</label>
-        <input type="text" id="username" name="username" required
-          class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 outline-none shadow-sm transition" 
-          placeholder="Enter your ID number"
-          maxlength="50"
-          pattern="^[a-zA-Z0-9_.-@]+$"
-          autocomplete="username"
-          title="Only letters, numbers, hyphens, underscores, dots, and @ symbols allowed"
-          data-validate="username">
+        <label for="access_id" class="block mb-1 font-semibold text-gray-700">Access ID</label>
+        <div class="flex items-stretch gap-2">
+          <input type="text" id="access_id" name="access_id" required
+            class="flex-1 px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 outline-none shadow-sm transition" 
+            placeholder="e.g., R2023029811"
+            maxlength="50"
+            pattern="^[A-Z][0-9A-Za-z]+$"
+            autocomplete="username"
+            title="Use your ID only (e.g., R2023029811)">
+          <span class="px-3 py-3 rounded-xl bg-gray-100 border border-gray-300 text-gray-700 select-none">@feuroosevelt.edu.ph</span>
+        </div>
         <div class="error-message" id="username-error"></div>
       </div>
 
@@ -529,7 +531,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
 
     <div class="text-center mt-4 fade-in">
       <p class="text-sm text-gray-600">Don't have an account? 
-        <a href="signup.php" class="text-green-700 hover:underline">Sign up</a>
+        <!-- Sign up removed: accounts are admin-managed -->
       </p>
     </div>
   </div>

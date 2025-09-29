@@ -71,8 +71,15 @@ if (isset($_POST['form_timestamp'])) {
     }
 }
 
-// Validate and sanitize inputs
-$username = validateAndSanitizeInput($_POST['username'], 'username');
+// Build username as ID + fixed domain
+$access_id = isset($_POST['access_id']) ? trim($_POST['access_id']) : '';
+if (!preg_match('/^[A-Z][0-9A-Za-z]+$/', $access_id)) {
+    $_SESSION['login_error'] = "Invalid ID format";
+    header("Location: ../login.php");
+    exit();
+}
+$username = $access_id . '@feuroosevelt.edu.ph';
+$username = validateAndSanitizeInput($username, 'username');
 $password = validateAndSanitizeInput($_POST['password'], 'password');
 
 if (!$username || !$password) {

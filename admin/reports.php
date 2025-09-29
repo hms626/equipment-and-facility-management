@@ -94,6 +94,12 @@ $facilityRate = $totalBookings ? round($advancedFacilityTotal/$totalBookings*100
 <link rel="icon" type="image/png" href="../assets/logo.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* Prevent chart overlap on zoom by reserving space */
+.analytics-card canvas{max-width:100% !important;height:auto !important;}
+.analytics-card .relative{min-height:240px;}
+@media (min-width:1024px){.analytics-card .relative{min-height:260px;}}
+</style>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #16a34a 0%, #eab308 100%); }
@@ -205,10 +211,10 @@ body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #
             </span>
         </div>
 
-        <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-            <div class="relative mx-auto h-56 w-56">
+        <div class="mt-6 grid gap-6 items-start lg:grid-cols-[minmax(0,240px)_1fr]">
+            <div class="relative mx-auto h-60 w-60">
                 <canvas id="bookingDistributionDonut"></canvas>
-                <div class="chart-center-text text-emerald-600 text-2xl"><?= $equipmentRate ?>%</div>
+                <div class="chart-center-text text-emerald-600 text-2xl pointer-events-none"><?= $equipmentRate ?>%</div>
             </div>
             <div class="space-y-4">
                 <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
@@ -345,7 +351,7 @@ body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #
 
 <script>
 // Booking Distribution Donut (center text + tooltip percentage)
-new Chart(document.getElementById('bookingDistributionDonut').getContext('2d'), {
+const chartBookingDistribution = new Chart(document.getElementById('bookingDistributionDonut').getContext('2d'), {
     type: 'doughnut',
     data: {
         labels: ['Equipment','Facilities'],
@@ -356,6 +362,7 @@ new Chart(document.getElementById('bookingDistributionDonut').getContext('2d'), 
     },
     options: {
         responsive: true,
+        maintainAspectRatio: true,
         cutout: '70%',
         plugins: {
             legend: { position: 'bottom' },
@@ -373,7 +380,7 @@ new Chart(document.getElementById('bookingDistributionDonut').getContext('2d'), 
 });
 
 // Equipment Donut (slice percentages)
-new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
+const chartEquipment = new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
     type: 'doughnut',
     data: {
         labels: <?= json_encode(empty(array_merge($basicLabels,$advancedLabels)) ? ['No Data'] : array_merge($basicLabels,$advancedLabels)) ?>,
@@ -384,6 +391,7 @@ new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
     },
     options: {
         responsive: true,
+        maintainAspectRatio: true,
         animation: { animateRotate: true, animateScale: true },
         plugins: {
             legend: { position: 'bottom' },
@@ -401,7 +409,7 @@ new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
 });
 
 // Facility Donut (slice percentages)
-new Chart(document.getElementById('facilityDonut').getContext('2d'), {
+const chartFacility = new Chart(document.getElementById('facilityDonut').getContext('2d'), {
     type: 'doughnut',
     data: {
         labels: <?= json_encode(empty($floorLabels) ? ['No Data'] : $floorLabels) ?>,
@@ -412,6 +420,7 @@ new Chart(document.getElementById('facilityDonut').getContext('2d'), {
     },
     options: {
         responsive: true,
+        maintainAspectRatio: true,
         animation: { animateRotate: true, animateScale: true },
         plugins: {
             legend: { position: 'bottom' },
@@ -426,6 +435,13 @@ new Chart(document.getElementById('facilityDonut').getContext('2d'), {
             }
         }
     }
+});
+
+// Improve responsiveness across zoom/resize
+window.addEventListener('resize', () => {
+    try { chartBookingDistribution.resize(); } catch(e) {}
+    try { chartEquipment.resize(); } catch(e) {}
+    try { chartFacility.resize(); } catch(e) {}
 });
 </script>
 

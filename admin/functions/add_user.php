@@ -3,7 +3,14 @@ session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username   = trim($_POST['username']);
+    // Build username from Access ID + domain
+    $accessId = trim($_POST['access_id'] ?? '');
+    if (!preg_match('/^[A-Z][0-9A-Za-z]+$/', $accessId)) {
+        $_SESSION['user_error'] = "Invalid Access ID format.";
+        header("Location: ../users.php");
+        exit();
+    }
+    $username   = $accessId . '@feuroosevelt.edu.ph';
     $password   = trim($_POST['password']);
     $role       = trim($_POST['role']);
     $fname      = trim($_POST['fname']);

@@ -356,7 +356,7 @@ document.addEventListener('keydown', function(e){
         <div class="relative overflow-hidden">
           <div id="academicCarousel" class="flex transition-transform duration-300 ease-in-out gap-4" style="transform: translateX(0px)">
             <?php foreach($academicEvents as $event): ?>
-            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
+            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden relative">
               <div class="h-36 bg-gray-100">
                 <?php 
                   require_once __DIR__ . '/../includes/path_helpers.php';
@@ -367,10 +367,27 @@ document.addEventListener('keydown', function(e){
                   <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
                 <?php endif; ?>
               </div>
+              <?php 
+                $now = new DateTime('now');
+                $startDateStr = (!empty($event['date']) && $event['date'] !== '0000-00-00') ? $event['date'] : ($event['date_from'] ?? null);
+                $endDateStr = (!empty($event['date']) && $event['date'] !== '0000-00-00') ? $event['date'] : (!empty($event['date_to']) && $event['date_to'] !== '0000-00-00' ? $event['date_to'] : ($event['date_from'] ?? null));
+                $startTimeStr = !empty($event['start_time']) ? $event['start_time'] : '00:00:00';
+                $endTimeStr = !empty($event['end_time']) ? $event['end_time'] : ( !empty($event['start_time']) ? $event['start_time'] : '23:59:59');
+                if (preg_match('/^\d{2}:\d{2}$/', $startTimeStr)) { $startTimeStr .= ':00'; }
+                if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+                $sdt = $startDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $startDateStr.' '.$startTimeStr) : null;
+                if(!$sdt && $startDateStr){ $sdt = DateTime::createFromFormat('Y-m-d', $startDateStr); if($sdt){ $sdt->setTime(0,0,0);} }
+                $edt = $endDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $endDateStr.' '.$endTimeStr) : null;
+                if(!$edt && $endDateStr){ $edt = DateTime::createFromFormat('Y-m-d', $endDateStr); if($edt){ $edt->setTime(23,59,59);} }
+                $isOngoing = ($sdt && $edt && $now >= $sdt && $now <= $edt);
+              ?>
+              <?php if ($isOngoing): ?>
+                <span class="absolute top-2 right-2 bg-emerald-600 text-white text-xs font-semibold px-2 py-0.5 rounded">Ongoing</span>
+              <?php endif; ?>
               <div class="p-4">
                 <div class="flex items-center justify-between mb-1">
                   <h3 class="text-md font-semibold text-gray-800 truncate">
-                    <a href="../event_details.php?id=<?= urlencode($event['id']) ?>" class="hover:underline text-green-700">
+                    <a href="javascript:void(0)" onclick="openEventModal(<?= (int)$event['id'] ?>)" class="hover:underline text-green-700" role="button">
                       <?= htmlspecialchars($event['name']) ?>
                     </a>
                   </h3>
@@ -438,7 +455,7 @@ document.addEventListener('keydown', function(e){
         <div class="relative overflow-hidden">
           <div id="nonacademicCarousel" class="flex transition-transform duration-300 ease-in-out gap-4" style="transform: translateX(0px)">
             <?php foreach($nonAcademicEvents as $ev): ?>
-            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
+            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden relative">
               <div class="h-36 bg-gray-100">
                 <?php 
                   require_once __DIR__ . '/../includes/path_helpers.php';
@@ -449,9 +466,30 @@ document.addEventListener('keydown', function(e){
                   <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
                 <?php endif; ?>
               </div>
+              <?php 
+                $now = new DateTime('now');
+                $startDateStr = ($ev['date'] ?? '') && $ev['date'] !== '0000-00-00' ? $ev['date'] : ($ev['date_from'] ?? null);
+                $endDateStr = ($ev['date'] ?? '') && $ev['date'] !== '0000-00-00' ? $ev['date'] : ((!empty($ev['date_to']) && $ev['date_to'] !== '0000-00-00') ? $ev['date_to'] : ($ev['date_from'] ?? null));
+                $startTimeStr = !empty($ev['start_time']) ? $ev['start_time'] : '00:00:00';
+                $endTimeStr = !empty($ev['end_time']) ? $ev['end_time'] : ( !empty($ev['start_time']) ? $ev['start_time'] : '23:59:59');
+                if (preg_match('/^\d{2}:\d{2}$/', $startTimeStr)) { $startTimeStr .= ':00'; }
+                if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+                $sdt = $startDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $startDateStr.' '.$startTimeStr) : null;
+                if(!$sdt && $startDateStr){ $sdt = DateTime::createFromFormat('Y-m-d', $startDateStr); if($sdt){ $sdt->setTime(0,0,0);} }
+                $edt = $endDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $endDateStr.' '.$endTimeStr) : null;
+                if(!$edt && $endDateStr){ $edt = DateTime::createFromFormat('Y-m-d', $endDateStr); if($edt){ $edt->setTime(23,59,59);} }
+                $isOngoing = ($sdt && $edt && $now >= $sdt && $now <= $edt);
+              ?>
+              <?php if ($isOngoing): ?>
+                <span class="absolute top-2 right-2 bg-emerald-600 text-white text-xs font-semibold px-2 py-0.5 rounded">Ongoing</span>
+              <?php endif; ?>
               <div class="p-4">
                 <div class="flex items-center justify-between mb-1">
-                  <h3 class="text-md font-semibold text-gray-800 truncate"><?= htmlspecialchars($ev['name']) ?></h3>
+                  <h3 class="text-md font-semibold text-gray-800 truncate">
+                    <a href="javascript:void(0)" onclick="openEventModal(<?= (int)$ev['id'] ?>)" class="hover:underline text-green-700" role="button">
+                      <?= htmlspecialchars($ev['name']) ?>
+                    </a>
+                  </h3>
                   <?php if(!empty($ev['start_time'])): ?>
                     <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($ev['start_time'])) ?></span>
                   <?php endif; ?>
@@ -631,15 +669,15 @@ window.addEventListener('scroll', positionNotifDropdown, true);
 
 // ------------------ CAROUSEL FUNCTIONALITY ------------------
 const carouselState = {
-  academic: { currentIndex: 0, totalItems: <?= count($academicEvents) ?> },
-  nonacademic: { currentIndex: 0, totalItems: <?= count($nonAcademicEvents) ?> }
+  academic: { currentIndex: 0, totalItems: <?= max(0, count($academicEvents)) ?> },
+  nonacademic: { currentIndex: 0, totalItems: <?= max(0, count($nonAcademicEvents)) ?> }
 };
 
 function scrollCarousel(type, direction) {
   const carousel = document.getElementById(type + 'Carousel');
   const state = carouselState[type];
   
-  if (!carousel || state.totalItems <= 1) return;
+  if (!carousel || !state || state.totalItems <= 1) return;
   
   state.currentIndex += direction;
   
@@ -656,6 +694,7 @@ function scrollCarousel(type, direction) {
 
 function goToSlide(type, index) {
   const state = carouselState[type];
+  if (!state) return;
   if (index >= 0 && index < state.totalItems) {
     state.currentIndex = index;
     updateCarouselPosition(type);
@@ -666,16 +705,15 @@ function goToSlide(type, index) {
 function updateCarouselPosition(type) {
   const carousel = document.getElementById(type + 'Carousel');
   const state = carouselState[type];
-  
-  if (carousel) {
-    const translateX = -state.currentIndex * 100;
-    carousel.style.transform = `translateX(${translateX}%)`;
-  }
+  if (!carousel || !state) return;
+  const translateX = -state.currentIndex * 100;
+  carousel.style.transform = `translateX(${translateX}%)`;
 }
 
 function updateDots(type) {
   const dots = document.querySelectorAll(`.${type}-dot`);
   const state = carouselState[type];
+  if (!state) return;
   
   dots.forEach((dot, index) => {
     if (index === state.currentIndex) {
@@ -759,15 +797,48 @@ document.addEventListener('DOMContentLoaded', function() {
 // ------------------ EVENT MODAL ------------------
 async function openEventModal(id){
   try{
-    const modal = document.getElementById('eventModalBackdrop');
+    let modal = document.getElementById('eventModalBackdrop');
+    if(!modal){
+      // Lazy-create modal if DOMContentLoaded hook didn't run yet
+      modal = document.createElement('div');
+      modal.id = 'eventModalBackdrop';
+      modal.className = 'event-modal-backdrop';
+      modal.innerHTML = '\
+        <div class="event-modal">\
+          <div class="modal-header">\
+            <div class="modal-header-content">\
+              <h4 class="modal-title" id="evTitle">Event Details</h4>\
+              <button class="modal-close" onclick="closeEventModal()" aria-label="Close">\
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">\
+                  <line x1="18" y1="6" x2="6" y2="18"></line>\
+                  <line x1="6" y1="6" x2="18" y2="18"></line>\
+                </svg>\
+              </button>\
+            </div>\
+          </div>\
+          <div class="modal-body" id="evBody">\
+            <div class="text-center">\
+              <div class="spinner"></div>\
+              <p class="mt-2 text-gray-500">Loading event details...</p>\
+            </div>\
+          </div>\
+        </div>';
+      document.body.appendChild(modal);
+      modal.addEventListener('click', function(e){ if(e.target === modal){ closeEventModal(); }});
+      document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && modal.style.display === 'flex'){ closeEventModal(); }});
+    }
     const body = document.getElementById('evBody');
     const title = document.getElementById('evTitle');
     modal.style.display='flex';
     document.body.style.overflow='hidden';
     body.innerHTML = '<div class="text-center"><div class="spinner"></div><p class="mt-2 text-gray-500">Loading event details...</p></div>';
     const res = await fetch('../api/get_event.php?id='+encodeURIComponent(id), { credentials: 'same-origin' });
-    const data = await res.json();
-    if(!data.success){ window.location.href = '../event_details.php?id='+id; return; }
+    let data = null;
+    try { data = await res.json(); } catch(_) { data = null; }
+    if(!res.ok || !data || data.success !== true){
+      body.innerHTML = '<div class="text-center text-sm text-gray-600">Failed to load event details. Please refresh and try again.</div>';
+      return;
+    }
     const e = data.event;
     title.textContent = e.name;
     const dateRange = (e.date && e.date!=='0000-00-00')

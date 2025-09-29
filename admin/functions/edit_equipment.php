@@ -18,6 +18,12 @@ $name = $conn->real_escape_string($_POST['name']);
 $desc = $conn->real_escape_string($_POST['description']);
 $qty  = intval($_POST['quantity']);
 $type = $conn->real_escape_string($_POST['type']);
+// Validate equipment type strictly
+if (!in_array($type, ['Basic','Advanced'], true)) {
+    $_SESSION['error'] = "Invalid equipment type.";
+    header("Location: ../equipment.php");
+    exit();
+}
 
 // Update base fields
 $sql = "UPDATE equipment SET 

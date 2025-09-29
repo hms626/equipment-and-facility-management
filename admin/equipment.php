@@ -273,7 +273,7 @@ if (!$result) {
 
 
 <!-- Modern Equipment List -->
-<div id="equipmentList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+<div id="equipmentList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
 <?php while($row = $result->fetch_assoc()): 
     $damaged = intval($row['damaged_count'] ?? 0);
     $lost    = intval($row['lost_count'] ?? 0);
@@ -340,26 +340,16 @@ if (!$result) {
                         Book Equipment
                     </button>
                     <div class="flex-1" style="position: relative;">
-                        <button class="w-full text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
-                                style="background-color:#E65100;" onclick="toggleManageMenu(event, this)">
+                        <button class="w-full text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 manage-trigger"
+                                style="background-color:#E65100;"
+                                data-menu='{"items":[
+                                    {"label":"View Details","icon":"info","action":"view","args":["<?= addslashes($row['name']) ?>","<?= addslashes($row['description']) ?>",<?= (int)$row['quantity'] ?>,<?= (int)$available ?>,"<?= htmlspecialchars($row['type'], ENT_QUOTES) ?>"]},
+                                    {"label":"Edit","icon":"edit-3","action":"edit","args":[<?= $row['id'] ?>,"<?= addslashes($row['name']) ?>","<?= addslashes($row['description']) ?>",<?= $row['quantity'] ?>,"<?= addslashes($row['type']) ?>"]},
+                                    {"label":"Delete","icon":"trash-2","action":"delete","args":[<?= $row['id'] ?>],"danger":true}
+                                ]}'>
                             <i data-lucide="settings" class="w-4 h-4"></i>
                             Manage ▼
                         </button>
-                        <div class="dropdown-menu" style="position: absolute; right: 0; top: 100%; margin-top: 4px; width: 200px; background-color: white; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: none; z-index: 9999;">
-                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="viewEquipmentDetails('<?= addslashes($row['name']) ?>','<?= addslashes($row['description']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$available ?>, '<?= htmlspecialchars($row['type'], ENT_QUOTES) ?>')">
-                                <i data-lucide="info" class="w-4 h-4"></i> View Details
-                            </button>
-                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="editEquipment(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', '<?= addslashes($row['description']) ?>', <?= $row['quantity'] ?>, '<?= addslashes($row['type']) ?>')">
-                                <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
-                            </button>
-                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="markDamaged(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>')">
-                                <i data-lucide="alert-triangle" class="w-4 h-4"></i> Mark Damaged
-                            </button>
-                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" onclick="deleteEquipment(<?= $row['id'] ?>)">
-                                <i data-lucide="trash-2" class="w-4 h-4" style="color:#B71C1C;"></i>
-                                <span style="color:#B71C1C;">Delete</span>
-                            </button>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -711,16 +701,24 @@ function closeCalendar() {
         grid.appendChild(emptyDiv);
     }
 
-    // Render days
+    // Render days (no red days; all days are selectable; show subtle dot for booked)
     for (let day = 1; day <= daysInMonth; day++) {
         const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
         const isBooked = bookedDatesArray.includes(dateStr);
 
         const dayDiv = document.createElement('div');
         dayDiv.textContent = day;
-        dayDiv.className = `py-3 rounded-xl text-center cursor-pointer text-sm font-semibold transition-all duration-300 ${
-            isBooked ? 'booked' : 'available'
-        }`;
+        dayDiv.className = 'py-3 rounded-xl text-center cursor-pointer text-sm font-semibold transition-all duration-300 available';
+        if (isBooked) {
+            const dot = document.createElement('span');
+            dot.style.display = 'block';
+            dot.style.width = '6px';
+            dot.style.height = '6px';
+            dot.style.margin = '6px auto 0';
+            dot.style.borderRadius = '9999px';
+            dot.style.background = '#10b981';
+            dayDiv.appendChild(dot);
+        }
         grid.appendChild(dayDiv);
     }
 }
@@ -1033,49 +1031,137 @@ function deleteEquipment(id) {
     });
 }
 
-// Manage dropdown helpers
-function toggleManageMenu(event, buttonEl) {
-    event.preventDefault();
-    event.stopPropagation();
-    
-    console.log('toggleManageMenu called');
-    
-    // Find the dropdown menu - it's the next sibling
-    const menu = buttonEl.nextElementSibling;
-    
-    if (!menu) {
-        console.log('Menu not found');
-        return;
-    }
-    
-    console.log('Menu found:', menu);
-    
-    // Close all other dropdowns first
-    document.querySelectorAll('.dropdown-menu').forEach(m => {
-        if (m !== menu) {
-            m.style.display = 'none';
-        }
-    });
-    
-    // Toggle current dropdown
-    if (menu.style.display === 'none' || menu.style.display === '') {
-        menu.style.display = 'block';
-        console.log('Menu shown');
-    } else {
-        menu.style.display = 'none';
-        console.log('Menu hidden');
-    }
-}
+// Floating popover for Manage actions
+(function(){
+    const POPOVER_Z = 9999;
+    const BACKDROP_Z = 9998;
+    const ANIM_MS = 150;
 
-// Close dropdowns when clicking outside
-document.addEventListener('click', function(e){
-    // Check if click is not on a manage button or dropdown menu
-    if (!e.target.closest('button[onclick*="toggleManageMenu"]') && !e.target.closest('.dropdown-menu')) {
-        document.querySelectorAll('.dropdown-menu').forEach(m => {
-            m.style.display = 'none';
-        });
+    function createBackdrop() {
+        const el = document.createElement('div');
+        el.style.position = 'fixed';
+        el.style.inset = '0';
+        el.style.background = 'transparent';
+        el.style.zIndex = String(BACKDROP_Z);
+        el.addEventListener('click', closeAll);
+        return el;
     }
-});
+
+    function closeAll() {
+        document.querySelectorAll('.floating-popover').forEach(n => n.remove());
+        document.querySelectorAll('.floating-backdrop').forEach(n => n.remove());
+    }
+
+    function positionAt(trigger, menuEl) {
+        const rect = trigger.getBoundingClientRect();
+        const menuRect = menuEl.getBoundingClientRect();
+        let top = rect.bottom + 8;
+        let left = rect.right - menuRect.width;
+
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+
+        if (left < 8) left = 8;
+        if (left + menuRect.width > vw - 8) left = vw - menuRect.width - 8;
+        if (top + menuRect.height > vh - 8) top = rect.top - menuRect.height - 8;
+        if (top < 8) top = 8;
+
+        menuEl.style.top = `${Math.round(top)}px`;
+        menuEl.style.left = `${Math.round(left)}px`;
+    }
+
+    function buildMenu(items) {
+        const menu = document.createElement('div');
+        menu.className = 'floating-popover';
+        menu.style.position = 'fixed';
+        menu.style.width = '200px';
+        menu.style.background = 'white';
+        menu.style.border = '1px solid #e5e7eb';
+        menu.style.borderRadius = '8px';
+        menu.style.boxShadow = '0 4px 6px rgba(0,0,0,0.1)';
+        menu.style.zIndex = String(POPOVER_Z);
+        menu.style.opacity = '0';
+        menu.style.transform = 'scale(0.98)';
+        menu.style.transition = `opacity ${ANIM_MS}ms ease, transform ${ANIM_MS}ms ease`;
+
+        items.forEach((it, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.style.width = '100%';
+            btn.style.textAlign = 'left';
+            btn.style.display = 'flex';
+            btn.style.alignItems = 'center';
+            btn.style.gap = '8px';
+            btn.style.padding = '8px 12px';
+            btn.style.fontSize = '14px';
+            btn.style.background = 'white';
+            btn.style.border = 'none';
+            btn.style.cursor = 'pointer';
+            btn.addEventListener('mouseenter', () => btn.style.background = '#f9fafb');
+            btn.addEventListener('mouseleave', () => btn.style.background = 'white');
+
+            if (idx < items.length - 1) {
+                btn.style.borderBottom = '1px solid #f3f4f6';
+            }
+
+            const icon = document.createElement('i');
+            icon.setAttribute('data-lucide', it.icon || 'circle');
+            icon.className = 'w-4 h-4';
+            btn.appendChild(icon);
+
+            const span = document.createElement('span');
+            span.textContent = it.label;
+            if (it.danger) span.style.color = '#B71C1C';
+            btn.appendChild(span);
+
+            btn.addEventListener('click', () => {
+                closeAll();
+                handleAction(it);
+            });
+
+            menu.appendChild(btn);
+        });
+
+        document.body.appendChild(menu);
+        if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+        requestAnimationFrame(() => {
+            menu.style.opacity = '1';
+            menu.style.transform = 'scale(1)';
+        });
+        return menu;
+    }
+
+    function handleAction(item) {
+        const [a,b,c,d,e] = item.args || [];
+        switch(item.action){
+            case 'view':
+                return viewEquipmentDetails(a,b,c,d,e);
+            case 'edit':
+                return editEquipment(a,b,c,d,e);
+            case 'delete':
+                return deleteEquipment(a);
+        }
+    }
+
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('.manage-trigger');
+        if (!trigger) return;
+        e.preventDefault();
+        closeAll();
+
+        const config = trigger.getAttribute('data-menu');
+        let items = [];
+        try { items = JSON.parse(config).items || []; } catch (_) {}
+
+        const menu = buildMenu(items);
+        const backdrop = createBackdrop();
+        backdrop.className = 'floating-backdrop';
+        document.body.appendChild(backdrop);
+        positionAt(trigger, menu);
+        window.addEventListener('resize', () => positionAt(trigger, menu), { once: true });
+        window.addEventListener('scroll', () => closeAll(), { once: true, passive: true });
+    });
+})();
 
 function viewEquipmentDetails(name, description, qty, available, type){
     Swal.fire({

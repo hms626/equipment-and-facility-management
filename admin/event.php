@@ -2,6 +2,8 @@
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/path_helpers.php';
+require_once __DIR__ . '/../includes/system_functions.php';
+efms_require_login(['admin','faculty']);
 date_default_timezone_set('Asia/Manila');
 
 // Ensure department and program columns exist in event table
@@ -174,12 +176,19 @@ $stmt->close();
 
   <!-- Events Table -->
   <div class="bg-white rounded-xl shadow p-4 overflow-x-auto">
+    <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-2 py-2 flex items-center gap-2 z-10">
+      <div class="ml-auto flex items-center gap-2 text-sm">
+        <button onclick="location.reload()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white flex items-center gap-2"><i data-lucide=\"refresh-cw\" class=\"w-4 h-4\"></i>Refresh</button>
+        <button onclick="openModal('add')" class="px-3 py-1.5 rounded-lg bg-green-600 text-white flex items-center gap-2"><i data-lucide=\"plus\" class=\"w-4 h-4\"></i>Add Event</button>
+      </div>
+    </div>
     <table class="w-full text-sm text-left border-collapse" id="eventsTable">
-      <thead>
-        <tr class="bg-gray-100 text-green-700">
-          <th class="px-4 py-2">Event Type</th>
-          <th class="px-4 py-2">Date</th>
-          <th class="px-4 py-2">Time</th>
+      <thead class="sticky top-[42px] bg-gray-100 z-10">
+        <tr class="text-green-700">
+          <th class="px-4 py-2">Event Name</th>
+          <th class="px-4 py-2">Type</th>
+          <th class="px-4 py-2">Date Range</th>
+          <th class="px-4 py-2">Time Range</th>
           <th class="px-4 py-2">Status</th>
           <th class="px-4 py-2">Actions</th>
         </tr>
@@ -201,11 +210,12 @@ $stmt->close();
           $computedStatus = 'Upcoming';
           if ($startDt && $endDt) {
             if ($now < $startDt) { $computedStatus = 'Upcoming'; }
-            elseif ($now > $endDt) { $computedStatus = 'Ended'; }
+            elseif ($now > $endDt) { $computedStatus = 'Completed'; }
             else { $computedStatus = 'Ongoing'; }
           }
         ?>
         <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . ($row['department'] ?? '') . ' ' . ($row['program'] ?? ''))) ?>">
+          <td class="px-4 py-2 font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($row['name']) ?>"><?= htmlspecialchars($row['name']) ?></td>
           <td class="px-4 py-2">
             <?php $type = htmlspecialchars($row['event_type']); $typeCls = $type==='Academic' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'; ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $typeCls ?>"><?= $type ?></span>
@@ -221,7 +231,7 @@ $stmt->close();
             }
             ?>
           </td>
-          <td class="px-4 py-2">
+          <td class="px-4 py-2" title="<?= htmlspecialchars(($row['start_time']?:'') . ' - ' . ($row['end_time']?:'')) ?>">
             <?php
               $st = $row['start_time'] ? date("h:i A", strtotime($row['start_time'])) : '';
               $et = $row['end_time'] ? date("h:i A", strtotime($row['end_time'])) : '';
@@ -235,17 +245,14 @@ $stmt->close();
             ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
-          <td class="px-4 py-2">
-            <div class="flex items-center gap-2">
-              <button onclick='viewEvent(<?= json_encode($row) ?>)' class="bg-green-100 text-green-700 px-3 py-1 rounded-lg hover:bg-green-200 text-sm transition-colors">
-                View
-              </button>
-              <button onclick='openModal("edit", <?= json_encode($row) ?>)' class="bg-blue-100 text-blue-700 px-3 py-1 rounded-lg hover:bg-blue-200 text-sm transition-colors">
-                Edit
-              </button>
-              <button onclick="deleteEvent(<?= $row['id'] ?>)" class="bg-red-100 text-red-700 px-3 py-1 rounded-lg hover:bg-red-200 text-sm transition-colors">
-                Delete
-              </button>
+          <td class="px-4 py-2 relative">
+            <button type="button" onclick="toggleEventActions(this)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs">Actions ▾</button>
+            <div class="hidden absolute z-10 mt-2 w-44 bg-white border rounded shadow actions-menu">
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='viewEvent(<?= json_encode($row) ?>)'>View Details</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='openModal("edit", <?= json_encode($row) ?>)'>Edit Event</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='deleteEvent(<?= (int)$row['id'] ?>)'>Delete Event</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>Export Info</button>
+              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='window.location.href="add_event.php?duplicate_id=<?= (int)$row['id'] ?>"'>Duplicate</button>
             </div>
           </td>
         </tr>
@@ -271,6 +278,16 @@ $stmt->close();
 .btn-secondary{background:#e5e7eb;color:#111827}
 .btn-secondary:hover{background:#d1d5db}
 </style>
+<script>
+function toggleEventActions(btn){
+  const wrap = btn.parentElement;
+  const menu = wrap.querySelector('.actions-menu');
+  document.querySelectorAll('.actions-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+  menu.classList.toggle('hidden');
+  function onDoc(e){ if(!e.target.closest('.actions-menu') && !e.target.closest('button')){ menu.classList.add('hidden'); document.removeEventListener('click', onDoc); } }
+  setTimeout(()=>document.addEventListener('click', onDoc),0);
+}
+</script>
 <!-- Add/Edit Event Modal (EFMS style) -->
 <div id="eventModal" class="efms-modal-backdrop hidden">
   <div class="efms-modal" style="max-width:1024px;width:96%">

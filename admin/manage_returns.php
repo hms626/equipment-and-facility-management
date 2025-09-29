@@ -32,7 +32,12 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
         <button id="applySearch" class="px-3 py-2 rounded-lg text-white transition" style="background-color:#16a34a">Apply</button>
       </div>
     </div>
-    <div class="mt-2 text-sm text-gray-600">Showing equipment with active borrowed bookings.</div>
+    <div class="mt-2 text-sm text-gray-600">Showing equipment with active borrowed bookings. Use Overdue to review late returns.</div>
+    <div class="mt-3 flex items-center gap-2 text-sm">
+      <button id="tabAll" class="px-3 py-1.5 rounded-md bg-blue-600 text-white">All</button>
+      <button id="tabOverdue" class="px-3 py-1.5 rounded-md bg-red-600 text-white">Overdue</button>
+      <span class="text-gray-500" title="Overdue means approved & borrowed beyond due date, not yet returned.">?</span>
+    </div>
   </div>
   <div class="p-5">
     <div id="list"></div>
@@ -68,6 +73,7 @@ async function renderList(items){
             ${headerCell('name','Equipment')}
             ${headerCell('type','Type')}
             ${headerCell('active_bookings','Borrowed')}
+            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-700">Overdue</th>
             ${headerCell('damaged_count','Damaged')}
             ${headerCell('lost_count','Lost')}
             ${headerCell('quantity','Qty')}
@@ -85,6 +91,7 @@ async function renderList(items){
               </td>
               <td class="px-4 py-3 text-sm text-gray-600">${it.type}</td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#E9F7EF;color:#28A745" title="Total borrowed items">Borrowed: ${it.active_bookings}</span></td>
+              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold ${it.overdue_count>0? 'bg-red-100 text-red-700':'bg-green-100 text-green-700'}" title="Overdue borrowed items">${it.overdue_count>0? ('Overdue: '+it.overdue_count) : 'None'}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FDECEA;color:#DC3545" title="Total damaged items">Damaged: ${it.damaged_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>
@@ -107,10 +114,11 @@ async function renderList(items){
   });
 }
 
+let currentTab = 'all';
 async function loadList(){
   const q = encodeURIComponent(document.getElementById('equipmentSearch').value||'');
   const type = encodeURIComponent(document.getElementById('typeFilter').value||'');
-  const res = await fetch(`list_active_equipment.php?q=${q}&type=${type}`);
+  const res = await fetch(`list_active_equipment.php?q=${q}&type=${type}&tab=${currentTab}`);
   const data = await res.json();
   if(!data.success){ Swal.fire('Error', data.message || 'Failed to load', 'error'); return; }
   renderList(data.items||[]);
@@ -118,6 +126,8 @@ async function loadList(){
 
 loadList();
 document.getElementById('applySearch').addEventListener('click', loadList);
+document.getElementById('tabAll').addEventListener('click', ()=>{ currentTab='all'; loadList(); });
+document.getElementById('tabOverdue').addEventListener('click', ()=>{ currentTab='overdue'; loadList(); });
 
 async function openManage(equipmentId, name){
   // Reuse bookings modal similar to maintenance

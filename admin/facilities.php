@@ -204,26 +204,16 @@ function getFacilityCategory($name) {
 
           <!-- Manage Dropdown -->
           <div class="flex-1" style="position: relative;">
-            <button class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm text-white"
+            <button class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm text-white manage-trigger"
                     style="background-color:#E65100;"
-                    onclick="toggleManageMenu(event, this)">
+                    data-menu='{"items":[
+                      {"label":"View Details","icon":"info","action":"view_fac","args":["<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>",<?= (int)$row['capacity'] ?>,"<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>"]},
+                      {"label":"Edit","icon":"edit-3","action":"edit_fac","args":[<?= $row['id'] ?>,"<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>",<?= $row['capacity'] ?>,"<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>"]},
+                      {"label":"Maintenance Mode","icon":"wrench","action":"maint","args":[<?= $row['id'] ?>,"<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"]},
+                      {"label":"Delete","icon":"trash-2","action":"del_fac","args":[<?= $row['id'] ?>],"danger":true}
+                    ]}'>
               <i data-lucide="settings" class="w-4 h-4"></i> Manage ▼
             </button>
-            <div class="dropdown-menu" style="position: absolute; right: 0; top: 100%; margin-top: 4px; width: 180px; background-color: white; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: none; z-index: 9999;">
-              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="viewDetails('<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>','<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>','<?= (int)$row['capacity'] ?>','<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>','<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>')">
-                <i data-lucide="info" class="w-4 h-4"></i> View Details
-              </button>
-              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="openEditModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>', <?= $row['capacity'] ?>, '<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>')">
-                <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
-              </button>
-              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="maintenanceMode(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>')">
-                <i data-lucide="wrench" class="w-4 h-4"></i> Maintenance Mode
-              </button>
-              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" onclick="confirmDelete(<?= $row['id'] ?>)">
-                <i data-lucide="trash-2" class="w-4 h-4" style="color:#B71C1C;"></i>
-                <span style="color:#B71C1C;">Delete</span>
-              </button>
-            </div>
           </div>
         </div>
       </div>
@@ -351,26 +341,10 @@ function getFacilityCategory($name) {
 
 <style>
   /* Calendar date cells */
-  #calendarGrid div {
-    padding: 0.5rem;
-    border-radius: 0.5rem;
-    font-weight: 500;
-    transition: background 0.3s, color 0.3s, transform 0.2s;
-    width: 100%;
-  }
-  #calendarGrid div:hover {
-    background-color: #10B981; /* Tailwind green-500 */
-    color: white;
-    transform: scale(1.1);
-  }
-  #calendarGrid div.today {
-    background-color: #6EE7B7; /* Tailwind green-300 */
-    font-weight: bold;
-  }
-  #calendarGrid div.selected {
-    background-color: #059669; /* Tailwind green-600 */
-    color: white;
-  }
+  #calendarGrid div { padding: 0.5rem; border-radius: 0.5rem; font-weight: 500; transition: all .2s ease; width: 100%; }
+  #calendarGrid div:hover { background-color: #10B981; color: white; transform: scale(1.05); }
+  #calendarGrid div.today { background-color: #6EE7B7; font-weight: bold; }
+  #calendarGrid div.selected { background-color: #059669; color: white; }
 </style>
 
 <!-- Add Facility Form Modal -->
@@ -528,16 +502,19 @@ function renderCalendar() {
         grid.appendChild(emptyDiv);
     }
 
-    // Render days
+    // Render days (unified with equipment - no red marks; dot for booked)
     for (let day = 1; day <= daysInMonth; day++) {
         const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
         const isBooked = bookedDatesArray.includes(dateStr);
 
         const dayDiv = document.createElement('div');
         dayDiv.textContent = day;
-        dayDiv.className = `py-2 rounded-lg text-center cursor-default text-sm ${
-            isBooked ? 'bg-red-500 text-white' : 'bg-green-100 text-green-700'
-        }`;
+        dayDiv.className = 'py-2 rounded-lg text-center cursor-pointer text-sm bg-green-100 text-green-700';
+        if (isBooked) {
+            const dot = document.createElement('span');
+            dot.style.display='block'; dot.style.width='6px'; dot.style.height='6px'; dot.style.margin='6px auto 0'; dot.style.borderRadius='9999px'; dot.style.background='#059669';
+            dayDiv.appendChild(dot);
+        }
         grid.appendChild(dayDiv);
     }
 }
@@ -630,49 +607,107 @@ function confirmDelete(id) {
   });
 }
 
-// Manage dropdown helpers
-function toggleManageMenu(event, buttonEl) {
-  event.preventDefault();
-  event.stopPropagation();
-  
-  console.log('toggleManageMenu called');
-  
-  // Find the dropdown menu - it's the next sibling
-  const menu = buttonEl.nextElementSibling;
-  
-  if (!menu) {
-    console.log('Menu not found');
-    return;
-  }
-  
-  console.log('Menu found:', menu);
-  
-  // Close all other dropdowns first
-  document.querySelectorAll('.dropdown-menu').forEach(m => {
-    if (m !== menu) {
-      m.style.display = 'none';
-    }
-  });
-  
-  // Toggle current dropdown
-  if (menu.style.display === 'none' || menu.style.display === '') {
-    menu.style.display = 'block';
-    console.log('Menu shown');
-  } else {
-    menu.style.display = 'none';
-    console.log('Menu hidden');
-  }
-}
+// Floating popover for Manage actions (facilities)
+(function(){
+  const POPOVER_Z = 9999;
+  const BACKDROP_Z = 9998;
+  const ANIM_MS = 150;
 
-// Close dropdowns when clicking outside
-document.addEventListener('click', function(e){
-  // Check if click is not on a manage button or dropdown menu
-  if (!e.target.closest('button[onclick*="toggleManageMenu"]') && !e.target.closest('.dropdown-menu')) {
-    document.querySelectorAll('.dropdown-menu').forEach(m => {
-      m.style.display = 'none';
-    });
+  function closeAll(){
+    document.querySelectorAll('.floating-popover').forEach(n=>n.remove());
+    document.querySelectorAll('.floating-backdrop').forEach(n=>n.remove());
   }
-});
+  function backdrop(){
+    const el = document.createElement('div');
+    el.className = 'floating-backdrop';
+    el.style.position = 'fixed';
+    el.style.inset = '0';
+    el.style.background = 'transparent';
+    el.style.zIndex = String(BACKDROP_Z);
+    el.addEventListener('click', closeAll);
+    return el;
+  }
+  function positionAt(trigger, menu){
+    const r = trigger.getBoundingClientRect();
+    const mr = menu.getBoundingClientRect();
+    let top = r.bottom + 8;
+    let left = r.right - mr.width;
+    const vw = innerWidth, vh = innerHeight;
+    if (left < 8) left = 8;
+    if (left + mr.width > vw - 8) left = vw - mr.width - 8;
+    if (top + mr.height > vh - 8) top = r.top - mr.height - 8;
+    if (top < 8) top = 8;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.left = `${Math.round(left)}px`;
+  }
+  function build(items){
+    const menu = document.createElement('div');
+    menu.className = 'floating-popover';
+    menu.style.position = 'fixed';
+    menu.style.width = '200px';
+    menu.style.background = 'white';
+    menu.style.border = '1px solid #e5e7eb';
+    menu.style.borderRadius = '8px';
+    menu.style.boxShadow = '0 4px 6px rgba(0,0,0,0.1)';
+    menu.style.zIndex = String(POPOVER_Z);
+    menu.style.opacity = '0';
+    menu.style.transform = 'scale(0.98)';
+    menu.style.transition = `opacity ${ANIM_MS}ms ease, transform ${ANIM_MS}ms ease`;
+    items.forEach((it, idx)=>{
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.width = '100%';
+      btn.style.textAlign = 'left';
+      btn.style.display = 'flex';
+      btn.style.alignItems = 'center';
+      btn.style.gap = '8px';
+      btn.style.padding = '8px 12px';
+      btn.style.fontSize = '14px';
+      btn.style.background = 'white';
+      btn.style.border = 'none';
+      btn.style.cursor = 'pointer';
+      btn.addEventListener('mouseenter', () => btn.style.background = '#f9fafb');
+      btn.addEventListener('mouseleave', () => btn.style.background = 'white');
+      if (idx < items.length - 1) btn.style.borderBottom = '1px solid #f3f4f6';
+      const icon = document.createElement('i');
+      icon.setAttribute('data-lucide', it.icon || 'circle');
+      icon.className = 'w-4 h-4';
+      btn.appendChild(icon);
+      const span = document.createElement('span');
+      span.textContent = it.label;
+      if (it.danger) span.style.color = '#B71C1C';
+      btn.appendChild(span);
+      btn.addEventListener('click', ()=>{ closeAll(); handle(it); });
+      menu.appendChild(btn);
+    });
+    document.body.appendChild(menu);
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+    requestAnimationFrame(()=>{ menu.style.opacity='1'; menu.style.transform='scale(1)'; });
+    return menu;
+  }
+  function handle(it){
+    const [a,b,c,d,e,f,g] = it.args || [];
+    switch(it.action){
+      case 'view_fac': return viewDetails(a,b,c,d,e);
+      case 'edit_fac': return openEditModal(a,b,c,d,e,f,g);
+      case 'maint': return maintenanceMode(a,b);
+      case 'del_fac': return confirmDelete(a);
+    }
+  }
+  document.addEventListener('click', (e)=>{
+    const t = e.target.closest('.manage-trigger');
+    if (!t) return;
+    e.preventDefault();
+    closeAll();
+    let items = [];
+    try { items = JSON.parse(t.getAttribute('data-menu')).items || []; } catch(_){}
+    const m = build(items);
+    document.body.appendChild(backdrop());
+    positionAt(t, m);
+    addEventListener('resize', ()=>positionAt(t,m), { once: true });
+    addEventListener('scroll', closeAll, { once: true, passive: true });
+  });
+})();
 
 function viewDetails(name, description, capacity, floor, type) {
   Swal.fire({

@@ -1,6 +1,8 @@
 <?php
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/system_functions.php';
+efms_require_login(['student']);
 
 // Redirect if not logged in
 if (!isset($_SESSION['username'])) {

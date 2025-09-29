@@ -14,7 +14,13 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
     $fname = trim($data['fname']);
     $mname = trim($data['mname'] ?? '');
     $lname = trim($data['lname']);
-    $username = trim($data['username']);
+    // username comes as ID only; construct full email/username
+    $accessId = trim($data['username']);
+    if (!preg_match('/^[A-Z][0-9A-Za-z]+$/', $accessId)){
+        echo json_encode(['success'=>false,'message'=>'Invalid Access ID format']);
+        exit();
+    }
+    $username = $accessId . '@feuroosevelt.edu.ph';
     $department = trim($data['department'] ?? '');
     $program = trim($data['program'] ?? '');
     $grade_level = trim($data['grade_level'] ?? '');
