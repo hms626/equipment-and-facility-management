@@ -13,6 +13,7 @@ if(isset($_POST['add_equipment'])){
     $description = $_POST['description'];
     $quantity = intval($_POST['quantity']);
     $type = $_POST['type']; // ✅ Capture Equipment Type
+    $sub_category = isset($_POST['sub_category']) ? $_POST['sub_category'] : null; // ✅ Capture Sub-Category
 
     // Handle image
     if(isset($_FILES['image']) && $_FILES['image']['error'] == 0){
@@ -26,9 +27,9 @@ if(isset($_POST['add_equipment'])){
             $uploadDir = "../uploads/";
             move_uploaded_file($tmp_name, $uploadDir.$new_name);
 
-            // Insert into DB with type
-            $stmt = $conn->prepare("INSERT INTO equipment (name, description, quantity, equipment_type, image) VALUES (?, ?, ?, ?, ?)");
-            $stmt->bind_param("ssiss", $name, $description, $quantity, $type, $new_name);
+            // Insert into DB with type and sub_category
+            $stmt = $conn->prepare("INSERT INTO equipment (name, description, quantity, equipment_type, sub_category, image) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssisss", $name, $description, $quantity, $type, $sub_category, $new_name);
 
             if($stmt->execute()){
                 $_SESSION['success'] = "Equipment added successfully!";

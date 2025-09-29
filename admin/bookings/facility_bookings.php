@@ -268,14 +268,9 @@ $statusClasses = [
         <tr>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
-          <th class="p-3 text-left">Role</th>
-          <th class="p-3 text-left">Department</th>
-          <th class="p-3 text-left">Type</th>
           <th class="p-3 text-left">Item</th>
-          <th class="p-3 text-left">Start Date</th>
-          <th class="p-3 text-left">End Date</th>
-          <th class="p-3 text-left">Start Time</th>
-          <th class="p-3 text-left">End Time</th>
+          <th class="p-3 text-left">Date</th>
+          <th class="p-3 text-left">Time</th>
           <th class="p-3 text-left">Status</th>
           <th class="p-3 text-left">Actions</th>
         </tr>
@@ -325,15 +320,22 @@ $statusClasses = [
         ?>
         <tr class="hover:bg-gray-50">
           <td class="p-3 font-medium"><?= $counter ?></td>
-          <td class="p-3"><?= htmlspecialchars($row['requester']) ?></td>
-          <td class="p-3 capitalize"><?= htmlspecialchars($row['role']) ?></td>
-          <td class="p-3"><?= htmlspecialchars($row['department']) ?></td>
-          <td class="p-3">Facility</td>
-          <td class="p-3"><?= htmlspecialchars($row['item_name']) ?></td>
-          <td class="p-3"><?= formatDate($row['from_date']) ?></td>
-          <td class="p-3"><?= formatDate($row['to_date']) ?></td>
-          <td class="p-3"><?= $row['start_time'] !== '00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-' ?></td>
-          <td class="p-3"><?= $row['end_time'] !== '00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-' ?></td>
+          <td class="p-3" title="<?= htmlspecialchars($row['requester']) ?>"><?= strlen($row['requester']) > 12 ? htmlspecialchars(substr($row['requester'],0,10).'…') : htmlspecialchars($row['requester']) ?></td>
+          <td class="p-3" title="<?= htmlspecialchars($row['item_name']) ?>"><?= strlen($row['item_name']) > 18 ? htmlspecialchars(substr($row['item_name'],0,16).'…') : htmlspecialchars($row['item_name']) ?></td>
+          <td class="p-3">
+            <?php
+              $from = formatDate($row['from_date']);
+              $to   = formatDate($row['to_date']);
+              echo $from;
+            ?>
+          </td>
+          <td class="p-3">
+            <?php
+              $st = ($row['start_time'] !== '00:00:00') ? date("h:i A", strtotime($row['start_time'])) : '-';
+              $et = ($row['end_time']   !== '00:00:00') ? date("h:i A", strtotime($row['end_time']))   : '-';
+              echo ($st !== '-' || $et !== '-') ? trim($st . ($et !== '-' ? ' - ' . $et : '')) : '-';
+            ?>
+          </td>
           <td class="p-3">
             <div class="flex flex-col gap-1">
               <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= htmlspecialchars($row['status']) ?></span>

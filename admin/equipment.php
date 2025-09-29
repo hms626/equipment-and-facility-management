@@ -1,11 +1,12 @@
 <?php
-session_start();
-require_once __DIR__ . '/../includes/db_connect.php';
-
-// Ensure new counters exist (idempotent)
-$conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
-$conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
-
+    session_start();
+    require_once __DIR__ . '/../includes/db_connect.php';
+    // Ensure new counters exist (idempotent)
+    $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
+    $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
+    // Ensure sub_category column exists for Basic/Advanced subcategories
+    $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS sub_category VARCHAR(100) NULL");
+    
 // Redirect if not logged in
 if (!isset($_SESSION['username'])) {
     header("Location: ../login.php");
@@ -21,6 +22,7 @@ SELECT
     e.quantity, 
     e.image,
     e.equipment_type AS type,
+    e.sub_category AS sub_category,
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
     COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
@@ -52,275 +54,536 @@ if (!$result) {
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Poppins', sans-serif; }
+    :root {
+      --primary-gradient: linear-gradient(135deg, #22c55e 0%, #16a34a 25%, #15803d 50%, #166534 75%, #14532d 100%);
+      --secondary-gradient: linear-gradient(135deg, #fde047 0%, #facc15 25%, #eab308 50%, #ca8a04 75%, #a16207 100%);
+      --accent-gradient: linear-gradient(135deg, #22c55e 0%, #fde047 100%);
+      --card-gradient: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+      --shadow-primary: 0 20px 25px -5px rgba(34, 197, 94, 0.1), 0 10px 10px -5px rgba(34, 197, 94, 0.04);
+      --shadow-secondary: 0 20px 25px -5px rgba(253, 224, 71, 0.1), 0 10px 10px -5px rgba(253, 224, 71, 0.04);
+      --shadow-card: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+      --shadow-hover: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    }
+    
+    body { 
+      font-family: 'Inter', sans-serif; 
+      background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 25%, #d1fae5 50%, #a7f3d0 75%, #6ee7b7 100%);
+      min-height: 100vh;
+    }
+    
+    .gradient-bg {
+      background: var(--primary-gradient);
+    }
+    
+    .gradient-accent {
+      background: var(--accent-gradient);
+    }
+    
+    .gradient-card {
+      background: var(--card-gradient);
+      box-shadow: var(--shadow-card);
+    }
+    
+    .gradient-card:hover {
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-8px);
+    }
+    
+    .modern-button {
+      background: var(--primary-gradient);
+      box-shadow: var(--shadow-primary);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .modern-button:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-hover);
+    }
+    
+    .modern-button-secondary {
+      background: var(--secondary-gradient);
+      box-shadow: var(--shadow-secondary);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .modern-button-secondary:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-hover);
+    }
+    
+    .status-badge {
+      backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    
+    .equipment-card {
+      backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    
+    .equipment-card:hover {
+      transform: translateY(-12px) scale(1.02);
+      box-shadow: var(--shadow-hover);
+    }
+    
+    .search-modern {
+      backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.9);
+      border: 2px solid transparent;
+      background-clip: padding-box;
+      transition: all 0.3s ease;
+    }
+    
+    .search-modern:focus {
+      border-color: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.1);
+    }
+    
+    .filter-button {
+      backdrop-filter: blur(10px);
+      background: rgba(255, 255, 255, 0.8);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      transition: all 0.3s ease;
+    }
+    
+    .filter-button.active {
+      background: var(--primary-gradient);
+      color: white;
+      box-shadow: var(--shadow-primary);
+    }
+    
+    .filter-button:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-primary);
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    
+    .floating-animation {
+      animation: float 6s ease-in-out infinite;
+    }
+    
+    .glass-effect {
+      backdrop-filter: blur(20px);
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
   </style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="flex min-h-screen">
     
     <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen">
-    <!-- Header Bar -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-2xl font-bold text-green-700">Equipment Management</h1>
-                <p class="text-gray-600 text-sm mt-1">Manage equipment inventory, availability, and maintenance</p>
+<main class="flex-1 min-h-screen p-6">
+    <!-- Modern Header Bar -->
+    <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
+        <!-- Decorative background elements -->
+        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16 floating-animation"></div>
+         <div class="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-emerald-400/20 to-yellow-400/20 rounded-full translate-y-12 -translate-x-12 floating-animation" style="animation-delay: -3s;"></div>
+        
+        <div class="flex items-center justify-between relative z-10">
+            <div class="flex items-center gap-6">
+                <div class="p-4 rounded-2xl gradient-bg shadow-lg">
+                    <i data-lucide="package" class="w-8 h-8 text-white"></i>
+                </div>
+                <div>
+                     <h1 class="text-4xl font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent mb-2">Equipment Management</h1>
+                    <p class="text-gray-600 text-lg font-medium">Manage equipment inventory, availability, and maintenance with ease</p>
+                </div>
             </div>
-            <div class="flex items-center gap-3">
-                <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-                    </svg>
+            <div class="flex items-center gap-4">
+                <button onclick="location.reload()" class="modern-button-secondary text-white px-6 py-3 rounded-2xl font-semibold flex items-center gap-3 shadow-lg">
+                    <i data-lucide="refresh-cw" class="w-5 h-5"></i>
                     Refresh
                 </button>
-                <button id="openModalBtn" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
-                    <i data-lucide="plus" class="w-5 h-5"></i> Add Equipment
+                <button id="openModalBtn" class="modern-button text-white px-6 py-3 rounded-2xl font-semibold flex items-center gap-3 shadow-lg">
+                    <i data-lucide="plus" class="w-5 h-5"></i> 
+                    Add Equipment
                 </button>
             </div>
         </div>
     </div>
 
-<!-- Search Bar -->
-<div class="p-5">
-    <input type="text" id="searchInput" placeholder="Search equipment..." 
-        class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none">
+<!-- Modern Search Bar -->
+<div class="mb-8">
+    <div class="relative">
+        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <i data-lucide="search" class="w-5 h-5 text-gray-400"></i>
+        </div>
+        <input type="text" id="searchInput" placeholder="Search equipment by name or description..." 
+            class="search-modern w-full pl-12 pr-4 py-4 rounded-2xl text-lg font-medium placeholder-gray-400 focus:outline-none">
+    </div>
+</div>
+    
+<!-- Modern Category Filter -->
+<div class="mb-6">
+    <div class="gradient-card rounded-2xl p-6">
+         <h3 class="text-lg font-semibold text-gray-700 mb-4 flex items-center gap-2">
+             <i data-lucide="filter" class="w-5 h-5 text-green-500"></i>
+             Filter by Category
+         </h3>
+        <div class="flex flex-wrap gap-3">
+            <button id="filterAll" class="filter-button active px-6 py-3 rounded-xl text-sm font-semibold">All Equipment</button>
+            <button id="filterBasic" class="filter-button px-6 py-3 rounded-xl text-sm font-semibold">Basic Equipment</button>
+            <button id="filterAdvanced" class="filter-button px-6 py-3 rounded-xl text-sm font-semibold">Advanced Equipment</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modern Basic Sub-Category Filter -->
+<div id="basicSubFilters" class="mb-6 hidden">
+    <div class="gradient-card rounded-2xl p-6">
+         <h3 class="text-lg font-semibold text-gray-700 mb-4 flex items-center gap-2">
+             <i data-lucide="layers" class="w-5 h-5 text-green-500"></i>
+             Basic Equipment Categories
+         </h3>
+        <div class="flex flex-wrap gap-3">
+            <button id="subBasicAll" class="filter-button active px-5 py-2.5 rounded-xl text-sm font-medium">All Basic</button>
+            <button id="subBasicSportsEquipment" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Sports Equipment</button>
+            <button id="subBasicSportsGear" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Sports Gear</button>
+            <button id="subBasicOther" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Other Equipment</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modern Advanced Sub-Category Filter -->
+<div id="advancedSubFilters" class="mb-6 hidden">
+    <div class="gradient-card rounded-2xl p-6">
+         <h3 class="text-lg font-semibold text-gray-700 mb-4 flex items-center gap-2">
+             <i data-lucide="cpu" class="w-5 h-5 text-yellow-500"></i>
+             Advanced Equipment Categories
+         </h3>
+        <div class="flex flex-wrap gap-3">
+            <button id="subAdvAll" class="filter-button active px-5 py-2.5 rounded-xl text-sm font-medium">All Advanced</button>
+            <button id="subAdvAV" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Audio Visual</button>
+            <button id="subAdvCables" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Cables</button>
+            <button id="subAdvAudio" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Audio Equipment</button>
+            <button id="subAdvOther" class="filter-button px-5 py-2.5 rounded-xl text-sm font-medium">Other Equipment</button>
+        </div>
+    </div>
 </div>
 
 
-<!-- Equipment List -->
-<div id="equipmentList" class="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+<!-- Modern Equipment List -->
+<div id="equipmentList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
 <?php while($row = $result->fetch_assoc()): 
     $damaged = intval($row['damaged_count'] ?? 0);
     $lost    = intval($row['lost_count'] ?? 0);
     $available = max(0, intval($row['quantity']) - intval($row['booked_quantity']) - $damaged - $lost);
 
-    // Badge color by type
+    // Modern badge styling by type
     $typeClass = ($row['type'] === 'Advanced') 
-        ? 'bg-orange-100 text-orange-700 border border-orange-300' 
-        : 'bg-blue-100 text-blue-700 border border-blue-300';
+        ? 'gradient-accent text-white' 
+        : 'gradient-bg text-white';
 ?>
-    <div class="equipment-card bg-white rounded-3xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden border border-gray-200">
+    <div class="equipment-card rounded-3xl shadow-lg flex flex-col overflow-hidden" data-category="<?= htmlspecialchars($row['type']) ?>" data-subcategory="<?= htmlspecialchars($row['sub_category'] ?? '') ?>">
         
-        <!-- Image -->
-        <div class="relative h-52">
+        <!-- Modern Image Section -->
+        <div class="relative h-64 overflow-hidden">
             <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
                  alt="<?= htmlspecialchars($row['name']) ?>" 
-                 class="w-full h-full object-cover rounded-t-3xl">
-            <span class="absolute top-3 right-3 text-xs px-3 py-1 rounded-full font-semibold <?= $typeClass ?>">
-                <?= htmlspecialchars($row['type']) ?>
-            </span>
-            <div class="absolute top-3 left-3 flex flex-wrap gap-2">
-                <span class="bg-green-600 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
-                    Available: <?= intval($available) ?>
-                </span>
-                <span class="bg-red-600 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
-                    Damaged: <?= $damaged ?>
-                </span>
-                <span class="bg-orange-500 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-full shadow">
-                    Lost: <?= $lost ?>
+                 class="w-full h-full object-cover transition-transform duration-500 hover:scale-110">
+            
+            <!-- Modern Type Badge -->
+            <div class="absolute top-4 right-4">
+                <span class="<?= $typeClass ?> text-xs px-4 py-2 rounded-full font-bold shadow-lg backdrop-blur-sm">
+                    <?= htmlspecialchars($row['type']) ?>
                 </span>
             </div>
+            
+            <!-- Modern Status Badges -->
+            <div class="absolute top-4 left-4 flex flex-col gap-2">
+                <div class="status-badge text-xs px-3 py-1.5 rounded-full font-semibold text-green-700 shadow-lg">
+                    <i data-lucide="check-circle" class="w-3 h-3 inline mr-1"></i>
+                    Available: <?= intval($available) ?>
+                </div>
+                <?php if($damaged > 0): ?>
+                <div class="status-badge text-xs px-3 py-1.5 rounded-full font-semibold text-red-700 shadow-lg">
+                    <i data-lucide="alert-triangle" class="w-3 h-3 inline mr-1"></i>
+                    Damaged: <?= $damaged ?>
+                </div>
+                <?php endif; ?>
+                <?php if($lost > 0): ?>
+                 <div class="status-badge text-xs px-3 py-1.5 rounded-full font-semibold text-yellow-700 shadow-lg">
+                     <i data-lucide="help-circle" class="w-3 h-3 inline mr-1"></i>
+                     Lost: <?= $lost ?>
+                 </div>
+                <?php endif; ?>
+            </div>
+            
+            <!-- Gradient Overlay -->
+            <div class="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent"></div>
         </div>
 
-        <!-- Content -->
-        <div class="p-5 flex flex-col flex-1">
-            <h2 class="text-lg font-bold text-gray-800 mb-2 truncate"><?= htmlspecialchars($row['name']) ?></h2>
-            <p class="text-gray-600 text-sm mb-4 line-clamp-4"><?= htmlspecialchars($row['description']) ?></p>
+        <!-- Modern Content Section -->
+        <div class="p-6 flex flex-col flex-1 bg-white">
+            <div class="mb-4">
+                <h2 class="text-xl font-bold text-gray-800 mb-3 line-clamp-2"><?= htmlspecialchars($row['name']) ?></h2>
+                <p class="text-gray-600 text-sm leading-relaxed line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
+            </div>
 
-            <!-- Action Buttons -->
-            <div class="mt-auto flex flex-col sm:flex-row gap-2">
-                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition"
-                        onclick="viewAvailability('<?= addslashes($row['name']) ?>', '<?= $row['booked_dates'] ?>')">
-                    <i data-lucide="calendar" class="w-4 h-4"></i> View
-                </button>
-
-                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition"
-                        onclick="editEquipment(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', '<?= addslashes($row['description']) ?>', <?= $row['quantity'] ?>, '<?= addslashes($row['type']) ?>')">
-                    <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
-                </button>
-
-                <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition"
-                        onclick="deleteEquipment(<?= $row['id'] ?>)">
-                    <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
-                </button>
+            <!-- Modern Action Buttons -->
+            <div class="mt-auto space-y-3 relative">
+                <div class="flex gap-2">
+                    <button class="flex-1 text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
+                            style="background-color:#1B5E20;"
+                            onclick="viewAvailability('<?= addslashes($row['name']) ?>', '<?= $row['booked_dates'] ?>')">
+                        <i data-lucide="calendar" class="w-4 h-4"></i> 
+                        Book Equipment
+                    </button>
+                    <div class="flex-1" style="position: relative;">
+                        <button class="w-full text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
+                                style="background-color:#E65100;" onclick="toggleManageMenu(event, this)">
+                            <i data-lucide="settings" class="w-4 h-4"></i>
+                            Manage ▼
+                        </button>
+                        <div class="dropdown-menu" style="position: absolute; right: 0; top: 100%; margin-top: 4px; width: 200px; background-color: white; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: none; z-index: 9999;">
+                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="viewEquipmentDetails('<?= addslashes($row['name']) ?>','<?= addslashes($row['description']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$available ?>, '<?= htmlspecialchars($row['type'], ENT_QUOTES) ?>')">
+                                <i data-lucide="info" class="w-4 h-4"></i> View Details
+                            </button>
+                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="editEquipment(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', '<?= addslashes($row['description']) ?>', <?= $row['quantity'] ?>, '<?= addslashes($row['type']) ?>')">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
+                            </button>
+                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="markDamaged(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>')">
+                                <i data-lucide="alert-triangle" class="w-4 h-4"></i> Mark Damaged
+                            </button>
+                            <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" onclick="deleteEquipment(<?= $row['id'] ?>)">
+                                <i data-lucide="trash-2" class="w-4 h-4" style="color:#B71C1C;"></i>
+                                <span style="color:#B71C1C;">Delete</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 <?php endwhile; ?>
 </div>
 
-<!-- Calendar Modal -->
-<div id="calendarModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
-  <div id="calendarContainer" class="bg-white rounded-2xl shadow-xl w-auto max-w-md p-5 relative">
+<!-- Modern Calendar Modal -->
+<div id="calendarModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+  <div id="calendarContainer" class="gradient-card rounded-3xl shadow-2xl w-auto max-w-lg p-8 relative">
     
-    <!-- Close Button -->
-    <button onclick="closeCalendar()" class="absolute top-4 right-4 text-gray-500 hover:text-gray-700">
+    <!-- Modern Close Button -->
+    <button onclick="closeCalendar()" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
       <i data-lucide="x" class="w-6 h-6"></i>
     </button>
     
-    <!-- Month Navigation -->
-    <div class="flex items-center justify-center mb-4 gap-2">
-      <button id="prevMonthBtn" onclick="prevMonth()" class="p-2 bg-green-100 text-green-700 rounded-full hover:bg-green-200 transition">
+    <!-- Modern Month Navigation -->
+    <div class="flex items-center justify-center mb-6 gap-4">
+      <button id="prevMonthBtn" onclick="prevMonth()" class="modern-button-secondary text-white p-3 rounded-full shadow-lg">
         <i data-lucide="chevron-left" class="w-5 h-5"></i>
       </button>
       
-      <h2 id="calendarTitle" class="text-xl font-bold text-green-700">
-        <!-- Month Year -->
-      </h2>
+       <h2 id="calendarTitle" class="text-2xl font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">
+         <!-- Month Year -->
+       </h2>
       
-      <button id="nextMonthBtn" onclick="nextMonth()" class="p-2 bg-green-100 text-green-700 rounded-full hover:bg-green-200 transition">
+      <button id="nextMonthBtn" onclick="nextMonth()" class="modern-button-secondary text-white p-3 rounded-full shadow-lg">
         <i data-lucide="chevron-right" class="w-5 h-5"></i>
       </button>
     </div>
     
-    <!-- Weekdays -->
-    <div class="grid grid-cols-7 text-center font-semibold text-gray-600 mb-2">
-      <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div>
-      <div>Thu</div><div>Fri</div><div>Sat</div>
+    <!-- Modern Weekdays -->
+    <div class="grid grid-cols-7 text-center font-semibold text-gray-600 mb-4">
+      <div class="py-2">Sun</div><div class="py-2">Mon</div><div class="py-2">Tue</div><div class="py-2">Wed</div>
+      <div class="py-2">Thu</div><div class="py-2">Fri</div><div class="py-2">Sat</div>
     </div>
     
-    <!-- Calendar Dates -->
+    <!-- Modern Calendar Dates -->
     <div id="calendarGrid" class="grid grid-cols-7 gap-2"></div>
   </div>
 </div>
 
 <style>
-  /* Calendar date cells */
+  /* Modern Calendar date cells */
   #calendarGrid div {
-    padding: 0.5rem;
-    border-radius: 0.5rem;
-    font-weight: 500;
-    transition: background 0.3s, color 0.3s, transform 0.2s;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    font-weight: 600;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     width: 100%;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
   }
+  
   #calendarGrid div:hover {
-    background-color: #10B981; /* Tailwind green-500 */
+    background: var(--primary-gradient);
     color: white;
     transform: scale(1.1);
+    box-shadow: var(--shadow-primary);
   }
+  
   #calendarGrid div.today {
-    background-color: #6EE7B7; /* Tailwind green-300 */
+    background: var(--accent-gradient);
+    color: white;
+    font-weight: bold;
+    box-shadow: var(--shadow-primary);
+  }
+  
+  #calendarGrid div.selected {
+    background: var(--primary-gradient);
+    color: white;
+    box-shadow: var(--shadow-primary);
+  }
+  
+  #calendarGrid div.booked {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    color: white;
     font-weight: bold;
   }
-  #calendarGrid div.selected {
-    background-color: #059669; /* Tailwind green-600 */
+  
+  #calendarGrid div.available {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
     color: white;
+    font-weight: bold;
   }
 </style>
 
-<!-- Add Equipment Modal -->
-<div id="addEquipmentModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex justify-center items-center z-50">
-    <div class="bg-white rounded-xl w-full max-w-md p-6 relative">
-        <h2 class="text-xl font-bold text-green-700 mb-4">Add Equipment</h2>
-        <form action="functions/add_equipment.php" method="POST" enctype="multipart/form-data" class="space-y-4">
+<!-- Modern Add Equipment Modal -->
+<div id="addEquipmentModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex justify-center items-center z-50">
+    <div class="gradient-card rounded-3xl w-full max-w-lg p-8 relative">
+        <div class="flex items-center gap-4 mb-6">
+            <div class="p-3 rounded-2xl gradient-bg shadow-lg">
+                <i data-lucide="plus" class="w-6 h-6 text-white"></i>
+            </div>
+             <h2 class="text-2xl font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">Add New Equipment</h2>
+        </div>
+        
+        <form action="functions/add_equipment.php" method="POST" enctype="multipart/form-data" class="space-y-6">
             
-            <div>
-                <label class="block text-gray-700">Name</label>
+            <div class="space-y-2">
+                <label class="block text-gray-700 font-semibold">Equipment Name</label>
                 <input type="text" name="name" required
-                    class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none">
+                    class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300">
             </div>
 
-            <div>
-                <label class="block text-gray-700">Description</label>
+            <div class="space-y-2">
+                <label class="block text-gray-700 font-semibold">Description</label>
                 <textarea name="description" rows="3" required
-                    class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none"></textarea>
+                    class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300 resize-none"></textarea>
             </div>
 
-            <div>
-                <label class="block text-gray-700">Quantity</label>
+            <div class="space-y-2">
+                <label class="block text-gray-700 font-semibold">Quantity</label>
                 <input type="number" name="quantity" min="1" required
-                    class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none">
+                    class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300">
             </div>
 
-            <!-- NEW Equipment Type Field -->
-            <div>
-                <label class="block text-gray-700">Equipment Type</label>
-                <select name="type" required
-                    class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none">
+            <div class="space-y-2">
+                <label class="block text-gray-700 font-semibold">Equipment Type</label>
+                <select name="type" id="typeSelect" required
+                    class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300">
                     <option value="">-- Select Type --</option>
                     <option value="Basic">Basic</option>
                     <option value="Advanced">Advanced</option>
                 </select>
             </div>
 
-            <div>
-                <label class="block text-gray-700">Image</label>
-                <input type="file" name="image" accept="image/*" required
-                    class="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:outline-none">
+            <div class="space-y-2">
+                <label class="block text-gray-700 font-semibold">Sub-Category</label>
+                <select name="sub_category" id="subCategorySelect" required disabled
+                    class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300">
+                    <option value="">-- Select Sub-Category --</option>
+                </select>
+                <p class="text-sm text-gray-500">Select a type first to choose a sub-category.</p>
             </div>
 
-            <div class="flex justify-end gap-2 mt-4">
+            <div class="space-y-2">
+                <label class="block text-gray-700 font-semibold">Equipment Image</label>
+                <input type="file" name="image" accept="image/*" required
+                    class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100">
+            </div>
+
+            <div class="flex justify-end gap-4 mt-8">
                 <button type="button" onclick="toggleModal()" 
-                    class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-100 transition">Cancel</button>
+                    class="px-6 py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50 transition-all duration-300">
+                    Cancel
+                </button>
                 <button type="submit" name="add_equipment" 
-                    class="px-4 py-2 rounded-lg bg-green-700 text-white hover:bg-green-800 transition">Add</button>
+                    class="modern-button text-white px-6 py-3 rounded-xl font-semibold shadow-lg">
+                    <i data-lucide="plus" class="w-4 h-4 inline mr-2"></i>
+                    Add Equipment
+                </button>
             </div>
         </form>
 
-        <button onclick="toggleModal()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-700">
+        <button onclick="toggleModal()" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
             <i data-lucide="x" class="w-5 h-5"></i>
         </button>
     </div>
 </div>
 
-<!-- Edit Equipment Modal -->
-<div id="editModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-  <div class="bg-white rounded-xl shadow-lg w-full max-w-lg p-6">
-    <h2 class="text-xl font-bold text-green-700 mb-4">Edit Equipment</h2>
+<!-- Modern Edit Equipment Modal -->
+<div id="editModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden items-center justify-center z-50">
+  <div class="gradient-card rounded-3xl shadow-2xl w-full max-w-lg p-8">
+    <div class="flex items-center gap-4 mb-6">
+        <div class="p-3 rounded-2xl gradient-bg shadow-lg">
+            <i data-lucide="edit-3" class="w-6 h-6 text-white"></i>
+        </div>
+         <h2 class="text-2xl font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">Edit Equipment</h2>
+    </div>
 
     <!-- Post directly to edit_equipment.php with ID -->
     <form id="editForm" method="POST" enctype="multipart/form-data" 
-          action="functions/edit_equipment.php">
+          action="functions/edit_equipment.php" class="space-y-6">
       <input type="hidden" name="id" id="edit_id">
 
       <!-- Name -->
-      <div class="mb-3">
-        <label class="block text-sm font-semibold mb-1">Name</label>
+      <div class="space-y-2">
+        <label class="block text-gray-700 font-semibold">Equipment Name</label>
         <input type="text" name="name" id="edit_name" 
-               class="w-full border rounded-lg px-3 py-2" required>
+               class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300" required>
       </div>
 
       <!-- Description -->
-      <div class="mb-3">
-        <label class="block text-sm font-semibold mb-1">Description</label>
+      <div class="space-y-2">
+        <label class="block text-gray-700 font-semibold">Description</label>
         <textarea name="description" id="edit_description" rows="3" 
-                  class="w-full border rounded-lg px-3 py-2" required></textarea>
+                  class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300 resize-none" required></textarea>
       </div>
 
       <!-- Quantity -->
-      <div class="mb-3">
-        <label class="block text-sm font-semibold mb-1">Quantity</label>
+      <div class="space-y-2">
+        <label class="block text-gray-700 font-semibold">Quantity</label>
         <input type="number" name="quantity" id="edit_quantity" 
-               class="w-full border rounded-lg px-3 py-2" min="1" required>
+               class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300" min="1" required>
       </div>
 
       <!-- Type -->
-      <div class="mb-3">
-        <label class="block text-sm font-semibold mb-1">Type</label>
-        <select name="type" id="edit_type" class="w-full border rounded-lg px-3 py-2">
+      <div class="space-y-2">
+        <label class="block text-gray-700 font-semibold">Equipment Type</label>
+        <select name="type" id="edit_type" class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300">
           <option value="Basic">Basic</option>
           <option value="Advanced">Advanced</option>
         </select>
       </div>
 
       <!-- Image Upload -->
-      <div class="mb-3">
-        <label class="block text-sm font-semibold mb-1">Change Image (optional)</label>
-        <input type="file" name="image" class="w-full border rounded-lg px-3 py-2">
+      <div class="space-y-2">
+        <label class="block text-gray-700 font-semibold">Change Image (optional)</label>
+        <input type="file" name="image" class="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 focus:outline-none transition-all duration-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100">
       </div>
 
       <!-- Actions -->
-      <div class="flex justify-end gap-2 mt-4">
+      <div class="flex justify-end gap-4 mt-8">
         <button type="button" onclick="closeEditModal()" 
-                class="bg-gray-400 text-white px-4 py-2 rounded-lg hover:bg-gray-500">
+                class="px-6 py-3 rounded-xl border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50 transition-all duration-300">
           Cancel
         </button>
         <button type="submit" 
-                class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800">
-          Update
+                class="modern-button text-white px-6 py-3 rounded-xl font-semibold shadow-lg">
+          <i data-lucide="save" class="w-4 h-4 inline mr-2"></i>
+          Update Equipment
         </button>
       </div>
     </form>
@@ -342,6 +605,59 @@ if (!$result) {
 
     // Initialize Lucide icons
     lucide.createIcons();
+
+    // Populate Sub-Category options based on Equipment Type in Add Equipment modal
+    const typeSelect = document.getElementById('typeSelect');
+    const subSelect = document.getElementById('subCategorySelect');
+
+    const subcategories = {
+        Basic: [
+            'Sports Equipment',
+            'Sports Gear',
+            'Other Equipments'
+        ],
+        Advanced: [
+            'Audio Visual Equipments',
+            'Cables',
+            'Audio Equipment',
+            'Other Equipments'
+        ]
+    };
+
+    function populateSubcategories(type) {
+        if (!subSelect) return;
+        // Reset options
+        subSelect.innerHTML = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = '-- Select Sub-Category --';
+        subSelect.appendChild(placeholder);
+
+        const opts = subcategories[type] || [];
+        opts.forEach(label => {
+            const opt = document.createElement('option');
+            opt.value = label;
+            opt.textContent = label;
+            subSelect.appendChild(opt);
+        });
+
+        const hasType = !!type;
+        subSelect.disabled = !hasType;
+        if (!hasType) subSelect.value = '';
+    }
+
+    if (typeSelect && subSelect) {
+        typeSelect.addEventListener('change', (e) => {
+            populateSubcategories(e.target.value);
+        });
+        // When opening the Add Equipment modal, reset Type/Sub-Category
+        if (openBtn) {
+            openBtn.addEventListener('click', () => {
+                typeSelect.value = '';
+                populateSubcategories('');
+            });
+        }
+    }
 </script>
 
 
@@ -366,18 +682,17 @@ function viewAvailability(facilityName, bookedDatesStr) {
     renderCalendar();
     modal.classList.remove('hidden');
 }
-
 function closeCalendar() {
     document.getElementById('calendarModal').classList.add('hidden');
 }
 
-function renderCalendar() {
+  function renderCalendar() {
     const title = document.getElementById('calendarTitle');
     const grid = document.getElementById('calendarGrid');
     grid.innerHTML = '';
-
+    
     title.textContent = `${new Date(currentYear, currentMonth).toLocaleString('default', { month: 'long' })} ${currentYear}`;
-
+    
     // Disable prev month button if before current month
     const prevBtn = document.getElementById('prevMonthBtn');
     if (currentYear < startYear || (currentYear === startYear && currentMonth <= startMonth)) {
@@ -403,8 +718,8 @@ function renderCalendar() {
 
         const dayDiv = document.createElement('div');
         dayDiv.textContent = day;
-        dayDiv.className = `py-2 rounded-lg text-center cursor-default text-sm ${
-            isBooked ? 'bg-red-500 text-white' : 'bg-green-100 text-green-700'
+        dayDiv.className = `py-3 rounded-xl text-center cursor-pointer text-sm font-semibold transition-all duration-300 ${
+            isBooked ? 'booked' : 'available'
         }`;
         grid.appendChild(dayDiv);
     }
@@ -455,20 +770,251 @@ document.addEventListener('mouseup', function() {
     calendarModal.style.cursor = 'grab';
 });
 
-document.getElementById("searchInput").addEventListener("keyup", function() {
-    let filter = this.value.toLowerCase();
-    let cards = document.querySelectorAll("#equipmentList .equipment-card");
+// Combined Search + Category Filter
+let selectedCategory = 'All';
+let selectedSubBasic = 'all'; // all | sports_equipment | sports_gear | other
+let selectedSubAdvanced = 'all'; // all | av | cables | audio | other
+
+function applyFilters() {
+    const text = document.getElementById('searchInput').value.toLowerCase();
+    const cards = document.querySelectorAll('#equipmentList .equipment-card');
+
+    // Keyword groups to include per main category
+    // Basic sub-groups
+    const basicSportsEquipmentKeywords = [
+        'volleyball', 'badminton', 'table tennis', 'board game'
+    ];
+    const basicSportsGearKeywords = [
+        'ball', 'bat', 'racket'
+    ];
+    const basicOtherKeywords = [
+        'table', 'chair', 'ladder'
+    ];
+    // Flattened list for Basic (any of the above)
+    const basicKeywords = [...basicSportsEquipmentKeywords, ...basicSportsGearKeywords, ...basicOtherKeywords];
+    // Advanced sub-groups
+    const advAVKeywords = [
+        'projector', 'television', 'projector screen', 'monitor'
+    ];
+    const advCablesKeywords = [
+        'hdmi', 'extension cord', 'charging cord'
+    ];
+    const advAudioKeywords = [
+        'microphone', 'speaker', 'headphone'
+    ];
+    const advOtherKeywords = [
+        'table', 'chair', 'ladder'
+    ];
+    // Flattened list for Advanced
+    const advancedKeywords = [...advAVKeywords, ...advCablesKeywords, ...advAudioKeywords, ...advOtherKeywords];
 
     cards.forEach(card => {
-        let name = card.querySelector("h2").textContent.toLowerCase();
-        let desc = card.querySelector("p").textContent.toLowerCase();
+        const name = card.querySelector('h2').textContent.toLowerCase();
+        const desc = card.querySelector('p').textContent.toLowerCase();
+        const category = (card.getAttribute('data-category') || '').toLowerCase();
+        const subcat = (card.getAttribute('data-subcategory') || '').toLowerCase();
 
-        if (name.includes(filter) || desc.includes(filter)) {
-            card.style.display = "flex";
+        const matchesText = name.includes(text) || desc.includes(text);
+        // Always include these regardless of selected Basic/Advanced (when not All)
+        const isOtherEquipment = name.includes('table') || name.includes('chair') || name.includes('ladder');
+
+        let matchesCategory = false;
+        if (selectedCategory === 'All') {
+            matchesCategory = true;
+        } else if (selectedCategory === 'Basic') {
+            // First see if it qualifies as any Basic item
+            const isAnyBasic = isOtherEquipment || category === 'basic' || subcat === 'sports equipment' || subcat === 'sports gear' || subcat === 'other equipments' || basicKeywords.some(k => name.includes(k));
+            if (!isAnyBasic) {
+                matchesCategory = false;
+            } else {
+                // Then narrow by selected Basic sub-category
+                if (selectedSubBasic === 'all') {
+                    matchesCategory = true;
+                } else if (selectedSubBasic === 'sports_equipment') {
+                    matchesCategory = subcat === 'sports equipment' || basicSportsEquipmentKeywords.some(k => name.includes(k));
+                } else if (selectedSubBasic === 'sports_gear') {
+                    matchesCategory = subcat === 'sports gear' || basicSportsGearKeywords.some(k => name.includes(k));
+                } else if (selectedSubBasic === 'other') {
+                    matchesCategory = subcat === 'other equipments' || basicOtherKeywords.some(k => name.includes(k));
+                }
+            }
+        } else if (selectedCategory === 'Advanced') {
+            // First see if it qualifies as any Advanced item
+            const isAnyAdvanced = isOtherEquipment || category === 'advanced' || subcat === 'audio visual equipments' || subcat === 'cables' || subcat === 'audio equipment' || subcat === 'other equipments' || advancedKeywords.some(k => name.includes(k));
+            if (!isAnyAdvanced) {
+                matchesCategory = false;
+            } else {
+                // Then narrow by selected Advanced sub-category
+                if (selectedSubAdvanced === 'all') {
+                    matchesCategory = true;
+                } else if (selectedSubAdvanced === 'av') {
+                    matchesCategory = subcat === 'audio visual equipments' || advAVKeywords.some(k => name.includes(k));
+                } else if (selectedSubAdvanced === 'cables') {
+                    matchesCategory = subcat === 'cables' || advCablesKeywords.some(k => name.includes(k));
+                } else if (selectedSubAdvanced === 'audio') {
+                    matchesCategory = subcat === 'audio equipment' || advAudioKeywords.some(k => name.includes(k));
+                } else if (selectedSubAdvanced === 'other') {
+                    matchesCategory = subcat === 'other equipments' || advOtherKeywords.some(k => name.includes(k));
+                }
+            }
+        }
+
+        card.style.display = (matchesText && matchesCategory) ? 'flex' : 'none';
+    });
+}
+
+document.getElementById('searchInput').addEventListener('keyup', applyFilters);
+
+function setActiveButton(activeId) {
+    const ids = ['filterAll', 'filterBasic', 'filterAdvanced'];
+    ids.forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        if (id === activeId) {
+            btn.classList.add('active');
         } else {
-            card.style.display = "none";
+            btn.classList.remove('active');
         }
     });
+}
+
+// Helper: reset all filters to default (All)
+function resetAllFilters() {
+    selectedCategory = 'All';
+    selectedSubBasic = 'all';
+    selectedSubAdvanced = 'all';
+    setActiveButton('filterAll');
+    const basicBar = document.getElementById('basicSubFilters');
+    const advBar = document.getElementById('advancedSubFilters');
+    if (basicBar) basicBar.classList.add('hidden');
+    if (advBar) advBar.classList.add('hidden');
+}
+
+// Helper: reset Basic sub-filters
+function resetBasicSubFilters() {
+    selectedSubBasic = 'all';
+    setSubActiveButton('subBasicAll');
+}
+
+// Helper: reset Advanced sub-filters
+function resetAdvancedSubFilters() {
+    selectedSubAdvanced = 'all';
+    setAdvSubActiveButton('subAdvAll');
+}
+
+document.getElementById('filterAll').addEventListener('click', () => {
+    resetAllFilters();
+    applyFilters();
+});
+
+document.getElementById('filterBasic').addEventListener('click', () => {
+    selectedCategory = 'Basic';
+    resetBasicSubFilters();
+    selectedSubAdvanced = 'all';
+    setActiveButton('filterBasic');
+    const sub = document.getElementById('basicSubFilters');
+    if (sub) sub.classList.remove('hidden');
+    const subA = document.getElementById('advancedSubFilters');
+    if (subA) subA.classList.add('hidden');
+    applyFilters();
+});
+
+document.getElementById('filterAdvanced').addEventListener('click', () => {
+    selectedCategory = 'Advanced';
+    resetAdvancedSubFilters();
+    selectedSubBasic = 'all';
+    setActiveButton('filterAdvanced');
+    const sub = document.getElementById('basicSubFilters');
+    if (sub) sub.classList.add('hidden');
+    const subA = document.getElementById('advancedSubFilters');
+    if (subA) subA.classList.remove('hidden');
+    applyFilters();
+});
+
+// Sub-category buttons for Advanced
+function setAdvSubActiveButton(activeId) {
+    const ids = ['subAdvAll', 'subAdvAV', 'subAdvCables', 'subAdvAudio', 'subAdvOther'];
+    ids.forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        if (id === activeId) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+    });
+}
+
+const btnAdvAll = document.getElementById('subAdvAll');
+const btnAdvAV = document.getElementById('subAdvAV');
+const btnAdvCables = document.getElementById('subAdvCables');
+const btnAdvAudio = document.getElementById('subAdvAudio');
+const btnAdvOther = document.getElementById('subAdvOther');
+
+if (btnAdvAll) btnAdvAll.addEventListener('click', () => {
+    selectedSubAdvanced = 'all';
+    setAdvSubActiveButton('subAdvAll');
+    applyFilters();
+});
+if (btnAdvAV) btnAdvAV.addEventListener('click', () => {
+    selectedSubAdvanced = 'av';
+    setAdvSubActiveButton('subAdvAV');
+    applyFilters();
+});
+if (btnAdvCables) btnAdvCables.addEventListener('click', () => {
+    selectedSubAdvanced = 'cables';
+    setAdvSubActiveButton('subAdvCables');
+    applyFilters();
+});
+if (btnAdvAudio) btnAdvAudio.addEventListener('click', () => {
+    selectedSubAdvanced = 'audio';
+    setAdvSubActiveButton('subAdvAudio');
+    applyFilters();
+});
+if (btnAdvOther) btnAdvOther.addEventListener('click', () => {
+    selectedSubAdvanced = 'other';
+    setAdvSubActiveButton('subAdvOther');
+    applyFilters();
+});
+
+// Sub-category buttons for Basic
+function setSubActiveButton(activeId) {
+    const ids = ['subBasicAll', 'subBasicSportsEquipment', 'subBasicSportsGear', 'subBasicOther'];
+    ids.forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        if (id === activeId) {
+            btn.classList.add('active');
+        } else {
+            btn.classList.remove('active');
+        }
+    });
+}
+
+const btnSubAll = document.getElementById('subBasicAll');
+const btnSubSE = document.getElementById('subBasicSportsEquipment');
+const btnSubSG = document.getElementById('subBasicSportsGear');
+const btnSubOther = document.getElementById('subBasicOther');
+
+if (btnSubAll) btnSubAll.addEventListener('click', () => {
+    selectedSubBasic = 'all';
+    setSubActiveButton('subBasicAll');
+    applyFilters();
+});
+if (btnSubSE) btnSubSE.addEventListener('click', () => {
+    selectedSubBasic = 'sports_equipment';
+    setSubActiveButton('subBasicSportsEquipment');
+    applyFilters();
+});
+if (btnSubSG) btnSubSG.addEventListener('click', () => {
+    selectedSubBasic = 'sports_gear';
+    setSubActiveButton('subBasicSportsGear');
+    applyFilters();
+});
+if (btnSubOther) btnSubOther.addEventListener('click', () => {
+    selectedSubBasic = 'other';
+    setSubActiveButton('subBasicOther');
+    applyFilters();
 });
 
 function deleteEquipment(id) {
@@ -483,6 +1029,78 @@ function deleteEquipment(id) {
     }).then((result) => {
         if (result.isConfirmed) {
             window.location.href = "functions/delete_equipment.php?id=" + id;
+        }
+    });
+}
+
+// Manage dropdown helpers
+function toggleManageMenu(event, buttonEl) {
+    event.preventDefault();
+    event.stopPropagation();
+    
+    console.log('toggleManageMenu called');
+    
+    // Find the dropdown menu - it's the next sibling
+    const menu = buttonEl.nextElementSibling;
+    
+    if (!menu) {
+        console.log('Menu not found');
+        return;
+    }
+    
+    console.log('Menu found:', menu);
+    
+    // Close all other dropdowns first
+    document.querySelectorAll('.dropdown-menu').forEach(m => {
+        if (m !== menu) {
+            m.style.display = 'none';
+        }
+    });
+    
+    // Toggle current dropdown
+    if (menu.style.display === 'none' || menu.style.display === '') {
+        menu.style.display = 'block';
+        console.log('Menu shown');
+    } else {
+        menu.style.display = 'none';
+        console.log('Menu hidden');
+    }
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(e){
+    // Check if click is not on a manage button or dropdown menu
+    if (!e.target.closest('button[onclick*="toggleManageMenu"]') && !e.target.closest('.dropdown-menu')) {
+        document.querySelectorAll('.dropdown-menu').forEach(m => {
+            m.style.display = 'none';
+        });
+    }
+});
+
+function viewEquipmentDetails(name, description, qty, available, type){
+    Swal.fire({
+        title: name,
+        html: `<div class="text-left">
+                <p><strong>Type:</strong> ${type}</p>
+                <p><strong>Quantity:</strong> ${qty}</p>
+                <p><strong>Available:</strong> ${available}</p>
+                <p class="mt-2"><strong>Description:</strong><br>${description || '—'}</p>
+              </div>`,
+        icon: 'info',
+        confirmButtonText: 'Close'
+    });
+}
+
+function markDamaged(id, name){
+    Swal.fire({
+        title: 'Mark Damaged',
+        text: `Mark "${name}" as damaged?`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Yes'
+    }).then((res)=>{
+        if(res.isConfirmed){
+            window.location.href = `functions/edit_equipment.php?action=mark_damaged&id=${id}`;
         }
     });
 }

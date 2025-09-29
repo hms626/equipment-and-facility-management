@@ -20,24 +20,24 @@ if (strpos($currentDir, '/bookings') !== false) {
   <!-- Sidebar -->
   <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
     
-    <!-- Logo + User Profile with Enhanced Green Gradient Background (Admin) -->
-    <div class="bg-gradient-to-r from-green-600 via-emerald-600 to-green-700 p-6 shadow-xl relative overflow-hidden">
-      <!-- Decorative background elements -->
-      <div class="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16"></div>
-      <div class="absolute bottom-0 left-0 w-24 h-24 bg-green-400/20 rounded-full translate-y-12 -translate-x-12"></div>
+    <!-- Modern Logo + User Profile with Enhanced Gradient Background -->
+    <div class="gradient-bg p-6 shadow-xl relative overflow-hidden">
+      <!-- Modern decorative background elements -->
+      <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16 floating-animation"></div>
+       <div class="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-emerald-400/20 to-yellow-400/20 rounded-full translate-y-12 -translate-x-12 floating-animation" style="animation-delay: -3s;"></div>
       
       <div class="flex items-center gap-4 relative z-10">
         <div class="relative">
           <!-- Fixed logo path to work from any subdirectory -->
           <img src="<?php echo $basePath; ?>../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-16 w-16 rounded-full shadow-2xl ring-4 ring-white/30 transition-transform hover:scale-105">
-          <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-gradient-to-r from-amber-300 to-amber-400 rounded-full border-2 border-white animate-pulse shadow-lg"></div>
+           <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded-full border-2 border-white animate-pulse shadow-lg"></div>
         </div>
         <div class="flex-1">
           <?php if(isset($_SESSION['fname'])): ?>
             <div class="text-white font-bold text-xl leading-6 truncate drop-shadow-lg"><?= htmlspecialchars($_SESSION['fname']) ?></div>
             <div class="text-green-100 text-sm capitalize truncate flex items-center gap-2 mt-1">
               <div class="flex items-center gap-1">
-                <span class="w-2 h-2 bg-amber-300 rounded-full animate-pulse"></span>
+                 <span class="w-2 h-2 bg-yellow-400 rounded-full animate-pulse"></span>
                 <span class="font-medium"><?= htmlspecialchars($_SESSION['role'] ?? 'Administrator') ?></span>
               </div>
             </div>
@@ -45,7 +45,7 @@ if (strpos($currentDir, '/bookings') !== false) {
             <div class="text-white font-bold text-xl drop-shadow-lg">EFMS Portal</div>
             <div class="text-green-100 text-sm flex items-center gap-2 mt-1">
               <div class="flex items-center gap-1">
-                <span class="w-2 h-2 bg-amber-300 rounded-full animate-pulse"></span>
+                 <span class="w-2 h-2 bg-yellow-400 rounded-full animate-pulse"></span>
                 <span class="font-medium">Administrator</span>
               </div>
             </div>
@@ -210,10 +210,10 @@ if (strpos($currentDir, '/bookings') !== false) {
         ?>
       </ul>
       
-      <!-- Enhanced Logout Button -->
+      <!-- Modern Logout Button -->
       <div class="pt-4 border-t border-gray-200">
         <a id="logoutLink" href="<?php echo $basePath; ?>../auth/logout.php" class="flex items-center justify-center gap-3 px-4 py-4 rounded-2xl bg-gradient-to-r from-red-500 via-rose-500 to-red-600 hover:from-red-600 hover:via-rose-600 hover:to-red-700 text-white shadow-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-300 relative overflow-hidden group">
-          <!-- Animated background effect -->
+          <!-- Modern animated background effect -->
           <div class="absolute inset-0 bg-gradient-to-r from-red-400 to-rose-400 opacity-0 group-hover:opacity-20 transition-opacity duration-300"></div>
           <i data-lucide="log-out" class="w-5 h-5 relative z-10 group-hover:rotate-6 transition-transform duration-300"></i>
           <span class="font-bold relative z-10">Logout</span>
@@ -235,15 +235,43 @@ if (strpos($currentDir, '/bookings') !== false) {
       </button>
       <div class="flex items-center gap-3">
         <img src="<?php echo $basePath; ?>../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-        <span class="font-bold text-lg bg-gradient-to-r from-green-600 to-emerald-700 bg-clip-text text-transparent">EFMS Portal</span>
+         <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
       </div>
       <div class="w-10"></div> <!-- Spacer for alignment -->
     </div>
   </div>
 </div>
 
-<!-- Enhanced Custom Styles -->
+<!-- Modern Custom Styles -->
 <style>
+   :root {
+     --primary-gradient: linear-gradient(135deg, #22c55e 0%, #16a34a 25%, #15803d 50%, #166534 75%, #14532d 100%);
+     --secondary-gradient: linear-gradient(135deg, #fde047 0%, #facc15 25%, #eab308 50%, #ca8a04 75%, #a16207 100%);
+     --accent-gradient: linear-gradient(135deg, #22c55e 0%, #fde047 100%);
+     --card-gradient: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+     --shadow-primary: 0 20px 25px -5px rgba(34, 197, 94, 0.1), 0 10px 10px -5px rgba(34, 197, 94, 0.04);
+     --shadow-secondary: 0 20px 25px -5px rgba(253, 224, 71, 0.1), 0 10px 10px -5px rgba(253, 224, 71, 0.04);
+     --shadow-card: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+     --shadow-hover: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+   }
+  
+  .gradient-bg {
+    background: var(--primary-gradient);
+  }
+  
+  .gradient-accent {
+    background: var(--accent-gradient);
+  }
+  
+  @keyframes float {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-10px); }
+  }
+  
+  .floating-animation {
+    animation: float 6s ease-in-out infinite;
+  }
+  
   /* Enhanced scrollbar for Webkit browsers */
   .scrollbar-thin::-webkit-scrollbar {
     width: 6px;

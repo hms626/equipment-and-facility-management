@@ -177,18 +177,10 @@ $stmt->close();
     <table class="w-full text-sm text-left border-collapse" id="eventsTable">
       <thead>
         <tr class="bg-gray-100 text-green-700">
-          <th class="px-4 py-2">Title</th>
-          <th class="px-4 py-2">Department</th>
-          <th class="px-4 py-2">Program</th>
-          <th class="px-4 py-2">Date</th>
-          <th class="px-4 py-2">Start Time</th>
-          <th class="px-4 py-2">End Time</th>
-          <th class="px-4 py-2">Grade Level</th>
           <th class="px-4 py-2">Event Type</th>
-          <th class="px-4 py-2">Facilities</th>
-          <th class="px-4 py-2">Equipment</th>
+          <th class="px-4 py-2">Date</th>
+          <th class="px-4 py-2">Time</th>
           <th class="px-4 py-2">Status</th>
-          
           <th class="px-4 py-2">Actions</th>
         </tr>
       </thead>
@@ -214,16 +206,9 @@ $stmt->close();
           }
         ?>
         <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . ($row['department'] ?? '') . ' ' . ($row['program'] ?? ''))) ?>">
-          <td class="px-4 py-2 font-medium text-gray-900"><?= htmlspecialchars($row['name']) ?></td>
-          <td class="px-4 py-2 text-gray-600">
-            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-              <?= htmlspecialchars($row['department'] ?? 'All') ?>
-            </span>
-          </td>
-          <td class="px-4 py-2 text-gray-600">
-            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
-              <?= htmlspecialchars($row['program'] ?? 'All') ?>
-            </span>
+          <td class="px-4 py-2">
+            <?php $type = htmlspecialchars($row['event_type']); $typeCls = $type==='Academic' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'; ?>
+            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $typeCls ?>"><?= $type ?></span>
           </td>
           <td class="px-4 py-2">
             <?php
@@ -236,35 +221,11 @@ $stmt->close();
             }
             ?>
           </td>
-          <td class="px-4 py-2"><?= $row['start_time'] ? date("h:i A", strtotime($row['start_time'])) : 'N/A' ?></td>
-          <td class="px-4 py-2"><?= $row['end_time'] ? date("h:i A", strtotime($row['end_time'])) : 'N/A' ?></td>
-          <td class="px-4 py-2"><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700"><?= htmlspecialchars($row['grade_level']) ?></span></td>
-          <td class="px-4 py-2">
-            <?php $type = htmlspecialchars($row['event_type']); $typeCls = $type==='Academic' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'; ?>
-            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $typeCls ?>"><?= $type ?></span>
-          </td>
           <td class="px-4 py-2">
             <?php
-              $facList = $eventFacilitiesMap[$row['id']] ?? [];
-              if (!empty($facList)) {
-                foreach ($facList as $f) {
-                  echo '<span class="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 mr-1 mb-1 rounded">' . htmlspecialchars($f) . '</span>';
-                }
-              } else {
-                echo '—';
-              }
-            ?>
-          </td>
-          <td class="px-4 py-2">
-            <?php
-              $eqList = $eventEquipmentMap[$row['id']] ?? [];
-              if (!empty($eqList)) {
-                foreach ($eqList as $e) {
-                  echo '<span class="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 mr-1 mb-1 rounded">' . htmlspecialchars($e) . '</span>';
-                }
-              } else {
-                echo '—';
-              }
+              $st = $row['start_time'] ? date("h:i A", strtotime($row['start_time'])) : '';
+              $et = $row['end_time'] ? date("h:i A", strtotime($row['end_time'])) : '';
+              echo ($st || $et) ? trim($st . ($et ? ' - ' . $et : '')) : 'N/A';
             ?>
           </td>
           <td class="px-4 py-2">
@@ -274,7 +235,6 @@ $stmt->close();
             ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
-          
           <td class="px-4 py-2">
             <div class="flex items-center gap-2">
               <button onclick='viewEvent(<?= json_encode($row) ?>)' class="bg-green-100 text-green-700 px-3 py-1 rounded-lg hover:bg-green-200 text-sm transition-colors">

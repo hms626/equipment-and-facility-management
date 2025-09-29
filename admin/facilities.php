@@ -37,6 +37,18 @@ $result = $conn->query($sql);
 if (!$result) {
     die("Query failed: " . $conn->error);
 }
+// Helper: categorize facilities into Indoor, Outdoor, or Special Rooms
+function getFacilityCategory($name) {
+    $n = strtolower($name);
+    // Outdoor keywords (include Campus Gymnasium as requested)
+    $outdoor = ['quadrangle', 'field', 'bleachers', 'campus gymnasium', 'gymnasium'];
+    foreach ($outdoor as $k) { if (strpos($n, $k) !== false) return 'Outdoor Facilities'; }
+    // Special Rooms keywords
+    $special = ['assembly hall', 'dance room', 'music room'];
+    foreach ($special as $k) { if (strpos($n, $k) !== false) return 'Special Rooms'; }
+    // Default indoor for the rest (rooms, labs, library, consultation, drawing, lobby, etc.)
+    return 'Indoor Facilities';
+}
 ?>
 
 <!DOCTYPE html>
@@ -54,43 +66,93 @@ if (!$result) {
 <!-- SweetAlert2 -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  body { font-family: 'Poppins', sans-serif; }
+  body { font-family: 'Inter', sans-serif; }
+  /* Theme variables (green ↔ yellow) */
+  :root {
+    --primary-gradient: linear-gradient(135deg, #22c55e 0%, #16a34a 25%, #15803d 50%, #166534 75%, #14532d 100%);
+    --secondary-gradient: linear-gradient(135deg, #fde047 0%, #facc15 25%, #eab308 50%, #ca8a04 75%, #a16207 100%);
+    --accent-gradient: linear-gradient(135deg, #22c55e 0%, #fde047 100%);
+    --card-gradient: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    --shadow-primary: 0 20px 25px -5px rgba(34, 197, 94, 0.1), 0 10px 10px -5px rgba(34, 197, 94, 0.04);
+    --shadow-secondary: 0 20px 25px -5px rgba(253, 224, 71, 0.1), 0 10px 10px -5px rgba(253, 224, 71, 0.04);
+    --shadow-card: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    --shadow-hover: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  }
+  .gradient-bg { background: var(--primary-gradient); }
+  .gradient-accent { background: var(--accent-gradient); }
+  .gradient-card { background: var(--card-gradient); box-shadow: var(--shadow-card); }
+  .gradient-card:hover { box-shadow: var(--shadow-hover); transform: translateY(-6px); }
+  .modern-button { background: var(--primary-gradient); box-shadow: var(--shadow-primary); transition: all .3s; }
+  .modern-button:hover { transform: translateY(-1px); box-shadow: var(--shadow-hover); }
+  .modern-button-secondary { background: var(--secondary-gradient); box-shadow: var(--shadow-secondary); transition: all .3s; }
+  .modern-button-secondary:hover { transform: translateY(-1px); box-shadow: var(--shadow-hover); }
+  .search-modern { backdrop-filter: blur(10px); background: rgba(255,255,255,.9); border: 2px solid transparent; background-clip: padding-box; transition: all .3s; }
+  .search-modern:focus { border-color: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.12); }
+  .filter-button { backdrop-filter: blur(8px); background: rgba(255,255,255,.85); border: 1px solid rgba(34,197,94,.25); transition: all .25s; }
+  .filter-button.active { background: var(--primary-gradient); color: #fff; box-shadow: var(--shadow-primary); }
+  .filter-button:hover { transform: translateY(-1px); box-shadow: var(--shadow-primary); }
+  /* Dark mode kept for compatibility */
+  .dark body { background-color: #0f172a; }
+  .dark .dm-bg { background-color: #0b1220; }
+  .dark .dm-card { background-color: #111827; border-color: #1f2937; }
+  .dark .dm-text { color: #e5e7eb; }
+  .dark .dm-muted { color: #9ca3af; }
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen">
-    <!-- Header Bar -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
-        <div class="flex items-center justify-between">
-            <div>
-                <h1 class="text-2xl font-bold text-green-700">Facility Management</h1>
-                <p class="text-gray-600 text-sm mt-1">Manage facilities, rooms, and space availability</p>
+<main class="flex-1 min-h-screen p-6">
+    <!-- Modern Header Bar -->
+    <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16"></div>
+        <div class="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-emerald-400/20 to-yellow-400/20 rounded-full translate-y-12 -translate-x-12" style="animation-delay:-3s;"></div>
+        <div class="flex items-center justify-between relative z-10">
+            <div class="flex items-center gap-6">
+                <div class="p-4 rounded-2xl gradient-bg shadow-lg">
+                    <i data-lucide="building-2" class="w-8 h-8 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent mb-2">Facility Management</h1>
+                    <p class="text-gray-600 text-base md:text-lg">Manage facilities, rooms, and space availability</p>
+                </div>
             </div>
             <div class="flex items-center gap-3">
-                <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-                    </svg>
+                <button onclick="location.reload()" class="modern-button-secondary text-white px-5 py-3 rounded-2xl font-semibold flex items-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-5 h-5"></i>
                     Refresh
                 </button>
-                <button onclick="openModal()" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
+                <button onclick="openModal()" class="modern-button text-white px-5 py-3 rounded-2xl font-semibold flex items-center gap-2">
                     <i data-lucide="plus" class="w-5 h-5"></i> Add Facility
                 </button>
             </div>
         </div>
     </div>
 
-<!-- Search Bar -->
-<div class="p-5">
-  <div class="flex flex-col sm:flex-row gap-3">
-    <input type="text" id="searchInput" placeholder="Search facilities..." 
-      class="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none">
+<!-- Modern Search Bar -->
+<div class="mb-8 px-6">
+  <div class="relative">
+    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+      <i data-lucide="search" class="w-5 h-5 text-gray-400"></i>
+    </div>
+    <input type="text" id="searchInput" placeholder="Search facilities by name or description..." 
+      class="search-modern w-full pl-12 pr-4 py-4 rounded-2xl text-lg font-medium placeholder-gray-400 focus:outline-none">
   </div>
+</div>
+
+<!-- Category Filter -->
+<div class="px-6 -mt-2 mb-2">
+  <div class="inline-flex gap-2 gradient-card p-3 rounded-2xl border border-gray-200">
+    <button id="filterAll" class="filter-button active px-4 py-2 rounded-xl text-sm font-semibold">All</button>
+    <button id="filterIndoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">New Building</button>
+    <button id="filterOutdoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Old Building</button>
+    <button id="filterSpecial" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Quadrangle</button>
+  </div>
+  <p class="text-xs text-gray-500 mt-2">Use filters to quickly find facilities. You can also search by name or description.</p>
+  
 </div>
 
 <!-- Full Page Layout -->
@@ -98,14 +160,17 @@ if (!$result) {
 
 <!-- Main Scrollable Content -->
 <main class="flex-1 overflow-y-auto bg-gray-100">
-  <div id="facilitiesContainer" class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+  <div id="facilitiesContainer" class="px-6 pb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
     <?php while($row = $result->fetch_assoc()): 
-        // Set badge color by facility type
+        // Modern badge styling by type
         $typeClass = ($row['facility_type'] === 'Advanced') 
-            ? 'bg-purple-600 text-white' 
-            : 'bg-blue-600 text-white';
+            ? 'gradient-accent text-white' 
+            : 'gradient-bg text-white';
+        $category = getFacilityCategory($row['name']);
+        $today = date('Y-m-d');
+        $isBookedToday = ($row['booked_dates'] && strpos($row['booked_dates'], $today) !== false);
     ?>
-    <div class="bg-white rounded-3xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden border border-gray-200">
+    <div class="bg-white dm-card rounded-3xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden border border-gray-200" data-category="<?= htmlspecialchars($category) ?>">
       
       <!-- Image -->
       <div class="relative h-56">
@@ -115,33 +180,51 @@ if (!$result) {
         <div class="absolute top-3 left-3 bg-white bg-opacity-80 text-gray-800 text-xs font-semibold px-2 py-1 rounded-full shadow">
           Floor: <?= htmlspecialchars($row['floor']) ?>
         </div>
-        <div class="absolute top-3 right-3 <?= $typeClass ?> text-xs font-semibold px-2 py-1 rounded-full shadow">
+        <div class="absolute top-3 right-3 <?= $typeClass ?> text-xs font-semibold px-2 py-1 rounded-full shadow backdrop-blur-sm">
           <?= ucfirst(htmlspecialchars($row['facility_type'])) ?>
         </div>
-        <div class="absolute bottom-3 right-3 bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow">
-          Capacity: <?= $row['capacity'] ?>
+        <div class="absolute bottom-3 right-3 bg-green-600 text-white text-xs font-semibold px-3 py-1 rounded-full shadow">Capacity: <?= $row['capacity'] ?></div>
+        <div class="absolute bottom-3 left-3 <?= $isBookedToday ? 'bg-red-600' : 'bg-green-600' ?> text-white text-xs font-semibold px-3 py-1 rounded-full shadow">
+          <?= $isBookedToday ? 'Booked Today' : 'Available Today' ?>
         </div>
       </div>
 
       <!-- Content -->
       <div class="p-5 flex-1 flex flex-col">
-        <h2 class="text-xl font-bold text-gray-800 mb-2 truncate"><?= htmlspecialchars($row['name']) ?></h2>
-        <p class="text-gray-600 text-sm mb-3 line-clamp-4"><?= htmlspecialchars($row['description']) ?></p>
+        <h2 class="text-xl font-bold text-gray-800 dm-text mb-2 truncate"><?= htmlspecialchars($row['name']) ?></h2>
+        <p class="text-gray-600 dm-muted text-sm mb-3 line-clamp-4"><?= htmlspecialchars($row['description']) ?></p>
 
         <!-- Action Buttons -->
-        <div class="mt-auto flex flex-col sm:flex-row gap-2">
-          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-xl text-sm hover:bg-green-700 transition"
+        <div class="mt-auto flex flex-col sm:flex-row gap-2 relative">
+          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm text-white"
+                  style="background-color:#1B5E20;"
                   onclick="viewAvailability('<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['booked_dates'], ENT_QUOTES) ?>')">
-            <i data-lucide="calendar" class="w-4 h-4"></i> View
+            <i data-lucide="calendar" class="w-4 h-4"></i> Book Facility
           </button>
-          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-xl text-sm hover:bg-blue-700 transition"
-                  onclick="openEditModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>', <?= $row['capacity'] ?>, '<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>')">
-            <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
-          </button>
-          <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-red-600 text-white rounded-xl text-sm hover:bg-red-700 transition"
-                  onclick="confirmDelete(<?= $row['id'] ?>)">
-            <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
-          </button>
+
+          <!-- Manage Dropdown -->
+          <div class="flex-1" style="position: relative;">
+            <button class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm text-white"
+                    style="background-color:#E65100;"
+                    onclick="toggleManageMenu(event, this)">
+              <i data-lucide="settings" class="w-4 h-4"></i> Manage ▼
+            </button>
+            <div class="dropdown-menu" style="position: absolute; right: 0; top: 100%; margin-top: 4px; width: 180px; background-color: white; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); display: none; z-index: 9999;">
+              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="viewDetails('<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>','<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>','<?= (int)$row['capacity'] ?>','<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>','<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>')">
+                <i data-lucide="info" class="w-4 h-4"></i> View Details
+              </button>
+              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="openEditModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>', <?= $row['capacity'] ?>, '<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>', '<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>')">
+                <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
+              </button>
+              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" style="border-bottom: 1px solid #f3f4f6;" onclick="maintenanceMode(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>')">
+                <i data-lucide="wrench" class="w-4 h-4"></i> Maintenance Mode
+              </button>
+              <button class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2" onclick="confirmDelete(<?= $row['id'] ?>)">
+                <i data-lucide="trash-2" class="w-4 h-4" style="color:#B71C1C;"></i>
+                <span style="color:#B71C1C;">Delete</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -157,9 +240,37 @@ if (!$result) {
 <!-- Edit Facility Modal -->
 <div id="editFacilityModal" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-50">
   <div class="bg-white rounded-xl shadow-lg w-96 p-5">
-    <h2 class="text-lg font-bold text-blue-700 mb-4">Edit Facility</h2>
+    <h2 class="text-lg font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent mb-4">Edit Facility</h2>
     <form action="functions/edit_facility.php" method="POST" enctype="multipart/form-data" class="flex flex-col gap-3">
       <input type="hidden" name="id" id="edit_id">
+
+      <!-- Building & Facility Template -->
+      <div class="grid grid-cols-1 gap-2">
+        <select id="edit_building" class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500">
+          <option value="">Select Building</option>
+          <option value="New Building">New Building</option>
+          <option value="Old Building">Old Building</option>
+        </select>
+        <select id="edit_facility_template" class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500" disabled>
+          <option value="">Select Facility/Room</option>
+        </select>
+      </div>
+
+      <!-- Rooms: Floor/Room selectors (visible when template is 'Rooms') -->
+      <div id="edit_room_section" class="grid grid-cols-2 gap-2 hidden">
+        <select id="edit_floor_num" class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500">
+          <option value="">Select Floor #</option>
+          <option value="1">1st</option>
+          <option value="2">2nd</option>
+          <option value="3">3rd</option>
+          <option value="4">4th</option>
+          <option value="5">5th</option>
+          <option value="6">6th</option>
+        </select>
+        <select id="edit_room_num" class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500" disabled>
+          <option value="">Select Room</option>
+        </select>
+      </div>
 
       <input type="text" name="name" id="edit_name" placeholder="Facility Name" required
              class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
@@ -265,8 +376,35 @@ if (!$result) {
 <!-- Add Facility Form Modal -->
 <div id="addFacilityModal" class="fixed inset-0 bg-black bg-opacity-50 hidden justify-center items-center z-50">
   <div class="bg-white rounded-xl shadow-lg w-96 p-5">
-    <h2 class="text-lg font-bold text-green-700 mb-4">Add New Facility</h2>
+    <h2 class="text-lg font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent mb-4">Add New Facility</h2>
     <form action="functions/add_facility.php" method="POST" enctype="multipart/form-data" class="flex flex-col gap-3">
+      <!-- Building & Facility Template -->
+      <div class="grid grid-cols-1 gap-2">
+        <select id="add_building" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="" selected>Select Building</option>
+          <option value="New Building">New Building</option>
+          <option value="Old Building">Old Building</option>
+        </select>
+        <select id="add_facility_template" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500" disabled>
+          <option value="">Select Facility/Room</option>
+        </select>
+      </div>
+
+      <!-- Rooms: Floor/Room selectors (visible when template is 'Rooms') -->
+      <div id="add_room_section" class="grid grid-cols-2 gap-2 hidden">
+        <select id="add_floor_num" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="">Select Floor #</option>
+          <option value="1">1st</option>
+          <option value="2">2nd</option>
+          <option value="3">3rd</option>
+          <option value="4">4th</option>
+          <option value="5">5th</option>
+          <option value="6">6th</option>
+        </select>
+        <select id="add_room_num" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500" disabled>
+          <option value="">Select Room</option>
+        </select>
+      </div>
       
       <!-- Facility Name -->
       <input type="text" name="name" placeholder="Facility Name" required
@@ -457,6 +595,15 @@ function openEditModal(id, name, description, capacity, image, floor, facilityTy
   document.getElementById('edit_floor').value = floor;
   document.getElementById('edit_facility_type').value = facilityType; // <-- New line for type
 
+  // Pre-select building guess based on name if possible
+  const bSel = document.getElementById('edit_building');
+  const tSel = document.getElementById('edit_facility_template');
+  if (bSel && tSel) {
+    bSel.value = '';
+    tSel.innerHTML = '<option value="">Select Facility/Room</option>';
+    tSel.disabled = true;
+  }
+
   document.getElementById('editFacilityModal').classList.remove('hidden');
   document.getElementById('editFacilityModal').classList.add('flex');
 }
@@ -483,6 +630,78 @@ function confirmDelete(id) {
   });
 }
 
+// Manage dropdown helpers
+function toggleManageMenu(event, buttonEl) {
+  event.preventDefault();
+  event.stopPropagation();
+  
+  console.log('toggleManageMenu called');
+  
+  // Find the dropdown menu - it's the next sibling
+  const menu = buttonEl.nextElementSibling;
+  
+  if (!menu) {
+    console.log('Menu not found');
+    return;
+  }
+  
+  console.log('Menu found:', menu);
+  
+  // Close all other dropdowns first
+  document.querySelectorAll('.dropdown-menu').forEach(m => {
+    if (m !== menu) {
+      m.style.display = 'none';
+    }
+  });
+  
+  // Toggle current dropdown
+  if (menu.style.display === 'none' || menu.style.display === '') {
+    menu.style.display = 'block';
+    console.log('Menu shown');
+  } else {
+    menu.style.display = 'none';
+    console.log('Menu hidden');
+  }
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(e){
+  // Check if click is not on a manage button or dropdown menu
+  if (!e.target.closest('button[onclick*="toggleManageMenu"]') && !e.target.closest('.dropdown-menu')) {
+    document.querySelectorAll('.dropdown-menu').forEach(m => {
+      m.style.display = 'none';
+    });
+  }
+});
+
+function viewDetails(name, description, capacity, floor, type) {
+  Swal.fire({
+    title: name,
+    html: `<div class="text-left">
+            <p><strong>Type:</strong> ${type}</p>
+            <p><strong>Floor:</strong> ${floor}</p>
+            <p><strong>Capacity:</strong> ${capacity}</p>
+            <p class="mt-2"><strong>Description:</strong><br>${description || '—'}</p>
+          </div>`,
+    icon: 'info',
+    confirmButtonText: 'Close'
+  });
+}
+
+function maintenanceMode(id, name) {
+  Swal.fire({
+    title: 'Maintenance Mode',
+    text: `Set "${name}" to maintenance? Bookings may be restricted.`,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: 'Yes',
+  }).then((res)=>{
+    if(res.isConfirmed){
+      Swal.fire('Updated', 'Maintenance flag saved (stub).', 'success');
+    }
+  });
+}
+
 document.getElementById('searchInput').addEventListener('keyup', function() {
     let query = this.value.trim();
 
@@ -493,6 +712,165 @@ document.getElementById('searchInput').addEventListener('keyup', function() {
             lucide.createIcons(); // re-render icons after search
         });
 });
+
+// Theme button removed per new design
+
+// Category Filters (All / Indoor / Outdoor / Special Rooms)
+let selectedCategory = 'All';
+
+function setActiveFilter(activeId) {
+  const ids = ['filterAll','filterIndoor','filterOutdoor','filterSpecial'];
+  ids.forEach(id => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    if (id === activeId) btn.classList.add('active');
+    else btn.classList.remove('active');
+  });
+}
+
+function applyCategoryFilters() {
+  const text = document.getElementById('searchInput').value.toLowerCase();
+  const cards = document.querySelectorAll('#facilitiesContainer > div[data-category]');
+  cards.forEach(card => {
+    const name = card.querySelector('h2')?.textContent.toLowerCase() || '';
+    const desc = card.querySelector('p')?.textContent.toLowerCase() || '';
+    const cat = (card.getAttribute('data-category') || '').toLowerCase();
+    const matchesText = !text || name.includes(text) || desc.includes(text);
+    const matchesCat = selectedCategory === 'All' || cat === selectedCategory.toLowerCase();
+    card.style.display = (matchesText && matchesCat) ? 'flex' : 'none';
+  });
+}
+
+document.getElementById('filterAll')?.addEventListener('click', () => { selectedCategory = 'All'; setActiveFilter('filterAll'); applyCategoryFilters(); });
+document.getElementById('filterIndoor')?.addEventListener('click', () => { selectedCategory = 'Indoor Facilities'; setActiveFilter('filterIndoor'); applyCategoryFilters(); });
+document.getElementById('filterOutdoor')?.addEventListener('click', () => { selectedCategory = 'Outdoor Facilities'; setActiveFilter('filterOutdoor'); applyCategoryFilters(); });
+document.getElementById('filterSpecial')?.addEventListener('click', () => { selectedCategory = 'Special Rooms'; setActiveFilter('filterSpecial'); applyCategoryFilters(); });
+
+// Building/Facility template dropdowns (Add + Edit)
+const buildingOptions = {
+  'New Building': [
+    'Rooms',
+    'Mac Lab 402',
+    'Computer Lab 403',
+    'Computer Lab 407',
+    'Assembly Hall 309',
+    'Consultation Room 405',
+    'NSTP Office 406',
+    'Science Laboratory 401',
+    'Library',
+    'Lobby'
+  ],
+  'Old Building': [
+    'Rooms',
+    'Dance Room',
+    'Science Lab',
+    'Assembly Hall 401',
+    'Music Room',
+    'Drawing Room'
+  ]
+};
+
+function wireBuildingSelects(buildingId, templateId, targetNameInputSelector) {
+  const bSel = document.getElementById(buildingId);
+  const tSel = document.getElementById(templateId);
+  const nameInput = document.querySelector(targetNameInputSelector);
+  if (!bSel || !tSel || !nameInput) return;
+  bSel.addEventListener('change', () => {
+    const list = buildingOptions[bSel.value] || [];
+    tSel.innerHTML = '<option value="">Select Facility/Room</option>' + list.map(v => `<option value="${v}">${v}</option>`).join('');
+    tSel.disabled = list.length === 0;
+  });
+  tSel.addEventListener('change', () => {
+    if (tSel.value) nameInput.value = tSel.value;
+  });
+}
+
+// Apply wiring for Add and Edit modals
+wireBuildingSelects('add_building','add_facility_template','#addFacilityModal input[name="name"]');
+wireBuildingSelects('edit_building','edit_facility_template','#edit_name');
+
+// Rooms: dynamic floor/room wiring (Add + Edit)
+function computeMaxRoom(floorNum) {
+  // floorNum is string/number 1..6
+  const f = parseInt(floorNum, 10);
+  if (isNaN(f)) return 0;
+  if (f === 6) return 8;      // 601..608
+  if (f === 4) return 7;      // 401..407
+  return 8;                   // others 01..08
+}
+
+function formatFloorLabel(floorNum) {
+  const map = {1: '1st Floor', 2: '2nd Floor', 3: '3rd Floor', 4: '4th Floor', 5: '5th Floor', 6: '6th Floor'};
+  return map[parseInt(floorNum,10)] || '';
+}
+
+function populateRoomOptions(roomSelect, floorNum) {
+  const max = computeMaxRoom(floorNum);
+  roomSelect.innerHTML = '<option value="">Select Room</option>';
+  if (!max) { roomSelect.disabled = true; return; }
+  for (let i = 1; i <= max; i++) {
+    const code = String(i).padStart(2, '0');
+    const opt = document.createElement('option');
+    opt.value = code;
+    opt.textContent = `${floorNum}${code}`;
+    roomSelect.appendChild(opt);
+  }
+  roomSelect.disabled = false;
+}
+
+function wireRooms(modalId, templateId, floorNumId, roomNumId, nameInputSelector, floorSelectSelector) {
+  const modal = document.getElementById(modalId);
+  const templateSel = document.getElementById(templateId);
+  const floorNumSel = document.getElementById(floorNumId);
+  const roomNumSel = document.getElementById(roomNumId);
+  const nameInput = modal ? modal.querySelector(nameInputSelector) : null;
+  const floorDropdown = modal ? modal.querySelector(floorSelectSelector) : null;
+  const roomSection = modal ? modal.querySelector(`#${floorNumId}`).parentElement : null;
+  if (!templateSel || !floorNumSel || !roomNumSel || !nameInput || !floorDropdown || !roomSection) return;
+
+  function updateVisibility() {
+    const isRooms = (templateSel.value === 'Rooms');
+    roomSection.classList.toggle('hidden', !isRooms);
+    if (!isRooms) {
+      // Reset if leaving Rooms
+      floorNumSel.value = '';
+      roomNumSel.innerHTML = '<option value="">Select Room</option>';
+      roomNumSel.disabled = true;
+    }
+  }
+
+  function updateNameAndFloor() {
+    const f = floorNumSel.value;
+    const r = roomNumSel.value;
+    if (f && r) {
+      const roomCode = `${f}${r}`; // e.g., 201, 608
+      nameInput.value = `Room ${roomCode}`;
+      const label = formatFloorLabel(f);
+      if (label) floorDropdown.value = label;
+    }
+  }
+
+  templateSel.addEventListener('change', () => {
+    updateVisibility();
+  });
+
+  floorNumSel.addEventListener('change', () => {
+    const f = floorNumSel.value;
+    populateRoomOptions(roomNumSel, f);
+    updateNameAndFloor();
+  });
+
+  roomNumSel.addEventListener('change', () => {
+    updateNameAndFloor();
+  });
+
+  // Initialize visibility on load
+  updateVisibility();
+}
+
+// Apply rooms wiring for Add and Edit
+wireRooms('addFacilityModal', 'add_facility_template', 'add_floor_num', 'add_room_num', 'input[name="name"]', 'select[name="floor"]');
+wireRooms('editFacilityModal', 'edit_facility_template', 'edit_floor_num', 'edit_room_num', '#edit_name', '#edit_floor');
 </script>
 
 <?php if (isset($_SESSION['success'])): ?>

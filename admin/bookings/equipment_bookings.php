@@ -229,14 +229,9 @@ $tabsConfig = [
         <tr>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
-          <th class="p-3 text-left">Role</th>
-          <th class="p-3 text-left">Department</th>
-          <th class="p-3 text-left">Type</th>
           <th class="p-3 text-left">Item</th>
-          <th class="p-3 text-left">Start Date</th>
-          <th class="p-3 text-left">End Date</th>
-          <th class="p-3 text-left">Start Time</th>
-          <th class="p-3 text-left">End Time</th>
+          <th class="p-3 text-left">Date</th>
+          <th class="p-3 text-left">Time</th>
           <th class="p-3 text-left">Status</th>
           <th class="p-3 text-left">Actions</th>
         </tr>
@@ -309,15 +304,15 @@ $tabsConfig = [
         ?>
 <tr class="hover:bg-gray-50">
   <td class="p-3 font-medium"><?= $counter ?></td>
-  <td class="p-3"><?= $requester ?></td>
-  <td class="p-3 capitalize"><?= $role ?></td>
-  <td class="p-3"><?= $department ?></td>
-  <td class="p-3"><?= $booking_type ?></td>
-  <td class="p-3"><?= $item_name ?></td>
+  <td class="p-3" title="<?= $requester ?>"><?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?></td>
+  <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
   <td class="p-3"><?= $from_date ?></td>
-  <td class="p-3"><?= $to_date ?></td>
-  <td class="p-3"><?= $start_time ?></td>
-  <td class="p-3"><?= $end_time ?></td>
+  <td class="p-3">
+    <?php
+      $timeCombined = ($start_time !== '-' || $end_time !== '-') ? trim(($start_time !== '-' ? $start_time : '') . ($end_time !== '-' ? ' - ' . $end_time : '')) : '-';
+      echo $timeCombined;
+    ?>
+  </td>
   <td class="p-3">
     <div class="flex flex-col gap-1">
       <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
