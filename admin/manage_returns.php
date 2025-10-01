@@ -96,7 +96,7 @@ async function renderList(items){
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>
               <td class="px-4 py-3">
-                <a href="javascript:void(0)" class="px-4 py-2 rounded-lg text-white transition hover:opacity-90" style="background:#007BFF" title="Manage returns for ${it.name}" onclick="openManage(${it.id}, '${it.name.replace(/'/g,"&#39;")}')">Manage</a>
+                <button class="px-4 py-2 rounded-lg text-white transition hover:opacity-90" style="background:#007BFF" title="Manage returns" data-manage-id="${it.id}" data-manage-name="${it.name}">Manage</button>
               </td>
             </tr>
           `).join('')}
@@ -110,6 +110,15 @@ async function renderList(items){
       const key = th.getAttribute('data-key');
       if (sortBy === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; } else { sortBy = key; sortDir = 'asc'; }
       renderList(items);
+    });
+  });
+
+  // wire manage buttons (avoid inline string issues)
+  c.querySelectorAll('[data-manage-id]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const id = btn.getAttribute('data-manage-id');
+      const nm = btn.getAttribute('data-manage-name');
+      openManage(id, nm);
     });
   });
 }

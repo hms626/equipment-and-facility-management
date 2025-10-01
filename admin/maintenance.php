@@ -154,6 +154,9 @@ $stats = $stats_result->fetch_assoc();
     .chip-lost{ background:#E9ECEF; color: var(--contrast); border:1px solid #DDE2E6; }
     .chip-booked{ background:#E0E7FF; color:#3730A3; border:1px solid #C7D2FE; }
     .chip-qty{ background:#F3F4F6; color:#374151; border:1px solid #E5E7EB; }
+    /* Highlight-only modal: dim and disable page behind when modal is open */
+    body.modal-open main{ filter: blur(2px) brightness(0.6); pointer-events:none; }
+    body.modal-open .sticky{ z-index: 0 !important; }
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -250,6 +253,7 @@ $stats = $stats_result->fetch_assoc();
             <table class="min-w-full text-sm">
                 <thead class="bg-gray-50 sticky top-[42px] z-10">
                     <tr class="text-gray-700">
+                        <th class="px-4 py-2 text-left w-8 sel-col">Sel</th>
                         <th class="px-4 py-2 text-left">Image</th>
                         <th class="px-4 py-2 text-left">Name</th>
                         <th class="px-4 py-2 text-left">Type</th>
@@ -271,6 +275,9 @@ $stats = $stats_result->fetch_assoc();
                         $alertTip = "Overdue: ".(int)($alert['meta']['overdue']??0)." | Due Soon: ".(int)($alert['meta']['pending']??0)." | Conflict: ".(((int)($alert['meta']['conflict']??0))? 'Yes':'No');
                     ?>
                     <tr class="border-t">
+                        <td class="px-4 py-2 align-top sel-col">
+                            <input type="checkbox" class="equipment-checkbox" value="<?= (int)$row['id'] ?>" data-available="<?= (int)$row['available_total'] ?>" data-name="<?= htmlspecialchars($row['name']) ?>">
+                        </td>
                         <td class="px-4 py-2">
                             <img src="uploads/<?= htmlspecialchars($row['image']) ?>" alt="<?= htmlspecialchars($row['name']) ?>" class="w-12 h-12 object-cover rounded">
                         </td>
@@ -306,7 +313,7 @@ $stats = $stats_result->fetch_assoc();
 </main>
 
 <!-- Bulk Update Modal -->
-<div id="bulkUpdateModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+<div id="bulkUpdateModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
     <div class="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
         <h2 class="text-xl font-bold mb-4">Bulk Update Equipment</h2>
         <form id="bulkUpdateForm">
@@ -371,10 +378,13 @@ function fetchMark(id,status){
 }
 
 function openBulkUpdateModal() {
+    // Show modal and keep selection checkboxes available; dim background
     document.getElementById('bulkUpdateModal').classList.remove('hidden');
+    document.body.classList.add('modal-open');
 }
 function closeBulkUpdateModal() {
     document.getElementById('bulkUpdateModal').classList.add('hidden');
+    document.body.classList.remove('modal-open');
 }
 
 function exportReport() {
@@ -571,10 +581,16 @@ document.getElementById('selectAll').addEventListener('change', function(e) {
 
 document.getElementById('bulkUpdateForm').addEventListener('submit', function(e) {
     e.preventDefault();
-    const selectedIds = Array.from(document.querySelectorAll('.equipment-checkbox:checked'))
+    let selectedIds = Array.from(document.querySelectorAll('.equipment-checkbox:checked'))
         .map(checkbox => checkbox.value);
+    // If nothing explicitly selected (selection UI hidden), apply to all rows currently rendered
     if (selectedIds.length === 0) {
-        Swal.fire('Error', 'Please select at least one equipment item.', 'error');
+        selectedIds = Array.from(document.querySelectorAll('.manage-trigger'))
+            .map(btn => { try { const d = JSON.parse(btn.getAttribute('data-manage')); return String(d.id); } catch(_) { return null; } })
+            .filter(Boolean);
+    }
+    if (selectedIds.length === 0) {
+        Swal.fire('Error', 'No equipment items found to update.', 'error');
         return;
     }
 
@@ -584,9 +600,11 @@ document.getElementById('bulkUpdateForm').addEventListener('submit', function(e)
     const qty = Math.max(1, parseInt(form.querySelector('input[name="qty"]').value || '1', 10));
     if ((status === 'Damaged' || status === 'Lost')) {
         const violations = [];
-        document.querySelectorAll('.equipment-checkbox:checked').forEach(cb => {
-            const avail = Number(cb.getAttribute('data-available')) || 0;
-            const name = cb.getAttribute('data-name') || ('ID ' + cb.value);
+        const sourceCbs = document.querySelectorAll('.equipment-checkbox:checked');
+        const rows = sourceCbs.length ? Array.from(sourceCbs) : Array.from(document.querySelectorAll('.manage-trigger'));
+        rows.forEach(el => {
+            const avail = Number(el.getAttribute('data-available')) || Number(el.getAttribute('data-avail')) || 0;
+            const name = el.getAttribute('data-name') || (el.getAttribute('data-manage') ? (JSON.parse(el.getAttribute('data-manage')).name) : ('ID'));
             if (qty > avail) {
                 violations.push(`${name} (max ${avail})`);
             }
