@@ -1,0 +1,34 @@
+# Root Security Configuration
+
+# Block access to sensitive file types globally
+<FilesMatch "\.(sql|log|bak|ini|conf|txt|md)$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Block access to backup files
+<FilesMatch ".*backup.*">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Block access to debug files
+<FilesMatch ".*debug.*">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Block access to git files
+<FilesMatch "\.git.*">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Prevent directory listing
+Options -Indexes
+
+# Block access to composer files (optional - uncomment if needed)
+# <FilesMatch "composer\.(json|lock)$">
+#     Order Deny,Allow
+#     Deny from all
+# </FilesMatch>

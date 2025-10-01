@@ -95,23 +95,25 @@ foreach ($roles as $role) {
     
     <form id="addUserForm" action="functions/add_user.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto pr-2">
       
-      <!-- Username / Access ID (ID only + static domain) -->
-      <div class="md:col-span-1">
-        <label for="access_id" class="block font-semibold text-gray-700">Access ID</label>
-        <div class="flex items-stretch gap-2">
-          <input type="text" id="access_id" name="access_id" placeholder="R2023029811" required
-            class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none"
-            pattern="^[A-Z][0-9A-Za-z]+$">
-          <span class="px-3 py-2 rounded-lg bg-gray-100 border border-gray-300 text-gray-700 select-none">@feuroosevelt.edu.ph</span>
+        <!-- Username / Access ID (ID only + static domain) -->
+        <div class="md:col-span-2">
+          <label for="access_id" class="block font-semibold text-gray-700 mb-1">Access ID</label>
+          <div class="flex items-center">
+            <input type="text" id="access_id" name="access_id" placeholder="R2023029811" required
+              class="flex-1 px-4 py-2 border border-gray-300 rounded-l-lg focus:ring-2 focus:ring-green-500 outline-none border-r-0"
+              pattern="^[A-Z][0-9A-Za-z]+$">
+            <div class="px-4 py-2 rounded-r-lg bg-gray-100 border border-gray-300 text-gray-700 text-sm whitespace-nowrap flex items-center">
+              @feuroosevelt.edu.ph
+            </div>
+          </div>
         </div>
-      </div>
-
-      <!-- Password -->
-      <div class="md:col-span-1">
-        <label for="password" class="block font-semibold text-gray-700">Password</label>
-        <input type="password" id="password" name="password" required
-          class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
-      </div>
+        
+        <!-- Password -->
+        <div class="md:col-span-2">
+          <label for="password" class="block font-semibold text-gray-700 mb-1">Password</label>
+          <input type="password" id="password" name="password" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+        </div>
 
       <!-- First Name -->
       <div class="md:col-span-1">

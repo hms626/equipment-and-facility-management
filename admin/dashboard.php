@@ -37,7 +37,7 @@ $stmt->close();
 $today = date('Y-m-d');
 $academicEvents = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, event_type, image, extras
+    SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, event_type, image
     FROM event
     WHERE LOWER(event_type)='academic'
       AND (
@@ -83,7 +83,7 @@ $stmt->close();
 // Fetch upcoming non-academic events
 $nonAcademicEvents = [];
 $stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, end_time, event_type, image, extras
+    SELECT id, name, description, date, date_from, date_to, start_time, end_time, event_type, image
     FROM event
     WHERE LOWER(event_type)='non-academic'
       AND (
@@ -194,139 +194,27 @@ body { font-family: 'Poppins', sans-serif; }
 
 <main class="flex-1 bg-gray-100 min-h-screen p-5">
 
-<!-- Header Bar -->
-<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 fade-in">
-  <div class="flex items-center justify-between">
+<!-- Welcome + Notifications -->
+<div class="mb-6 fade-in flex items-center justify-between">
   <div>
-      <h1 class="text-2xl font-bold text-green-700">Admin Dashboard</h1>
-      <p class="text-gray-600 text-sm mt-1">System overview, analytics, and administrative controls</p>
-    </div>
-    <div class="flex items-center gap-3">
-      <p id="datetime" class="text-gray-600 text-sm"></p>
-      <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-        </svg>
-        Refresh
-      </button>
-    </div>
-  </div>
-</div>
-
-<!-- Welcome Message -->
-<div class="mb-6 fade-in">
-  <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-4 border border-green-200">
-    <h2 class="text-xl font-semibold text-green-800">Welcome back, <?= htmlspecialchars($_SESSION['fname'] ?? 'Admin') ?>!</h2>
-    <p class="text-green-700 text-sm mt-1">Here's what's happening in your system today</p>
-  </div>
+    <h1 class="text-3xl font-bold text-green-700">Welcome, Admin <?= htmlspecialchars($_SESSION['fname'] ?? '') ?>!</h1>
+    <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
 
-<!-- Replace the old notification bell section with this -->
-<div class="fixed top-6 right-6 z-[9999]">
-  <button id="notifPanelBtn" class="relative bg-white shadow-lg rounded-full p-3 border border-gray-200 hover:bg-green-50 transition focus:outline-none flex items-center gap-2">
-    <svg class="w-6 h-6 text-green-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
-    </svg>
-    <span id="notifPanelCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
-  </button>
-</div>
-<div id="notifPanel" class="fixed top-0 right-0 h-full w-96 max-w-[90vw] bg-white border-l border-gray-200 shadow-2xl z-[99999] transition-transform duration-300 ease-in-out transform translate-x-full flex flex-col">
-  <div class="flex items-center justify-between p-5 border-b border-gray-100">
-    <h3 class="text-lg font-semibold text-green-700">Notifications</h3>
-    <button onclick="closeNotifPanel()" class="text-gray-400 hover:text-green-700 transition">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <line x1="18" y1="6" x2="6" y2="18"></line>
-        <line x1="6" y1="6" x2="18" y2="18"></line>
-      </svg>
+  <!-- Notification Bell -->
+  <div class="relative">
+    <button id="notifBell" class="relative focus:outline-none text-2xl">
+      🔔
+      <span id="notifCount" class="hidden absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">0</span>
     </button>
+    <!-- Dropdown -->
+    <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-96 max-w-[90vw] bg-white border border-gray-200 rounded-lg shadow-lg z-[9999] max-h-96 overflow-y-auto">
+      <ul id="notifList" class="divide-y divide-gray-200">
+        <li class="p-3 text-gray-500 text-sm">No notifications</li>
+      </ul>
+    </div>
   </div>
-  <ul id="notifPanelList" class="flex-1 overflow-y-auto divide-y divide-gray-100 p-2">
-    <li class="p-4 text-gray-500 text-sm">No notifications</li>
-  </ul>
 </div>
-<div id="notifPanelOverlay" class="fixed inset-0 bg-black bg-opacity-30 z-[99998] hidden" onclick="closeNotifPanel()"></div>
-<!-- End notification panel -->
-
-<!-- ...existing code... -->
-
-<script>
-// --- Notification Panel Logic ---
-const notifPanelBtn = document.getElementById('notifPanelBtn');
-const notifPanel = document.getElementById('notifPanel');
-const notifPanelOverlay = document.getElementById('notifPanelOverlay');
-const notifPanelCount = document.getElementById('notifPanelCount');
-const notifPanelList = document.getElementById('notifPanelList');
-
-function openNotifPanel() {
-  notifPanel.style.transform = 'translateX(0)';
-  notifPanelOverlay.classList.remove('hidden');
-  document.body.style.overflow = 'hidden';
-}
-
-function closeNotifPanel() {
-  notifPanel.style.transform = 'translateX(100%)';
-  notifPanelOverlay.classList.add('hidden');
-  document.body.style.overflow = '';
-}
-
-if (notifPanelBtn) {
-  notifPanelBtn.addEventListener('click', openNotifPanel);
-}
-if (notifPanelOverlay) {
-  notifPanelOverlay.addEventListener('click', closeNotifPanel);
-}
-
-// Fetch notifications and update panel
-function fetchNotificationsPanel() {
-  fetch('fetch_notifications.php')
-    .then(response => response.json())
-    .then(data => {
-      notifPanelList.innerHTML = "";
-      if (data.length > 0) {
-        notifPanelCount.textContent = data.length;
-        notifPanelCount.classList.remove("hidden");
-        data.forEach(n => {
-          const li = document.createElement('li');
-          li.className = "p-4 text-sm text-gray-700 hover:bg-green-50 transition flex flex-col gap-1";
-          const time = n.created_at ? new Date(n.created_at.replace(' ', 'T')).toLocaleString() : '';
-          const title = n.title ? `<span class='font-semibold text-green-700'>${n.title}</span>` : '';
-          li.innerHTML = `
-            <div class="flex items-center gap-2">
-              <div class="w-2 h-2 rounded-full bg-green-600 flex-shrink-0"></div>
-              <div class="flex-1 min-w-0">
-                <div>${title}${title && n.message ? ': ' : ''}${(n.message||'')}</div>
-                <div class="text-xs text-gray-400 mt-0.5">${time}</div>
-              </div>
-              <button class="ml-2 text-gray-400 hover:text-red-600 transition" title="Dismiss" onclick="this.parentElement.parentElement.remove();">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-              </button>
-            </div>
-          `;
-          notifPanelList.appendChild(li);
-        });
-      } else {
-        notifPanelCount.classList.add("hidden");
-        notifPanelList.innerHTML = `<li class="p-4 text-gray-500 text-sm">No new notifications</li>`;
-      }
-    })
-    .catch(err => console.error("Error fetching notifications:", err));
-}
-
-setInterval(fetchNotificationsPanel, 10000);
-fetchNotificationsPanel();
-
-// Close panel on Escape
-document.addEventListener('keydown', function(e){
-  if (e.key === 'Escape' && notifPanelOverlay && !notifPanelOverlay.classList.contains('hidden')) {
-    closeNotifPanel();
-  }
-});
-</script>
-
-<!-- ...existing code... -->
 
   <!-- Dashboard Grid: Events Left / Bookings Right -->
   <div class="grid md:grid-cols-2 gap-6">
@@ -356,7 +244,7 @@ document.addEventListener('keydown', function(e){
         <div class="relative overflow-hidden">
           <div id="academicCarousel" class="flex transition-transform duration-300 ease-in-out gap-4" style="transform: translateX(0px)">
             <?php foreach($academicEvents as $event): ?>
-            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden relative">
+            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
               <div class="h-36 bg-gray-100">
                 <?php 
                   require_once __DIR__ . '/../includes/path_helpers.php';
@@ -367,27 +255,10 @@ document.addEventListener('keydown', function(e){
                   <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
                 <?php endif; ?>
               </div>
-              <?php 
-                $now = new DateTime('now');
-                $startDateStr = (!empty($event['date']) && $event['date'] !== '0000-00-00') ? $event['date'] : ($event['date_from'] ?? null);
-                $endDateStr = (!empty($event['date']) && $event['date'] !== '0000-00-00') ? $event['date'] : (!empty($event['date_to']) && $event['date_to'] !== '0000-00-00' ? $event['date_to'] : ($event['date_from'] ?? null));
-                $startTimeStr = !empty($event['start_time']) ? $event['start_time'] : '00:00:00';
-                $endTimeStr = !empty($event['end_time']) ? $event['end_time'] : ( !empty($event['start_time']) ? $event['start_time'] : '23:59:59');
-                if (preg_match('/^\d{2}:\d{2}$/', $startTimeStr)) { $startTimeStr .= ':00'; }
-                if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
-                $sdt = $startDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $startDateStr.' '.$startTimeStr) : null;
-                if(!$sdt && $startDateStr){ $sdt = DateTime::createFromFormat('Y-m-d', $startDateStr); if($sdt){ $sdt->setTime(0,0,0);} }
-                $edt = $endDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $endDateStr.' '.$endTimeStr) : null;
-                if(!$edt && $endDateStr){ $edt = DateTime::createFromFormat('Y-m-d', $endDateStr); if($edt){ $edt->setTime(23,59,59);} }
-                $isOngoing = ($sdt && $edt && $now >= $sdt && $now <= $edt);
-              ?>
-              <?php if ($isOngoing): ?>
-                <span class="absolute top-2 right-2 bg-emerald-600 text-white text-xs font-semibold px-2 py-0.5 rounded">Ongoing</span>
-              <?php endif; ?>
               <div class="p-4">
                 <div class="flex items-center justify-between mb-1">
                   <h3 class="text-md font-semibold text-gray-800 truncate">
-                    <a href="javascript:void(0)" onclick="openEventModal(<?= (int)$event['id'] ?>)" class="hover:underline text-green-700" role="button">
+                    <a href="../event_details.php?id=<?= urlencode($event['id']) ?>" class="hover:underline text-green-700">
                       <?= htmlspecialchars($event['name']) ?>
                     </a>
                   </h3>
@@ -395,17 +266,8 @@ document.addEventListener('keydown', function(e){
                     <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($event['start_time'])) ?></span>
                   <?php endif; ?>
                 </div>
-                <?php 
-                  // Get card subtitle from extras, fallback to description
-                  $cardSubtitle = '';
-                  if (!empty($event['extras'])) {
-                    $extras = json_decode($event['extras'], true);
-                    $cardSubtitle = $extras['card_subtitle'] ?? '';
-                  }
-                  $displayText = !empty($cardSubtitle) ? $cardSubtitle : $event['description'];
-                ?>
-                <?php if (!empty($displayText)): ?>
-                  <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($displayText) ?></p>
+                <?php if (!empty($event['description'])): ?>
+                  <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($event['description']) ?></p>
                 <?php endif; ?>
                 <?php if (!empty($event['grade_level'])): ?>
                   <p class="text-gray-500 text-xs mt-1">Grade Level: <?= htmlspecialchars($event['grade_level']) ?></p>
@@ -455,7 +317,7 @@ document.addEventListener('keydown', function(e){
         <div class="relative overflow-hidden">
           <div id="nonacademicCarousel" class="flex transition-transform duration-300 ease-in-out gap-4" style="transform: translateX(0px)">
             <?php foreach($nonAcademicEvents as $ev): ?>
-            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden relative">
+            <div class="flex-shrink-0 w-full bg-white rounded-xl shadow hover:shadow-lg transition overflow-hidden">
               <div class="h-36 bg-gray-100">
                 <?php 
                   require_once __DIR__ . '/../includes/path_helpers.php';
@@ -466,45 +328,15 @@ document.addEventListener('keydown', function(e){
                   <img src="<?= htmlspecialchars($imgSrc) ?>" alt="Event" class="w-full h-full object-cover">
                 <?php endif; ?>
               </div>
-              <?php 
-                $now = new DateTime('now');
-                $startDateStr = ($ev['date'] ?? '') && $ev['date'] !== '0000-00-00' ? $ev['date'] : ($ev['date_from'] ?? null);
-                $endDateStr = ($ev['date'] ?? '') && $ev['date'] !== '0000-00-00' ? $ev['date'] : ((!empty($ev['date_to']) && $ev['date_to'] !== '0000-00-00') ? $ev['date_to'] : ($ev['date_from'] ?? null));
-                $startTimeStr = !empty($ev['start_time']) ? $ev['start_time'] : '00:00:00';
-                $endTimeStr = !empty($ev['end_time']) ? $ev['end_time'] : ( !empty($ev['start_time']) ? $ev['start_time'] : '23:59:59');
-                if (preg_match('/^\d{2}:\d{2}$/', $startTimeStr)) { $startTimeStr .= ':00'; }
-                if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
-                $sdt = $startDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $startDateStr.' '.$startTimeStr) : null;
-                if(!$sdt && $startDateStr){ $sdt = DateTime::createFromFormat('Y-m-d', $startDateStr); if($sdt){ $sdt->setTime(0,0,0);} }
-                $edt = $endDateStr ? DateTime::createFromFormat('Y-m-d H:i:s', $endDateStr.' '.$endTimeStr) : null;
-                if(!$edt && $endDateStr){ $edt = DateTime::createFromFormat('Y-m-d', $endDateStr); if($edt){ $edt->setTime(23,59,59);} }
-                $isOngoing = ($sdt && $edt && $now >= $sdt && $now <= $edt);
-              ?>
-              <?php if ($isOngoing): ?>
-                <span class="absolute top-2 right-2 bg-emerald-600 text-white text-xs font-semibold px-2 py-0.5 rounded">Ongoing</span>
-              <?php endif; ?>
               <div class="p-4">
                 <div class="flex items-center justify-between mb-1">
-                  <h3 class="text-md font-semibold text-gray-800 truncate">
-                    <a href="javascript:void(0)" onclick="openEventModal(<?= (int)$ev['id'] ?>)" class="hover:underline text-green-700" role="button">
-                      <?= htmlspecialchars($ev['name']) ?>
-                    </a>
-                  </h3>
+                  <h3 class="text-md font-semibold text-gray-800 truncate"><?= htmlspecialchars($ev['name']) ?></h3>
                   <?php if(!empty($ev['start_time'])): ?>
                     <span class="text-gray-500 text-xs ml-2 shrink-0"><?= date('h:i A', strtotime($ev['start_time'])) ?></span>
                   <?php endif; ?>
                 </div>
-                <?php 
-                  // Get card subtitle from extras, fallback to description
-                  $cardSubtitle = '';
-                  if (!empty($ev['extras'])) {
-                    $extras = json_decode($ev['extras'], true);
-                    $cardSubtitle = $extras['card_subtitle'] ?? '';
-                  }
-                  $displayText = !empty($cardSubtitle) ? $cardSubtitle : $ev['description'];
-                ?>
-                <?php if (!empty($displayText)): ?>
-                <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($displayText) ?></p>
+                <?php if (!empty($ev['description'])): ?>
+                <p class="text-gray-600 text-sm line-clamp-2"><?= htmlspecialchars($ev['description']) ?></p>
                 <?php endif; ?>
                 <div class="mt-3 flex justify-end">
                   <button onclick="openEventModal(<?= (int)$ev['id'] ?>)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">Learn more</button>
@@ -669,15 +501,15 @@ window.addEventListener('scroll', positionNotifDropdown, true);
 
 // ------------------ CAROUSEL FUNCTIONALITY ------------------
 const carouselState = {
-  academic: { currentIndex: 0, totalItems: <?= max(0, count($academicEvents)) ?> },
-  nonacademic: { currentIndex: 0, totalItems: <?= max(0, count($nonAcademicEvents)) ?> }
+  academic: { currentIndex: 0, totalItems: <?= count($academicEvents) ?> },
+  nonacademic: { currentIndex: 0, totalItems: <?= count($nonAcademicEvents) ?> }
 };
 
 function scrollCarousel(type, direction) {
   const carousel = document.getElementById(type + 'Carousel');
   const state = carouselState[type];
   
-  if (!carousel || !state || state.totalItems <= 1) return;
+  if (!carousel || state.totalItems <= 1) return;
   
   state.currentIndex += direction;
   
@@ -694,7 +526,6 @@ function scrollCarousel(type, direction) {
 
 function goToSlide(type, index) {
   const state = carouselState[type];
-  if (!state) return;
   if (index >= 0 && index < state.totalItems) {
     state.currentIndex = index;
     updateCarouselPosition(type);
@@ -705,15 +536,16 @@ function goToSlide(type, index) {
 function updateCarouselPosition(type) {
   const carousel = document.getElementById(type + 'Carousel');
   const state = carouselState[type];
-  if (!carousel || !state) return;
-  const translateX = -state.currentIndex * 100;
-  carousel.style.transform = `translateX(${translateX}%)`;
+  
+  if (carousel) {
+    const translateX = -state.currentIndex * 100;
+    carousel.style.transform = `translateX(${translateX}%)`;
+  }
 }
 
 function updateDots(type) {
   const dots = document.querySelectorAll(`.${type}-dot`);
   const state = carouselState[type];
-  if (!state) return;
   
   dots.forEach((dot, index) => {
     if (index === state.currentIndex) {
@@ -797,48 +629,15 @@ document.addEventListener('DOMContentLoaded', function() {
 // ------------------ EVENT MODAL ------------------
 async function openEventModal(id){
   try{
-    let modal = document.getElementById('eventModalBackdrop');
-    if(!modal){
-      // Lazy-create modal if DOMContentLoaded hook didn't run yet
-      modal = document.createElement('div');
-      modal.id = 'eventModalBackdrop';
-      modal.className = 'event-modal-backdrop';
-      modal.innerHTML = '\
-        <div class="event-modal">\
-          <div class="modal-header">\
-            <div class="modal-header-content">\
-              <h4 class="modal-title" id="evTitle">Event Details</h4>\
-              <button class="modal-close" onclick="closeEventModal()" aria-label="Close">\
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">\
-                  <line x1="18" y1="6" x2="6" y2="18"></line>\
-                  <line x1="6" y1="6" x2="18" y2="18"></line>\
-                </svg>\
-              </button>\
-            </div>\
-          </div>\
-          <div class="modal-body" id="evBody">\
-            <div class="text-center">\
-              <div class="spinner"></div>\
-              <p class="mt-2 text-gray-500">Loading event details...</p>\
-            </div>\
-          </div>\
-        </div>';
-      document.body.appendChild(modal);
-      modal.addEventListener('click', function(e){ if(e.target === modal){ closeEventModal(); }});
-      document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && modal.style.display === 'flex'){ closeEventModal(); }});
-    }
+    const modal = document.getElementById('eventModalBackdrop');
     const body = document.getElementById('evBody');
     const title = document.getElementById('evTitle');
     modal.style.display='flex';
     document.body.style.overflow='hidden';
     body.innerHTML = '<div class="text-center"><div class="spinner"></div><p class="mt-2 text-gray-500">Loading event details...</p></div>';
     const res = await fetch('../api/get_event.php?id='+encodeURIComponent(id), { credentials: 'same-origin' });
-    let data = null;
-    try { data = await res.json(); } catch(_) { data = null; }
-    if(!res.ok || !data || data.success !== true){
-      body.innerHTML = '<div class="text-center text-sm text-gray-600">Failed to load event details. Please refresh and try again.</div>';
-      return;
-    }
+    const data = await res.json();
+    if(!data.success){ window.location.href = '../event_details.php?id='+id; return; }
     const e = data.event;
     title.textContent = e.name;
     const dateRange = (e.date && e.date!=='0000-00-00')

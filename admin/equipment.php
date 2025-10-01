@@ -813,16 +813,16 @@ function applyFilters() {
         const subcat = (card.getAttribute('data-subcategory') || '').toLowerCase();
 
         const matchesText = name.includes(text) || desc.includes(text);
-        // Always include these regardless of selected Basic/Advanced (when not All)
-        const isOtherEquipment = name.includes('table') || name.includes('chair') || name.includes('ladder');
+        // Check equipment type from database attribute
+        const isBasicType = category === 'basic';
+        const isAdvancedType = category === 'advanced';
 
         let matchesCategory = false;
         if (selectedCategory === 'All') {
             matchesCategory = true;
         } else if (selectedCategory === 'Basic') {
-            // First see if it qualifies as any Basic item
-            const isAnyBasic = isOtherEquipment || category === 'basic' || subcat === 'sports equipment' || subcat === 'sports gear' || subcat === 'other equipments' || basicKeywords.some(k => name.includes(k));
-            if (!isAnyBasic) {
+            // Only show items that are actually Basic type in the database
+            if (!isBasicType) {
                 matchesCategory = false;
             } else {
                 // Then narrow by selected Basic sub-category
@@ -837,9 +837,8 @@ function applyFilters() {
                 }
             }
         } else if (selectedCategory === 'Advanced') {
-            // First see if it qualifies as any Advanced item
-            const isAnyAdvanced = isOtherEquipment || category === 'advanced' || subcat === 'audio visual equipments' || subcat === 'cables' || subcat === 'audio equipment' || subcat === 'other equipments' || advancedKeywords.some(k => name.includes(k));
-            if (!isAnyAdvanced) {
+            // Only show items that are actually Advanced type in the database
+            if (!isAdvancedType) {
                 matchesCategory = false;
             } else {
                 // Then narrow by selected Advanced sub-category
