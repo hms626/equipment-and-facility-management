@@ -48,7 +48,7 @@ $events = [];
 $stmt = $conn->prepare("
     SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, image, extras, department, program
     FROM event
-    WHERE LOWER(event_type COLLATE utf8mb3_general_ci)='academic'
+    WHERE LOWER(COALESCE(event_type,''))='academic'
       AND (
         (date IS NOT NULL AND date <> '0000-00-00' AND date >= ?)
         OR (
@@ -57,27 +57,27 @@ $stmt = $conn->prepare("
         )
       )
       AND (
-        (department COLLATE utf8mb4_unicode_ci = 'all' OR department COLLATE utf8mb4_unicode_ci = '' OR department IS NULL OR department COLLATE utf8mb4_unicode_ci = ?)
-        AND (program COLLATE utf8mb4_unicode_ci = 'all' OR program COLLATE utf8mb4_unicode_ci = '' OR program IS NULL OR program COLLATE utf8mb4_unicode_ci = ?)
+        (LOWER(COALESCE(department,'')) = 'all' OR COALESCE(department,'') = '' OR department IS NULL OR COALESCE(department,'') = ?)
+        AND (LOWER(COALESCE(program,'')) = 'all' OR COALESCE(program,'') = '' OR program IS NULL OR COALESCE(program,'') = ?)
         AND (
-          grade_level COLLATE utf8mb4_unicode_ci = 'All' 
-          OR grade_level COLLATE utf8mb4_unicode_ci = '' 
+          COALESCE(grade_level,'') = 'All' 
+          OR COALESCE(grade_level,'') = '' 
           OR grade_level IS NULL
-          OR grade_level COLLATE utf8mb4_unicode_ci = ?
+          OR COALESCE(grade_level,'') = ?
           OR (
-            ? COLLATE utf8mb4_unicode_ci = 'TED' AND grade_level COLLATE utf8mb4_unicode_ci IN ('First Year', 'Second Year', 'Third Year', 'Fourth Year')
+            ? = 'TED' AND COALESCE(grade_level,'') IN ('First Year', 'Second Year', 'Third Year', 'Fourth Year')
           )
           OR (
-            ? COLLATE utf8mb4_unicode_ci = 'SHS' AND grade_level COLLATE utf8mb4_unicode_ci IN ('Grade 11', 'Grade 12')
+            ? = 'SHS' AND COALESCE(grade_level,'') IN ('Grade 11', 'Grade 12')
           )
           OR (
-            ? COLLATE utf8mb4_unicode_ci = 'JHS' AND grade_level COLLATE utf8mb4_unicode_ci IN ('Grade 7', 'Grade 8', 'Grade 9', 'Grade 10')
+            ? = 'JHS' AND COALESCE(grade_level,'') IN ('Grade 7', 'Grade 8', 'Grade 9', 'Grade 10')
           )
           OR (
-            ? COLLATE utf8mb4_unicode_ci = 'Elementary' AND grade_level COLLATE utf8mb4_unicode_ci IN ('Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6')
+            ? = 'Elementary' AND COALESCE(grade_level,'') IN ('Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6')
           )
           OR (
-            ? COLLATE utf8mb4_unicode_ci = 'Pre-School' AND grade_level COLLATE utf8mb4_unicode_ci IN ('Pre-K', 'Kindergarten')
+            ? = 'Pre-School' AND COALESCE(grade_level,'') IN ('Pre-K', 'Kindergarten')
           )
         )
       )
@@ -119,8 +119,8 @@ $nonAcademic = [];
 $stmt = $conn->prepare("
     SELECT id, name, description, date, date_from, date_to, start_time, end_time, image, status
     FROM event
-    WHERE LOWER(event_type COLLATE utf8mb3_general_ci)='non-academic'
-      AND status COLLATE utf8mb3_general_ci='Upcoming'
+    WHERE LOWER(COALESCE(event_type,''))='non-academic'
+      AND COALESCE(status,'')='Upcoming'
     ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
     LIMIT 6
 ");
@@ -154,45 +154,6 @@ if ($result) {
 }
 $stmt->close();
 
-// Fetch upcoming non-academic events (info section)
-$nonAcademic = [];
-$stmt = $conn->prepare("
-    SELECT id, name, description, date_from, date_to, start_time, image
-    FROM event
-    WHERE LOWER(event_type COLLATE utf8mb3_general_ci)='non-academic'
-      AND status COLLATE utf8mb3_general_ci='Upcoming'
-    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
-    LIMIT 6
-");
-$stmt->execute();
-$result = $stmt->get_result();
-if ($result) {
-    $nowDt = new DateTime('now');
-    while ($row = $result->fetch_assoc()) {
-        $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
-            ? $row['date']
-            : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
-        $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
-        if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
-        $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
-        if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
-        if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
-        if ($endDt < $nowDt) { continue; }
-
-        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
-            $row['date_to'] = $row['date_from'];
-        }
-        $nonAcademic[] = $row;
-    }
-    usort($nonAcademic, function($a, $b){
-        $aDate = (!empty($a['date']) && $a['date'] !== '0000-00-00') ? $a['date'] : $a['date_from'];
-        $bDate = (!empty($b['date']) && $b['date'] !== '0000-00-00') ? $b['date'] : $b['date_from'];
-        $aTime = !empty($a['start_time']) ? $a['start_time'] : '00:00:00';
-        $bTime = !empty($b['start_time']) ? $b['start_time'] : '00:00:00';
-        return strcmp($aDate . ' ' . $aTime, $bDate . ' ' . $bTime);
-    });
-}
-$stmt->close();
 ?>
 
 <!DOCTYPE html>

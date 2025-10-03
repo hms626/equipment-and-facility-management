@@ -202,7 +202,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
         <label class="block font-medium mb-1 text-gray-700">End Time</label>
         <input type="time" id="returnTime" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
       </div>
-      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:00 PM</p>
+      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
     </div>
 
     <!-- Multi-day return date -->
@@ -222,7 +222,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
         <label class="block font-medium mb-1 text-gray-700">End Time (Last Day)</label>
         <input type="time" id="endTimeRange" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
       </div>
-      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:00 PM</p>
+      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
     </div>
 
     <!-- Purpose -->
@@ -237,6 +237,60 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Submit</button>
     </div>
   </div>
+</div>
+
+<!-- Admin-style Slot Picker Modal (equipment - faculty) -->
+<div id="slotPickerModalEqF" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+	<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative">
+		<button onclick="closeSlotPickerEqF()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+			<i data-lucide="x" class="w-6 h-6"></i>
+		</button>
+		<div class="mb-4">
+			<h2 class="text-xl font-bold text-gray-800">Select Time Slot</h2>
+			<p id="slotItemNameEqF" class="text-gray-600 text-sm"></p>
+		</div>
+		<div class="mb-4">
+			<label class="block text-sm font-semibold text-gray-700 mb-2">Select a Date</label>
+			<input type="date" id="slotDatePickerEqF" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500">
+		</div>
+		<div class="mb-2">
+			<div class="flex items-center justify-between mb-2">
+				<h3 class="text-sm font-semibold text-gray-700">Available Time Slots (7:30 AM – 5:30 PM)</h3>
+				<button id="refreshSlotsBtnEqF" class="text-green-700 text-xs font-semibold">Refresh</button>
+			</div>
+			<div id="slotGridEqF" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto"></div>
+		</div>
+		<div id="noBookingsEqF" class="text-xs text-gray-500 mt-2 hidden">No upcoming bookings for this date.</div>
+	</div>
+</div>
+
+<!-- Confirm Reservation Modal (equipment - faculty) -->
+<div id="confirmModalEqF" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4 overflow-y-auto">
+	<div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+		<h2 class="text-xl font-bold mb-4 text-gray-800">Confirm Reservation</h2>
+		<div class="space-y-2 text-sm text-gray-700 mb-4">
+			<div class="flex justify-between"><span>Item</span><span id="confItemNameEqF"></span></div>
+			<div class="flex justify-between"><span>Date</span><span id="confDateEqF"></span></div>
+			<div class="flex justify-between"><span>Time</span><span><span id="confStartEqF"></span> – <span id="confEndEqF"></span></span></div>
+		</div>
+		<div class="mb-3">
+			<label class="block font-medium mb-1 text-gray-700">Quantity</label>
+			<input type="number" id="quantityEqF" min="1" value="1" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+			<p class="text-xs text-gray-500 mt-1" id="quantityInfoEqF"></p>
+		</div>
+		<div class="mb-4">
+			<label class="block font-medium mb-1 text-gray-700">Purpose / Academic Justification</label>
+			<textarea id="purposeEqF" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Explain your purpose for borrowing"></textarea>
+		</div>
+		<div class="flex justify-end gap-3 mt-2">
+			<button id="closeConfirmEqF" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+			<button id="saveBookingConfirmEqF" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Submit</button>
+		</div>
+	</div>
+	<input type="hidden" id="confDateValEqF">
+	<input type="hidden" id="confStartValEqF">
+	<input type="hidden" id="confEndValEqF">
+	<input type="hidden" id="confEquipIdEqF">
 </div>
 
 <!-- Calendar Modal -->
@@ -482,43 +536,35 @@ const todayISO = new Date().toISOString().split('T')[0];
 bookingDateInput.setAttribute('min', todayISO);
 returnDateInput.setAttribute('min', todayISO);
 
-// Keep the 4-month window consistent
-const maxBorrowDate = new Date();
-maxBorrowDate.setMonth(maxBorrowDate.getMonth() + 4);
-bookingDateInput.setAttribute('max', maxBorrowDate.toISOString().split('T')[0]);
+  // Faculty advance window: 7 days
+  const maxBorrowDate = new Date();
+  maxBorrowDate.setDate(maxBorrowDate.getDate() + 7);
+  bookingDateInput.setAttribute('max', maxBorrowDate.toISOString().split('T')[0]);
 
-// Open booking modal
+// Open slot picker first
 document.querySelectorAll(".bookNowBtn").forEach(btn => {
-  btn.addEventListener("click", (e) => {
-    e.preventDefault();
+	btn.addEventListener("click", (e) => {
+		e.preventDefault();
+		const eqId = btn.dataset.equipmentId;
+		const eqName = btn.dataset.equipmentName || "";
+		const available = parseInt(btn.dataset.available) || 0;
 
-    const eqId = btn.dataset.equipmentId;
-    const eqName = btn.dataset.equipmentName || "";
-    const available = parseInt(btn.dataset.available) || 0;
+		equipmentIdInput.value = eqId;
+		bookingForEl.textContent = eqName ? `for ${eqName}` : "";
+		availableQuantityInput.value = available;
+		quantityInput.value = 1;
+		quantityInfoEl.textContent = `Available: ${available}`;
 
-    equipmentIdInput.value = eqId;
-    bookingForEl.textContent = eqName ? `for ${eqName}` : "";
-    availableQuantityInput.value = available;
-    quantityInput.value = 1;
-    quantityInfoEl.textContent = `Available: ${available}`;
+		// reset fields
+		bookingDateInput.value = "";
+		returnTimeInput.value = "";
+		returnDateInput.value = "";
+		bookingTypeSelect.value = "single";
+		timeReturnGroup.classList.remove("hidden");
+		dateReturnGroup.classList.add("hidden");
 
-    // Reset state for new equipment
-    activeEquipmentId = null;
-    bookedDatesArray = [];
-    bookingDateInput.value = "";
-    returnTimeInput.value = "";
-    returnDateInput.value = "";
-    bookingTypeSelect.value = "";
-    purposeInput.value = "";
-    timeReturnGroup.classList.add("hidden");
-    dateReturnGroup.classList.add("hidden");
-
-    // Immediately fetch booked dates for this equipment (so calendar & validations will have data)
-    fetchBookedDatesForEquipment(eqId).then(() => {
-      bookingModalEl.classList.remove("hidden");
-      bookingModalEl.classList.add("flex");
-    });
-  });
+		openSlotPickerEqF(eqId, 'equipment', eqName);
+	});
 });
 
 // Close modal
@@ -532,10 +578,10 @@ bookingTypeSelect.addEventListener("change", function() {
   const type = this.value;
   const selectedDate = bookingDateInput.value || todayISO;
 
-  // Update min/max for return date
+  // Update min/max for return date (cap inside 7 days window)
   returnDateInput.setAttribute('min', selectedDate);
   const maxReturn = new Date(selectedDate);
-  maxReturn.setDate(maxReturn.getDate() + 14);
+  maxReturn.setDate(maxReturn.getDate() + 7);
   const cap = (maxReturn > maxDate) ? maxDate : maxReturn;
   returnDateInput.setAttribute('max', cap.toISOString().split('T')[0]);
 
@@ -589,7 +635,7 @@ saveBookingBtn.addEventListener("click", () => {
     let payload = { equipment_id, type, purpose, quantity };
 
     const toMinutes = (t) => { const [h,m] = (t||"").split(":"); return isNaN(parseInt(h))?null:(parseInt(h)*60+(parseInt(m||"0"))); };
-    const withinWindow = (mins) => mins !== null && mins >= 7*60+30 && mins <= 17*60;
+  const withinWindow = (mins) => mins !== null && mins >= 7*60+30 && mins <= 17*60+30;
 
     if (type === "single") {
       payload.from = bookingDateInput.value;
@@ -719,6 +765,111 @@ quantityInput.addEventListener("input", () => {
   }
   if (qty < 1) qty = 1;
   quantityInput.value = qty;
+});
+
+// ===== Slot Picker logic (equipment - faculty) =====
+let slotPickerStateEqF = { itemId: null, type: 'equipment' };
+
+function openSlotPickerEqF(itemId, type, name){
+	slotPickerStateEqF = { itemId, type };
+	document.getElementById('slotItemNameEqF').textContent = name ? name : '';
+	const input = document.getElementById('slotDatePickerEqF');
+	input.value = new Date().toISOString().split('T')[0];
+	document.getElementById('slotPickerModalEqF').classList.remove('hidden');
+	renderSlotsEqF();
+}
+function closeSlotPickerEqF(){ document.getElementById('slotPickerModalEqF').classList.add('hidden'); }
+document.getElementById('refreshSlotsBtnEqF').addEventListener('click', renderSlotsEqF);
+document.getElementById('slotDatePickerEqF').addEventListener('change', renderSlotsEqF);
+
+async function renderSlotsEqF(){
+	const date = document.getElementById('slotDatePickerEqF').value;
+	const grid = document.getElementById('slotGridEqF');
+	const empty = document.getElementById('noBookingsEqF');
+	grid.innerHTML=''; empty.classList.add('hidden');
+	const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
+	let booked = [];
+	try{
+		const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateEqF.itemId}&type=${slotPickerStateEqF.type}`);
+		const data = await res.json();
+		booked = Array.isArray(data.booked_slots) ? data.booked_slots : [];
+		if (booked.length===0) empty.classList.remove('hidden');
+	}catch(e){ console.error(e); }
+
+	const label = (t)=>{ const [h,m] = t.split(':').map(Number); const ampm = h>=12?'PM':'AM'; const h12=((h+11)%12)+1; return `${h12}:${String(m).padStart(2,'0')} ${ampm}`; };
+
+	times.forEach((t)=>{
+		const div = document.createElement('div');
+		const isBooked = booked.includes(label(t));
+		div.textContent = isBooked ? `${label(t)} (Booked)` : `${label(t)} (Available)`;
+		div.className = isBooked ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
+		                     : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
+    if (!isBooked){
+        div.addEventListener('click', ()=>{
+            // fill confirm modal values
+            const [hh,mm]=t.split(':').map(Number); const endMin = hh*60+mm+30; const eh = Math.floor(endMin/60), em=endMin%60;
+            const endStr = `${String(eh).padStart(2,'0')}:${String(em).padStart(2,'0')}`;
+            document.getElementById('confDateValEqF').value = date;
+            document.getElementById('confStartValEqF').value = t;
+            document.getElementById('confEndValEqF').value = endStr;
+            document.getElementById('confItemNameEqF').textContent = bookingForEl.textContent.replace(/^for\s+/i,'');
+            document.getElementById('confDateEqF').textContent = date;
+            document.getElementById('confStartEqF').textContent = label(t);
+            document.getElementById('confEndEqF').textContent = label(endStr);
+            document.getElementById('quantityEqF').value = quantityInput.value || 1;
+            document.getElementById('quantityInfoEqF').textContent = quantityInfoEl.textContent || '';
+            document.getElementById('confEquipIdEqF').value = equipmentIdInput.value;
+            closeSlotPickerEqF();
+            document.getElementById('confirmModalEqF').classList.remove('hidden');
+            document.getElementById('confirmModalEqF').classList.add('flex');
+        });
+    }
+		grid.appendChild(div);
+	});
+}
+
+// Confirm modal handlers
+document.getElementById('closeConfirmEqF').addEventListener('click', ()=>{
+  document.getElementById('confirmModalEqF').classList.add('hidden');
+  document.getElementById('confirmModalEqF').classList.remove('flex');
+});
+
+document.getElementById('saveBookingConfirmEqF').addEventListener('click', ()=>{
+  const equipment_id = document.getElementById('confEquipIdEqF').value || equipmentIdInput.value;
+  const purpose = (document.getElementById('purposeEqF').value || '').trim();
+  let quantity = parseInt(document.getElementById('quantityEqF').value || '1');
+  const available = parseInt(availableQuantityInput.value || '0');
+  const from = document.getElementById('confDateValEqF').value;
+  const start_time = document.getElementById('confStartValEqF').value;
+  const end_time = document.getElementById('confEndValEqF').value;
+
+  if (!equipment_id) return Swal.fire('Error','Missing equipment id.','error');
+  if (!purpose) return Swal.fire('Hold up','Please provide a purpose/justification.','warning');
+  if (!quantity || quantity < 1) quantity = 1;
+  if (quantity > available) return Swal.fire('Unavailable',`Only ${available} item(s) available.`,'error');
+
+  const toMinutes = (t)=>{ const [h,m]=(t||'').split(':'); return isNaN(parseInt(h))?null:(parseInt(h)*60+parseInt(m||'0')); };
+  const within = (m)=> m!==null && m>=7*60+30 && m<=17*60+30;
+  const s=toMinutes(start_time), e=toMinutes(end_time);
+  if (s===null || e===null || e<=s) return Swal.fire('Invalid time','End must be after start.','error');
+  if (!within(s) || !within(e)) return Swal.fire('Time not allowed','Bookings allowed 7:30 AM–5:30 PM.','error');
+
+  const payload = { equipment_id, type: 'single', purpose, quantity, from, start_time, end_time };
+  const btn = document.getElementById('saveBookingConfirmEqF');
+  const original = btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full mr-2"></span>Processing...';
+  fetch('functions/save_booking.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+    .then(r=>r.json())
+    .then(data=>{
+      btn.disabled=false; btn.innerHTML=original;
+      if (data.success){
+        Swal.fire({icon:'success',title:'Booking saved!',timer:1500,showConfirmButton:false});
+        document.getElementById('confirmModalEqF').classList.add('hidden');
+        setTimeout(()=>location.reload(),1600);
+      } else {
+        Swal.fire('Error', data.message || 'Failed to save booking.','error');
+      }
+    })
+    .catch(err=>{ btn.disabled=false; btn.innerHTML=original; console.error(err); Swal.fire('Error','Request failed. Please try again.','error'); });
 });
 </script>
 
