@@ -229,6 +229,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtEq->bind_param("iii", $eventId, $eqId, $qty);
                 $stmtEq->execute();
                 $stmtEq->close();
+
+                // ✅ CREATE EQUIPMENT BOOKING for integration with booking system
+                $stmtBooking = $conn->prepare("INSERT INTO equipment_bookings 
+                    (user_id, equipment_id, quantity, from_date, to_date, start_time, end_time, purpose, status, equipment_status, return_date) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', 'Borrowed', ?)");
+                $userId = $_SESSION['user_id'] ?? 1; // Use logged-in user or default admin
+                $purpose = "Event: " . $title;
+                $returnDate = $date_to ?: $date_from;
+                $stmtBooking->bind_param("iiissssss", $userId, $eqId, $qty, $date_from, $date_to, $time_start, $time_end, $purpose, $returnDate);
+                $stmtBooking->execute();
+                $stmtBooking->close();
+            }
+        }
+        // 6. CREATE FACILITY BOOKINGS for integration
+        // -------------------------------
+        if (!empty($_POST['facility_id'])) {
+            foreach ($_POST['facility_id'] as $facId) {
+                $stmtFacBooking = $conn->prepare("INSERT INTO facility_bookings 
+                    (user_id, facility_id, from_date, to_date, end_date, start_time, end_time, purpose, status, faculty_id) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', 0)");
+                $userId = $_SESSION['user_id'] ?? 1;
+                $purpose = "Event: " . $title;
+                $endDate = $date_to ?: $date_from;
+                $stmtFacBooking->bind_param("iissssss", $userId, $facId, $date_from, $date_to, $endDate, $time_start, $time_end, $purpose);
+                $stmtFacBooking->execute();
+                $stmtFacBooking->close();
             }
         }
 

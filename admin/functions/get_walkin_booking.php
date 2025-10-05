@@ -18,6 +18,10 @@ if (isset($_GET['id'])) {
     $result = $stmt->get_result();
     
     if ($row = $result->fetch_assoc()) {
+        // Fix purpose display - replace "0" with proper text
+        if ($row['purpose'] === '0' || empty($row['purpose'])) {
+            $row['purpose'] = 'Walk-in booking';
+        }
         echo json_encode(['success' => true, 'booking' => $row]);
     } else {
         echo json_encode(['success' => false, 'message' => 'Booking not found']);

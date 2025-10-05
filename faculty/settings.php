@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Fetch latest user info
-$stmt = $conn->prepare("SELECT fname, mname, lname, username, email, department FROM users WHERE id=? LIMIT 1");
+$stmt = $conn->prepare("SELECT fname, mname, lname, username, email, department, program FROM users WHERE id=? LIMIT 1");
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $result = $stmt->get_result();

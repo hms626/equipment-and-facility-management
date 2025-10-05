@@ -1,0 +1,22 @@
+# Admin Security Configuration
+
+# Block access to sensitive file types
+<FilesMatch "\.(sql|log|bak|ini|conf|txt|md)$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Prevent directory listing
+Options -Indexes
+
+# Block access to backup files
+<FilesMatch ".*backup.*">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Block access to debug files
+<FilesMatch ".*debug.*">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>

@@ -4,9 +4,17 @@ session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/otp_service.php';
 require_once __DIR__ . '/../includes/security_functions.php';
+require_once __DIR__ . '/../includes/enhanced_otp_security_updated.php';
 
 // Set JSON header
 header('Content-Type: application/json');
+
+// Enhanced security check
+$securityCheck = enhancedOTPSecurityCheck($conn);
+if (!$securityCheck['success']) {
+    echo json_encode($securityCheck);
+    exit();
+}
 
 // Check if this is an AJAX request
 if (!isset($_POST['ajax'])) {

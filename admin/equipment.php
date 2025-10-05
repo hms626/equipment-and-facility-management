@@ -334,11 +334,13 @@ if (!$result) {
             <div class="mt-auto space-y-3 relative">
                 <div class="flex gap-2">
                     <button class="flex-1 text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
-                            style="background-color:#1B5E20;"
-                            onclick="viewAvailability('<?= addslashes($row['name']) ?>', '<?= $row['booked_dates'] ?>')">
-                        <i data-lucide="calendar" class="w-4 h-4"></i> 
-                        Book Equipment
+                            style="background-color:#2563eb;"
+                            onclick="openTimeSlotModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', 'equipment')">
+                        <i data-lucide="clock" class="w-4 h-4"></i> 
+                        View Booking
                     </button>
+                </div>
+                <div class="flex gap-2">
                     <div class="flex-1" style="position: relative;">
                         <button class="w-full text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 manage-trigger"
                                 style="background-color:#E65100;"
@@ -580,6 +582,58 @@ if (!$result) {
   </div>
 </div>
 
+<!-- Time Slot Booking Modal -->
+<div id="timeSlotModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+  <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8 relative">
+    <button onclick="closeTimeSlotModal()" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    
+    <div class="text-center mb-6">
+      <h2 class="text-2xl font-bold text-gray-800 mb-2">View Booking</h2>
+      <p id="modalItemName" class="text-gray-600"></p>
+    </div>
+    
+    <div class="mb-6">
+      <label class="block text-sm font-semibold text-gray-700 mb-2">Select a Date:</label>
+      <div class="relative">
+        <input type="date" id="slotDatePicker" class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+      </div>
+    </div>
+    
+    <div class="mb-6">
+      <h3 class="text-lg font-semibold text-gray-800 mb-4">Available Time Slots</h3>
+      <div id="timeSlotGrid" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto">
+        <!-- Time slots will be populated here -->
+      </div>
+    </div>
+    
+    <div class="mb-6">
+      <h3 class="text-lg font-semibold text-gray-800 mb-4">Booked Slots</h3>
+      <div class="bg-gray-50 rounded-xl p-4">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="bg-purple-500 text-white">
+              <th class="px-3 py-2 rounded-l-lg">Date</th>
+              <th class="px-3 py-2">Time</th>
+              <th class="px-3 py-2 rounded-r-lg">Status</th>
+            </tr>
+          </thead>
+          <tbody id="bookedSlotsTable">
+            <!-- Booked slots will be populated here -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <div class="flex justify-end gap-3">
+      <button onclick="closeTimeSlotModal()" class="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">
+        Close
+      </button>
+    </div>
+  </div>
+</div>
+
 </main>
 
 <script>
@@ -813,16 +867,16 @@ function applyFilters() {
         const subcat = (card.getAttribute('data-subcategory') || '').toLowerCase();
 
         const matchesText = name.includes(text) || desc.includes(text);
-        // Always include these regardless of selected Basic/Advanced (when not All)
-        const isOtherEquipment = name.includes('table') || name.includes('chair') || name.includes('ladder');
+        // Check equipment type from database attribute
+        const isBasicType = category === 'basic';
+        const isAdvancedType = category === 'advanced';
 
         let matchesCategory = false;
         if (selectedCategory === 'All') {
             matchesCategory = true;
         } else if (selectedCategory === 'Basic') {
-            // First see if it qualifies as any Basic item
-            const isAnyBasic = isOtherEquipment || category === 'basic' || subcat === 'sports equipment' || subcat === 'sports gear' || subcat === 'other equipments' || basicKeywords.some(k => name.includes(k));
-            if (!isAnyBasic) {
+            // Only show items that are actually Basic type in the database
+            if (!isBasicType) {
                 matchesCategory = false;
             } else {
                 // Then narrow by selected Basic sub-category
@@ -837,9 +891,8 @@ function applyFilters() {
                 }
             }
         } else if (selectedCategory === 'Advanced') {
-            // First see if it qualifies as any Advanced item
-            const isAnyAdvanced = isOtherEquipment || category === 'advanced' || subcat === 'audio visual equipments' || subcat === 'cables' || subcat === 'audio equipment' || subcat === 'other equipments' || advancedKeywords.some(k => name.includes(k));
-            if (!isAnyAdvanced) {
+            // Only show items that are actually Advanced type in the database
+            if (!isAdvancedType) {
                 matchesCategory = false;
             } else {
                 // Then narrow by selected Advanced sub-category
@@ -1206,6 +1259,134 @@ function closeEditModal() {
     document.getElementById('editModal').classList.add('hidden');
     document.getElementById('editModal').classList.remove('flex');
 }
+
+// Time Slot Modal Variables
+let currentItemId = null;
+let currentItemType = null;
+let currentItemName = '';
+
+function openTimeSlotModal(itemId, itemName, itemType) {
+    currentItemId = itemId;
+    currentItemName = itemName;
+    currentItemType = itemType;
+    
+    document.getElementById('modalItemName').textContent = itemName;
+    document.getElementById('slotDatePicker').value = new Date().toISOString().split('T')[0];
+    
+    generateTimeSlots();
+    loadBookedSlots();
+    
+    document.getElementById('timeSlotModal').classList.remove('hidden');
+}
+
+function closeTimeSlotModal() {
+    document.getElementById('timeSlotModal').classList.add('hidden');
+    currentItemId = null;
+    currentItemType = null;
+    currentItemName = '';
+}
+
+function generateTimeSlots() {
+    const grid = document.getElementById('timeSlotGrid');
+    grid.innerHTML = '';
+    
+    const timeSlots = [
+        '7:30 AM', '8:00 AM', '8:30 AM', '9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
+        '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
+    ];
+    
+    const selectedDate = document.getElementById('slotDatePicker').value;
+    
+    // Fetch actual booked slots for the selected date and item
+    fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(bookedSlots => {
+        timeSlots.forEach((time) => {
+            const slotDiv = document.createElement('div');
+            const isBooked = bookedSlots.includes(time);
+            
+            if (isBooked) {
+                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed';
+                slotDiv.textContent = time + ' (Booked)';
+            } else {
+                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200';
+                slotDiv.textContent = time + ' (Available)';
+            }
+            
+            grid.appendChild(slotDiv);
+        });
+    });
+}
+
+// Fetch booked slots for a specific date and item
+async function fetchBookedSlotsForDate(date, itemId, itemType) {
+    try {
+        const response = await fetch(`functions/get_booked_slots.php?date=${date}&item_id=${itemId}&type=${itemType}`);
+        const data = await response.json();
+        return data.booked_slots || [];
+    } catch (error) {
+        console.error('Error fetching booked slots:', error);
+        return [];
+    }
+}
+
+// Remove selectTimeSlot function since this is now read-only
+
+function loadBookedSlots() {
+    const tableBody = document.getElementById('bookedSlotsTable');
+    tableBody.innerHTML = '';
+    
+    // Fetch actual booked slots for the current item (only upcoming/ongoing)
+    fetchUpcomingBookedSlots(currentItemId, currentItemType).then(bookedSlots => {
+        if (bookedSlots.length === 0) {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td colspan="3" class="px-3 py-4 text-center text-gray-500">No upcoming bookings</td>
+            `;
+            tableBody.appendChild(row);
+            return;
+        }
+        
+        bookedSlots.forEach(slot => {
+            const row = document.createElement('tr');
+            row.className = 'border-b border-gray-200';
+            
+            // Format status with appropriate colors
+            let statusClass = 'bg-blue-100 text-blue-700';
+            if (slot.status === 'Approved') statusClass = 'bg-green-100 text-green-700';
+            if (slot.status === 'Pending') statusClass = 'bg-yellow-100 text-yellow-700';
+            if (slot.status === 'Ongoing') statusClass = 'bg-purple-100 text-purple-700';
+            
+            row.innerHTML = `
+                <td class="px-3 py-2">${slot.date}</td>
+                <td class="px-3 py-2">${slot.time}</td>
+                <td class="px-3 py-2"><span class="px-2 py-1 ${statusClass} rounded-full text-xs">${slot.status}</span></td>
+            `;
+            tableBody.appendChild(row);
+        });
+    });
+}
+
+// Fetch upcoming booked slots for a specific item
+async function fetchUpcomingBookedSlots(itemId, itemType) {
+    try {
+        const response = await fetch(`functions/get_upcoming_bookings.php?item_id=${itemId}&type=${itemType}`);
+        const data = await response.json();
+        return data.bookings || [];
+    } catch (error) {
+        console.error('Error fetching upcoming bookings:', error);
+        return [];
+    }
+}
+
+// Date picker change event
+document.addEventListener('DOMContentLoaded', function() {
+    const datePicker = document.getElementById('slotDatePicker');
+    if (datePicker) {
+        datePicker.addEventListener('change', function() {
+            generateTimeSlots();
+            loadBookedSlots();
+        });
+    }
+});
 </script>
 
 <?php if (isset($_SESSION['success'])): ?>

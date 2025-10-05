@@ -1,4 +1,7 @@
 <?php
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
@@ -12,9 +15,7 @@ $facilities = $conn->query("SELECT id, name FROM facilities ORDER BY name ASC");
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $role        = $_POST['role'];
-    $fname       = trim($_POST['fname']);
-    $mname       = trim($_POST['mname']);
-    $lname       = trim($_POST['lname']);
+    $user_id     = intval($_POST['user_id']);
     $department  = trim($_POST['department']);
     $type        = $_POST['type'];
     $item_id     = intval($_POST['item']);
@@ -26,8 +27,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $end_time    = $_POST['end_time'] ?? null;
     $return_time = $_POST['return_time'] ?? null;
 
-
     $errors = [];
+    
+    // Validate purpose field
+    if (empty($purpose) || $purpose === '0') {
+        $errors[] = "Purpose field is required and cannot be empty.";
+    }
+    
+    // Get user data for walk-in booking
+    $fname = $mname = $lname = '';
+    if ($user_id <= 0) {
+        $errors[] = "Please select a valid user.";
+    } else {
+        $userCheck = $conn->prepare("SELECT fname, mname, lname, role, department FROM users WHERE id = ?");
+        $userCheck->bind_param("i", $user_id);
+        $userCheck->execute();
+        $result = $userCheck->get_result();
+        if ($result->num_rows === 0) {
+            $errors[] = "Selected user does not exist.";
+        } else {
+            $userData = $result->fetch_assoc();
+            $fname = $userData['fname'];
+            $mname = $userData['mname'];
+            $lname = $userData['lname'];
+            if ($userData['role'] !== $role) {
+                $errors[] = "User role mismatch.";
+            }
+            $department = $userData['department'];
+        }
+        $userCheck->close();
+    }
+    
+    // Time validation (7:30 AM - 5:30 PM)
+    if ($start_time && $end_time) {
+        $startTimeObj = DateTime::createFromFormat('H:i', $start_time);
+        $endTimeObj = DateTime::createFromFormat('H:i', $end_time);
+        $openTime = DateTime::createFromFormat('H:i', '07:30');
+        $closeTime = DateTime::createFromFormat('H:i', '17:30');
+        
+        if ($startTimeObj < $openTime || $endTimeObj > $closeTime) {
+            $errors[] = "Booking time must be between 7:30 AM and 5:30 PM.";
+        }
+        
+        if ($endTimeObj <= $startTimeObj) {
+            $errors[] = "End time must be after start time.";
+        }
+    }
+    
+    // Advance booking validation (within the day only - no advance booking needed for same day)
+    if ($start_date && $start_time) {
+        $bookingDateTime = new DateTime($start_date . ' ' . $start_time);
+        $currentDateTime = new DateTime();
+        $currentDate = new DateTime('today');
+        $bookingDate = new DateTime($start_date);
+        
+        // Only validate if booking is for today
+        if ($bookingDate->format('Y-m-d') === $currentDate->format('Y-m-d')) {
+            // For same day bookings, allow booking up to 30 minutes before
+            $currentDateTime->add(new DateInterval('PT30M')); // Add 30 minutes
+            if ($bookingDateTime <= $currentDateTime) {
+                $errors[] = "For same-day bookings, please book at least 30 minutes in advance.";
+            }
+        }
+        // Future dates don't need advance booking validation for walk-ins
+    }
+    
     $start = new DateTime($start_date);
     $end = new DateTime($end_date);
     $diffDays = (int)$start->diff($end)->days + 1;
@@ -43,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($role === 'faculty') {
-        if ($type === 'Equipment' && $diffDays > 1) $errors[] = "Faculty can only book equipment for 1 day.";
+        if ($type === 'Equipment' && $diffDays > 7) $errors[] = "Faculty can only book equipment for max 7 days.";
         if ($type === 'Facility') {
             if ($diffDays > 3) $errors[] = "Faculty can only book facilities for max 3 days.";
             if ($diffDays === 1 && $start_time && $end_time) {
@@ -58,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,status)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'Walk-in')");
         $stmt->bind_param(
-            "ssssssissssss",
+            "sssssssisssss",
             $role, $fname, $mname, $lname, $department, $type, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time
         );
         if ($stmt->execute()) {
@@ -86,7 +150,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <script src="https://unpkg.com/lucide@latest"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style>body{font-family:'Poppins',sans-serif;}</style>
+<style>
+body{font-family:'Poppins',sans-serif;}
+
+/* Calendar Styles */
+#calendarGrid div {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#calendarGrid div:hover:not(.text-gray-400) {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+  transform: scale(1.05);
+}
+
+#calendarGrid div.bg-blue-500 {
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+}
+
+/* Time Picker Styles */
+#timeGrid div {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#timeGrid div:hover {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+  transform: scale(1.05);
+}
+
+/* Modal backdrop blur */
+.backdrop-blur-sm {
+  backdrop-filter: blur(4px);
+}
+
+/* Smooth transitions */
+.transition-all {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+</style>
 </head>
 <body class="bg-gray-100 flex min-h-screen">
 
@@ -107,14 +215,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </select>
     </div>
 
-    <!-- Name -->
-    <div class="grid grid-cols-3 gap-3">
-      <input type="text" name="fname" placeholder="First Name" class="w-full border rounded-lg p-3" required>
-      <input type="text" name="mname" placeholder="Middle Name" class="w-full border rounded-lg p-3">
-      <input type="text" name="lname" placeholder="Last Name" class="w-full border rounded-lg p-3" required>
+    <!-- User Selection -->
+    <div>
+      <label class="block font-semibold mb-1">User</label>
+      <select name="user_id" id="user_id" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <option value="">Select User</option>
+      </select>
     </div>
 
-    <input type="text" name="department" placeholder="Department" class="w-full border rounded-lg p-3" required>
+    <div>
+      <label class="block font-semibold mb-1">Department</label>
+      <input type="text" name="department" id="department" placeholder="Department" class="w-full border rounded-lg p-3" readonly>
+    </div>
 
     <!-- Type -->
     <div>
@@ -147,6 +259,116 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <button type="submit" class="w-full bg-green-600 text-white font-semibold py-3 rounded-xl hover:bg-green-700 transition">Add Booking</button>
   </form>
 </main>
+
+<!-- Modern Calendar Modal -->
+<div id="calendarModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+  <div class="bg-white rounded-3xl shadow-2xl w-auto max-w-lg p-8 relative">
+    <button onclick="closeCalendar()" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    
+    <div class="flex items-center justify-center mb-6 gap-4">
+      <button id="prevMonthBtn" onclick="prevMonth()" class="bg-green-600 text-white p-3 rounded-full shadow-lg hover:bg-green-700">
+        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+      </button>
+      <h2 id="calendarTitle" class="text-2xl font-bold text-green-700"></h2>
+      <button id="nextMonthBtn" onclick="nextMonth()" class="bg-green-600 text-white p-3 rounded-full shadow-lg hover:bg-green-700">
+        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+      </button>
+    </div>
+    
+    <div class="grid grid-cols-7 text-center font-semibold text-gray-600 mb-4">
+      <div class="py-2">Su</div><div class="py-2">Mo</div><div class="py-2">Tu</div><div class="py-2">We</div>
+      <div class="py-2">Th</div><div class="py-2">Fr</div><div class="py-2">Sa</div>
+    </div>
+    
+    <div id="calendarGrid" class="grid grid-cols-7 gap-2"></div>
+    
+    <div class="flex justify-between mt-6">
+      <button onclick="clearDate()" class="text-blue-500 hover:text-blue-700 font-semibold">Clear</button>
+      <button onclick="setToday()" class="text-blue-500 hover:text-blue-700 font-semibold">Today</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modern Time Picker Modal -->
+<div id="timeModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+  <div class="bg-white rounded-3xl shadow-2xl w-auto max-w-md p-8 relative">
+    <button onclick="closeTimePicker()" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    
+    <h3 class="text-xl font-bold text-green-700 mb-6 text-center">Select Time</h3>
+    
+    <div class="flex justify-center gap-4 mb-6">
+      <div class="text-center">
+        <label class="block text-sm font-semibold text-gray-600 mb-2">Hour</label>
+        <div id="hourSelector" class="bg-blue-500 text-white px-4 py-2 rounded-lg font-bold text-lg">09</div>
+      </div>
+      <div class="text-center">
+        <label class="block text-sm font-semibold text-gray-600 mb-2">Minute</label>
+        <div id="minuteSelector" class="bg-blue-500 text-white px-4 py-2 rounded-lg font-bold text-lg">00</div>
+      </div>
+      <div class="text-center">
+        <label class="block text-sm font-semibold text-gray-600 mb-2">Period</label>
+        <div id="periodSelector" class="bg-blue-500 text-white px-4 py-2 rounded-lg font-bold text-lg">am</div>
+      </div>
+    </div>
+    
+    <div class="grid grid-cols-4 gap-2 mb-6" id="timeGrid">
+      <!-- Time slots will be populated here -->
+    </div>
+    
+    <div class="flex justify-end gap-3">
+      <button onclick="closeTimePicker()" class="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">Cancel</button>
+      <button onclick="confirmTime()" class="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Time Range Picker Modal -->
+<div id="timeRangeModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+  <div class="bg-white rounded-3xl shadow-2xl w-auto max-w-sm p-8 relative">
+    <button onclick="closeTimeRangePicker()" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    
+    <h3 class="text-xl font-bold text-gray-800 mb-6 text-center">Select Time Range</h3>
+    
+    <div class="space-y-4">
+      <div class="flex items-center gap-4">
+        <div class="flex-1">
+          <label class="block text-sm font-semibold text-gray-600 mb-2">From</label>
+          <div class="relative">
+            <input type="text" id="startTimeInput" class="w-full px-4 py-3 border border-gray-300 rounded-xl bg-gray-50 cursor-pointer" placeholder="1:00 AM" readonly onclick="openTimeDropdown('start')">
+            <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400"></i>
+          </div>
+          <div id="startTimeDropdown" class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-xl shadow-lg hidden max-h-48 overflow-y-auto">
+            <!-- Time options will be populated here -->
+          </div>
+        </div>
+        
+        <div class="text-gray-500 font-semibold mt-6">to</div>
+        
+        <div class="flex-1">
+          <label class="block text-sm font-semibold text-gray-600 mb-2">To</label>
+          <div class="relative">
+            <input type="text" id="endTimeInput" class="w-full px-4 py-3 border border-gray-300 rounded-xl bg-gray-50 cursor-pointer" placeholder="2:00 AM" readonly onclick="openTimeDropdown('end')">
+            <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400"></i>
+          </div>
+          <div id="endTimeDropdown" class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-xl shadow-lg hidden max-h-48 overflow-y-auto">
+            <!-- Time options will be populated here -->
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="flex justify-end gap-3 mt-6">
+      <button onclick="closeTimeRangePicker()" class="px-6 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">Cancel</button>
+      <button onclick="confirmTimeRange()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Confirm</button>
+    </div>
+  </div>
+</div>
 
 <script>
 lucide.createIcons();
@@ -185,33 +407,136 @@ function showItems() {
   });
 }
 
+function loadUsers() {
+  const role = document.getElementById('role').value;
+  const userSelect = document.getElementById('user_id');
+  const departmentField = document.getElementById('department');
+  
+  userSelect.innerHTML = '<option value="">Select User</option>';
+  departmentField.value = '';
+  
+  fetch(`get_users_by_role.php?role=${role}`)
+    .then(response => response.json())
+    .then(users => {
+      users.forEach(user => {
+        const option = document.createElement('option');
+        option.value = user.id;
+        option.textContent = `${user.fname} ${user.lname} (${user.username})`;
+        option.dataset.department = user.department;
+        userSelect.appendChild(option);
+      });
+    })
+    .catch(error => console.error('Error loading users:', error));
+}
+
+function updateDepartment() {
+  const userSelect = document.getElementById('user_id');
+  const departmentField = document.getElementById('department');
+  const selectedOption = userSelect.options[userSelect.selectedIndex];
+  
+  if (selectedOption && selectedOption.dataset.department) {
+    departmentField.value = selectedOption.dataset.department;
+  } else {
+    departmentField.value = '';
+  }
+}
+
+// Modern Date-Time Picker Variables
+let currentCalendarMonth, currentCalendarYear;
+let currentDateField = null;
+let currentTimeField = null;
+let selectedHour = 9;
+let selectedMinute = 0;
+let selectedPeriod = 'am';
+let selectedStartDate = null;
+let selectedEndDate = null;
+let selectedStartTime = null;
+let selectedEndTime = null;
+let currentTimeRangeType = null;
+
 function updateFormFields() {
   const role = document.getElementById('role').value;
   const type = document.getElementById('type').value;
   const duration = document.getElementById('duration').value;
   const container = document.getElementById('date-time-fields');
-  container.innerHTML   = '';
+  container.innerHTML = '';
 
   if (type === 'Facility') {
     if (duration === 'one') {
       container.innerHTML = `
-        <div class="space-y-1">
-          <label class="font-semibold">Start Time</label>
-          <input type="time" id="start_time" name="start_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label class="font-semibold">Start Date</label>
+            <div class="relative">
+              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="hidden" name="start_date" id="start_date_hidden">
+              <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold">End Date</label>
+            <div class="relative">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="hidden" name="end_date" id="end_date_hidden">
+              <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
         </div>
-        <div class="space-y-1">
-          <label class="font-semibold">End Time</label>
-          <input type="time" id="end_time" name="end_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label class="font-semibold">Start Time</label>
+            <div class="relative">
+              <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
+              <input type="hidden" name="start_time" id="start_time_hidden">
+              <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold">End Time</label>
+            <div class="relative">
+              <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
+              <input type="hidden" name="end_time" id="end_time_hidden">
+              <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
         </div>`;
     } else {
       container.innerHTML = `
-        <div class="space-y-1">
-          <label class="font-semibold">Start Date</label>
-          <input type="date" name="start_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label class="font-semibold">Start Date</label>
+            <div class="relative">
+              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="hidden" name="start_date" id="start_date_hidden">
+              <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold">End Date</label>
+            <div class="relative">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="hidden" name="end_date" id="end_date_hidden">
+              <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
         </div>
-        <div class="space-y-1">
-          <label class="font-semibold">To Date</label>
-          <input type="date" name="end_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label class="font-semibold">Start Time</label>
+            <div class="relative">
+              <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
+              <input type="hidden" name="start_time" id="start_time_hidden">
+              <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold">End Time</label>
+            <div class="relative">
+              <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
+              <input type="hidden" name="end_time" id="end_time_hidden">
+              <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
         </div>`;
     }
   } else { // Equipment
@@ -219,12 +544,38 @@ function updateFormFields() {
       container.innerHTML = `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="space-y-1">
+            <label class="font-semibold">Start Date</label>
+            <div class="relative">
+              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="hidden" name="start_date" id="start_date_hidden">
+              <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="font-semibold">End Date</label>
+            <div class="relative">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="hidden" name="end_date" id="end_date_hidden">
+              <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="space-y-1">
             <label class="font-semibold">Start Time</label>
-            <input type="time" name="start_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+            <div class="relative">
+              <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
+              <input type="hidden" name="start_time" id="start_time_hidden">
+              <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
           </div>
           <div class="space-y-1">
             <label class="font-semibold">End Time</label>
-            <input type="time" name="end_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+            <div class="relative">
+              <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
+              <input type="hidden" name="end_time" id="end_time_hidden">
+              <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+            </div>
           </div>
         </div>`;
     } else {
@@ -235,23 +586,67 @@ function updateFormFields() {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="space-y-1">
               <label class="font-semibold">Start Date</label>
-              <input type="date" name="start_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+              <div class="relative">
+                <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+                <input type="hidden" name="start_date" id="start_date_hidden">
+                <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+              </div>
             </div>
             <div class="space-y-1">
-              <label class="font-semibold">To Date</label>
-              <input type="date" name="end_date" class="w-full border rounded-lg p-3 bg-gray-50" required>
+              <label class="font-semibold">End Date</label>
+              <div class="relative">
+                <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+                <input type="hidden" name="end_date" id="end_date_hidden">
+                <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="font-semibold">Start Time</label>
+              <div class="relative">
+                <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
+                <input type="hidden" name="start_time" id="start_time_hidden">
+                <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+              </div>
             </div>
             <div class="space-y-1">
-              <label class="font-semibold">Start Time (First Day)</label>
-              <input type="time" name="start_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
-            </div>
-            <div class="space-y-1">
-              <label class="font-semibold">End Time (Last Day)</label>
-              <input type="time" name="end_time" class="w-full border rounded-lg p-3 bg-gray-50" required>
+              <label class="font-semibold">End Time</label>
+              <div class="relative">
+                <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
+                <input type="hidden" name="end_time" id="end_time_hidden">
+                <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+              </div>
             </div>
           </div>`;
       }
     }
+  }
+  
+  // Re-initialize Lucide icons
+  lucide.createIcons();
+
+    // Auto-populate today's date for one day bookings
+    if (duration === 'one') {
+    setTimeout(() => {
+      const today = new Date();
+      const formattedDate = today.toISOString().split('T')[0];
+      const displayDate = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+      
+      const startDateDisplay = document.getElementById('start_date_display');
+      const startDateHidden = document.getElementById('start_date_hidden');
+      const endDateDisplay = document.getElementById('end_date_display');
+      const endDateHidden = document.getElementById('end_date_hidden');
+      
+      if (startDateDisplay && startDateHidden) {
+        startDateDisplay.value = displayDate;
+        startDateHidden.value = formattedDate;
+      }
+      if (endDateDisplay && endDateHidden) {
+        endDateDisplay.value = displayDate;
+        endDateHidden.value = formattedDate;
+      }
+    }, 100);
   }
 }
 
@@ -261,12 +656,392 @@ document.getElementById('type').addEventListener('change', () => {
   updateFormFields();
 });
 document.getElementById('duration').addEventListener('change', updateFormFields);
-document.getElementById('role').addEventListener('change', updateFormFields);
+document.getElementById('role').addEventListener('change', () => {
+  loadUsers();
+  updateFormFields();
+});
+document.getElementById('user_id').addEventListener('change', updateDepartment);
 
 // Initial load
 document.addEventListener('DOMContentLoaded', () => {
   showItems();
+  loadUsers();
   updateFormFields();
+});
+
+// Calendar Functions
+function openCalendar(fieldName) {
+  currentDateField = fieldName;
+  const today = new Date();
+  currentCalendarMonth = today.getMonth();
+  currentCalendarYear = today.getFullYear();
+  renderCalendar();
+  document.getElementById('calendarModal').classList.remove('hidden');
+}
+
+function closeCalendar() {
+  document.getElementById('calendarModal').classList.add('hidden');
+  currentDateField = null;
+}
+
+function renderCalendar() {
+  const title = document.getElementById('calendarTitle');
+  const grid = document.getElementById('calendarGrid');
+  grid.innerHTML = '';
+  
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  title.textContent = `${monthNames[currentCalendarMonth]} ${currentCalendarYear}`;
+  
+  const firstDay = new Date(currentCalendarYear, currentCalendarMonth, 1).getDay();
+  const daysInMonth = new Date(currentCalendarYear, currentCalendarMonth + 1, 0).getDate();
+  const today = new Date();
+  
+  // Empty slots for days before the first day of the month
+  for (let i = 0; i < firstDay; i++) {
+    const emptyDiv = document.createElement('div');
+    grid.appendChild(emptyDiv);
+  }
+  
+  // Days of the month
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dayDiv = document.createElement('div');
+    dayDiv.textContent = day;
+    dayDiv.className = 'p-3 rounded-xl text-center cursor-pointer font-semibold transition-all duration-300 hover:bg-green-600 hover:text-white';
+    
+    const currentDate = new Date(currentCalendarYear, currentCalendarMonth, day);
+    const isToday = currentDate.toDateString() === today.toDateString();
+    const isPast = currentDate < today.setHours(0,0,0,0);
+    
+    if (isToday) {
+      dayDiv.classList.add('bg-blue-500', 'text-white');
+    } else if (isPast) {
+      dayDiv.classList.add('text-gray-400', 'cursor-not-allowed');
+      dayDiv.onclick = null;
+    } else {
+      dayDiv.onclick = () => selectDate(day);
+    }
+    
+    if (!isPast) {
+      dayDiv.onclick = () => selectDate(day);
+    }
+    
+    grid.appendChild(dayDiv);
+  }
+}
+
+function selectDate(day) {
+  const selectedDate = new Date(currentCalendarYear, currentCalendarMonth, day);
+  // Fix: Use local date formatting instead of UTC to avoid timezone shift
+  const formattedDate = `${currentCalendarYear}-${String(currentCalendarMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const displayDate = `${String(day).padStart(2, '0')}/${String(currentCalendarMonth + 1).padStart(2, '0')}/${currentCalendarYear}`;
+  
+  // Get the clicked element safely
+  const clickedElement = event ? event.target : null;
+  
+  if (!selectedStartDate) {
+    // First date selection (start date)
+    selectedStartDate = selectedDate;
+    const startDateDisplay = document.getElementById('start_date_display');
+    const startDateHidden = document.getElementById('start_date_hidden');
+    
+    if (startDateDisplay) startDateDisplay.value = displayDate;
+    if (startDateHidden) startDateHidden.value = formattedDate;
+    
+    // Highlight the selected start date
+    document.querySelectorAll('#calendarGrid div').forEach(div => {
+      div.classList.remove('bg-green-500', 'text-white');
+    });
+    if (clickedElement) {
+      clickedElement.classList.add('bg-green-500', 'text-white');
+    }
+    
+  } else if (!selectedEndDate) {
+    // Second date selection (end date)
+    if (selectedDate >= selectedStartDate) {
+      selectedEndDate = selectedDate;
+      const endDateDisplay = document.getElementById('end_date_display');
+      const endDateHidden = document.getElementById('end_date_hidden');
+      
+      if (endDateDisplay) endDateDisplay.value = displayDate;
+      if (endDateHidden) endDateHidden.value = formattedDate;
+      
+      // Close calendar after selecting both dates
+      closeCalendar();
+      resetDateSelection();
+    } else {
+      if (typeof Swal !== 'undefined') {
+        Swal.fire('Error', 'End date must be after start date', 'error');
+      } else {
+        alert('End date must be after start date');
+      }
+    }
+  } else {
+    // Reset and start over
+    resetDateSelection();
+    selectDate(day);
+  }
+}
+
+function resetDateSelection() {
+  selectedStartDate = null;
+  selectedEndDate = null;
+}
+
+function prevMonth() {
+  currentCalendarMonth--;
+  if (currentCalendarMonth < 0) {
+    currentCalendarMonth = 11;
+    currentCalendarYear--;
+  }
+  renderCalendar();
+}
+
+function nextMonth() {
+  currentCalendarMonth++;
+  if (currentCalendarMonth > 11) {
+    currentCalendarMonth = 0;
+    currentCalendarYear++;
+  }
+  renderCalendar();
+}
+
+function clearDate() {
+  if (currentDateField) {
+    document.getElementById(`${currentDateField}_display`).value = '';
+    document.getElementById(`${currentDateField}_hidden`).value = '';
+  }
+  closeCalendar();
+}
+
+function setToday() {
+  const today = new Date();
+  const formattedDate = today.toISOString().split('T')[0];
+  const displayDate = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+  
+  if (currentDateField) {
+    document.getElementById(`${currentDateField}_display`).value = displayDate;
+    document.getElementById(`${currentDateField}_hidden`).value = formattedDate;
+    
+    // If duration is "one day" and we're setting start date, also set end date
+    const duration = document.getElementById('duration').value;
+    if (duration === 'one' && currentDateField === 'start_date') {
+      document.getElementById('end_date_display').value = displayDate;
+      document.getElementById('end_date_hidden').value = formattedDate;
+    }
+  }
+  closeCalendar();
+}
+
+// Time Picker Functions
+function openTimePicker(fieldName) {
+  currentTimeField = fieldName;
+  selectedHour = 9;
+  selectedMinute = 0;
+  selectedPeriod = 'am';
+  updateTimeDisplay();
+  generateTimeGrid();
+  document.getElementById('timeModal').classList.remove('hidden');
+}
+
+function closeTimePicker() {
+  document.getElementById('timeModal').classList.add('hidden');
+  currentTimeField = null;
+}
+
+function updateTimeDisplay() {
+  document.getElementById('hourSelector').textContent = String(selectedHour).padStart(2, '0');
+  document.getElementById('minuteSelector').textContent = String(selectedMinute).padStart(2, '0');
+  document.getElementById('periodSelector').textContent = selectedPeriod;
+}
+
+function generateTimeGrid() {
+  const grid = document.getElementById('timeGrid');
+  grid.innerHTML = '';
+  
+  // Generate time slots from 7:30 AM to 5:30 PM
+  const times = [
+    '07:30', '08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00',
+    '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00',
+    '15:30', '16:00', '16:30', '17:00', '17:30'
+  ];
+  
+  times.forEach(time => {
+    const [hour, minute] = time.split(':');
+    const hour24 = parseInt(hour);
+    const hour12 = hour24 > 12 ? hour24 - 12 : (hour24 == 0 ? 12 : hour24);
+    const period = hour24 >= 12 ? 'PM' : 'AM';
+    const displayTime = `${hour12}:${minute} ${period}`;
+    
+    const timeDiv = document.createElement('div');
+    timeDiv.textContent = displayTime;
+    timeDiv.className = 'p-2 text-center rounded-lg cursor-pointer font-semibold transition-all hover:bg-green-600 hover:text-white border border-gray-200';
+    timeDiv.onclick = () => selectTimeSlot(time);
+    
+    grid.appendChild(timeDiv);
+  });
+}
+
+function selectTimeSlot(time) {
+  const [hour, minute] = time.split(':');
+  selectedHour = parseInt(hour);
+  selectedMinute = parseInt(minute);
+  selectedPeriod = selectedHour >= 12 ? 'PM' : 'AM';
+  updateTimeDisplay();
+}
+
+function confirmTime() {
+  if (currentTimeField) {
+    const displayTime = `${String(selectedHour > 12 ? selectedHour - 12 : (selectedHour == 0 ? 12 : selectedHour)).padStart(2, '0')}:${String(selectedMinute).padStart(2, '0')} ${selectedPeriod}`;
+    const hiddenTime = `${String(selectedHour).padStart(2, '0')}:${String(selectedMinute).padStart(2, '0')}`;
+    
+    document.getElementById(`${currentTimeField}_display`).value = displayTime;
+    document.getElementById(`${currentTimeField}_hidden`).value = hiddenTime;
+  }
+  closeTimePicker();
+}
+
+// Date Range Picker Functions
+function openDateRangePicker() {
+  const today = new Date();
+  currentCalendarMonth = today.getMonth();
+  currentCalendarYear = today.getFullYear();
+  renderCalendar();
+  document.getElementById('calendarModal').classList.remove('hidden');
+}
+
+// Time Range Picker Functions
+function openTimeRangePicker(type) {
+  currentTimeRangeType = type;
+  populateTimeDropdowns();
+  document.getElementById('timeRangeModal').classList.remove('hidden');
+}
+
+function closeTimeRangePicker() {
+  document.getElementById('timeRangeModal').classList.add('hidden');
+  document.getElementById('startTimeDropdown').classList.add('hidden');
+  document.getElementById('endTimeDropdown').classList.add('hidden');
+  currentTimeRangeType = null;
+}
+
+function populateTimeDropdowns() {
+  // Only show times from 7:30 AM to 5:30 PM
+  const times = [
+    '7:30 AM', '8:00 AM', '8:30 AM', '9:00 AM', '9:30 AM', '10:00 AM', '10:30 AM', '11:00 AM',
+    '11:30 AM', '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM',
+    '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
+  ];
+  
+  const startDropdown = document.getElementById('startTimeDropdown');
+  const endDropdown = document.getElementById('endTimeDropdown');
+  
+  startDropdown.innerHTML = '';
+  endDropdown.innerHTML = '';
+  
+  times.forEach(time => {
+    const startOption = document.createElement('div');
+    startOption.className = 'px-4 py-2 hover:bg-blue-50 cursor-pointer text-sm';
+    startOption.textContent = time;
+    startOption.onclick = () => selectTimeFromDropdown('start', time);
+    startDropdown.appendChild(startOption);
+    
+    const endOption = document.createElement('div');
+    endOption.className = 'px-4 py-2 hover:bg-blue-50 cursor-pointer text-sm';
+    endOption.textContent = time;
+    endOption.onclick = () => selectTimeFromDropdown('end', time);
+    endDropdown.appendChild(endOption);
+  });
+}
+
+function openTimeDropdown(type) {
+  const dropdown = document.getElementById(`${type}TimeDropdown`);
+  const otherDropdown = document.getElementById(`${type === 'start' ? 'end' : 'start'}TimeDropdown`);
+  
+  // Close other dropdown
+  otherDropdown.classList.add('hidden');
+  
+  // Toggle current dropdown
+  dropdown.classList.toggle('hidden');
+}
+
+function selectTimeFromDropdown(type, time) {
+  if (type === 'start') {
+    selectedStartTime = time;
+    document.getElementById('startTimeInput').value = time;
+  } else {
+    selectedEndTime = time;
+    document.getElementById('endTimeInput').value = time;
+  }
+  
+  document.getElementById(`${type}TimeDropdown`).classList.add('hidden');
+}
+
+function confirmTimeRange() {
+  if (selectedStartTime && selectedEndTime) {
+    // Convert to 24-hour format for hidden inputs
+    const startTime24 = convertTo24Hour(selectedStartTime);
+    const endTime24 = convertTo24Hour(selectedEndTime);
+    
+    // Update the form fields
+    document.getElementById('start_time_display').value = selectedStartTime;
+    document.getElementById('end_time_display').value = selectedEndTime;
+    document.getElementById('start_time_hidden').value = startTime24;
+    document.getElementById('end_time_hidden').value = endTime24;
+    
+    closeTimeRangePicker();
+  } else {
+    Swal.fire('Error', 'Please select both start and end times', 'error');
+  }
+}
+
+function convertTo24Hour(time12h) {
+  const [time, modifier] = time12h.split(' ');
+  let [hours, minutes] = time.split(':');
+  
+  if (hours === '12') {
+    hours = '00';
+  }
+  
+  if (modifier === 'PM') {
+    hours = parseInt(hours, 10) + 12;
+  }
+  
+  return `${String(hours).padStart(2, '0')}:${minutes}`;
+}
+
+// Close dropdowns when clicking outside
+document.addEventListener('click', function(event) {
+  const startDropdown = document.getElementById('startTimeDropdown');
+  const endDropdown = document.getElementById('endTimeDropdown');
+  const startInput = document.getElementById('startTimeInput');
+  const endInput = document.getElementById('endTimeInput');
+  
+  if (startDropdown && startInput && !startInput.contains(event.target) && !startDropdown.contains(event.target)) {
+    startDropdown.classList.add('hidden');
+  }
+  
+  if (endDropdown && endInput && !endInput.contains(event.target) && !endDropdown.contains(event.target)) {
+    endDropdown.classList.add('hidden');
+  }
+});
+
+// Fix potential issues with hosted environment
+document.addEventListener('DOMContentLoaded', function() {
+  // Ensure all required elements exist before binding events
+  const datePicker = document.getElementById('slotDatePicker');
+  if (datePicker) {
+    datePicker.addEventListener('change', function() {
+      generateTimeSlots();
+      loadBookedSlots();
+    });
+  }
+  
+  // Initialize form fields
+  setTimeout(() => {
+    if (typeof updateFormFields === 'function') {
+      updateFormFields();
+    }
+  }, 100);
 });
 </script>
 

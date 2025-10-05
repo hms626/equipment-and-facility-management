@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtSel->close();
             }
 
-            // Adjust counters for damaged/lost if those columns exist
+            // Adjust counters for damaged/lost/available if those columns exist
             // Add columns if they don't exist silently
             $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
             $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
@@ -66,7 +66,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // compute remaining quantity
                 $q = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id = ?");
                 if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
-                $rowq = $q ? $q->fetch_assoc() : null;
                 $booked = 0;
                 $qb = $conn->prepare("SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status = 'Approved'");
                 if ($qb) { $qb->bind_param("i", $id); $qb->execute(); $qb->bind_result($booked); $qb->fetch(); $qb->close(); }
@@ -96,6 +95,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $apply = min($qty, $damagedNow);
                     $stmtUpd = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
                     if($stmtUpd){ $stmtUpd->bind_param('ii', $apply, $id); $stmtUpd->execute(); $stmtUpd->close(); }
+                }
+            }
+
+            // If explicitly set to Available via empty status, decrement damaged first then lost by qty
+            if ($status === '') {
+                $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
+                $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSIGNED NOT NULL DEFAULT 0");
+                $q = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id = ?");
+                if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
+                $toRepair = max(0, intval($qty));
+                $dc = intval($rowq['dc'] ?? 0);
+                $lc = intval($rowq['lc'] ?? 0);
+                if ($toRepair > 0 && ($dc > 0 || $lc > 0)) {
+                    $fromDamaged = min($dc, $toRepair);
+                    $fromLost = max(0, $toRepair - $fromDamaged);
+                    if ($fromDamaged > 0) {
+                        $stmtRD = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
+                        if($stmtRD){ $stmtRD->bind_param('ii', $fromDamaged, $id); $stmtRD->execute(); $stmtRD->close(); }
+                    }
+                    if ($fromLost > 0) {
+                        $stmtRL = $conn->prepare("UPDATE equipment SET lost_count = GREATEST(0, lost_count - ?), updated_at = NOW() WHERE id = ?");
+                        if($stmtRL){ $stmtRL->bind_param('ii', $fromLost, $id); $stmtRL->execute(); $stmtRL->close(); }
+                    }
                 }
             }
 
@@ -180,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($stmt === false) {
                 throw new Exception("Prepare failed: " . $conn->error);
             }
-            $updatedCount = 0;
+            $updatedCount = 0; $touched = 0;
             foreach ($ids as $id) {
                 $id = trim($id);
                 if (!empty($id)) {
@@ -260,6 +282,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $stmtU = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
                             if($stmtU){ $stmtU->bind_param('ii', $apply, $id); $stmtU->execute(); $stmtU->close(); }
                         }
+                    } elseif (!$isReset && $status === '') {
+                        // Bulk available: repair counters by qty per id
+                        $q = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc FROM equipment WHERE id = ?");
+                        if($q){ $q->bind_param('i',$id); $q->execute(); $rowq = $q->get_result()->fetch_assoc(); $q->close(); }
+                        $toRepair = max(0, $qty);
+                        $dc = intval($rowq['dc'] ?? 0);
+                        $lc = intval($rowq['lc'] ?? 0);
+                        if ($toRepair > 0 && ($dc > 0 || $lc > 0)) {
+                            $fromDamaged = min($dc, $toRepair);
+                            $fromLost = max(0, $toRepair - $fromDamaged);
+                            if ($fromDamaged > 0) {
+                                $stmtRD = $conn->prepare("UPDATE equipment SET damaged_count = GREATEST(0, damaged_count - ?), updated_at = NOW() WHERE id = ?");
+                                if($stmtRD){ $stmtRD->bind_param('ii', $fromDamaged, $id); $stmtRD->execute(); $stmtRD->close(); }
+                            }
+                            if ($fromLost > 0) {
+                                $stmtRL = $conn->prepare("UPDATE equipment SET lost_count = GREATEST(0, lost_count - ?), updated_at = NOW() WHERE id = ?");
+                                if($stmtRL){ $stmtRL->bind_param('ii', $fromLost, $id); $stmtRL->execute(); $stmtRL->close(); }
+                            }
+                            $touched++;
+                        }
                     }
 
                     // Normalize to Available if no damaged/lost and no borrowed
@@ -271,7 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     // Write maintenance log if table exists
-                    if (($isReset || $stmt->affected_rows > 0) && $checkTable('maintenance_logs') && $admin_id > 0) {
+                    if (($isReset || $stmt->affected_rows > 0 || $touched>0) && $checkTable('maintenance_logs') && $admin_id > 0) {
                         // Add missing columns if they don't exist
                         $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45) DEFAULT NULL");
                         $conn->query("ALTER TABLE maintenance_logs ADD COLUMN IF NOT EXISTS user_agent TEXT DEFAULT NULL");
@@ -289,7 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     // Insert bell notifications for admins if table exists
-                    if (($isReset || $stmt->affected_rows > 0) && $checkTable('admin_notifications')) {
+                    if (($isReset || $stmt->affected_rows > 0 || $touched>0) && $checkTable('admin_notifications')) {
                         $notification_type = strtolower($status ?: 'available');
                         $title = "Equipment " . ($isReset ? 'Available' : ($status === '' ? 'Available' : $status));
                         $message = $isReset 
@@ -314,7 +356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
             }
-            if ($updatedCount > 0) {
+            if ($updatedCount > 0 || $touched > 0) {
                 $response['success'] = true;
                 $response['message'] = 'Equipment updated successfully';
             } else {

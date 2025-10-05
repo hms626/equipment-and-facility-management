@@ -86,6 +86,18 @@ try {
         $faculty_approved = "Yes";
     }
 
+    // ✅ Time window: 7:30–17:30 and 30-minute lead time for students/faculty
+    $role = $_SESSION['role'] ?? 'student';
+    $openMinutes  = 7*60 + 30;   // 07:30
+    $closeMinutes = 17*60 + 30;  // 17:30
+    $leadMinutes  = 30;
+
+    $toMinutes = function($t){
+        $parts = explode(':', $t);
+        if (count($parts) < 2) return null;
+        return intval($parts[0]) * 60 + intval($parts[1]);
+    };
+
     // ✅ Insert booking
     if ($type === 'single') {
         $from_date  = $data['from'] ?? '';
@@ -98,19 +110,27 @@ try {
             throw new Exception('Cannot book past dates');
         }
 
-        $s = strtotime($start_time);
-        $e = strtotime($end_time);
-        if ($e <= $s) throw new Exception("Return time must be after start time");
+        $s = $toMinutes($start_time);
+        $e = $toMinutes($end_time);
+        if ($e === null || $s === null || $e <= $s) throw new Exception("Return time must be after start time");
 
-        // Enforce time windows for students/faculty (7:30-17:00)
-        $role = $_SESSION['role'] ?? 'student';
         if ($role !== 'admin') {
-            $open  = strtotime('07:30');
-            $close = strtotime('17:00');
-            if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+            if ($s < $openMinutes || $e > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
+            // 30-minute lead time
+            $startDT = strtotime($from_date . ' ' . $start_time);
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
         }
 
         $to_date = $from_date; // ensure to_date is populated for single-day bookings
+
+        // ✅ Prevent overlap with existing equipment bookings for same date
+        $overlapSql = "SELECT 1 FROM equipment_bookings WHERE equipment_id=? AND from_date=? AND status IN ('Approved','Pending') AND NOT( end_time<=? OR start_time>=? ) LIMIT 1";
+        $overlapStmt = $conn->prepare($overlapSql);
+        $overlapStmt->bind_param("isss", $equipment_id, $from_date, $start_time, $end_time);
+        $overlapStmt->execute();
+        $overlapStmt->store_result();
+        if ($overlapStmt->num_rows > 0) throw new Exception('Selected time overlaps with an existing booking');
+        $overlapStmt->close();
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
@@ -134,12 +154,20 @@ try {
         }
 
         // enforce time windows for students/faculty
-        $role = $_SESSION['role'] ?? 'student';
         if ($role !== 'admin') {
-            $s = strtotime($start_time); $e = strtotime($end_time);
-            $open  = strtotime('07:30'); $close = strtotime('17:00');
-            if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+            $sMin = $toMinutes($start_time); $eMin = $toMinutes($end_time);
+            if ($sMin < $openMinutes || $eMin > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
+            $startDT = strtotime($from_date . ' ' . $start_time);
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
         }
+
+        // overlap for any date in range
+        $ovStmt = $conn->prepare("SELECT 1 FROM equipment_bookings WHERE equipment_id=? AND ((from_date BETWEEN ? AND ?) OR (to_date BETWEEN ? AND ?)) AND status IN ('Approved','Pending') AND NOT( end_time<=? OR start_time>=? ) LIMIT 1");
+        $ovStmt->bind_param("issssss", $equipment_id, $from_date, $to_date, $from_date, $to_date, $start_time, $end_time);
+        $ovStmt->execute();
+        $ovStmt->store_result();
+        if ($ovStmt->num_rows > 0) throw new Exception('Selected time overlaps with an existing booking');
+        $ovStmt->close();
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
