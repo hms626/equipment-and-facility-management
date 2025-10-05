@@ -43,6 +43,10 @@ $eqStmt->bind_param("s", $username);
 $eqStmt->execute();
 $eqRes = $eqStmt->get_result();
 $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
+// Exclude returned equipment from active lists
+$equipmentBookings = array_values(array_filter($equipmentBookings, function($row){
+    return empty($row['returned_at']);
+}));
 $eqStmt->close();
 
 // Fetch Facility bookings for this user (student view)
@@ -204,21 +208,20 @@ if (!function_exists('getFacultyStatusBadge')) {
           $i = 1; 
           foreach($allBookings as $r): 
             $booking_type = in_array($r, $equipmentBookings) ? 'Equipment' : 'Facility';
-            $date_time = date('F j, Y', strtotime($r['scheduled_date']));
+            $date_time = date('M d, Y', strtotime($r['scheduled_date']));
             if ($booking_type === 'Facility' && !empty($r['start_time']) && !empty($r['end_time'])) {
-              $date_time .= ' (' . date('g:i A', strtotime($r['start_time'])) . ' - ' . date('g:i A', strtotime($r['end_time'])) . ')';
+              $date_time .= ' (' . date('h:i A', strtotime($r['start_time'])) . ' - ' . date('h:i A', strtotime($r['end_time'])) . ')';
             }
             
             // Status badge styling
-            $status_lower = strtolower($r['status']);
+            $status_lower = strtolower(trim($r['status']));
             $status_class = 'bg-gray-100 text-gray-700';
-            if ($status_lower === 'approved') {
-                $status_class = 'bg-green-100 text-green-700';
-            } elseif ($status_lower === 'pending') {
-                $status_class = 'bg-yellow-100 text-yellow-800';
-            } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
+            if (in_array($status_lower, ['approved','pending','ongoing','booked'], true)) {
+                $status_class = 'bg-orange-100 text-orange-700';
+            } elseif (in_array($status_lower, ['rejected','cancelled','canceled','declined'], true)) {
                 $status_class = 'bg-red-100 text-red-700';
             }
+            $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
             $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
@@ -234,7 +237,7 @@ if (!function_exists('getFacultyStatusBadge')) {
             <td class="p-3">
                 <div class="flex flex-col gap-1">
                 <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                  <?php echo htmlspecialchars($r['status']); ?>
+                  <?php echo htmlspecialchars($display_status); ?>
                 </span>
                 <?php if (!empty($faculty_badge['label'])): ?>
                   <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
@@ -282,18 +285,17 @@ if (!function_exists('getFacultyStatusBadge')) {
         </thead>
         <tbody class="divide-y divide-gray-200">
           <?php $i=1; foreach($equipmentBookings as $r): 
-            $date_time = date('F j, Y', strtotime($r['scheduled_date']));
+            $date_time = date('M d, Y', strtotime($r['scheduled_date']));
             
             // Status badge styling
-            $status_lower = strtolower($r['status']);
+            $status_lower = strtolower(trim($r['status']));
             $status_class = 'bg-gray-100 text-gray-700';
-            if ($status_lower === 'approved') {
-                $status_class = 'bg-green-100 text-green-700';
-            } elseif ($status_lower === 'pending') {
-                $status_class = 'bg-yellow-100 text-yellow-800';
-            } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
+            if (in_array($status_lower, ['approved','pending','ongoing','booked'], true)) {
+                $status_class = 'bg-orange-100 text-orange-700';
+            } elseif (in_array($status_lower, ['rejected','cancelled','canceled','declined'], true)) {
                 $status_class = 'bg-red-100 text-red-700';
             }
+            $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
             $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
@@ -304,7 +306,7 @@ if (!function_exists('getFacultyStatusBadge')) {
             <td class="p-3">
               <div class="flex flex-col gap-1">
                 <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                  <?php echo htmlspecialchars($r['status']); ?>
+                  <?php echo htmlspecialchars($display_status); ?>
                 </span>
                 <?php if (!empty($faculty_badge['label'])): ?>
                   <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
@@ -352,21 +354,20 @@ if (!function_exists('getFacultyStatusBadge')) {
         </thead>
         <tbody class="divide-y divide-gray-200">
           <?php $i=1; foreach($facilityBookings as $r): 
-            $date_time = date('F j, Y', strtotime($r['scheduled_date']));
+            $date_time = date('M d, Y', strtotime($r['scheduled_date']));
             if (!empty($r['start_time']) && !empty($r['end_time'])) {
-              $date_time .= ' (' . date('g:i A', strtotime($r['start_time'])) . ' - ' . date('g:i A', strtotime($r['end_time'])) . ')';
+              $date_time .= ' (' . date('h:i A', strtotime($r['start_time'])) . ' - ' . date('h:i A', strtotime($r['end_time'])) . ')';
             }
             
             // Status badge styling
-            $status_lower = strtolower($r['status']);
+            $status_lower = strtolower(trim($r['status']));
             $status_class = 'bg-gray-100 text-gray-700';
-            if ($status_lower === 'approved') {
-                $status_class = 'bg-green-100 text-green-700';
-            } elseif ($status_lower === 'pending') {
-                $status_class = 'bg-yellow-100 text-yellow-800';
-            } elseif (in_array($status_lower, ['rejected', 'cancelled', 'canceled', 'declined'])) {
+            if (in_array($status_lower, ['approved','pending','ongoing','booked'], true)) {
+                $status_class = 'bg-orange-100 text-orange-700';
+            } elseif (in_array($status_lower, ['rejected','cancelled','canceled','declined'], true)) {
                 $status_class = 'bg-red-100 text-red-700';
             }
+            $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
             $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
@@ -377,7 +378,7 @@ if (!function_exists('getFacultyStatusBadge')) {
             <td class="p-3">
               <div class="flex flex-col gap-1">
                 <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                  <?php echo htmlspecialchars($r['status']); ?>
+                  <?php echo htmlspecialchars($display_status); ?>
                 </span>
                 <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
                   <?php echo htmlspecialchars($faculty_badge['label']); ?>

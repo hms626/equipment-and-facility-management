@@ -143,13 +143,20 @@ body { font-family: 'Poppins', sans-serif; }
                     <div>
                         <label class="text-sm text-gray-600">Status</label>
                         <?php
+                        $rawStatus = trim((string)$bookingDetails['status']);
+                        $displayStatus = 'Booking - ' . $rawStatus;
+                        if (strcasecmp($rawStatus, 'Approved') === 0) {
+                            $displayStatus = 'Booking - Booked';
+                        }
                         $statusClass = 'bg-gray-200 text-gray-700';
-                        if ($bookingDetails['status'] === 'Approved') $statusClass = 'bg-green-100 text-green-700';
-                        elseif ($bookingDetails['status'] === 'Pending') $statusClass = 'bg-yellow-100 text-yellow-700';
-                        elseif ($bookingDetails['status'] === 'Rejected') $statusClass = 'bg-red-100 text-red-700';
+                        if (in_array(strtolower($rawStatus), ['approved','ongoing','pending','booked'], true)) {
+                            $statusClass = 'bg-orange-100 text-orange-700';
+                        } elseif (strcasecmp($rawStatus, 'Rejected') === 0) {
+                            $statusClass = 'bg-red-100 text-red-700';
+                        }
                         ?>
                         <span class="inline-block px-3 py-1 rounded-full text-sm font-medium <?= $statusClass ?>">
-                            <?= htmlspecialchars($bookingDetails['status']) ?>
+                            <?= htmlspecialchars($displayStatus) ?>
                         </span>
                     </div>
                 </div>
@@ -161,39 +168,39 @@ body { font-family: 'Poppins', sans-serif; }
                 <div class="space-y-3">
                     <div>
                         <label class="text-sm text-gray-600">Request Date</label>
-                        <p class="font-medium"><?= date('F j, Y g:i A', strtotime($bookingDetails['created_at'])) ?></p>
+                        <p class="font-medium"><?= date('M d, Y h:i A', strtotime($bookingDetails['created_at'])) ?></p>
                     </div>
                     <?php if ($type === 'Equipment'): ?>
                     <div>
                         <label class="text-sm text-gray-600">Booking Period</label>
                         <p class="font-medium">
-                            <?= date('F j, Y', strtotime($bookingDetails['from_date'])) ?> - 
-                            <?= date('F j, Y', strtotime($bookingDetails['to_date'])) ?>
+                            <?= date('M d, Y', strtotime($bookingDetails['from_date'])) ?> - 
+                            <?= date('M d, Y', strtotime($bookingDetails['to_date'])) ?>
                         </p>
                     </div>
                     <?php else: ?>
                     <div>
                         <label class="text-sm text-gray-600">Booking Date</label>
-                        <p class="font-medium"><?= date('F j, Y', strtotime($bookingDetails['booking_date'])) ?></p>
+                        <p class="font-medium"><?= date('M d, Y', strtotime($bookingDetails['booking_date'])) ?></p>
                     </div>
                     <div>
                         <label class="text-sm text-gray-600">Time Slot</label>
                         <p class="font-medium">
-                            <?= date('g:i A', strtotime($bookingDetails['start_time'])) ?> - 
-                            <?= date('g:i A', strtotime($bookingDetails['end_time'])) ?>
+                            <?= date('h:i A', strtotime($bookingDetails['start_time'])) ?> - 
+                            <?= date('h:i A', strtotime($bookingDetails['end_time'])) ?>
                         </p>
                     </div>
                     <?php endif; ?>
                     <?php if (!empty($bookingDetails['approved_at'])): ?>
                     <div>
                         <label class="text-sm text-gray-600">Approved At</label>
-                        <p class="font-medium"><?= date('F j, Y g:i A', strtotime($bookingDetails['approved_at'])) ?></p>
+                        <p class="font-medium"><?= date('M d, Y h:i A', strtotime($bookingDetails['approved_at'])) ?></p>
                     </div>
                     <?php endif; ?>
                     <?php if ($type === 'Equipment' && !empty($bookingDetails['returned_at'])): ?>
                     <div>
                         <label class="text-sm text-gray-600">Returned At</label>
-                        <p class="font-medium"><?= date('F j, Y g:i A', strtotime($bookingDetails['returned_at'])) ?></p>
+                        <p class="font-medium"><?= date('M d, Y h:i A', strtotime($bookingDetails['returned_at'])) ?></p>
                     </div>
                     <?php endif; ?>
                 </div>
@@ -223,6 +230,84 @@ body { font-family: 'Poppins', sans-serif; }
                 Print Details
             </button>
         </div>
+        
+        <!-- Available Time Slots -->
+        <div class="mt-6 pt-6 border-t">
+            <h2 class="text-lg font-semibold mb-4 text-gray-800">Available Time Slots</h2>
+            <div class="flex items-center gap-3 mb-4">
+                <label for="slotDatePicker" class="text-sm text-gray-600">Select Date</label>
+                <input type="date" id="slotDatePicker" class="px-3 py-2 border rounded-md" />
+            </div>
+            <div id="timeSlotGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2"></div>
+            <p id="slotEmptyState" class="text-sm text-gray-500 mt-2 hidden">No bookings found for this date. All slots are available.</p>
+        </div>
+
+        <script>
+        (function(){
+            const grid = document.getElementById('timeSlotGrid');
+            const picker = document.getElementById('slotDatePicker');
+            const emptyState = document.getElementById('slotEmptyState');
+
+            // Determine item type and id from server-side data
+            const itemType = '<?= strtolower($type) === 'facility' ? 'facility' : 'equipment' ?>';
+            const itemId = <?php if ($type === 'Facility') { echo (int)$bookingDetails['facility_id']; } else { echo (int)$bookingDetails['equipment_id']; } ?>;
+
+            // Default date: facility uses booking_date; equipment uses from_date
+            const defaultDate = '<?= $type === 'Facility' ? date('Y-m-d', strtotime($bookingDetails['booking_date'])) : date('Y-m-d', strtotime($bookingDetails['from_date'])) ?>';
+            if (picker) picker.value = defaultDate;
+
+            const timeSlots = [
+                '7:30 AM','8:00 AM','8:30 AM','9:00 AM','9:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM',
+                '12:00 PM','12:30 PM','1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM','4:00 PM','4:30 PM','5:00 PM','5:30 PM'
+            ];
+
+            async function fetchBookedSlotsForDate(date, itemId, itemType){
+                const url = `../admin/functions/get_booked_slots.php?date=${encodeURIComponent(date)}&item_id=${encodeURIComponent(itemId)}&type=${encodeURIComponent(itemType)}`;
+                const res = await fetch(url, { credentials: 'same-origin' });
+                if (!res.ok) throw new Error('Failed to fetch slots');
+                return await res.json();
+            }
+
+            async function renderSlots(){
+                if (!grid) return;
+                grid.innerHTML = '';
+                if (emptyState) emptyState.classList.add('hidden');
+                const date = picker?.value || defaultDate;
+                try {
+                    const data = await fetchBookedSlotsForDate(date, itemId, itemType);
+                    const bookedSlots = Array.isArray(data.booked_slots) ? data.booked_slots : (Array.isArray(data) ? data : []);
+                    const hasOngoingEvent = Array.isArray(data.events) ? data.events.some(e => e.event_state === 'Ongoing') : false;
+                    if (bookedSlots.length === 0 && emptyState) emptyState.classList.remove('hidden');
+                    timeSlots.forEach((time)=>{
+                        const slotDiv = document.createElement('div');
+                        const isBooked = bookedSlots.includes(time);
+                        if (isBooked) {
+                            slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed';
+                            slotDiv.textContent = time + ' (Booked)';
+                        } else if (hasOngoingEvent) {
+                            slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-orange-100 text-orange-700 cursor-not-allowed';
+                            slotDiv.textContent = time + ' (Event Ongoing)';
+                        } else {
+                            slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200';
+                            slotDiv.textContent = time + ' (Available)';
+                        }
+                        grid.appendChild(slotDiv);
+                    });
+                } catch (e) {
+                    // Fallback: show all as available
+                    timeSlots.forEach((time)=>{
+                        const slotDiv = document.createElement('div');
+                        slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200';
+                        slotDiv.textContent = time + ' (Available)';
+                        grid.appendChild(slotDiv);
+                    });
+                }
+            }
+
+            if (picker) picker.addEventListener('change', renderSlots);
+            renderSlots();
+        })();
+        </script>
     </div>
 </main>
 

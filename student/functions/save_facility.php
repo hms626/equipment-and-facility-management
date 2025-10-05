@@ -39,11 +39,14 @@ try {
     if ($diffHrs <= 0) throw new Exception("End time must be after start time");
     if ($diffHrs > 4) throw new Exception("You can only book up to 4 hours at a time.");
 
-    // Enforce time window 7:30 AM – 5:00 PM for students/faculty
+    // Enforce time window 7:30 AM – 5:30 PM for students/faculty + 30-minute lead time
     $open  = strtotime('07:30');
-    $close = strtotime('17:00');
+    $close = strtotime('17:30');
     if (strtotime($start_time) < $open || strtotime($end_time) > $close) {
-        throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+        throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
+    }
+    if (strtotime($from_date.' '.$start_time) < time() + 30*60) {
+        throw new Exception('Bookings must be made at least 30 minutes before start time');
     }
 
     // --- 1. Check total booked hours for this date ---

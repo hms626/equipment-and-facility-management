@@ -16,13 +16,18 @@ $totalResult = $totalStmt->get_result();
 $totalRow = $totalResult->fetch_assoc();
 $totalQuantity = $totalRow ? (int)$totalRow['quantity'] : 0;
 
-// 2. Get all approved or pending bookings for this equipment
+// 2. Get all approved or pending bookings for this equipment including events
 $stmt = $conn->prepare("
-    SELECT from_date, to_date, quantity 
+    (SELECT from_date, to_date, quantity 
     FROM equipment_bookings 
-    WHERE equipment_id = ? AND status IN ('Approved', 'Pending')
+    WHERE equipment_id = ? AND status IN ('Approved', 'Pending'))
+    UNION ALL
+    (SELECT e.date_from as from_date, e.date_to as to_date, ee.quantity
+    FROM event e
+    JOIN event_equipment ee ON e.id = ee.event_id
+    WHERE ee.equipment_id = ? AND e.status IN ('Upcoming', 'Ongoing'))
 ");
-$stmt->bind_param("i", $equipmentId);
+$stmt->bind_param("ii", $equipmentId, $equipmentId);
 $stmt->execute();
 $result = $stmt->get_result();
 

@@ -48,7 +48,7 @@ $events = [];
 $stmt = $conn->prepare("
     SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, image, extras, department, program
     FROM event
-    WHERE LOWER(COALESCE(event_type,''))='academic'
+    WHERE LOWER(COALESCE(event_type,'')) = 'academic'
       AND (
         (date IS NOT NULL AND date <> '0000-00-00' AND date >= ?)
         OR (
@@ -60,8 +60,8 @@ $stmt = $conn->prepare("
         (LOWER(COALESCE(department,'')) = 'all' OR COALESCE(department,'') = '' OR department IS NULL OR COALESCE(department,'') = ?)
         AND (LOWER(COALESCE(program,'')) = 'all' OR COALESCE(program,'') = '' OR program IS NULL OR COALESCE(program,'') = ?)
         AND (
-          COALESCE(grade_level,'') = 'All' 
-          OR COALESCE(grade_level,'') = '' 
+          COALESCE(grade_level,'') = 'All'
+          OR COALESCE(grade_level,'') = ''
           OR grade_level IS NULL
           OR COALESCE(grade_level,'') = ?
           OR (

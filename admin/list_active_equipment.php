@@ -27,13 +27,26 @@ $sql = "SELECT
     e.quantity,
     COALESCE(e.damaged_count,0) AS damaged_count,
     COALESCE(e.lost_count,0) AS lost_count,
-    COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity > 0 THEN b.quantity ELSE 0 END),0) AS active_bookings,
     (
-        SELECT COUNT(*) FROM equipment_bookings ob 
+        COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity > 0 THEN b.quantity ELSE 0 END),0) +
+        COALESCE((SELECT SUM(COALESCE(w.quantity, 1)) FROM walkin_bookings w 
+            WHERE w.item_id = e.id AND w.booking_type='equipment' 
+            AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed'))
+            AND COALESCE(w.quantity, 1) > 0), 0)
+    ) AS active_bookings,
+    (
+        (SELECT COUNT(*) FROM equipment_bookings ob 
         WHERE ob.equipment_id = e.id AND ob.status='Approved' AND ob.equipment_status='Borrowed' AND ob.quantity>0 AND (
             (ob.to_date IS NOT NULL AND ob.to_date <> '0000-00-00' AND ob.to_date < CURDATE())
             OR ((ob.to_date IS NULL OR ob.to_date='0000-00-00') AND ob.from_date < CURDATE() AND ob.end_time < TIME(NOW()))
-        )
+        )) +
+        (SELECT COUNT(*) FROM walkin_bookings ow 
+        WHERE ow.item_id = e.id AND ow.booking_type='equipment' 
+        AND (ow.status='Walk-in' OR (ow.status IN ('Borrowed') AND ow.equipment_status='Borrowed'))
+        AND COALESCE(ow.quantity, 1) > 0 AND (
+            (ow.to_date IS NOT NULL AND ow.to_date <> '0000-00-00' AND ow.to_date < CURDATE())
+            OR ((ow.to_date IS NULL OR ow.to_date='0000-00-00') AND ow.from_date < CURDATE() AND ow.end_time < TIME(NOW()))
+        ))
     ) AS overdue_count
 FROM equipment e
 LEFT JOIN equipment_bookings b ON b.equipment_id = e.id

@@ -26,24 +26,36 @@ function getEquipment($conn, $search = null) {
     $stmt->execute();
     $equipmentResult = $stmt->get_result();
 
+    // Preload borrowed quantities (Approved & Borrowed) per equipment
+    $borrowedTotals = [];
+    if ($borrowedRes = $conn->query("SELECT equipment_id, SUM(quantity) AS total FROM equipment_bookings WHERE status='Approved' AND equipment_status='Borrowed' GROUP BY equipment_id")) {
+        while ($borrowedRow = $borrowedRes->fetch_assoc()) {
+            $borrowedTotals[(int)$borrowedRow['equipment_id']] = (int)($borrowedRow['total'] ?? 0);
+        }
+        $borrowedRes->free();
+    }
+
+    // Preload event allocations (Upcoming/Ongoing) per equipment
+    $eventTotals = [];
+    $eventSql = "SELECT ee.equipment_id, SUM(ee.quantity) AS total
+                 FROM event_equipment ee
+                 JOIN event e ON e.id = ee.event_id
+                 WHERE e.status IN ('Upcoming','Ongoing')
+                 GROUP BY ee.equipment_id";
+    if ($eventRes = $conn->query($eventSql)) {
+        while ($eventRow = $eventRes->fetch_assoc()) {
+            $eventTotals[(int)$eventRow['equipment_id']] = (int)($eventRow['total'] ?? 0);
+        }
+        $eventRes->free();
+    }
+
     $equipmentList = [];
     while ($row = $equipmentResult->fetch_assoc()) {
         $equipmentId = (int)$row['id'];
 
-        // ✅ Sum all Approved + Pending bookings for this equipment
-        $stmtBooked = $conn->prepare(
-            "SELECT SUM(quantity) as total_booked 
-             FROM equipment_bookings 
-             WHERE equipment_id = ? 
-               AND status IN ('Approved','Pending')"
-        );
-        $stmtBooked->bind_param("i", $equipmentId);
-        $stmtBooked->execute();
-        $resBooked = $stmtBooked->get_result();
-        $bookedQty = 0;
-        if ($resBooked && $resBooked->num_rows) {
-            $bookedQty = (int)$resBooked->fetch_assoc()['total_booked'];
-        }
+        $borrowedQty = $borrowedTotals[$equipmentId] ?? 0;
+        $eventQty    = $eventTotals[$equipmentId] ?? 0;
+        $bookedQty   = $borrowedQty + $eventQty;
 
         // ✅ Calculate available quantity (subtract damaged/lost)
         $damaged = intval($row['damaged_count'] ?? 0);
@@ -247,7 +259,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
     <label class="block font-medium mb-1 text-gray-700">End Time (Last Day)</label>
     <input type="time" id="endTimeRange" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
   </div>
-  <p class="sm:col-span-2 text-xs text-gray-500">Students/Faculty: 7:30 AM–5:00 PM only</p>
+  <p class="sm:col-span-2 text-xs text-gray-500">Students/Faculty: 7:30 AM–5:30 PM only</p>
 </div>
 
 
@@ -329,6 +341,79 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <!-- Dates go here -->
     </div>
   </div>
+</div>
+
+<!-- Admin-style Slot Picker Modal (equipment - student) -->
+<div id="slotPickerModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative">
+    <button onclick="closeSlotPicker()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    <div class="mb-4">
+      <h2 class="text-xl font-bold text-gray-800">Select Time Slot</h2>
+      <p id="slotItemName" class="text-gray-600 text-sm"></p>
+    </div>
+    <div class="mb-4">
+      <label class="block text-sm font-semibold text-gray-700 mb-2">Select a Date</label>
+      <input type="date" id="slotDatePickerEq" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500">
+    </div>
+    <div class="mb-2">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-semibold text-gray-700">Available Time Slots (7:30 AM – 5:30 PM)</h3>
+        <button id="refreshSlotsBtnEq" class="text-green-700 text-xs font-semibold">Refresh</button>
+      </div>
+      <div id="slotGridEq" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto"></div>
+    </div>
+    <div id="noBookingsEq" class="text-xs text-gray-500 mt-2 hidden">No upcoming bookings for this date.</div>
+  </div>
+</div>
+
+<!-- Confirm Reservation Modal (equipment - student) -->
+<div id="confirmModalEqS" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4 overflow-y-auto">
+	<div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+		<h2 class="text-xl font-bold mb-4 text-gray-800">Confirm Reservation</h2>
+		<div class="mb-3">
+			<label class="block font-medium mb-1 text-gray-700">Booking Type</label>
+			<select id="confirmTypeEqS" class="w-full border px-3 py-2 rounded-lg">
+				<option value="single" selected>Within the Day</option>
+				<option value="range">Multiple Days</option>
+			</select>
+		</div>
+		<div class="space-y-2 text-sm text-gray-700 mb-3">
+			<div class="flex justify-between"><span>Item</span><span id="confItemNameEqS"></span></div>
+			<div class="flex justify-between"><span>Date</span><span id="confDateEqS"></span></div>
+			<div class="flex justify-between"><span>Start</span><span id="confStartEqS"></span></div>
+			<div class="flex justify-between"><span>End</span><span><select id="confEndSelectEqS" class="border px-2 py-1 rounded text-sm"></select></span></div>
+		</div>
+		<div id="rangeGroupEqS" class="hidden mb-3">
+			<label class="block font-medium mb-1 text-gray-700">To Date</label>
+			<input type="date" id="confToDateEqS" class="w-full border px-3 py-2 rounded-lg">
+		</div>
+		<div class="mb-3">
+			<label class="block font-medium mb-1 text-gray-700">Quantity</label>
+			<input type="number" id="quantityConfirmEqS" min="1" value="1" class="w-full border px-3 py-2 rounded-lg">
+			<p class="text-xs text-gray-500 mt-1" id="quantityInfoConfirmEqS"></p>
+		</div>
+		<div id="facultyConfirmEqS" class="hidden mb-3">
+			<label class="block font-medium mb-1 text-gray-700">Select Faculty for Approval</label>
+			<select id="facultyConfirmSelectEqS" class="w-full border px-3 py-2 rounded-lg">
+				<option value="">Select Faculty</option>
+				<?php $facultyQuery2 = $conn->query("SELECT id, fname, lname FROM users WHERE role = 'faculty'"); while ($f = $facultyQuery2->fetch_assoc()) { echo "<option value='{$f['id']}'>{$f['fname']} {$f['lname']}</option>"; } ?>
+			</select>
+			<p class="text-xs text-gray-500 mt-1">Required for advanced equipment</p>
+		</div>
+		<div class="mb-4">
+			<label class="block font-medium mb-1 text-gray-700">Purpose / Academic Justification</label>
+			<textarea id="purposeConfirmEqS" rows="3" class="w-full border px-3 py-2 rounded-lg" placeholder="Explain your purpose"></textarea>
+		</div>
+		<div class="flex justify-end gap-3">
+			<button id="closeConfirmEqS" class="px-4 py-2 bg-gray-300 rounded-lg">Cancel</button>
+			<button id="submitConfirmEqS" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">Submit</button>
+		</div>
+	</div>
+	<input type="hidden" id="confDateValEqS">
+	<input type="hidden" id="confStartValEqS">
+	<input type="hidden" id="confEquipIdEqS">
 </div>
 
 <script>
@@ -517,6 +602,7 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
     const eqType = btn.getAttribute("data-equipment-type") || ""; // <-- must exist in button dataset
     const available = parseInt(btn.getAttribute("data-available")) || 0;
 
+    // Prepare form values; actual time will be selected via slot picker
     equipmentIdInput.value = eqId;
     equipmentTypeInput.value = eqType;
     bookingForEl.textContent = eqName ? `for ${eqName}` : "";
@@ -524,25 +610,18 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
     quantityInput.value = 1;
     quantityInfoEl.textContent = `Available: ${available}`;
 
-    // reset fields
     bookingDateInput.value = "";
     returnTimeInput.value = "";
     returnDateInput.value = "";
-    bookingTypeSelect.value = "";
+    bookingTypeSelect.value = "single";
     purposeInput.value = "";
     facultyIdSelect.value = "";
-    timeReturnGroup.classList.add("hidden");
+    timeReturnGroup.classList.remove("hidden");
     dateReturnGroup.classList.add("hidden");
 
-    // toggle faculty requirement
-    if (eqType.toLowerCase() === "advanced") {
-      facultyApprovalGroup.classList.remove("hidden");
-    } else {
-      facultyApprovalGroup.classList.add("hidden");
-    }
+    if (eqType.toLowerCase() === "advanced") { facultyApprovalGroup.classList.remove("hidden"); } else { facultyApprovalGroup.classList.add("hidden"); }
 
-    bookingModalEl.classList.remove("hidden");
-    bookingModalEl.classList.add("flex");
+    openSlotPicker(eqId, 'equipment', eqName);
   });
 });
 
@@ -617,7 +696,7 @@ saveBookingBtn.addEventListener("click", (e) => {
     return isNaN(parseInt(h)) ? null : (parseInt(h) * 60 + parseInt(m || "0"));
   };
 
-  const withinWindow = (mins) => mins !== null && mins >= 7*60+30 && mins <= 17*60; // 7:30–17:00
+  const withinWindow = (mins) => mins !== null && mins >= 7*60+30 && mins <= 17*60+30; // 7:30–17:30
 
   if (type === "single") {
     payload.from = bookingDateInput.value;
@@ -634,9 +713,11 @@ saveBookingBtn.addEventListener("click", (e) => {
       return;
     }
     if (!withinWindow(s) || !withinWindow(e)) {
-      Swal.fire("Time not allowed", "Bookings allowed only from 7:30 AM to 5:00 PM.", "error");
+      Swal.fire("Time not allowed", "Bookings allowed only from 7:30 AM to 5:30 PM.", "error");
       return;
     }
+
+    // Overlap and lead-time checks are enforced on the server.
   } else if (type === "range") {
     payload.from = bookingDateInput.value;
     payload.to = returnDateInput.value;
@@ -661,7 +742,7 @@ saveBookingBtn.addEventListener("click", (e) => {
       return;
     }
     if (!withinWindow(s) || !withinWindow(e)) {
-      Swal.fire("Time not allowed", "Bookings allowed only from 7:30 AM to 5:00 PM.", "error");
+      Swal.fire("Time not allowed", "Bookings allowed only from 7:30 AM to 5:30 PM.", "error");
       return;
     }
     const fromDate = new Date(payload.from);
@@ -758,6 +839,74 @@ quantityInput.addEventListener("input", () => {
   quantityInput.value = qty;
 });
 
+// ===== Slot Picker logic (equipment) =====
+let slotPickerStateEq = { itemId: null, type: 'equipment' };
+
+function openSlotPicker(itemId, type, name){
+  slotPickerStateEq = { itemId, type };
+  document.getElementById('slotItemName').textContent = name ? name : '';
+  const input = document.getElementById('slotDatePickerEq');
+  input.value = new Date().toISOString().split('T')[0];
+  document.getElementById('slotPickerModal').classList.remove('hidden');
+  renderSlotsEq();
+}
+function closeSlotPicker(){ document.getElementById('slotPickerModal').classList.add('hidden'); }
+document.getElementById('refreshSlotsBtnEq').addEventListener('click', renderSlotsEq);
+document.getElementById('slotDatePickerEq').addEventListener('change', renderSlotsEq);
+
+async function renderSlotsEq(){
+  const date = document.getElementById('slotDatePickerEq').value;
+  const grid = document.getElementById('slotGridEq');
+  const empty = document.getElementById('noBookingsEq');
+  grid.innerHTML=''; empty.classList.add('hidden');
+  const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
+  let booked = [];
+  try{
+    const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateEq.itemId}&type=${slotPickerStateEq.type}`);
+    const data = await res.json();
+    booked = Array.isArray(data.booked_slots) ? data.booked_slots : [];
+    if (booked.length===0) empty.classList.remove('hidden');
+  }catch(e){ console.error(e); }
+
+  const label = (t)=>{ const [h,m] = t.split(':').map(Number); const ampm = h>=12?'PM':'AM'; const h12=((h+11)%12)+1; return `${h12}:${String(m).padStart(2,'0')} ${ampm}`; };
+
+  times.forEach((t)=>{
+    const div = document.createElement('div');
+    const isBooked = booked.includes(label(t));
+    div.textContent = isBooked ? `${label(t)} (Booked)` : `${label(t)} (Available)`;
+    div.className = isBooked ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
+                             : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
+    if (!isBooked){
+      div.addEventListener('click', ()=>{
+        const [hh,mm]=t.split(':').map(Number); const endMin = hh*60+mm+30; const eh = Math.floor(endMin/60), em=endMin%60; 
+        const endStr = `${String(eh).padStart(2,'0')}:${String(em).padStart(2,'0')}`;
+        // Fill confirm details into the existing booking modal fields to reuse validators
+        bookingDateInput.value = date;
+        startTimeSingleInput.value = t;
+        returnTimeInput.value = endStr;
+        // Show a receipt-like summary using SweetAlert before final submit
+        closeSlotPicker();
+        Swal.fire({
+          title: 'Confirm Reservation',
+          html: `<div class="text-left text-sm">`
+              + `<div class=\"flex justify-between\"><span>Item</span><span>${bookingForEl.textContent.replace(/^for\\s+/i,'')}</span></div>`
+              + `<div class=\"flex justify-between\"><span>Date</span><span>${date}</span></div>`
+              + `<div class=\"flex justify-between\"><span>Time</span><span>${label(t)} – ${label(endStr)}</span></div>`
+              + `</div>`,
+          showCancelButton: true,
+          confirmButtonText: 'Continue',
+          cancelButtonText: 'Cancel',
+        }).then((res)=>{
+          if(res.isConfirmed){
+            bookingModalEl.classList.remove('hidden');
+            bookingModalEl.classList.add('flex');
+          }
+        });
+      });
+    }
+    grid.appendChild(div);
+  });
+}
 </script>
 
 <?php if (isset($_SESSION['success'])): ?>

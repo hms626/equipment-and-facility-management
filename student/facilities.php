@@ -279,6 +279,55 @@ $result = getFacilities($conn, $searchTerm);
   </div>
 </div>
 
+<!-- Admin-style Slot Picker Modal (facility) -->
+<div id="slotPickerModalFac" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+	<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative">
+		<button onclick="closeSlotPickerFac()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+			<i data-lucide="x" class="w-6 h-6"></i>
+		</button>
+		<div class="mb-4">
+			<h2 class="text-xl font-bold text-gray-800">Select Time Slot</h2>
+			<p id="slotItemNameFac" class="text-gray-600 text-sm"></p>
+		</div>
+		<div class="mb-4">
+			<label class="block text-sm font-semibold text-gray-700 mb-2">Select a Date</label>
+			<input type="date" id="slotDatePickerFac" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500">
+		</div>
+		<div class="mb-2">
+			<div class="flex items-center justify-between mb-2">
+				<h3 class="text-sm font-semibold text-gray-700">Available Time Slots (7:30 AM – 5:30 PM)</h3>
+				<button id="refreshSlotsBtnFac" class="text-green-700 text-xs font-semibold">Refresh</button>
+			</div>
+			<div id="slotGridFac" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto"></div>
+		</div>
+		<div id="noBookingsFac" class="text-xs text-gray-500 mt-2 hidden">No upcoming bookings for this date.</div>
+	</div>
+</div>
+
+<!-- Confirm Reservation Modal (facility - student) -->
+<div id="confirmModalFacS" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4 overflow-y-auto">
+	<div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+		<h2 class="text-xl font-bold mb-4 text-gray-800">Confirm Reservation</h2>
+		<div class="space-y-2 text-sm text-gray-700 mb-4">
+			<div class="flex justify-between"><span>Facility</span><span id="confItemNameFacS"></span></div>
+			<div class="flex justify-between"><span>Date</span><span id="confDateFacS"></span></div>
+			<div class="flex justify-between"><span>Time</span><span><span id="confStartFacS"></span> – <span id="confEndFacS"></span></span></div>
+		</div>
+		<div class="mb-4">
+			<label class="block font-medium mb-1 text-gray-700">Purpose / Reason</label>
+			<textarea id="purposeFacS" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Enter purpose..."></textarea>
+		</div>
+		<div class="flex justify-end gap-3 mt-2">
+			<button id="closeConfirmFacS" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+			<button id="saveBookingConfirmFacS" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Submit</button>
+		</div>
+	</div>
+	<input type="hidden" id="confDateValFacS">
+	<input type="hidden" id="confStartValFacS">
+	<input type="hidden" id="confEndValFacS">
+	<input type="hidden" id="confFacilityIdFacS">
+</div>
+
 <script>
 lucide.createIcons();
 
@@ -330,31 +379,16 @@ async function fetchBookedDatesForFacility(facilityId){
 // =====================
 // Open Booking Modal
 // =====================
+// Open slot picker first for facility bookings
 document.querySelectorAll('.bookNowBtn').forEach(btn => {
-    btn.addEventListener('click', async function(e){
-        e.preventDefault();
-        const facilityId = this.dataset.facilityId;
-        const facilityName = this.dataset.facilityName;
-
-        document.getElementById('bookingFor').textContent = facilityName;
-        document.getElementById('facilityId').value = facilityId;
-
-        // Reset fields
-        fromDateInput.value = '';
-        returnDateInput.value = '';
-        bookingTypeSelect.value = 'single'; // 👈 default to Within the Day
-        timeGroup.classList.remove('hidden'); // 👈 show time by default
-        dateReturnGroup.classList.add('hidden');
-        document.getElementById('startTime').value = '';
-        document.getElementById('endTime').value = '';
-        purposeInput.value = '';
-        document.getElementById('facultyId').value = ''; // reset faculty select
-
-        await fetchBookedDatesForFacility(facilityId);
-
-        bookingModalEl.classList.remove('hidden');
-        bookingModalEl.classList.add('flex');
-    });
+	btn.addEventListener('click', async function(e){
+		e.preventDefault();
+		const facilityId = this.dataset.facilityId;
+		const facilityName = this.dataset.facilityName;
+		document.getElementById('facilityId').value = facilityId;
+		document.getElementById('bookingFor').textContent = facilityName;
+		openSlotPickerFac(facilityId, 'facility', facilityName);
+	});
 });
 
 
@@ -545,6 +579,9 @@ saveBookingBtn.addEventListener("click", () => {
 
     if (diffHrs <= 0) return Swal.fire("Invalid","End time must be after start time.","error");
     if (diffHrs > 4) return Swal.fire("Invalid","Maximum booking is 4 hours per request.","error");
+    // UI only: 7:30–5:30 window gating (server enforces too)
+    const toM = t => { const [h,m]=t.split(":").map(Number); return h*60+m; };
+    if (toM(start_time) < 7*60+30 || toM(end_time) > 17*60+30) return Swal.fire("Not allowed","Bookings allowed 7:30 AM–5:30 PM.","error");
 
     // Build payload
     const payload = {
@@ -594,6 +631,88 @@ saveBookingBtn.addEventListener("click", () => {
     });
 });
 
+
+// ========== Facility Slot Picker Logic ==========
+// Modal state and helpers
+let slotPickerStateFac = { itemId: null, type: 'facility' };
+
+function openSlotPickerFac(itemId, type, name){
+	slotPickerStateFac = { itemId, type };
+	document.getElementById('slotItemNameFac').textContent = name ? name : '';
+	const input = document.getElementById('slotDatePickerFac');
+	input.value = new Date().toISOString().split('T')[0];
+	document.getElementById('slotPickerModalFac').classList.remove('hidden');
+	renderSlotsFac();
+}
+function closeSlotPickerFac(){ document.getElementById('slotPickerModalFac').classList.add('hidden'); }
+document.getElementById('refreshSlotsBtnFac').addEventListener('click', renderSlotsFac);
+document.getElementById('slotDatePickerFac').addEventListener('change', renderSlotsFac);
+
+async function renderSlotsFac(){
+	const date = document.getElementById('slotDatePickerFac').value;
+	const grid = document.getElementById('slotGridFac');
+	const empty = document.getElementById('noBookingsFac');
+	grid.innerHTML=''; empty.classList.add('hidden');
+	// Admin-range times 7:30–17:30 in 30-min steps
+	const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
+	let booked = [];
+	try{
+		const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateFac.itemId}&type=${slotPickerStateFac.type}`);
+		const data = await res.json();
+		booked = Array.isArray(data.booked_slots) ? data.booked_slots : [];
+		if (booked.length===0) empty.classList.remove('hidden');
+	}catch(e){ console.error(e); }
+
+	const label = (t)=>{ const [h,m] = t.split(':').map(Number); const ampm = h>=12?'PM':'AM'; const h12=((h+11)%12)+1; return `${h12}:${String(m).padStart(2,'0')} ${ampm}`; };
+
+	times.forEach((t)=>{
+		const div = document.createElement('div');
+		const isBooked = booked.includes(label(t));
+		div.textContent = isBooked ? `${label(t)} (Booked)` : `${label(t)} (Available)`;
+		div.className = isBooked ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
+		                     : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
+    if (!isBooked){
+		div.addEventListener('click', ()=>{
+			const [hh,mm]=t.split(':').map(Number); const endMin = hh*60+mm+30; const eh = Math.floor(endMin/60), em=endMin%60;
+			const endStr = `${String(eh).padStart(2,'0')}:${String(em).padStart(2,'0')}`;
+			document.getElementById('confDateValFacS').value = date;
+			document.getElementById('confStartValFacS').value = t;
+			document.getElementById('confEndValFacS').value = endStr;
+			document.getElementById('confFacilityIdFacS').value = document.getElementById('facilityId').value;
+			document.getElementById('confItemNameFacS').textContent = document.getElementById('bookingFor').textContent;
+			document.getElementById('confDateFacS').textContent = date;
+			document.getElementById('confStartFacS').textContent = label(t);
+			document.getElementById('confEndFacS').textContent = label(endStr);
+			closeSlotPickerFac();
+			document.getElementById('confirmModalFacS').classList.remove('hidden');
+			document.getElementById('confirmModalFacS').classList.add('flex');
+		});
+    }
+		grid.appendChild(div);
+	});
+}
+
+// Confirm modal actions (student facility)
+document.getElementById('closeConfirmFacS').addEventListener('click', ()=>{
+	document.getElementById('confirmModalFacS').classList.add('hidden');
+	document.getElementById('confirmModalFacS').classList.remove('flex');
+});
+
+document.getElementById('saveBookingConfirmFacS').addEventListener('click', ()=>{
+	const facility_id = document.getElementById('confFacilityIdFacS').value || document.getElementById('facilityId').value;
+	const purpose = (document.getElementById('purposeFacS').value || '').trim();
+	const from_date = document.getElementById('confDateValFacS').value;
+	const start_time = document.getElementById('confStartValFacS').value;
+	const end_time = document.getElementById('confEndValFacS').value;
+	if (!facility_id) return Swal.fire('Error','Missing facility id.','error');
+	if (!purpose) return Swal.fire('Hold up','Please enter the purpose.','warning');
+	const toM = t => { const [h,m]=t.split(":").map(Number); return h*60+m; };
+	if (toM(start_time) < 7*60+30 || toM(end_time) > 17*60+30) return Swal.fire('Not allowed','Bookings allowed 7:30 AM–5:30 PM.','error');
+	const btn = document.getElementById('saveBookingConfirmFacS'); const original=btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="animate-spin h-5 w-5 mr-2 inline-block border-2 border-white border-t-transparent rounded-full"></span>Processing...';
+	fetch('functions/save_facility.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({facility_id,faculty_id:document.getElementById('facultyId').value||'',type:'single',purpose,from_date,start_time,end_time})})
+	.then(r=>r.json()).then(data=>{btn.disabled=false;btn.innerHTML=original; if(data.success){Swal.fire({icon:'success',title:data.message||'Booking saved!',timer:1400,showConfirmButton:false}); document.getElementById('confirmModalFacS').classList.add('hidden'); fetchBookedDatesForFacility(facility_id);} else { Swal.fire('Error', data.message||'Failed to save booking.','error'); }})
+	.catch(err=>{btn.disabled=false;btn.innerHTML=original; console.error(err); Swal.fire('Error','Request failed. Please try again.','error');});
+});
 
 </script>
 
