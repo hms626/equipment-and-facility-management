@@ -10,7 +10,7 @@ if (isset($_GET['id'])) {
         FROM walkin_bookings w
         LEFT JOIN equipment e ON w.item_id = e.id AND w.booking_type='Equipment'
         LEFT JOIN facilities f ON w.item_id = f.id AND w.booking_type='Facility'
-        WHERE w.id = ? AND w.status='Walk-in'
+    WHERE w.id = ?
     ";
     $stmt = $conn->prepare($sql);
     $stmt->bind_param("i", $id);

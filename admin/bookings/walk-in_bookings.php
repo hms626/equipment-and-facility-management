@@ -74,32 +74,33 @@
   // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
   // This function automatically moves expired bookings to history
   function autoArchiveExpiredBookings($conn) {
-      // Mark bookings as 'Completed' if they have passed their end date/time
-      $archiveQuery = "
-          UPDATE walkin_bookings 
-          SET status = 'Completed' 
-          WHERE status = 'Walk-in' 
-          AND (
-              -- Past date bookings
-              (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
-              OR 
-              (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-              OR
-              -- Same day bookings with end_time passed
-              (
-                  (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
-                  AND end_time IS NOT NULL 
-                  AND end_time <> '00:00:00' 
-                  AND end_time < CURTIME()
-              )
-          )
-      ";
-      
-      $result = $conn->query($archiveQuery);
-      if ($result) {
-          return $conn->affected_rows;
-      }
-      return 0;
+  // Mark facility bookings as 'Completed' and equipment bookings as 'Completed' if they have passed their end date/time
+  $conditions = "(
+        -- Past date bookings
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
+        OR 
+        (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
+        OR
+        -- Same day bookings with end_time passed
+        (
+          (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
+          AND end_time IS NOT NULL 
+          AND end_time <> '00:00:00' 
+          AND end_time < CURTIME()
+        )
+      )";
+
+    // Facilities -> mark as Done
+  $facQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'facility' AND status = 'Walk-in' AND " . $conditions;
+    $res1 = $conn->query($facQuery);
+    $count1 = ($res1 ? $conn->affected_rows : 0);
+
+    // Equipment -> mark as Completed (preserve old behavior)
+    $eqQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'equipment' AND status = 'Walk-in' AND " . $conditions;
+    $res2 = $conn->query($eqQuery);
+    $count2 = ($res2 ? $conn->affected_rows : 0);
+
+    return $count1 + $count2;
   }
 
   // Run auto-archive on every page load to ensure real-time updates
@@ -122,9 +123,9 @@
 
   // Define tab-specific conditions
   $tabConditions = [
-      'equipment' => "w.booking_type = 'equipment' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')",
-      'facility' => "w.booking_type = 'facility' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')",
-      'history' => "COALESCE(w.status, '') IN ('Deleted', 'Completed', 'Canceled')"
+  'equipment' => "w.booking_type = 'equipment' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')",
+  'facility' => "w.booking_type = 'facility' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')",
+  'history' => "COALESCE(w.status, '') IN ('Deleted', 'Completed', 'Canceled')"
   ];
 
   // Count total rows for active tab
@@ -365,7 +366,7 @@
               }
               
               // Map status to CSS class
-              $statusLower = strtolower($status);
+              $statusLower = strtolower(trim($status));
               $statusClass = 'status-pill ';
               switch ($statusLower) {
                   case 'walk-in':
@@ -374,6 +375,10 @@
                   case 'approved':
                       $statusClass .= 'status-approved';
                       break;
+            case 'done':
+              // Treat 'Done' as a completed/green status
+              $statusClass .= 'status-completed';
+              break;
                   case 'pending':
                       $statusClass .= 'status-pending';
                       break;
@@ -504,13 +509,79 @@
             }
           }
 
+          // Compute return/due status
+          const historyStatuses = ['completed','deleted','canceled','cancelled','returned'];
+          const statusNorm = (booking.status||'').toString().trim().toLowerCase();
+          const isHistory = historyStatuses.includes(statusNorm);
+          let condition = booking.equipment_status || 'Good';
+          let returnTimeDisplay = 'N/A';
+          let parsedReturnTime = null;
+          if (booking.return_time && booking.return_time !== '0000-00-00 00:00:00') {
+            // Some installations store return_time as TIME only (HH:MM:SS).
+            // If so, append a sensible date (prefer to_date, then from_date, then today) so Date.parse can work.
+            let raw = booking.return_time;
+            // Normalize NULL/empty checks
+            raw = (raw === null || raw === undefined) ? '' : raw.toString().trim();
+            if (raw.length > 0) {
+              // Detect time-only format like '14:30:00' or '14:30'
+              const timeOnly = /^\d{1,2}:\d{2}(:\d{2})?$/.test(raw);
+              let parseString = raw;
+              if (timeOnly) {
+                // choose a date: prefer to_date, then from_date, else today
+                const datePart = (booking.to_date && booking.to_date !== '0000-00-00') ? booking.to_date : ((booking.from_date && booking.from_date !== '0000-00-00') ? booking.from_date : new Date().toISOString().slice(0,10));
+                parseString = datePart + ' ' + raw;
+              }
+              // Ensure ISO-like format for Date.parse by replacing space with 'T' where needed
+              const iso = parseString.replace(' ', 'T');
+              const rtms = Date.parse(iso);
+              if (!isNaN(rtms)) { parsedReturnTime = new Date(rtms); returnTimeDisplay = parsedReturnTime.toLocaleString(); }
+            }
+          }
+          // compute due datetime from to_date+end_time or from_date+end_time
+          let dueDateTime = null;
+          if (booking.to_date && booking.to_date !== '0000-00-00') {
+            const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+            dueDateTime = new Date(booking.to_date + 'T' + t + ':00');
+          } else if (booking.from_date) {
+            const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+            dueDateTime = new Date(booking.from_date + 'T' + t + ':00');
+          }
+          let returnStatusLabel = 'Not Returned';
+          if (parsedReturnTime && dueDateTime) {
+            returnStatusLabel = parsedReturnTime.getTime() <= dueDateTime.getTime() ? 'On Time' : 'Overdue';
+          } else if (parsedReturnTime) {
+            returnStatusLabel = 'Returned';
+          }
+
+          // Compute a CSS class for the booking status to show in the modal
+          const statusClassMap = {
+            'walk-in': 'bg-blue-100 text-blue-700',
+            'walkin': 'bg-blue-100 text-blue-700',
+            'approved': 'bg-green-100 text-green-700',
+            'done': 'bg-green-100 text-green-700',
+            'completed': 'bg-green-100 text-green-700',
+            'pending': 'bg-yellow-100 text-yellow-700',
+            'canceled': 'bg-gray-100 text-gray-700',
+            'cancelled': 'bg-gray-100 text-gray-700',
+            'deleted': 'bg-red-100 text-red-700'
+          };
+          const statusClassKey = statusNorm || 'walkin';
+          const statusPillClass = statusClassMap[statusClassKey] || 'bg-red-100 text-red-700';
+
           // Create comprehensive HTML content
           let content = `
             <div class="text-left space-y-6">
               <!-- Booking Header -->
               <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
-                <h3 class="text-xl font-bold text-green-800 mb-2">Walk-in Booking #${booking.id}</h3>
-                <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
+                  <div class="flex items-start justify-between">
+                  <div>
+                    <h3 class="text-xl font-bold text-green-800 mb-2">Walk-in Booking #${booking.id}</h3>
+                    <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
+                  </div>
+                  <div>
+                    ${!isHistory ? `<button id="swal-return-inline" class="px-3 py-1 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium">${booking.booking_type && booking.booking_type.toLowerCase()==='facility' ? 'Finish Early' : 'Return'}</button>` : ''}
+                  </div>
+                </div>
               </div>
               
               <!-- Main Content Grid -->
@@ -536,6 +607,27 @@
                       <span class="font-medium text-gray-600">Time:</span>
                       <span class="text-gray-900">${timeDisplay || 'Not specified'}</span>
                     </div>
+                    ${ booking.booking_type && booking.booking_type.toString().toLowerCase() === 'equipment' ? `
+                      <div class="flex justify-between">
+                        <span class="font-medium text-gray-600">Borrowed quantity:</span>
+                        <span class="text-gray-900">${booking.quantity || 1}</span>
+                      </div>
+                    ` : ''}
+                    ${ booking.booking_type && booking.booking_type.toString().toLowerCase() === 'facility' ? `
+                      <div class="flex justify-between">
+                        <span class="font-medium text-gray-600">Time Ended:</span>
+                        <span class="text-gray-900">${ returnTimeDisplay || (dueDateTime ? dueDateTime.toLocaleString() : 'Not specified') }</span>
+                      </div>
+                    ` : ( (booking.return_time || isHistory) ? `
+                      <div class="flex justify-between">
+                        <span class="font-medium text-gray-600">Condition:</span>
+                        <span class="text-gray-900">${condition}</span>
+                      </div>
+                      <div class="flex justify-between">
+                        <span class="font-medium text-gray-600">Return Time:</span>
+                        <span class="text-gray-900">${ returnTimeDisplay } • ${ returnStatusLabel }</span>
+                      </div>
+                    ` : '' )}
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Type:</span>
                       <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
@@ -544,7 +636,7 @@
                     </div>
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Status:</span>
-                      <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Walk-in</span>
+                      <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
                     </div>
                   </div>
                 </div>
@@ -603,9 +695,26 @@
             html: content,
             width: '900px',
             showCloseButton: true,
-            showConfirmButton: false,
+            showConfirmButton: true,
+            // If this booking is already in history, don't show a confirm button (no Return/Finish allowed)
+            showConfirmButton: !isHistory,
+            confirmButtonText: (booking.booking_type && booking.booking_type.toLowerCase()==='facility') ? 'Finish Early' : 'Return',
             customClass: {
               popup: 'text-left'
+            },
+            preConfirm: () => {
+              // Open the return / finish-early dialog instead of closing
+              openReturnDialog(booking);
+              return false; // prevent default close
+            },
+            didOpen: () => {
+              // wire inline return button
+              try {
+                if (!isHistory) {
+                  const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
+                  if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
+                }
+              } catch(e) { /* ignore */ }
             }
           });
         } else {
@@ -616,6 +725,83 @@
         console.error('Error:', error);
         Swal.fire('Error', 'Failed to load booking details', 'error');
       });
+  }
+
+  async function openReturnDialog(booking) {
+    // For facilities we show only Finish Early datetime; for equipment show return with quantity and damaged/lost
+    const isFacility = booking.booking_type && booking.booking_type.toString().toLowerCase() === 'facility';
+    const bodyHtml = isFacility ? `
+        <div class="grid grid-cols-1 gap-3 text-left">
+          <div>
+            <label class="block text-sm font-medium mb-1">Finish time</label>
+            <input type="datetime-local" id="ret_time" class="w-full border rounded p-2" value="${(new Date()).toISOString().slice(0,16)}">
+          </div>
+        </div>
+      ` : `
+        <div class="grid grid-cols-1 gap-3 text-left">
+          <div class="flex justify-between"><div class="text-sm font-medium">Borrowed quantity</div><div class="text-sm">${booking.quantity}</div></div>
+          <div>
+            <label class="block text-sm font-medium mb-1">Return time</label>
+            <input type="datetime-local" id="ret_time" class="w-full border rounded p-2" value="${(new Date()).toISOString().slice(0,16)}">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">Quantity to return</label>
+            <input type="number" id="ret_qty" min="1" max="${booking.quantity}" value="${booking.quantity}" class="w-full border rounded p-2">
+          </div>
+          <div class="flex items-center gap-4">
+            <label class="inline-flex items-center"><input type="checkbox" id="ret_damaged"> <span class="ml-2 text-sm">Damaged</span></label>
+            <label class="inline-flex items-center"><input type="checkbox" id="ret_lost"> <span class="ml-2 text-sm">Lost</span></label>
+          </div>
+        </div>
+      `;
+
+    const { value: formValues } = await Swal.fire({
+      title: `${isFacility ? 'Finish Early' : 'Return'} Booking #${booking.id}`,
+      html: bodyHtml,
+      focusConfirm: false,
+      showCancelButton: true,
+      confirmButtonText: isFacility ? 'Finish Early' : 'Apply Return',
+      preConfirm: () => {
+        const rt = document.getElementById('ret_time').value;
+        if (!rt) { Swal.showValidationMessage('Please enter return time'); return false; }
+        if (isFacility) {
+          return { return_time: rt, return_qty: 1, damaged: false, lost: false };
+        } else {
+          const rq = parseInt(document.getElementById('ret_qty').value || '0',10);
+          const damaged = document.getElementById('ret_damaged').checked;
+          const lost = document.getElementById('ret_lost').checked;
+          if (!rq || rq < 1) { Swal.showValidationMessage('Please enter a valid return quantity'); return false; }
+          return { return_time: rt, return_qty: rq, damaged, lost };
+        }
+      }
+    });
+
+    if (!formValues) return;
+
+  // Determine mark_status for facility vs equipment (reuse isFacility variable declared above)
+  // Use 'Completed' for facilities to match ENUM values in the database
+  let mark = isFacility ? 'Completed' : 'Returned';
+    if (!isFacility) {
+      if (formValues.lost) mark = 'Lost';
+      else if (formValues.damaged) mark = 'Damaged';
+    }
+
+    const body = new URLSearchParams();
+    body.append('booking_id', booking.id);
+    body.append('return_qty', formValues.return_qty || 1);
+    body.append('mark_status', mark);
+    body.append('booking_source', 'walkin');
+    body.append('return_time', formValues.return_time);
+    body.append('admin_force', '1');
+
+    const res = await fetch('../process_return.php', { method: 'POST', body });
+    const data = await res.json();
+    if (data.success) {
+      Swal.fire('Done', data.forced ? 'Return processed (forced)' : 'Return processed', 'success');
+      location.reload();
+    } else {
+      Swal.fire('Error', data.message || 'Failed to process return', 'error');
+    }
   }
 
   function confirmDelete(id) {

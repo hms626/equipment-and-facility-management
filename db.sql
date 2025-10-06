@@ -1507,7 +1507,7 @@ CREATE TABLE `walkin_bookings` (
   `end_time` time DEFAULT NULL,
   `from_date` date DEFAULT NULL,
   `to_date` date DEFAULT NULL,
-  `return_time` time DEFAULT NULL,
+  `return_time` datetime DEFAULT NULL,
   `status` enum('Walk-in') DEFAULT 'Walk-in',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;

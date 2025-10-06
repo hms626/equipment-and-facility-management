@@ -162,7 +162,7 @@ async function openManage(equipmentId, name){
         const selected = Array.from(document.querySelectorAll('.ret-check:checked')).map(cb=>({id: cb.getAttribute('data-id'), source: cb.getAttribute('data-source')}));
         if (selected.length===0) { Swal.fire('Select bookings', 'Choose at least one booking to apply.', 'info'); return; }
         let ok=0, fail=0; let messages=[];
-        for (const item of selected){
+          for (const item of selected){
           const qtyEl = document.getElementById(`retq_${item.id}`);
           const stEl = document.getElementById(`rets_${item.id}`);
           const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
@@ -197,10 +197,39 @@ async function submitReturn(bookingId, bookingSource){
   const res = await fetch('process_return.php', { method:'POST', body });
   const data = await res.json();
   if(data.success){
-    Swal.fire('Done', 'Return processed', 'success');
+    if (data.forced) {
+      Swal.fire('Done', 'Return processed (forced cleanup applied)', 'info');
+    } else {
+      Swal.fire('Done', 'Return processed', 'success');
+    }
     loadList();
   } else {
-    Swal.fire('Error', data.message || 'Failed to process return', 'error');
+    // If the response contains diagnostic JSON (prefixed with 'Return not allowed: booking current state: '), parse it and offer force option
+    const msg = data.message || 'Failed to process return';
+    let diag = null;
+    try {
+      const m = msg.match(/Return not allowed: booking current state: (\\{.*\\})/);
+      if (m && m[1]) diag = JSON.parse(m[1]);
+    } catch(e) { diag = null; }
+
+    if (diag) {
+      const forceRes = await Swal.fire({
+        title: 'Return blocked',
+        html: `Return blocked by booking state:<pre style="text-align:left">${JSON.stringify(diag, null, 2)}</pre>`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Force return',
+        cancelButtonText: 'Cancel'
+      });
+      if (forceRes.isConfirmed) {
+        const body2 = new URLSearchParams(); body2.append('booking_id', bookingId); body2.append('return_qty', qty); body2.append('mark_status', status); body2.append('booking_source', source); body2.append('admin_force', '1');
+        const r2 = await fetch('process_return.php', { method: 'POST', body: body2 });
+        const d2 = await r2.json();
+        if (d2.success) { Swal.fire('Done', 'Forced return applied', 'success'); loadList(); } else { Swal.fire('Error', d2.message || 'Forced return failed', 'error'); }
+      }
+    } else {
+      Swal.fire('Error', msg, 'error');
+    }
   }
 }
 </script>

@@ -20,7 +20,11 @@ $conn->query("UPDATE equipment e SET e.status='Overdue', e.updated_at = NOW() WH
     EXISTS (SELECT 1 FROM equipment_bookings b WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed' AND ( (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE()) OR ( (b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND b.end_time < TIME(NOW()) ) ) )
     OR EXISTS (SELECT 1 FROM walkin_bookings w WHERE w.item_id=e.id AND w.booking_type='equipment' AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed')) AND ( (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE()) OR ( (w.to_date IS NULL OR w.to_date='0000-00-00') AND w.from_date < CURDATE() AND w.end_time < TIME(NOW()) ) ) )");
 // Auto-mark Available when no active borrowed and no damaged/lost and not overdue
-$conn->query("UPDATE equipment e LEFT JOIN (SELECT equipment_id, COALESCE(SUM(CASE WHEN status='Approved' AND equipment_status='Borrowed' AND quantity>0 THEN quantity ELSE 0 END),0) AS active_borrowed FROM equipment_bookings GROUP BY equipment_id) x ON x.equipment_id=e.id SET e.status='' , e.updated_at = NOW() WHERE COALESCE(e.damaged_count,0)=0 AND COALESCE(e.lost_count,0)=0 AND COALESCE(x.active_borrowed,0)=0 AND e.status <> 'Overdue'");
+$conn->query("UPDATE equipment e 
+LEFT JOIN (SELECT equipment_id, COALESCE(SUM(CASE WHEN status='Approved' AND equipment_status='Borrowed' AND quantity>0 THEN quantity ELSE 0 END),0) AS active_bookings FROM equipment_bookings GROUP BY equipment_id) x ON x.equipment_id=e.id
+LEFT JOIN (SELECT item_id, COALESCE(SUM(COALESCE(quantity,1)),0) AS active_walkins FROM walkin_bookings WHERE booking_type='equipment' AND (status='Walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) GROUP BY item_id) y ON y.item_id = e.id
+SET e.status='' , e.updated_at = NOW() 
+WHERE COALESCE(e.damaged_count,0)=0 AND COALESCE(e.lost_count,0)=0 AND COALESCE(x.active_bookings,0)=0 AND COALESCE(y.active_walkins,0)=0 AND e.status <> 'Overdue'");
 
 // Build query
 $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS damaged_count INT UNSIGNED NOT NULL DEFAULT 0");
@@ -28,21 +32,28 @@ $conn->query("ALTER TABLE equipment ADD COLUMN IF NOT EXISTS lost_count INT UNSI
 
 $sql = "SELECT * FROM (
     SELECT 
-        e.id, 
-        e.name, 
-        e.description, 
-        e.quantity, 
+        e.id,
+        e.name,
+        e.description,
+        e.quantity,
         e.image,
         e.status,
         e.equipment_type AS type,
         e.updated_at,
         COALESCE(e.damaged_count,0) AS damaged_count,
         COALESCE(e.lost_count,0) AS lost_count,
-        COALESCE(SUM(CASE WHEN eb.status = 'Approved' AND eb.equipment_status = 'Borrowed' THEN eb.quantity ELSE 0 END), 0) as active_bookings,
-        GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - COALESCE(SUM(CASE WHEN eb.status = 'Approved' AND eb.equipment_status = 'Borrowed' THEN eb.quantity ELSE 0 END),0), 0) AS available_total
+        (
+            SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved' AND eb2.equipment_status = 'Borrowed'
+        ) AS active_bookings,
+        (
+            SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed'))
+        ) AS active_walkins,
+        GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - (
+            (SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved' AND eb2.equipment_status = 'Borrowed')
+        ) - (
+            (SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed')))
+        ), 0) AS available_total
     FROM equipment e
-    LEFT JOIN equipment_bookings eb 
-        ON e.id = eb.equipment_id
     GROUP BY e.id
 ) x WHERE 1=1";
 
@@ -98,16 +109,18 @@ $stats_sql = "SELECT
     SUM(CASE WHEN COALESCE(e.damaged_count,0) > 0 THEN 1 ELSE 0 END) as damaged_count,
     SUM(CASE WHEN COALESCE(e.lost_count,0) > 0 THEN 1 ELSE 0 END) as lost_count,
     SUM(CASE WHEN e.status = 'Overdue' THEN 1 ELSE 0 END) as overdue_count,
-    -- Borrowed: number of equipment items that currently have active borrowed bookings
-    SUM(CASE WHEN x.active_borrowed > 0 THEN 1 ELSE 0 END) as borrowed_count,
-    SUM(CASE WHEN (e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0)) > 0 THEN 1 ELSE 0 END) as available_count,
+    -- Borrowed: number of equipment items that currently have active borrowed bookings (including walk-ins)
+    SUM(CASE WHEN (
+        (SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id=e.id AND eb2.status='Approved' AND eb2.equipment_status='Borrowed')
+        + (SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id=e.id AND wb.booking_type='equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed')))
+    ) > 0 THEN 1 ELSE 0 END) as borrowed_count,
+    SUM(CASE WHEN (
+        e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0)
+        - (SELECT COALESCE(SUM(eb3.quantity),0) FROM equipment_bookings eb3 WHERE eb3.equipment_id=e.id AND eb3.status='Approved' AND eb3.equipment_status='Borrowed')
+        - (SELECT COALESCE(SUM(COALESCE(wb2.quantity,1)),0) FROM walkin_bookings wb2 WHERE wb2.item_id=e.id AND wb2.booking_type='equipment' AND (wb2.status='Walk-in' OR (wb2.status IN ('Borrowed') AND wb2.equipment_status='Borrowed')))
+    ) > 0 THEN 1 ELSE 0 END) as available_count,
     COUNT(*) as total_count
-FROM equipment e
-LEFT JOIN (
-    SELECT eb.equipment_id, COALESCE(SUM(CASE WHEN eb.status='Approved' AND eb.equipment_status='Borrowed' AND eb.quantity>0 THEN eb.quantity ELSE 0 END),0) AS active_borrowed
-    FROM equipment_bookings eb
-    GROUP BY eb.equipment_id
-) x ON x.equipment_id = e.id";
+FROM equipment e";
 $stats_result = $conn->query($stats_sql);
 $stats = $stats_result->fetch_assoc();
 ?>

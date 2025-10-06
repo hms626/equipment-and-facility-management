@@ -295,7 +295,7 @@ $result = getFacilities($conn, $searchTerm);
 		</div>
 		<div class="mb-2">
 			<div class="flex items-center justify-between mb-2">
-				<h3 class="text-sm font-semibold text-gray-700">Available Time Slots (7:30 AM – 5:30 PM)</h3>
+                <h3 class="text-sm font-semibold text-gray-700" id="slotHeader">Available Time Slots (7:30 AM – 5:30 PM)</h3>
 				<button id="refreshSlotsBtnFac" class="text-green-700 text-xs font-semibold">Refresh</button>
 			</div>
 			<div id="slotGridFac" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto"></div>
@@ -330,6 +330,9 @@ $result = getFacilities($conn, $searchTerm);
 
 <script>
 lucide.createIcons();
+
+// Expose whether current user is admin to client-side scripts
+const isAdmin = <?= (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ? 'true' : 'false' ?>;
 
 // =====================
 // Calendar & Booking Data
@@ -579,9 +582,11 @@ saveBookingBtn.addEventListener("click", () => {
 
     if (diffHrs <= 0) return Swal.fire("Invalid","End time must be after start time.","error");
     if (diffHrs > 4) return Swal.fire("Invalid","Maximum booking is 4 hours per request.","error");
-    // UI only: 7:30–5:30 window gating (server enforces too)
+    // UI only: 7:30–5:30 window gating (server enforces too) - skip for admins
     const toM = t => { const [h,m]=t.split(":").map(Number); return h*60+m; };
-    if (toM(start_time) < 7*60+30 || toM(end_time) > 17*60+30) return Swal.fire("Not allowed","Bookings allowed 7:30 AM–5:30 PM.","error");
+    if (!isAdmin) {
+        if (toM(start_time) < 7*60+30 || toM(end_time) > 17*60+30) return Swal.fire("Not allowed","Bookings allowed 7:30 AM–5:30 PM.","error");
+    }
 
     // Build payload
     const payload = {
@@ -653,8 +658,24 @@ async function renderSlotsFac(){
 	const grid = document.getElementById('slotGridFac');
 	const empty = document.getElementById('noBookingsFac');
 	grid.innerHTML=''; empty.classList.add('hidden');
-	// Admin-range times 7:30–17:30 in 30-min steps
-	const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
+    // Build times; admins can see full 24h options while others have 7:30–17:30
+    const times = [];
+    if (isAdmin) {
+        // every 30 minutes in 24 hours
+        for (let h = 0; h < 24; h++) {
+            times.push(`${String(h).padStart(2,'0')}:00`);
+            times.push(`${String(h).padStart(2,'0')}:30`);
+        }
+    } else {
+        // admin-range times 7:30–17:30 in 30-min steps for non-admins
+        for (let m = 7*60+30; m <= 17*60+30; m += 30) {
+            const hh = Math.floor(m/60), mm = m%60;
+            times.push(`${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`);
+        }
+    }
+    // Update header to reflect allowed range
+    const slotHeader = document.getElementById('slotHeader');
+    if (slotHeader) slotHeader.textContent = isAdmin ? 'Available Time Slots (All day)' : 'Available Time Slots (7:30 AM – 5:30 PM)';
 	let booked = [];
 	try{
 		const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateFac.itemId}&type=${slotPickerStateFac.type}`);
@@ -706,8 +727,10 @@ document.getElementById('saveBookingConfirmFacS').addEventListener('click', ()=>
 	const end_time = document.getElementById('confEndValFacS').value;
 	if (!facility_id) return Swal.fire('Error','Missing facility id.','error');
 	if (!purpose) return Swal.fire('Hold up','Please enter the purpose.','warning');
-	const toM = t => { const [h,m]=t.split(":").map(Number); return h*60+m; };
-	if (toM(start_time) < 7*60+30 || toM(end_time) > 17*60+30) return Swal.fire('Not allowed','Bookings allowed 7:30 AM–5:30 PM.','error');
+    const toM = t => { const [h,m]=t.split(":").map(Number); return h*60+m; };
+    if (!isAdmin) {
+        if (toM(start_time) < 7*60+30 || toM(end_time) > 17*60+30) return Swal.fire('Not allowed','Bookings allowed 7:30 AM–5:30 PM.','error');
+    }
 	const btn = document.getElementById('saveBookingConfirmFacS'); const original=btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="animate-spin h-5 w-5 mr-2 inline-block border-2 border-white border-t-transparent rounded-full"></span>Processing...';
 	fetch('functions/save_facility.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({facility_id,faculty_id:document.getElementById('facultyId').value||'',type:'single',purpose,from_date,start_time,end_time})})
 	.then(r=>r.json()).then(data=>{btn.disabled=false;btn.innerHTML=original; if(data.success){Swal.fire({icon:'success',title:data.message||'Booking saved!',timer:1400,showConfirmButton:false}); document.getElementById('confirmModalFacS').classList.add('hidden'); fetchBookedDatesForFacility(facility_id);} else { Swal.fire('Error', data.message||'Failed to save booking.','error'); }})

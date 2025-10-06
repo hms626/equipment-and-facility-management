@@ -28,6 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $return_time = $_POST['return_time'] ?? null;
 
     $errors = [];
+
+  $quantity = isset($_POST['quantity']) ? intval($_POST['quantity']) : 1;
     
     // Validate purpose field
     if (empty($purpose) || $purpose === '0') {
@@ -59,20 +61,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     // Time validation (7:30 AM - 5:30 PM)
-    if ($start_time && $end_time) {
-        $startTimeObj = DateTime::createFromFormat('H:i', $start_time);
-        $endTimeObj = DateTime::createFromFormat('H:i', $end_time);
-        $openTime = DateTime::createFromFormat('H:i', '07:30');
-        $closeTime = DateTime::createFromFormat('H:i', '17:30');
-        
-        if ($startTimeObj < $openTime || $endTimeObj > $closeTime) {
-            $errors[] = "Booking time must be between 7:30 AM and 5:30 PM.";
-        }
-        
-        if ($endTimeObj <= $startTimeObj) {
-            $errors[] = "End time must be after start time.";
-        }
+  if ($start_time && $end_time) {
+    // Parse start/end datetimes flexibly (accept 'Y-m-d H:i', 'd/m/Y H:i', or 'g:i A' combos)
+    // Use strtotime for flexible parsing across formats
+    $startTS = @strtotime(trim($start_date . ' ' . $start_time));
+    $endTS = @strtotime(trim($end_date . ' ' . $end_time));
+    if ($startTS === false || $endTS === false) {
+      $errors[] = 'Invalid start or end date/time. Please ensure both dates and times are selected.';
+    } else {
+      if ($endTS <= $startTS) {
+        $errors[] = "End time must be after start time. (start={$start_date} {$start_time}, end={$end_date} {$end_time})";
+      }
     }
+
+    // enforce 7:30-17:30 window for non-admin roles; admins may bypass this restriction
+    if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
+      $startTimeObj = DateTime::createFromFormat('H:i', $start_time);
+      $endTimeObj = DateTime::createFromFormat('H:i', $end_time);
+      $openTime = DateTime::createFromFormat('H:i', '07:30');
+      $closeTime = DateTime::createFromFormat('H:i', '17:30');
+      if ($startTimeObj && $endTimeObj && ($startTimeObj < $openTime || $endTimeObj > $closeTime)) {
+        $errors[] = "Booking time must be between 7:30 AM and 5:30 PM.";
+      }
+    }
+  }
     
     // Advance booking validation (within the day only - no advance booking needed for same day)
     if ($start_date && $start_time) {
@@ -81,15 +93,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $currentDate = new DateTime('today');
         $bookingDate = new DateTime($start_date);
         
-        // Only validate if booking is for today
-        if ($bookingDate->format('Y-m-d') === $currentDate->format('Y-m-d')) {
-            // For same day bookings, allow booking up to 30 minutes before
-            $currentDateTime->add(new DateInterval('PT30M')); // Add 30 minutes
-            if ($bookingDateTime <= $currentDateTime) {
-                $errors[] = "For same-day bookings, please book at least 30 minutes in advance.";
-            }
+    // Advance booking limits (students 3 days, faculty 7 days)
+    $maxAdvanceDays = ($role === 'student') ? 3 : 7;
+    $todayDate = new DateTime('today');
+    $maxAdvanceDate = (clone $todayDate)->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+    if ($bookingDate > $maxAdvanceDate) {
+      $errors[] = ucfirst($role) . " can only book up to {$maxAdvanceDays} days in advance.";
+    }
+
+    // Only validate same-day rules if booking is for today
+    if ($bookingDate->format('Y-m-d') === $currentDate->format('Y-m-d')) {
+      // For admin users, skip the same-day 1-hour restriction
+      if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
+        // For same day bookings, earliest start must be at least 1 hour from now
+        $currentDateTime->add(new DateInterval('PT1H')); // Add 1 hour
+        if ($bookingDateTime <= $currentDateTime) {
+          $errors[] = "For same-day bookings, please book at least 1 hour in advance.";
         }
-        // Future dates don't need advance booking validation for walk-ins
+      }
+    }
     }
     
     $start = new DateTime($start_date);
@@ -97,39 +119,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $diffDays = (int)$start->diff($end)->days + 1;
 
     // Restriction checks
-    if ($role === 'student') {
-        if ($type === 'Equipment' && $diffDays > 3) $errors[] = "Students can only book equipment for max 3 days.";
-        if ($type === 'Facility') {
-            if ($diffDays > 1) $errors[] = "Students can only book facilities for 1 day.";
-            if ($start_time && $end_time) {
-                $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
-                if ($hours > 4) $errors[] = "Students can only book facilities for max 4 hours.";
-            }
-        }
-    } elseif ($role === 'faculty') {
-        if ($type === 'Equipment' && $diffDays > 7) $errors[] = "Faculty can only book equipment for max 7 days.";
-        if ($type === 'Facility') {
-            if ($diffDays > 3) $errors[] = "Faculty can only book facilities for max 3 days.";
-            if ($diffDays === 1 && $start_time && $end_time) {
-                $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
-                if ($hours > 8) $errors[] = "Faculty can only book facilities max 8 hours for one day.";
-            }
-        }
+  // Maximum Booking Duration rules
+  if ($role === 'student') {
+    if ($type === 'Equipment' && $diffDays > 3) $errors[] = "Students can only book equipment for max 3 days.";
+    if ($type === 'Facility') {
+      if ($diffDays > 1) $errors[] = "Students can only book facilities for 1 day.";
+      if ($start_time && $end_time) {
+        $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
+        if ($hours > 4) $errors[] = "Students can only book facilities for max 4 hours.";
+      }
     }
+  } elseif ($role === 'faculty') {
+    if ($type === 'Equipment' && $diffDays > 7) $errors[] = "Faculty can only book equipment for max 7 days.";
+    if ($type === 'Facility') {
+      if ($diffDays > 3) $errors[] = "Faculty can only book facilities for max 3 days.";
+      if ($diffDays === 1 && $start_time && $end_time) {
+        $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
+        if ($hours > 8) $errors[] = "Faculty can only book facilities max 8 hours for one day.";
+      }
+    }
+  }
 
     if (empty($errors)) {
         // Quantity-based auto-approval for equipment walk-ins
         $statusToSet = 'Walk-in';
         if ($type === 'Equipment') {
-            // compute available stock for the interval; if none, set error
-            $stock = 0; $available = 0;
-            $st = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
-            $st->bind_param('i', $item_id);
-            $st->execute(); $st->bind_result($stock); $st->fetch(); $st->close();
-            if ((int)$stock <= 0) $errors[] = 'No stock configured for item.';
+      // compute available stock for the interval; if none, set error
+      $stock = 0; $available = 0; $damaged_count = 0; $lost_count = 0;
+      $st = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment WHERE id=? LIMIT 1");
+      $st->bind_param('i', $item_id);
+      $st->execute();
+      $res_st = $st->get_result();
+      if ($res_st && ($r_st = $res_st->fetch_assoc())) {
+        $stock = (int)$r_st['quantity'];
+        $damaged_count = (int)$r_st['damaged_count'];
+        $lost_count = (int)$r_st['lost_count'];
+      }
+      $st->close();
+      if ($stock <= 0) $errors[] = 'No stock configured for item.';
 
             // sums
-            if (empty($errors)) {
+      if (empty($errors)) {
                 $date_from = $start_date; $date_to = $end_date ?: $start_date;
                 $time_start = $start_time; $time_end = $end_time ?: $return_time;
 
@@ -156,21 +186,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sw = $conn->prepare($sqlWi); $sw->bind_param('issss',$item_id,$date_from,$date_to,$time_start,$time_end); $sw->execute();
                 $rw = $sw->get_result(); if ($rw && ($r3=$rw->fetch_assoc())) $wiSum = (int)$r3['total']; $sw->close();
 
-                $available = max(0, (int)$stock - ($eventSum + $bookSum + $wiSum));
+        // Subtract maintenance losses (damaged/lost) from total stock before computing available
+        $available = max(0, (int)$stock - ($damaged_count + $lost_count) - ($eventSum + $bookSum + $wiSum));
                 if ($available <= 0) {
                     $errors[] = 'No stock left for the requested schedule.';
                 }
+        // Tiered per-user cap based on total stock
+        $tierCap = 1;
+        if ($stock >= 10) $tierCap = 3;
+        elseif ($stock >= 6) $tierCap = 2;
+
+        $max_allowed = min($tierCap, $available);
+        if ($quantity <= 0) $errors[] = 'Quantity must be at least 1.';
+        elseif ($quantity > $max_allowed) {
+          $errors[] = "Requested quantity ({$quantity}) exceeds the allowed maximum of {$max_allowed}. Available: {$available}, Tier cap: {$tierCap}.";
+        }
             }
         }
 
         if (empty($errors)) {
-            $stmt = $conn->prepare("INSERT INTO walkin_bookings 
-                (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,status)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-            $stmt->bind_param(
-                "sssssssissssss",
-                $role, $fname, $mname, $lname, $department, $type, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $statusToSet
-            );
+      $stmt = $conn->prepare("INSERT INTO walkin_bookings 
+        (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,quantity,status)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+      $stmt->bind_param(
+        "ssssssissssssis",
+        $role, $fname, $mname, $lname, $department, $type, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $quantity, $statusToSet
+      );
         }
         if ($stmt->execute()) {
             $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
@@ -184,6 +225,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!empty($errors)) {
         $_SESSION['alert'] = ['type'=>'error','message'=>implode("<br>", $errors)];
     }
+}
+
+// Simple AJAX availability endpoint for the form
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'availability') {
+  $item = isset($_GET['item']) ? intval($_GET['item']) : 0;
+  $from = $_GET['from'] ?? null; // yyyy-mm-dd
+  $to = $_GET['to'] ?? $from;
+  $start_time = $_GET['start_time'] ?? null;
+  $end_time = $_GET['end_time'] ?? null;
+
+  header('Content-Type: application/json');
+  if (!$item || !$from || !$start_time || !$end_time) {
+    echo json_encode(['success'=>false,'message'=>'Missing parameters']);
+    exit;
+  }
+
+  $stock = 0; $damaged_count = 0; $lost_count = 0;
+  $st = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment WHERE id=? LIMIT 1");
+  $st->bind_param('i', $item);
+  $st->execute();
+  $resst = $st->get_result(); if ($resst && ($r_stt = $resst->fetch_assoc())) { $stock = (int)$r_stt['quantity']; $damaged_count = (int)$r_stt['damaged_count']; $lost_count = (int)$r_stt['lost_count']; }
+  $st->close();
+
+  $date_from = $from; $date_to = $to;
+  $time_start = $start_time; $time_end = $end_time;
+
+  // sum events
+  $eventSum = 0;
+  $sqlEvents = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment ee JOIN event e ON e.id=ee.event_id
+          WHERE ee.equipment_id=? AND NOT (COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) < ? OR e.date_from > ?)
+          AND ((e.start_time IS NOT NULL AND e.end_time IS NOT NULL AND NOT (e.end_time<=? OR e.start_time>=?)) OR (e.start_time IS NULL OR e.end_time IS NULL))";
+  $se = $conn->prepare($sqlEvents); $se->bind_param('issss',$item,$date_from,$date_to,$time_start,$time_end); $se->execute();
+  $re = $se->get_result(); if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; $se->close();
+
+  // bookings
+  $bookSum = 0;
+  $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending')
+        AND NOT (COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ? OR b.from_date > ?) AND NOT (b.end_time<=? OR b.start_time>=?)";
+  $sb = $conn->prepare($sqlBk); $sb->bind_param('issss',$item,$date_from,$date_to,$time_start,$time_end); $sb->execute();
+  $rb = $sb->get_result(); if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; $sb->close();
+
+  // walk-ins existing
+  $wiSum = 0;
+  $sqlWi = "SELECT COALESCE(SUM(COALESCE(quantity,1)),0) AS total FROM walkin_bookings w WHERE w.booking_type='equipment' AND w.item_id=?
+        AND COALESCE(w.status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ? OR w.from_date > ?)
+        AND NOT (w.end_time<=? OR w.start_time>=?)";
+  $sw = $conn->prepare($sqlWi); $sw->bind_param('issss',$item,$date_from,$date_to,$time_start,$time_end); $sw->execute();
+  $rw = $sw->get_result(); if ($rw && ($r3=$rw->fetch_assoc())) $wiSum = (int)$r3['total']; $sw->close();
+
+  // Subtract damaged and lost counts from stock when reporting availability
+  $available = max(0, (int)$stock - ($damaged_count + $lost_count) - ($eventSum + $bookSum + $wiSum));
+
+  // tier cap
+  $tierCap = 1; if ($stock >= 10) $tierCap = 3; elseif ($stock >= 6) $tierCap = 2;
+  $max_allowed = min($tierCap, $available);
+
+  echo json_encode(['success'=>true,'stock'=>$stock,'damaged_count'=>$damaged_count,'lost_count'=>$lost_count,'available'=>$available,'tierCap'=>$tierCap,'max_allowed'=>$max_allowed]);
+  exit;
 }
 ?>
 
@@ -245,6 +344,11 @@ body{font-family:'Poppins',sans-serif;}
 </head>
 <body class="bg-gray-100 flex min-h-screen">
 
+<script>
+  // Expose whether current user is admin for client-side rules
+  const isAdminUser = <?= (isset($_SESSION['role']) && $_SESSION['role'] === 'admin') ? 'true' : 'false' ?>;
+</script>
+
 <a href="javascript:history.back()" class="absolute top-4 left-4 flex items-center gap-2 text-green-600 hover:text-green-800">
   <i data-lucide="arrow-left" class="w-5 h-5"></i> Back
 </a>
@@ -288,7 +392,7 @@ body{font-family:'Poppins',sans-serif;}
     <div>
       <label class="font-semibold">Duration</label>
       <select name="duration" id="duration" class="w-full border rounded-lg p-3 bg-gray-50">
-        <option value="one">One Day</option>
+        <option value="one">Within the Day</option>
         <option value="multiple">Multiple Days</option>
       </select>
     </div>
@@ -515,7 +619,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">Start Date</label>
             <div class="relative">
-              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker('start_date')">
               <input type="hidden" name="start_date" id="start_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -523,7 +627,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">End Date</label>
             <div class="relative">
-              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
               <input type="hidden" name="end_date" id="end_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -553,7 +657,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">Start Date</label>
             <div class="relative">
-              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker('start_date')">
               <input type="hidden" name="start_date" id="start_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -561,7 +665,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">End Date</label>
             <div class="relative">
-              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
               <input type="hidden" name="end_date" id="end_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -593,7 +697,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">Start Date</label>
             <div class="relative">
-              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker('start_date')">
               <input type="hidden" name="start_date" id="start_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -601,7 +705,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">End Date</label>
             <div class="relative">
-              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
               <input type="hidden" name="end_date" id="end_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -625,6 +729,15 @@ function updateFormFields() {
             </div>
           </div>
         </div>`;
+    // append quantity + availability for equipment
+    container.innerHTML += `
+      <div class="mt-2">
+        <label class="font-semibold">Quantity</label>
+        <div class="flex items-center gap-3">
+          <input type="number" min="1" id="quantity_input" name="quantity" value="1" class="w-32 border rounded-lg p-3 bg-gray-50">
+          <div id="availability_text" class="text-sm text-gray-600">Available: -</div>
+        </div>
+      </div>`;
     } else {
       // Allow faculty multi-day equipment walk-ins; render the same fields
       {
@@ -633,7 +746,7 @@ function updateFormFields() {
             <div class="space-y-1">
               <label class="font-semibold">Start Date</label>
               <div class="relative">
-                <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker()">
+                <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker('start_date')">
                 <input type="hidden" name="start_date" id="start_date_hidden">
                 <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
               </div>
@@ -641,7 +754,7 @@ function updateFormFields() {
             <div class="space-y-1">
               <label class="font-semibold">End Date</label>
               <div class="relative">
-                <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker()">
+                <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
                 <input type="hidden" name="end_date" id="end_date_hidden">
                 <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
               </div>
@@ -665,6 +778,15 @@ function updateFormFields() {
               </div>
             </div>
           </div>`;
+      // append quantity + availability for equipment
+      container.innerHTML += `
+        <div class="mt-2">
+          <label class="font-semibold">Quantity</label>
+          <div class="flex items-center gap-3">
+            <input type="number" min="1" id="quantity_input" name="quantity" value="1" class="w-32 border rounded-lg p-3 bg-gray-50">
+            <div id="availability_text" class="text-sm text-gray-600">Available: -</div>
+          </div>
+        </div>`;
       }
     }
   }
@@ -693,6 +815,7 @@ function updateFormFields() {
         endDateHidden.value = formattedDate;
       }
     }, 100);
+    setTimeout(function(){ try{ fetchAvailability(); }catch(e){} }, 300);
   }
 }
 
@@ -713,7 +836,70 @@ document.addEventListener('DOMContentLoaded', () => {
   showItems();
   loadUsers();
   updateFormFields();
+    // Bind change handlers to update availability when relevant fields change
+    setTimeout(() => {
+      const itemEl = document.getElementById('item');
+      const startDate = document.getElementById('start_date_hidden');
+      const endDate = document.getElementById('end_date_hidden');
+      const startTime = document.getElementById('start_time_hidden');
+      const endTime = document.getElementById('end_time_hidden');
+      const qty = document.getElementById('quantity_input');
+      if (itemEl) itemEl.addEventListener('change', fetchAvailability);
+      [startDate,endDate,startTime,endTime].forEach(el=>{ if(el) el.addEventListener('change', fetchAvailability); });
+      if (qty) qty.addEventListener('input', onQuantityInput);
+    }, 300);
 });
+
+function onQuantityInput(e){
+  const val = parseInt(e.target.value) || 1;
+  // enforce min 1
+  if (val < 1) e.target.value = 1;
+  // Optionally: enforce max from last fetched max_allowed
+  if (window._lastMaxAllowed && val > window._lastMaxAllowed) {
+    e.target.value = window._lastMaxAllowed;
+    Swal.fire('Info','Quantity adjusted to available maximum: '+window._lastMaxAllowed,'info');
+  }
+}
+
+function fetchAvailability(){
+  const itemEl = document.getElementById('item');
+  const startDate = document.getElementById('start_date_hidden');
+  const endDate = document.getElementById('end_date_hidden');
+  const startTime = document.getElementById('start_time_hidden');
+  const endTime = document.getElementById('end_time_hidden');
+  const availText = document.getElementById('availability_text');
+  if (!itemEl || !startDate || !startTime || !endTime || !availText) return;
+  const item = itemEl.value; const from = startDate.value; const to = endDate.value || from;
+  // provide default times if user hasn't selected specific times yet
+  const st = startTime.value || '09:00';
+  const et = endTime.value || '17:00';
+  if (!item || !from) return;
+  fetch(`add-booking.php?action=availability&item=${encodeURIComponent(item)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&start_time=${encodeURIComponent(st)}&end_time=${encodeURIComponent(et)}`)
+    .then(r=>r.json())
+    .then(data=>{
+      if (!data.success) {
+        availText.textContent = 'Available: -';
+        return;
+      }
+      // show both available stock and the computed max allowed for this user
+      availText.textContent = `Available: ${data.available} (Tier cap: ${data.tierCap}) — Max allowed: ${data.max_allowed}`;
+      window._lastMaxAllowed = data.max_allowed;
+      const qty = document.getElementById('quantity_input');
+      const submitBtn = document.querySelector('form button[type="submit"]');
+      if (qty) {
+        qty.max = data.max_allowed;
+        if (parseInt(qty.value) > data.max_allowed) {
+          qty.value = Math.max(1, data.max_allowed);
+        }
+      }
+      // disable submit when nothing available
+      if (submitBtn) {
+        submitBtn.disabled = (data.max_allowed <= 0);
+        submitBtn.classList.toggle('opacity-50', data.max_allowed <= 0);
+      }
+    })
+    .catch(err=>{ console.error(err); });
+}
 
 // Calendar Functions
 function openCalendar(fieldName) {
@@ -784,49 +970,30 @@ function selectDate(day) {
   
   // Get the clicked element safely
   const clickedElement = event ? event.target : null;
-  
-  if (!selectedStartDate) {
-    // First date selection (start date)
-    selectedStartDate = selectedDate;
-    const startDateDisplay = document.getElementById('start_date_display');
-    const startDateHidden = document.getElementById('start_date_hidden');
-    
-    if (startDateDisplay) startDateDisplay.value = displayDate;
-    if (startDateHidden) startDateHidden.value = formattedDate;
-    
-    // Highlight the selected start date
-    document.querySelectorAll('#calendarGrid div').forEach(div => {
-      div.classList.remove('bg-green-500', 'text-white');
-    });
-    if (clickedElement) {
-      clickedElement.classList.add('bg-green-500', 'text-white');
-    }
-    
-  } else if (!selectedEndDate) {
-    // Second date selection (end date)
-    if (selectedDate >= selectedStartDate) {
-      selectedEndDate = selectedDate;
-      const endDateDisplay = document.getElementById('end_date_display');
-      const endDateHidden = document.getElementById('end_date_hidden');
-      
-      if (endDateDisplay) endDateDisplay.value = displayDate;
-      if (endDateHidden) endDateHidden.value = formattedDate;
-      
-      // Close calendar after selecting both dates
-      closeCalendar();
-      resetDateSelection();
-    } else {
-      if (typeof Swal !== 'undefined') {
-        Swal.fire('Error', 'End date must be after start date', 'error');
-      } else {
-        alert('End date must be after start date');
-      }
-    }
-  } else {
-    // Reset and start over
-    resetDateSelection();
-    selectDate(day);
+  // Only set the currently-opened date field (currentDateField)
+  if (!currentDateField) {
+    // nothing to set
+    return;
   }
+  const displayField = document.getElementById(currentDateField + '_display');
+  const hiddenField = document.getElementById(currentDateField + '_hidden');
+  if (displayField) displayField.value = displayDate;
+  if (hiddenField) hiddenField.value = formattedDate;
+
+  // If duration is 'one' and we're setting start_date, also set end date to same
+  try {
+    const duration = document.getElementById('duration').value;
+    if (duration === 'one' && currentDateField === 'start_date') {
+      const endDisplay = document.getElementById('end_date_display');
+      const endHidden = document.getElementById('end_date_hidden');
+      if (endDisplay) endDisplay.value = displayDate;
+      if (endHidden) endHidden.value = formattedDate;
+    }
+  } catch(e) {}
+
+  // Close calendar and refresh availability
+  closeCalendar();
+  setTimeout(function(){ try{ fetchAvailability(); }catch(e){} }, 80);
 }
 
 function resetDateSelection() {
@@ -854,10 +1021,13 @@ function nextMonth() {
 
 function clearDate() {
   if (currentDateField) {
-    document.getElementById(`${currentDateField}_display`).value = '';
-    document.getElementById(`${currentDateField}_hidden`).value = '';
+    const d = document.getElementById(`${currentDateField}_display`);
+    const h = document.getElementById(`${currentDateField}_hidden`);
+    if (d) d.value = '';
+    if (h) h.value = '';
   }
   closeCalendar();
+  setTimeout(function(){ try{ fetchAvailability(); }catch(e){} }, 80);
 }
 
 function setToday() {
@@ -866,15 +1036,20 @@ function setToday() {
   const displayDate = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
   
   if (currentDateField) {
-    document.getElementById(`${currentDateField}_display`).value = displayDate;
-    document.getElementById(`${currentDateField}_hidden`).value = formattedDate;
-    
+    const d = document.getElementById(`${currentDateField}_display`);
+    const h = document.getElementById(`${currentDateField}_hidden`);
+    if (d) d.value = displayDate;
+    if (h) h.value = formattedDate;
     // If duration is "one day" and we're setting start date, also set end date
-    const duration = document.getElementById('duration').value;
-    if (duration === 'one' && currentDateField === 'start_date') {
-      document.getElementById('end_date_display').value = displayDate;
-      document.getElementById('end_date_hidden').value = formattedDate;
-    }
+    try {
+      const duration = document.getElementById('duration').value;
+      if (duration === 'one' && currentDateField === 'start_date') {
+        const ed = document.getElementById('end_date_display');
+        const eh = document.getElementById('end_date_hidden');
+        if (ed) ed.value = displayDate;
+        if (eh) eh.value = formattedDate;
+      }
+    } catch(e) {}
   }
   closeCalendar();
 }
@@ -918,12 +1093,32 @@ function generateTimeGrid() {
     const hour12 = hour24 > 12 ? hour24 - 12 : (hour24 == 0 ? 12 : hour24);
     const period = hour24 >= 12 ? 'PM' : 'AM';
     const displayTime = `${hour12}:${minute} ${period}`;
-    
+
     const timeDiv = document.createElement('div');
     timeDiv.textContent = displayTime;
     timeDiv.className = 'p-2 text-center rounded-lg cursor-pointer font-semibold transition-all hover:bg-green-600 hover:text-white border border-gray-200';
-    timeDiv.onclick = () => selectTimeSlot(time);
-    
+
+    // Disable slot if start_date is today and slot is less than 1 hour from now
+    let disabled = false;
+    try {
+      const startHidden = document.getElementById('start_date_hidden');
+      if (startHidden && startHidden.value) {
+        const selDate = new Date(startHidden.value + 'T00:00:00');
+        const now = new Date();
+        if (selDate.toDateString() === now.toDateString()) {
+          const slotDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour24, parseInt(minute));
+          const minAllowed = new Date(now.getTime() + (60 * 60 * 1000)); // now + 1 hour
+          if (slotDt < minAllowed) disabled = true;
+        }
+      }
+    } catch (e) { /* ignore */ }
+
+    if (disabled && !isAdminUser) {
+      timeDiv.classList.add('text-gray-400', 'cursor-not-allowed', 'opacity-60');
+    } else {
+      timeDiv.onclick = () => selectTimeSlot(time);
+    }
+
     grid.appendChild(timeDiv);
   });
 }
@@ -945,10 +1140,13 @@ function confirmTime() {
     document.getElementById(`${currentTimeField}_hidden`).value = hiddenTime;
   }
   closeTimePicker();
+  setTimeout(function(){ try{ fetchAvailability(); }catch(e){} },80);
 }
 
 // Date Range Picker Functions
-function openDateRangePicker() {
+function openDateRangePicker(fieldName) {
+  // Remember which date field opened the calendar so selectDate can set it
+  currentDateField = fieldName || null;
   const today = new Date();
   currentCalendarMonth = today.getMonth();
   currentCalendarYear = today.getFullYear();
@@ -1035,6 +1233,8 @@ function confirmTimeRange() {
     document.getElementById('end_time_hidden').value = endTime24;
     
     closeTimeRangePicker();
+    // update availability after time selection
+    setTimeout(function(){ try{ fetchAvailability(); }catch(e){} }, 80);
   } else {
     Swal.fire('Error', 'Please select both start and end times', 'error');
   }
