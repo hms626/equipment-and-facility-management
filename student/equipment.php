@@ -11,57 +11,49 @@ if (!isset($_SESSION['username'])) {
 }
 
 function getEquipment($conn, $search = null) {
-    // Fetch all equipment
-    $sql = "SELECT id, name, description, quantity, equipment_type, image, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment";
-    if (!empty($search)) {
-        $sql .= " WHERE name LIKE ? OR description LIKE ? ";
-    }
-    $sql .= " ORDER BY name ASC";
+    // Use the same availability formula as admin (correlated subqueries; no row multiplication)
+    $baseSql = "
+        SELECT 
+            e.id,
+            e.name,
+            e.description,
+            e.quantity,
+            e.equipment_type,
+            e.image,
+            COALESCE(e.damaged_count,0) AS damaged_count,
+            COALESCE(e.lost_count,0)     AS lost_count,
+            (
+                SELECT COALESCE(SUM(b.quantity),0)
+                FROM equipment_bookings b
+                WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed'
+            ) AS borrowed_qty,
+            (
+                SELECT COALESCE(SUM(ee.quantity),0)
+                FROM event_equipment ee JOIN event ev ON ev.id=ee.event_id
+                WHERE ee.equipment_id=e.id AND ev.status IN ('Upcoming','Ongoing')
+            ) AS event_qty
+        FROM equipment e";
 
-    $stmt = $conn->prepare($sql);
+    if (!empty($search)) {
+        $baseSql .= " WHERE e.name LIKE ? OR e.description LIKE ?";
+    }
+    $baseSql .= " ORDER BY e.name ASC";
+
+    $stmt = $conn->prepare($baseSql);
     if (!empty($search)) {
         $param = "%$search%";
         $stmt->bind_param("ss", $param, $param);
     }
     $stmt->execute();
-    $equipmentResult = $stmt->get_result();
-
-    // Preload borrowed quantities (Approved & Borrowed) per equipment
-    $borrowedTotals = [];
-    if ($borrowedRes = $conn->query("SELECT equipment_id, SUM(quantity) AS total FROM equipment_bookings WHERE status='Approved' AND equipment_status='Borrowed' GROUP BY equipment_id")) {
-        while ($borrowedRow = $borrowedRes->fetch_assoc()) {
-            $borrowedTotals[(int)$borrowedRow['equipment_id']] = (int)($borrowedRow['total'] ?? 0);
-        }
-        $borrowedRes->free();
-    }
-
-    // Preload event allocations (Upcoming/Ongoing) per equipment
-    $eventTotals = [];
-    $eventSql = "SELECT ee.equipment_id, SUM(ee.quantity) AS total
-                 FROM event_equipment ee
-                 JOIN event e ON e.id = ee.event_id
-                 WHERE e.status IN ('Upcoming','Ongoing')
-                 GROUP BY ee.equipment_id";
-    if ($eventRes = $conn->query($eventSql)) {
-        while ($eventRow = $eventRes->fetch_assoc()) {
-            $eventTotals[(int)$eventRow['equipment_id']] = (int)($eventRow['total'] ?? 0);
-        }
-        $eventRes->free();
-    }
+    $res = $stmt->get_result();
 
     $equipmentList = [];
-    while ($row = $equipmentResult->fetch_assoc()) {
-        $equipmentId = (int)$row['id'];
-
-        $borrowedQty = $borrowedTotals[$equipmentId] ?? 0;
-        $eventQty    = $eventTotals[$equipmentId] ?? 0;
-        $bookedQty   = $borrowedQty + $eventQty;
-
-        // ✅ Calculate available quantity (subtract damaged/lost)
+    while ($row = $res->fetch_assoc()) {
         $damaged = intval($row['damaged_count'] ?? 0);
         $lost    = intval($row['lost_count'] ?? 0);
-        $row['available'] = max(0, (int)$row['quantity'] - $damaged - $lost - $bookedQty);
-
+        $borrowed = intval($row['borrowed_qty'] ?? 0);
+        $event    = intval($row['event_qty'] ?? 0);
+        $row['available'] = max(0, intval($row['quantity']) - $damaged - $lost - $borrowed - $event);
         $equipmentList[] = $row;
     }
 
@@ -864,19 +856,23 @@ async function renderSlotsEq(){
   try{
     const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateEq.itemId}&type=${slotPickerStateEq.type}`);
     const data = await res.json();
-    booked = Array.isArray(data.booked_slots) ? data.booked_slots : [];
-    if (booked.length===0) empty.classList.remove('hidden');
+    const slots = Array.isArray(data.slots)? data.slots:[];
+    byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
+    if (slots.length===0) empty.classList.remove('hidden');
   }catch(e){ console.error(e); }
 
   const label = (t)=>{ const [h,m] = t.split(':').map(Number); const ampm = h>=12?'PM':'AM'; const h12=((h+11)%12)+1; return `${h12}:${String(m).padStart(2,'0')} ${ampm}`; };
 
   times.forEach((t)=>{
     const div = document.createElement('div');
-    const isBooked = booked.includes(label(t));
-    div.textContent = isBooked ? `${label(t)} (Booked)` : `${label(t)} (Available)`;
-    div.className = isBooked ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
-                             : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
-    if (!isBooked){
+    const info = (typeof byTime!=='undefined' && byTime[label(t)]) ? byTime[label(t)] : {available:0, stock:0, state:'available'};
+    const isFull = info.state==='full' || info.available<=0;
+    const isPartial = info.state==='partial';
+    div.textContent = info.stock>0 ? `${label(t)} (${info.available}/${info.stock} available)` : `${label(t)} (Available)`;
+    div.className = isFull ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
+                           : isPartial ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-yellow-100 text-yellow-700 cursor-pointer'
+                                       : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
+    if (!isFull){
       div.addEventListener('click', ()=>{
         const [hh,mm]=t.split(':').map(Number); const endMin = hh*60+mm+30; const eh = Math.floor(endMin/60), em=endMin%60; 
         const endStr = `${String(eh).padStart(2,'0')}:${String(em).padStart(2,'0')}`;

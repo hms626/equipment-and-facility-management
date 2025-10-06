@@ -70,3 +70,5 @@ Stack trace:
 >>>>>>> d471d9474459a9a60833ee8e8be638dd63ff37cc
 [05-Oct-2025 08:12:39 Europe/Berlin] Connecting to LOCAL database: booking_system_db
 [05-Oct-2025 08:12:39 Europe/Berlin] Successfully connected to database: booking_system_db
+[06-Oct-2025 11:02:38 Europe/Berlin] Successfully connected to database: booking_system_db (Environment: development)
+[06-Oct-2025 11:02:51 Europe/Berlin] Successfully connected to database: booking_system_db (Environment: development)

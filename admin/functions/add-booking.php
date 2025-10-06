@@ -118,13 +118,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
-        $stmt = $conn->prepare("INSERT INTO walkin_bookings 
-            (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,status)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'Walk-in')");
-        $stmt->bind_param(
-            "sssssssisssss",
-            $role, $fname, $mname, $lname, $department, $type, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time
-        );
+        // Quantity-based auto-approval for equipment walk-ins
+        $statusToSet = 'Walk-in';
+        if ($type === 'Equipment') {
+            // compute available stock for the interval; if none, set error
+            $stock = 0; $available = 0;
+            $st = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
+            $st->bind_param('i', $item_id);
+            $st->execute(); $st->bind_result($stock); $st->fetch(); $st->close();
+            if ((int)$stock <= 0) $errors[] = 'No stock configured for item.';
+
+            // sums
+            if (empty($errors)) {
+                $date_from = $start_date; $date_to = $end_date ?: $start_date;
+                $time_start = $start_time; $time_end = $end_time ?: $return_time;
+
+                // events
+                $eventSum = 0;
+                $sqlEvents = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment ee JOIN event e ON e.id=ee.event_id
+                              WHERE ee.equipment_id=? AND NOT (COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) < ? OR e.date_from > ?)
+                              AND ((e.start_time IS NOT NULL AND e.end_time IS NOT NULL AND NOT (e.end_time<=? OR e.start_time>=?)) OR (e.start_time IS NULL OR e.end_time IS NULL))";
+                $se = $conn->prepare($sqlEvents); $se->bind_param('issss',$item_id,$date_from,$date_to,$time_start,$time_end); $se->execute();
+                $re = $se->get_result(); if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; $se->close();
+
+                // bookings
+                $bookSum = 0;
+                $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending')
+                          AND NOT (COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ? OR b.from_date > ?) AND NOT (b.end_time<=? OR b.start_time>=?)";
+                $sb = $conn->prepare($sqlBk); $sb->bind_param('issss',$item_id,$date_from,$date_to,$time_start,$time_end); $sb->execute();
+                $rb = $sb->get_result(); if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; $sb->close();
+
+                // walk-ins existing
+                $wiSum = 0;
+                $sqlWi = "SELECT COALESCE(SUM(COALESCE(quantity,1)),0) AS total FROM walkin_bookings w WHERE w.booking_type='equipment' AND w.item_id=?
+                          AND COALESCE(w.status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ? OR w.from_date > ?)
+                          AND NOT (w.end_time<=? OR w.start_time>=?)";
+                $sw = $conn->prepare($sqlWi); $sw->bind_param('issss',$item_id,$date_from,$date_to,$time_start,$time_end); $sw->execute();
+                $rw = $sw->get_result(); if ($rw && ($r3=$rw->fetch_assoc())) $wiSum = (int)$r3['total']; $sw->close();
+
+                $available = max(0, (int)$stock - ($eventSum + $bookSum + $wiSum));
+                if ($available <= 0) {
+                    $errors[] = 'No stock left for the requested schedule.';
+                }
+            }
+        }
+
+        if (empty($errors)) {
+            $stmt = $conn->prepare("INSERT INTO walkin_bookings 
+                (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,status)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            $stmt->bind_param(
+                "sssssssissssss",
+                $role, $fname, $mname, $lname, $department, $type, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $statusToSet
+            );
+        }
         if ($stmt->execute()) {
             $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
             header("Location: ../bookings/walk-in_bookings.php");
@@ -579,9 +626,8 @@ function updateFormFields() {
           </div>
         </div>`;
     } else {
-      if (role === 'faculty') {
-        container.innerHTML = `<div class="text-red-600 font-semibold">Faculty cannot book equipment for multiple days.</div>`;
-      } else {
+      // Allow faculty multi-day equipment walk-ins; render the same fields
+      {
         container.innerHTML = `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div class="space-y-1">

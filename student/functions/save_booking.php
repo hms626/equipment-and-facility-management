@@ -123,14 +123,91 @@ try {
 
         $to_date = $from_date; // ensure to_date is populated for single-day bookings
 
-        // ✅ Prevent overlap with existing equipment bookings for same date
-        $overlapSql = "SELECT 1 FROM equipment_bookings WHERE equipment_id=? AND from_date=? AND status IN ('Approved','Pending') AND NOT( end_time<=? OR start_time>=? ) LIMIT 1";
-        $overlapStmt = $conn->prepare($overlapSql);
-        $overlapStmt->bind_param("isss", $equipment_id, $from_date, $start_time, $end_time);
-        $overlapStmt->execute();
-        $overlapStmt->store_result();
-        if ($overlapStmt->num_rows > 0) throw new Exception('Selected time overlaps with an existing booking');
-        $overlapStmt->close();
+        // ✅ Quantity-based availability check
+        // 1) Get total stock for this equipment
+        $stock = 0;
+        $qStock = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
+        $qStock->bind_param("i", $equipment_id);
+        $qStock->execute();
+        $qStock->bind_result($stock);
+        $qStock->fetch();
+        $qStock->close();
+
+        if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
+
+        // Normalize variables for overlap checks
+        $date_from = $from_date; // single-day booking
+        $date_to   = $from_date;
+        $time_start = $start_time; $time_end = $end_time;
+
+        // 2) Sum overlapping event allocations
+        $eventSum = 0;
+        $sqlEvents = "
+            SELECT COALESCE(SUM(ee.quantity),0) AS total
+            FROM event_equipment ee
+            JOIN event ev ON ev.id = ee.event_id
+            WHERE ee.equipment_id = ?
+              AND NOT (
+                COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ?
+                OR ev.date_from > ?
+              )
+              AND (
+                (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL AND NOT (ev.end_time <= ? OR ev.start_time >= ?))
+                OR (ev.start_time IS NULL OR ev.end_time IS NULL)
+              )
+        ";
+        $stEv = $conn->prepare($sqlEvents);
+        $stEv->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stEv->execute();
+        $resEv = $stEv->get_result();
+        if ($resEv && ($row = $resEv->fetch_assoc())) { $eventSum = (int)$row['total']; }
+        $stEv->close();
+
+        // 3) Sum overlapping equipment bookings (Approved + Pending)
+        $bookSum = 0;
+        $sqlBk = "
+            SELECT COALESCE(SUM(b.quantity),0) AS total
+            FROM equipment_bookings b
+            WHERE b.equipment_id=?
+              AND b.status IN ('Approved','Pending')
+              AND NOT (
+                COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ?
+                OR b.from_date > ?
+              )
+              AND NOT (b.end_time <= ? OR b.start_time >= ?)
+        ";
+        $stBk = $conn->prepare($sqlBk);
+        $stBk->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stBk->execute();
+        $resBk = $stBk->get_result();
+        if ($resBk && ($row2 = $resBk->fetch_assoc())) { $bookSum = (int)$row2['total']; }
+        $stBk->close();
+
+        // 4) Sum overlapping walk-in bookings (active)
+        $walkinSum = 0;
+        $sqlWi = "
+            SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
+            FROM walkin_bookings w
+            WHERE w.booking_type='equipment' AND w.item_id=?
+              AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
+              AND NOT (
+                COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ?
+                OR w.from_date > ?
+              )
+              AND NOT (w.end_time <= ? OR w.start_time >= ?)
+        ";
+        $stWi = $conn->prepare($sqlWi);
+        $stWi->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stWi->execute();
+        $resWi = $stWi->get_result();
+        if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
+        $stWi->close();
+
+        $alreadyBooked = $eventSum + $bookSum + $walkinSum;
+        $available = max(0, (int)$stock - $alreadyBooked);
+        if ($quantity > $available) {
+            throw new Exception('Not enough stock available for the selected time. Available: ' . $available);
+        }
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
@@ -161,13 +238,87 @@ try {
             if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
         }
 
-        // overlap for any date in range
-        $ovStmt = $conn->prepare("SELECT 1 FROM equipment_bookings WHERE equipment_id=? AND ((from_date BETWEEN ? AND ?) OR (to_date BETWEEN ? AND ?)) AND status IN ('Approved','Pending') AND NOT( end_time<=? OR start_time>=? ) LIMIT 1");
-        $ovStmt->bind_param("issssss", $equipment_id, $from_date, $to_date, $from_date, $to_date, $start_time, $end_time);
-        $ovStmt->execute();
-        $ovStmt->store_result();
-        if ($ovStmt->num_rows > 0) throw new Exception('Selected time overlaps with an existing booking');
-        $ovStmt->close();
+        // ✅ Quantity-based availability for date range
+        // 1) Get stock
+        $stock = 0;
+        $qStock = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
+        $qStock->bind_param("i", $equipment_id);
+        $qStock->execute();
+        $qStock->bind_result($stock);
+        $qStock->fetch();
+        $qStock->close();
+        if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
+
+        $date_from = $from_date; $date_to = $to_date; $time_start = $start_time; $time_end = $end_time;
+
+        // events
+        $eventSum = 0;
+        $sqlEvents = "
+            SELECT COALESCE(SUM(ee.quantity),0) AS total
+            FROM event_equipment ee
+            JOIN event ev ON ev.id = ee.event_id
+            WHERE ee.equipment_id = ?
+              AND NOT (
+                COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ?
+                OR ev.date_from > ?
+              )
+              AND (
+                (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL AND NOT (ev.end_time <= ? OR ev.start_time >= ?))
+                OR (ev.start_time IS NULL OR ev.end_time IS NULL)
+              )
+        ";
+        $stEv = $conn->prepare($sqlEvents);
+        $stEv->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stEv->execute();
+        $resEv = $stEv->get_result();
+        if ($resEv && ($row = $resEv->fetch_assoc())) { $eventSum = (int)$row['total']; }
+        $stEv->close();
+
+        // bookings
+        $bookSum = 0;
+        $sqlBk = "
+            SELECT COALESCE(SUM(b.quantity),0) AS total
+            FROM equipment_bookings b
+            WHERE b.equipment_id=?
+              AND b.status IN ('Approved','Pending')
+              AND NOT (
+                COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ?
+                OR b.from_date > ?
+              )
+              AND NOT (b.end_time <= ? OR b.start_time >= ?)
+        ";
+        $stBk = $conn->prepare($sqlBk);
+        $stBk->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stBk->execute();
+        $resBk = $stBk->get_result();
+        if ($resBk && ($row2 = $resBk->fetch_assoc())) { $bookSum = (int)$row2['total']; }
+        $stBk->close();
+
+        // walk-ins
+        $walkinSum = 0;
+        $sqlWi = "
+            SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
+            FROM walkin_bookings w
+            WHERE w.booking_type='equipment' AND w.item_id=?
+              AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
+              AND NOT (
+                COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ?
+                OR w.from_date > ?
+              )
+              AND NOT (w.end_time <= ? OR w.start_time >= ?)
+        ";
+        $stWi = $conn->prepare($sqlWi);
+        $stWi->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stWi->execute();
+        $resWi = $stWi->get_result();
+        if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
+        $stWi->close();
+
+        $alreadyBooked = $eventSum + $bookSum + $walkinSum;
+        $available = max(0, (int)$stock - $alreadyBooked);
+        if ($quantity > $available) {
+            throw new Exception('Not enough stock available for the selected range. Available: ' . $available);
+        }
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 

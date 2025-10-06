@@ -1,5 +1,11 @@
-# Root Security Configuration
+# Database Environment Variables for Local Development
+SetEnv DB_HOST "localhost"
+SetEnv DB_USERNAME "root"
+SetEnv DB_PASSWORD ""
+SetEnv DB_NAME "booking_system_db"
+SetEnv APP_ENV "development"
 
+# Root Security Configuration
 # Block access to sensitive file types globally
 <FilesMatch "\.(sql|log|bak|ini|conf|txt|md)$">
     Order Deny,Allow
@@ -26,9 +32,3 @@
 
 # Prevent directory listing
 Options -Indexes
-
-# Block access to composer files (optional - uncomment if needed)
-# <FilesMatch "composer\.(json|lock)$">
-#     Order Deny,Allow
-#     Deny from all
-# </FilesMatch>

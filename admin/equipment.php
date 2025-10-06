@@ -13,28 +13,68 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
-// Fetch all equipment with approved bookings and events
+// Fetch all equipment with pre-aggregated counts (avoid row multiplication from joins)
 $sql = "
 SELECT 
-    e.id, 
-    e.name, 
-    e.description, 
-    e.quantity, 
+    e.id,
+    e.name,
+    e.description,
+    e.quantity,
     e.image,
     e.equipment_type AS type,
     e.sub_category AS sub_category,
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
-    COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END), 0) AS booked_quantity,
-    COALESCE(SUM(CASE WHEN ev.status IN ('Upcoming', 'Ongoing') THEN ee.quantity ELSE 0 END), 0) AS event_quantity,
-    GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Borrowed' THEN b.quantity ELSE 0 END),0) - COALESCE(SUM(CASE WHEN ev.status IN ('Upcoming', 'Ongoing') THEN ee.quantity ELSE 0 END),0), 0) AS available_total,
-    COALESCE(GROUP_CONCAT(DISTINCT DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
+    /* Active borrowed quantity from approved bookings plus walk-ins */
+    (
+        COALESCE((
+            SELECT SUM(b.quantity)
+            FROM equipment_bookings b
+            WHERE b.equipment_id = e.id
+              AND b.status = 'Approved'
+              AND b.equipment_status = 'Borrowed'
+        ),0) +
+        COALESCE((
+            SELECT SUM(COALESCE(w.quantity,1))
+            FROM walkin_bookings w
+            WHERE w.item_id = e.id AND w.booking_type='equipment'
+              AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed'))
+              AND COALESCE(w.quantity,1) > 0
+        ),0)
+    ) AS booked_quantity,
+    /* Event allocations for upcoming/ongoing events */
+    (
+        SELECT COALESCE(SUM(ee.quantity),0)
+        FROM event_equipment ee
+        JOIN event ev ON ev.id = ee.event_id
+        WHERE ee.equipment_id = e.id
+          AND ev.status IN ('Upcoming','Ongoing')
+    ) AS event_quantity,
+    /* Compute available total from base minus borrowed/damaged/lost/event */
+    GREATEST(
+        e.quantity 
+        - COALESCE(e.damaged_count,0)
+        - COALESCE(e.lost_count,0)
+        - (
+            SELECT COALESCE(SUM(b2.quantity),0)
+            FROM equipment_bookings b2
+            WHERE b2.equipment_id = e.id AND b2.status='Approved' AND b2.equipment_status='Borrowed'
+          )
+        - (
+            SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0)
+            FROM walkin_bookings w2
+            WHERE w2.item_id = e.id AND w2.booking_type='equipment'
+              AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed'))
+              AND COALESCE(w2.quantity,1) > 0
+          )
+        - (
+            SELECT COALESCE(SUM(ee2.quantity),0)
+            FROM event_equipment ee2 JOIN event ev2 ON ev2.id=ee2.event_id
+            WHERE ee2.equipment_id = e.id AND ev2.status IN ('Upcoming','Ongoing')
+          ),
+        0
+    ) AS available_total
 FROM equipment e
-LEFT JOIN equipment_bookings b 
-    ON e.id = b.equipment_id
-LEFT JOIN event_equipment ee ON e.id = ee.equipment_id
-LEFT JOIN event ev ON ee.event_id = ev.id
-GROUP BY e.id, e.name, e.description, e.quantity, e.image
 ORDER BY e.name ASC
 ";
 $result = $conn->query($sql);
@@ -1312,25 +1352,22 @@ function generateTimeSlots() {
     
     const selectedDate = document.getElementById('slotDatePicker').value;
     
-    // Fetch actual booked slots for the selected date and item
+    // Fetch per-slot stock info
     fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(data => {
-        const bookedSlots = Array.isArray(data.booked_slots) ? data.booked_slots : data;
+        const slots = Array.isArray(data.slots) ? data.slots : [];
+        const byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
         const hasOngoingEvent = Array.isArray(data.events) ? data.events.some(e => e.event_state === 'Ongoing') : false;
         timeSlots.forEach((time) => {
+            const info = byTime[time] || {booked:0, stock:0, available:0, state:'available'};
             const slotDiv = document.createElement('div');
-            const isBooked = bookedSlots.includes(time);
-            
-            if (isBooked) {
-                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed';
-                slotDiv.textContent = time + ' (Booked)';
-            } else if (hasOngoingEvent) {
-                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-orange-100 text-orange-700 cursor-not-allowed';
-                slotDiv.textContent = time + ' (Event Ongoing)';
-            } else {
-                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200';
-                slotDiv.textContent = time + ' (Available)';
-            }
-            
+            let cls = 'px-2 py-1.5 text-center rounded-md text-xs font-medium ';
+            if (info.state==='full') cls += 'bg-red-200 text-red-700 cursor-not-allowed';
+            else if (info.state==='partial') cls += 'bg-yellow-100 text-yellow-700';
+            else cls += 'bg-green-100 text-green-700 border border-green-200';
+            if (hasOngoingEvent && info.state!=='full') { cls = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-orange-100 text-orange-700 cursor-not-allowed'; }
+            slotDiv.className = cls;
+            const label = info.stock>0 ? `${time} (${info.available}/${info.stock} available)` : `${time} (Available)`;
+            slotDiv.textContent = label;
             grid.appendChild(slotDiv);
         });
     }).catch(()=>{
@@ -1348,10 +1385,10 @@ async function fetchBookedSlotsForDate(date, itemId, itemType) {
     try {
         const response = await fetch(`functions/get_booked_slots.php?date=${date}&item_id=${itemId}&type=${itemType}`);
         const data = await response.json();
-        return data.booked_slots || [];
+        return data; // return full payload including slots
     } catch (error) {
         console.error('Error fetching booked slots:', error);
-        return [];
+        return {booked_slots:[], slots:[]};
     }
 }
 

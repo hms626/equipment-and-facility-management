@@ -790,9 +790,10 @@ async function renderSlotsEqF(){
 	const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
 	let booked = [];
 	try{
-		const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateEqF.itemId}&type=${slotPickerStateEqF.type}`);
-		const data = await res.json();
-		booked = Array.isArray(data.booked_slots) ? data.booked_slots : [];
+    const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateEqF.itemId}&type=${slotPickerStateEqF.type}`);
+    const data = await res.json();
+    const slots = Array.isArray(data.slots)? data.slots:[];
+    const byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
 		if (booked.length===0) empty.classList.remove('hidden');
 	}catch(e){ console.error(e); }
 
@@ -800,11 +801,14 @@ async function renderSlotsEqF(){
 
 	times.forEach((t)=>{
 		const div = document.createElement('div');
-		const isBooked = booked.includes(label(t));
-		div.textContent = isBooked ? `${label(t)} (Booked)` : `${label(t)} (Available)`;
-		div.className = isBooked ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
-		                     : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
-    if (!isBooked){
+    const info = byTime[label(t)] || {available:0, stock:0, state:'available'};
+    const isFull = info.state==='full' || info.available<=0;
+    const isPartial = info.state==='partial';
+    div.textContent = info.stock>0 ? `${label(t)} (${info.available}/${info.stock} available)` : `${label(t)} (Available)`;
+    div.className = isFull ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed'
+                           : isPartial ? 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-yellow-100 text-yellow-700 cursor-pointer'
+                                       : 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200 cursor-pointer';
+    if (!isFull){
         div.addEventListener('click', ()=>{
             // fill confirm modal values
             const [hh,mm]=t.split(':').map(Number); const endMin = hh*60+mm+30; const eh = Math.floor(endMin/60), em=endMin%60;

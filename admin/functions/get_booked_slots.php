@@ -20,49 +20,54 @@
     }
 
     $booked_slots = [];
+    $slot_details = [];
 
     try {
         if ($type === 'equipment') {
-            // Query regular equipment bookings, walk-in bookings, and events for the specific date
-            $sql = "(SELECT start_time, end_time, status FROM equipment_bookings 
-                    WHERE equipment_id = ? AND booking_date = ? 
-                    AND status IN ('Approved', 'Pending', 'Ongoing'))
+            // Compute per-slot counts vs stock for the day
+            // 1) Fetch stock
+            $stock = 0;
+            $sStmt = $conn->prepare("SELECT quantity FROM equipment WHERE id=?");
+            $sStmt->bind_param('i', $item_id);
+            $sStmt->execute();
+            $sStmt->bind_result($stock);
+            $sStmt->fetch();
+            $sStmt->close();
+
+            // 2) Fetch all overlapping reservations for the date
+            $sql = "(SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, quantity, status, 'booking' AS src
+                     FROM equipment_bookings WHERE equipment_id=? AND status IN ('Approved','Pending'))
                     UNION ALL
-                    (SELECT start_time, end_time, status FROM walkin_bookings 
-                    WHERE item_id = ? AND booking_type = 'equipment' 
-                    AND ? BETWEEN from_date AND to_date 
-                    AND status = 'Walk-in')
+                    (SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, COALESCE(NULLIF(end_time,''), ADDTIME(start_time,'01:00:00')) AS end_time, COALESCE(quantity,1) AS quantity, status, 'walkin' AS src
+                     FROM walkin_bookings WHERE booking_type='equipment' AND item_id=? AND COALESCE(status,'') IN ('Walk-in','Borrowed'))
                     UNION ALL
-                    (SELECT e.start_time, e.end_time, CONCAT('Event:', e.status) as status FROM event e
-                    JOIN event_equipment ee ON e.id = ee.event_id
-                    WHERE ee.equipment_id = ? 
-                    AND ? BETWEEN e.date_from AND e.date_to
-                    AND e.status IN ('Upcoming', 'Ongoing'))
-                    ORDER BY start_time";
-            
+                    (SELECT e.date_from AS d1, COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) AS d2, e.start_time, e.end_time, ee.quantity, e.status, 'event' AS src
+                     FROM event e JOIN event_equipment ee ON e.id=ee.event_id WHERE ee.equipment_id=?)";
+
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("isisis", $item_id, $date, $item_id, $date, $item_id, $date);
+            $stmt->bind_param('iii', $item_id, $item_id, $item_id);
             
         } else if ($type === 'facility') {
+            // Facilities are single-resource per slot; treat stock as 1
+            $stock = 1;
             // Query regular facility bookings, walk-in bookings, and events for the specific date
-            $sql = "(SELECT start_time, end_time, status FROM facility_bookings 
-                    WHERE facility_id = ? AND booking_date = ? 
-                    AND status IN ('Approved', 'Pending', 'Ongoing'))
+            // Use from_date/to_date windows consistently and include a quantity=1 column
+            $sql = "(SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status 
+                    FROM facility_bookings 
+                    WHERE facility_id = ? AND status IN ('Approved', 'Pending', 'Ongoing'))
                     UNION ALL
-                    (SELECT start_time, end_time, status FROM walkin_bookings 
-                    WHERE item_id = ? AND booking_type = 'facility' 
-                    AND ? BETWEEN from_date AND to_date 
-                    AND status = 'Walk-in')
+                    (SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status 
+                    FROM walkin_bookings 
+                    WHERE item_id = ? AND booking_type = 'facility' AND status = 'Walk-in')
                     UNION ALL
-                    (SELECT e.start_time, e.end_time, CONCAT('Event:', e.status) as status FROM event e
+                    (SELECT e.date_from AS d1, COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) AS d2, e.start_time, e.end_time, 1 AS quantity, CONCAT('Event:', e.status) as status 
+                    FROM event e
                     JOIN event_facilities ef ON e.id = ef.event_id
-                    WHERE ef.facility_id = ? 
-                    AND ? BETWEEN e.date_from AND e.date_to
-                    AND e.status IN ('Upcoming', 'Ongoing'))
+                    WHERE ef.facility_id = ?)
                     ORDER BY start_time";
             
             $stmt = $conn->prepare($sql);
-            $stmt->bind_param("isisis", $item_id, $date, $item_id, $date, $item_id, $date);
+            $stmt->bind_param("iii", $item_id, $item_id, $item_id);
         } else {
             echo json_encode(['error' => 'Invalid type', 'booked_slots' => []]);
             exit();
@@ -72,51 +77,44 @@
         $result = $stmt->get_result();
         
         $events = [];
+        // Prepare 30-min slots between 07:30 and 17:30
+        $startDay = strtotime('07:30:00');
+        $endDay   = strtotime('17:30:00');
+        for ($t=$startDay; $t<=$endDay; $t+=1800) {
+            $label = date('g:i A',$t);
+            $slot_details[$label] = ['time'=>$label,'booked'=>0,'stock'=>max(0,(int)$stock)];
+        }
+
         while ($row = $result->fetch_assoc()) {
-            // Skip if start_time is null
-            if (empty($row['start_time'])) {
-                continue;
-            }
-            
-            // For walk-in bookings without end_time, assume 1 hour duration
+            $d1 = $row['d1']; $d2 = $row['d2'];
+            if ($date < $d1 || $date > $d2) continue; // not on this day
+            if (empty($row['start_time'])) continue;
             $end_time_value = $row['end_time'];
-            if (empty($end_time_value)) {
-                $end_time_value = date('H:i:s', strtotime($row['start_time']) + 3600); // Add 1 hour
-            }
-            
-            // Convert 24-hour time to 12-hour format for display
-            $start_time = date('g:i A', strtotime($row['start_time']));
-            $end_time = date('g:i A', strtotime($end_time_value));
-            if (strpos($row['status'], 'Event:') === 0) {
-                $events[] = [
-                    'start' => $start_time,
-                    'end' => $end_time,
-                    'event_state' => trim(substr($row['status'], strlen('Event:')))
-                ];
-            }
-            // Generate all 30-minute slots between start and end time
-            $current_time = strtotime($row['start_time']);
-            $end_timestamp = strtotime($end_time_value);
-            
-            while ($current_time < $end_timestamp) {
-                $slot_time = date('g:i A', $current_time);
-                if (!in_array($slot_time, $booked_slots)) {
-                    $booked_slots[] = $slot_time;
+            if (empty($end_time_value)) $end_time_value = date('H:i:s', strtotime($row['start_time']) + 3600);
+
+            $cur = strtotime($row['start_time']);
+            $end = strtotime($end_time_value);
+            while ($cur < $end) {
+                $label = date('g:i A', $cur);
+                if (isset($slot_details[$label])) {
+                    $slot_details[$label]['booked'] += (int)$row['quantity'];
+                    if ($slot_details[$label]['booked'] >= $slot_details[$label]['stock']) {
+                        if (!in_array($label, $booked_slots)) $booked_slots[] = $label; // fully booked
+                    }
                 }
-                $current_time += 1800; // Add 30 minutes
-            }
-            
-            // Also include the end time slot if it's exactly on a 30-minute boundary
-            $end_slot_time = date('g:i A', $end_timestamp);
-            if (!in_array($end_slot_time, $booked_slots)) {
-                $booked_slots[] = $end_slot_time;
+                $cur += 1800;
             }
         }
-        
-        // Debug: Add some logging
-        error_log("Debug - Date: $date, Item ID: $item_id, Type: $type");
-        error_log("Debug - Booked slots: " . json_encode($booked_slots));
-        echo json_encode(['booked_slots' => $booked_slots, 'events' => $events]);
+
+        // Shape response
+        $slots = [];
+        foreach ($slot_details as $s) {
+            $available = max(0, $s['stock'] - $s['booked']);
+            $state = $available <= 0 ? 'full' : ($s['booked']>0 ? 'partial' : 'available');
+            $slots[] = ['time'=>$s['time'],'booked'=>$s['booked'],'stock'=>$s['stock'],'available'=>$available,'state'=>$state];
+        }
+
+        echo json_encode(['booked_slots' => $booked_slots, 'events' => $events, 'slots'=>$slots, 'stock'=>(int)$stock]);
         
     } catch (Exception $e) {
         error_log("Error in get_booked_slots.php: " . $e->getMessage());
