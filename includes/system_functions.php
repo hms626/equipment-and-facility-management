@@ -101,8 +101,8 @@ function efms_booking_alert(mysqli $conn, int $equipmentId): array {
         $stmt->close();
     }
 
-    // Pending return: return_date within next 1 day
-    if ($stmt2 = $conn->prepare("SELECT COUNT(*) FROM equipment_bookings b WHERE b.equipment_id = ? AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.return_date IS NOT NULL AND b.return_date <> '0000-00-00' AND b.return_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 1 DAY)")){
+    // Pending return: to_date (end of booking) within next 1 day
+    if ($stmt2 = $conn->prepare("SELECT COUNT(*) FROM equipment_bookings b WHERE b.equipment_id = ? AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 1 DAY)")){
         $stmt2->bind_param('i', $equipmentId);
         $stmt2->execute();
         $stmt2->bind_result($pendingNear);
@@ -110,8 +110,20 @@ function efms_booking_alert(mysqli $conn, int $equipmentId): array {
         $stmt2->close();
     }
 
-    // Conflict: overlapping approved bookings on same date with overlapping times
-    $sqlConflict = "SELECT EXISTS( SELECT 1 FROM equipment_bookings b1 JOIN equipment_bookings b2 ON b1.equipment_id=b2.equipment_id AND b1.id<b2.id AND b1.status='Approved' AND b2.status='Approved' AND NOT ( COALESCE(NULLIF(b1.return_date,'0000-00-00'), b1.booking_date) < b2.booking_date OR COALESCE(NULLIF(b2.return_date,'0000-00-00'), b2.booking_date) < b1.booking_date ) AND ( (b1.start_time IS NULL OR b1.end_time IS NULL OR b2.start_time IS NULL OR b2.end_time IS NULL) OR NOT (b1.end_time <= b2.start_time OR b1.start_time >= b2.end_time) ) WHERE b1.equipment_id = ? )";
+    // Conflict: overlapping approved & borrowed bookings on same date with overlapping times
+    $sqlConflict = "SELECT EXISTS( 
+        SELECT 1 FROM equipment_bookings b1 
+        JOIN equipment_bookings b2 ON b1.equipment_id=b2.equipment_id 
+            AND b1.id < b2.id 
+            AND b1.status='Approved' AND b1.equipment_status='Borrowed'
+            AND b2.status='Approved' AND b2.equipment_status='Borrowed'
+            AND NOT ( 
+                COALESCE(NULLIF(b1.to_date,'0000-00-00'), b1.from_date) < b2.from_date 
+                OR COALESCE(NULLIF(b2.to_date,'0000-00-00'), b2.from_date) < b1.from_date 
+            )
+            AND NOT (b1.end_time <= b2.start_time OR b1.start_time >= b2.end_time)
+        WHERE b1.equipment_id = ? 
+    )";
     if ($stmt3 = $conn->prepare($sqlConflict)){
         $stmt3->bind_param('i', $equipmentId);
         $stmt3->execute();
