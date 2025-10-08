@@ -72,10 +72,15 @@ try {
         }
     } else {
         // Load regular booking that is in a borrowable state
-        $stmt = $conn->prepare("SELECT equipment_id, quantity, equipment_status FROM equipment_bookings WHERE id=? AND status='Approved' AND equipment_status='Borrowed' FOR UPDATE");
+        // Also check if the equipment itself is in Maintenance status
+        $stmt = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status, e.status AS equip_status 
+            FROM equipment_bookings eb 
+            LEFT JOIN equipment e ON e.id = eb.equipment_id 
+            WHERE eb.id=? AND eb.status='Approved' AND eb.equipment_status='Borrowed' FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
-        $stmt->bind_result($equipment_id, $qty, $equip_status);
+        $equipment_maintenance_status = '';
+        $stmt->bind_result($equipment_id, $qty, $equip_status, $equipment_maintenance_status);
         if (!$stmt->fetch()) {
             $stmt->close();
             // Fetch current booking state for diagnostics and consider forced return
@@ -86,7 +91,9 @@ try {
                 if ($admin_force) {
                     $forced = true;
                     $info->close();
-                    $stmt2 = $conn->prepare("SELECT equipment_id, quantity, equipment_status FROM equipment_bookings WHERE id = ? FOR UPDATE");
+                    $stmt2 = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status 
+                        FROM equipment_bookings eb 
+                        WHERE eb.id = ? FOR UPDATE");
                     $stmt2->bind_param('i', $booking_id);
                     $stmt2->execute();
                     $stmt2->bind_result($equipment_id, $qty, $equip_status);
@@ -105,6 +112,9 @@ try {
             if (!$forced) throw new Exception('Return not allowed: booking not found or not borrowable.');
         }
         $stmt->close();
+        
+        // Allow returns even if equipment is in Maintenance status (admin can process returns for maintenance items)
+        // No additional blocking needed here
     }
 
     $apply_qty = min($qty, $return_qty);
@@ -211,7 +221,7 @@ try {
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
 
     $conn->commit();
-    echo json_encode(['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'new_status' => $newStatus]);
+    echo json_encode(value: ['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'new_status' => $newStatus]);
 } catch (Throwable $t) {
     if ($conn) $conn->rollback();
     echo json_encode(['success' => false, 'message' => $t->getMessage()]);
