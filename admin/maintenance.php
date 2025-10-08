@@ -311,7 +311,7 @@ $stats = $stats_result->fetch_assoc();
                                 <span class="chip chip-qty">Qty: <?= (int)$row['quantity'] ?></span>
                             </div>
                         </td>
-                        <td class="px-4 py-2"><?= (int)$row['active_bookings'] ?></td>
+                        <td class="px-4 py-2"><?= (int)$row['active_bookings'] + (int)$row['active_walkins'] ?></td>
                         <td class="px-4 py-2"><?= date('Y-m-d', strtotime($row['updated_at'])) ?></td>
                         <td class="px-4 py-2"><?= date('Y-m-d H:i', strtotime($row['updated_at'])) ?></td>
                         <td class="px-4 py-2">
