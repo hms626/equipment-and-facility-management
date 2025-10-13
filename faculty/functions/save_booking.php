@@ -71,6 +71,17 @@ try {
         $faculty_approved = "Yes";
     }
 
+    // ✅ Unified time rules: 7:30–17:30 and 30-minute lead time for non-admin
+    $role = $_SESSION['role'] ?? 'faculty';
+    $openMinutes  = 7*60 + 30;   // 07:30
+    $closeMinutes = 17*60 + 30;  // 17:30
+    $leadMinutes  = 30;
+    $toMinutes = function($t){
+        $parts = explode(':', $t);
+        if (count($parts) < 2) return null;
+        return intval($parts[0]) * 60 + intval($parts[1]);
+    };
+
     // ✅ Insert booking
     if ($type === 'single') {
         $from_date  = $data['from'] ?? '';
@@ -83,16 +94,15 @@ try {
             throw new Exception('Cannot book past dates');
         }
 
-        $s = strtotime($start_time);
-        $e = strtotime($end_time);
-        if ($e <= $s) throw new Exception("Return time must be after start time");
+        $s = $toMinutes($start_time);
+        $e = $toMinutes($end_time);
+        if ($e === null || $s === null || $e <= $s) throw new Exception("Return time must be after start time");
 
-        // Faculty time window unless admin
-        $role = $_SESSION['role'] ?? 'faculty';
+        // Time window + lead time for non-admin
         if ($role !== 'admin') {
-            $open  = strtotime('07:30');
-            $close = strtotime('17:00');
-            if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+            if ($s < $openMinutes || $e > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
+            $startDT = strtotime($from_date . ' ' . $start_time);
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
         }
 
         $to_date = $from_date; // ensure to_date is populated for single-day bookings
@@ -176,84 +186,7 @@ try {
         $available = max(0, (int)$stock - $alreadyBooked);
         if ($quantity > $available) throw new Exception('Not enough stock available for the selected time. Available: ' . $available);
 
-        // Quantity-based availability (range)
-        $stock = 0;
-        $qStock = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
-        $qStock->bind_param("i", $equipment_id);
-        $qStock->execute();
-        $qStock->bind_result($stock);
-        $qStock->fetch();
-        $qStock->close();
-        if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
-
-        $date_from = $from_date; $date_to = $to_date; $time_start = $start_time; $time_end = $end_time;
-
-        // events
-        $eventSum = 0;
-        $sqlEvents = "
-            SELECT COALESCE(SUM(ee.quantity),0) AS total
-            FROM event_equipment ee
-            JOIN event ev ON ev.id = ee.event_id
-            WHERE ee.equipment_id = ?
-              AND NOT (
-                COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ?
-                OR ev.date_from > ?
-              )
-              AND (
-                (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL AND NOT (ev.end_time <= ? OR ev.start_time >= ?))
-                OR (ev.start_time IS NULL OR ev.end_time IS NULL)
-              )
-        ";
-        $stEv = $conn->prepare($sqlEvents);
-        $stEv->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
-        $stEv->execute();
-        $resEv = $stEv->get_result();
-        if ($resEv && ($row = $resEv->fetch_assoc())) { $eventSum = (int)$row['total']; }
-        $stEv->close();
-
-        // bookings
-        $bookSum = 0;
-        $sqlBk = "
-            SELECT COALESCE(SUM(b.quantity),0) AS total
-            FROM equipment_bookings b
-            WHERE b.equipment_id=?
-              AND b.status IN ('Approved','Pending')
-              AND NOT (
-                COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ?
-                OR b.from_date > ?
-              )
-              AND NOT (b.end_time <= ? OR b.start_time >= ?)
-        ";
-        $stBk = $conn->prepare($sqlBk);
-        $stBk->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
-        $stBk->execute();
-        $resBk = $stBk->get_result();
-        if ($resBk && ($row2 = $resBk->fetch_assoc())) { $bookSum = (int)$row2['total']; }
-        $stBk->close();
-
-        // walk-ins
-        $walkinSum = 0;
-        $sqlWi = "
-            SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
-            FROM walkin_bookings w
-            WHERE w.booking_type='equipment' AND w.item_id=?
-              AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
-              AND NOT (
-                COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ?
-                OR w.from_date > ?
-              )
-              AND NOT (w.end_time <= ? OR w.start_time >= ?)
-        ";
-        $stWi = $conn->prepare($sqlWi);
-        $stWi->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
-        $stWi->execute();
-        $resWi = $stWi->get_result();
-        if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
-        $stWi->close();
-
-        $alreadyBooked = $eventSum + $bookSum + $walkinSum;
-        $available = max(0, (int)$stock - $alreadyBooked);
-        if ($quantity > $available) throw new Exception('Not enough stock available for the selected range. Available: ' . $available);
+        // end single-day branch
 
         $stmt = $conn->prepare(" 
             INSERT INTO equipment_bookings 
@@ -275,11 +208,11 @@ try {
             throw new Exception('Cannot book past dates');
         }
 
-        $role = $_SESSION['role'] ?? 'faculty';
         if ($role !== 'admin') {
-            $s = strtotime($start_time); $e = strtotime($end_time);
-            $open  = strtotime('07:30'); $close = strtotime('17:00');
-            if ($s < $open || $e > $close) throw new Exception('Bookings allowed only from 7:30 AM to 5:00 PM');
+            $sMin = $toMinutes($start_time); $eMin = $toMinutes($end_time);
+            if ($sMin < $openMinutes || $eMin > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
+            $startDT = strtotime($from_date . ' ' . $start_time);
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
         }
 
         $stmt = $conn->prepare("

@@ -30,23 +30,37 @@ function getEquipment($conn, $search = null) {
         $equipmentId = (int)$row['id'];
 
         // Sum all approved + pending bookings for this equipment
-        $stmtBooked = $conn->prepare("
-            SELECT SUM(quantity) as total_booked 
-            FROM equipment_bookings 
-            WHERE equipment_id = ? AND status IN ('Approved','Pending')
-        ");
+        $stmtBooked = $conn->prepare(
+            "SELECT COALESCE(SUM(quantity),0) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status IN ('Approved','Pending')"
+        );
         $stmtBooked->bind_param("i", $equipmentId);
         $stmtBooked->execute();
         $resBooked = $stmtBooked->get_result();
         $bookedQty = 0;
-        if ($resBooked && $resBooked->num_rows) {
-            $bookedQty = (int)$resBooked->fetch_assoc()['total_booked'];
+        if ($resBooked) {
+            $tmp = $resBooked->fetch_assoc();
+            if ($tmp) { $bookedQty = (int)$tmp['total_booked']; }
         }
+        $stmtBooked->close();
 
-        // Calculate available quantity (subtract damaged/lost)
+        // Event allocations (Upcoming + Ongoing)
+        $stmtEvent = $conn->prepare(
+            "SELECT COALESCE(SUM(ee.quantity),0) AS total_event FROM event_equipment ee JOIN event ev ON ev.id = ee.event_id WHERE ee.equipment_id = ? AND ev.status IN ('Upcoming','Ongoing')"
+        );
+        $stmtEvent->bind_param("i", $equipmentId);
+        $stmtEvent->execute();
+        $resEvent = $stmtEvent->get_result();
+        $eventQty = 0;
+        if ($resEvent) {
+            $tmp2 = $resEvent->fetch_assoc();
+            if ($tmp2) { $eventQty = (int)$tmp2['total_event']; }
+        }
+        $stmtEvent->close();
+
+        // Calculate available quantity (subtract damaged/lost + booked + events)
         $damaged = intval($row['damaged_count'] ?? 0);
         $lost    = intval($row['lost_count'] ?? 0);
-        $row['available'] = max(0, (int)$row['quantity'] - $damaged - $lost - $bookedQty);
+        $row['available'] = max(0, (int)$row['quantity'] - $damaged - $lost - $bookedQty - $eventQty);
 
         $equipmentList[] = $row;
     }
@@ -240,7 +254,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
 </div>
 
 <!-- Admin-style Slot Picker Modal (equipment - faculty) -->
-<div id="slotPickerModalEqF" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
+    <div id="slotPickerModalEqF" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
 	<div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 relative">
 		<button onclick="closeSlotPickerEqF()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
 			<i data-lucide="x" class="w-6 h-6"></i>
@@ -258,7 +272,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
 				<h3 class="text-sm font-semibold text-gray-700">Available Time Slots (7:30 AM – 5:30 PM)</h3>
 				<button id="refreshSlotsBtnEqF" class="text-green-700 text-xs font-semibold">Refresh</button>
 			</div>
-			<div id="slotGridEqF" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto"></div>
+            <div id="slotGridEqF" class="grid grid-cols-4 gap-1.5 max-h-64 overflow-y-auto"></div>
 		</div>
 		<div id="noBookingsEqF" class="text-xs text-gray-500 mt-2 hidden">No upcoming bookings for this date.</div>
 	</div>
@@ -787,21 +801,21 @@ async function renderSlotsEqF(){
 	const grid = document.getElementById('slotGridEqF');
 	const empty = document.getElementById('noBookingsEqF');
 	grid.innerHTML=''; empty.classList.add('hidden');
-	const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
-	let booked = [];
+    const times = ['07:30','08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30','12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30','16:00','16:30','17:00','17:30'];
+    let byTime = {};
 	try{
     const res = await fetch(`../admin/functions/get_booked_slots.php?date=${date}&item_id=${slotPickerStateEqF.itemId}&type=${slotPickerStateEqF.type}`);
     const data = await res.json();
     const slots = Array.isArray(data.slots)? data.slots:[];
-    const byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
-		if (booked.length===0) empty.classList.remove('hidden');
+    byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
+        if (slots.length===0) empty.classList.remove('hidden');
 	}catch(e){ console.error(e); }
 
 	const label = (t)=>{ const [h,m] = t.split(':').map(Number); const ampm = h>=12?'PM':'AM'; const h12=((h+11)%12)+1; return `${h12}:${String(m).padStart(2,'0')} ${ampm}`; };
 
 	times.forEach((t)=>{
 		const div = document.createElement('div');
-    const info = byTime[label(t)] || {available:0, stock:0, state:'available'};
+    const info = (typeof byTime!=='undefined' && byTime[label(t)]) ? byTime[label(t)] : {available:0, stock:0, state:'available'};
     const isFull = info.state==='full' || info.available<=0;
     const isPartial = info.state==='partial';
     div.textContent = info.stock>0 ? `${label(t)} (${info.available}/${info.stock} available)` : `${label(t)} (Available)`;

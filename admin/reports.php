@@ -49,7 +49,7 @@ $statusSummary = [
 try {
     // === UNIFIED BOOKING DATA INTEGRATION ===
     
-    // 1. Equipment Bookings with Status Breakdown
+    // 1. Equipment Bookings with Status Breakdown (status-insensitive)
     $equipmentStatusSql = "SELECT 
         e.name,
         e.equipment_type,
@@ -57,7 +57,7 @@ try {
         COUNT(eb.id) AS booking_count
         FROM equipment_bookings eb
         JOIN equipment e ON eb.equipment_id = e.id
-        WHERE eb.status IN ('Pending','Approved','Rejected','Ongoing','Completed')
+        WHERE LOWER(COALESCE(eb.status,'')) IN ('pending','approved','rejected','ongoing','completed')
         GROUP BY e.id, e.name, e.equipment_type, eb.status
         ORDER BY booking_count DESC";
     
@@ -80,7 +80,7 @@ try {
         }
     }
 
-    // 2. Facility Bookings with Status Breakdown
+    // 2. Facility Bookings with Status Breakdown (status-insensitive)
     $facilityStatusSql = "SELECT 
         f.name,
         f.floor,
@@ -88,17 +88,17 @@ try {
         COUNT(fb.id) AS booking_count
         FROM facility_bookings fb
         JOIN facilities f ON fb.facility_id = f.id
-        WHERE fb.status IN ('Pending','Approved','Rejected','Ongoing','Completed')
+        WHERE LOWER(COALESCE(fb.status,'')) IN ('pending','approved','rejected','ongoing','completed')
         GROUP BY f.id, f.name, f.floor, fb.status
         ORDER BY booking_count DESC";
     
     $facilityStatusData = [];
+    $facilityTotalBookingsAcc = 0; // avoid double counting in totals
     $facilityStatusResult = $conn->query($facilityStatusSql);
     if ($facilityStatusResult) {
         while ($row = $facilityStatusResult->fetch_assoc()) {
             $facilityStatusData[] = $row;
-            $advancedFacilityTotal += $row['booking_count'];
-            $basicFacilityTotal += $row['booking_count'];
+            $facilityTotalBookingsAcc += (int)$row['booking_count'];
             
             // Track top floors
             $floorKey = "Floor " . $row['floor'];
@@ -173,13 +173,14 @@ try {
 
     // --- Booking Distribution Percentage ---
     $totalEquipmentBookings = $basicEquipmentTotal + $advancedEquipmentTotal + $walkinEquipTotal;
-    $totalFacilityBookings = $basicFacilityTotal + $advancedFacilityTotal + $walkinFacTotal;
+    // Use the accumulated facility bookings (no type split) + walk-ins
+    $totalFacilityBookings = $facilityTotalBookingsAcc + $walkinFacTotal;
     $totalBookings = $totalEquipmentBookings + $totalFacilityBookings;
     $equipmentRate = $totalBookings ? round($totalEquipmentBookings/$totalBookings*100,1) : 0;
     $facilityRate = $totalBookings ? round($totalFacilityBookings/$totalBookings*100,1) : 0;
 
     // Debug: Log the totals
-    error_log("Debug Reports - Basic Equipment: $basicEquipmentTotal, Advanced Equipment: $advancedEquipmentTotal, Advanced Facility: $advancedFacilityTotal, Basic Facility: $basicFacilityTotal, Total: $totalBookings");
+    error_log("Debug Reports - Basic Equipment: $basicEquipmentTotal, Advanced Equipment: $advancedEquipmentTotal, Facility Total: $totalFacilityBookings, Total: $totalBookings");
 
 } catch (Exception $e) {
     error_log("Reports Error: " . $e->getMessage());

@@ -1,0 +1,5 @@
+[2025-10-08 18:01:40] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=109; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Returned
+

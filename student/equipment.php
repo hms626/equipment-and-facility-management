@@ -11,7 +11,7 @@ if (!isset($_SESSION['username'])) {
 }
 
 function getEquipment($conn, $search = null) {
-    // Use the same availability formula as admin (correlated subqueries; no row multiplication)
+    // Availability: quantity - damaged - lost - booked(Approved+Pending) - event allocations
     $baseSql = "
         SELECT 
             e.id,
@@ -25,8 +25,8 @@ function getEquipment($conn, $search = null) {
             (
                 SELECT COALESCE(SUM(b.quantity),0)
                 FROM equipment_bookings b
-                WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed'
-            ) AS borrowed_qty,
+                WHERE b.equipment_id=e.id AND b.status IN ('Approved','Pending')
+            ) AS booked_qty,
             (
                 SELECT COALESCE(SUM(ee.quantity),0)
                 FROM event_equipment ee JOIN event ev ON ev.id=ee.event_id
@@ -51,9 +51,9 @@ function getEquipment($conn, $search = null) {
     while ($row = $res->fetch_assoc()) {
         $damaged = intval($row['damaged_count'] ?? 0);
         $lost    = intval($row['lost_count'] ?? 0);
-        $borrowed = intval($row['borrowed_qty'] ?? 0);
-        $event    = intval($row['event_qty'] ?? 0);
-        $row['available'] = max(0, intval($row['quantity']) - $damaged - $lost - $borrowed - $event);
+        $booked  = intval($row['booked_qty'] ?? 0);
+        $event   = intval($row['event_qty'] ?? 0);
+        $row['available'] = max(0, intval($row['quantity']) - $damaged - $lost - $booked - $event);
         $equipmentList[] = $row;
     }
 
@@ -419,21 +419,19 @@ const startYear = today.getFullYear();
 let maxDate = new Date(today);
 maxDate.setDate(today.getDate() + 14);
 
-// 🔹 Fetch booked dates from backend
-fetch("get_booked_dates.php")
-  .then(res => res.json())
-  .then(data => {
-    // Flatten data into { date, status }
-    bookedDatesArray = [];
-    data.forEach(entry => {
-      bookedDatesArray.push({
-        date: entry.date,
-        status: entry.status || "Approved" // fallback if missing
-      });
-    });
-    // console.log(bookedDatesArray);
-  })
-  .catch(err => console.error("Error fetching booked dates:", err));
+// 🔹 Fetch booked dates for the selected equipment (Approved + Pending fill)
+function refreshBookedDatesForSelectedEquipment(){
+  const eqId = document.getElementById('equipmentId')?.value;
+  if (!eqId) { bookedDatesArray = []; return Promise.resolve(bookedDatesArray); }
+  return fetch(`get_booked_dates.php?equipment_id=${encodeURIComponent(eqId)}`)
+    .then(res => res.json())
+    .then(data => {
+      // Endpoint returns a list of fully-booked date strings (Y-m-d)
+      bookedDatesArray = Array.isArray(data) ? data.map(d=>({date:d, status:'Approved'})) : [];
+      return bookedDatesArray;
+    })
+    .catch(err => { console.error("Error fetching booked dates:", err); bookedDatesArray = []; return bookedDatesArray; });
+}
 
 function openCalendar() {
   currentMonth = today.getMonth();
