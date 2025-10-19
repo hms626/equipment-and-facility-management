@@ -38,17 +38,75 @@ try {
         if (!$start_time || !$end_time) throw new Exception('Start and end time are required');
 
         // Check overlapping bookings
-        $sql = "SELECT start_time, end_time 
-                FROM facility_bookings 
-                WHERE facility_id = ? AND from_date = ? AND status='Approved'";
-        $stmtCheck = $conn->prepare($sql);
-        $stmtCheck->bind_param("is", $facility_id, $from_date);
-        $stmtCheck->execute();
-        $res = $stmtCheck->get_result();
-        while ($row = $res->fetch_assoc()) {
-            if (!(strtotime($end_time) <= strtotime($row['start_time']) || strtotime($start_time) >= strtotime($row['end_time']))) {
-                throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
+    $sql = "SELECT start_time, end_time, from_date, to_date
+        FROM facility_bookings
+        WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?)";
+    $stmtCheck = $conn->prepare($sql);
+    $stmtCheck->bind_param("iss", $facility_id, $from_date, $from_date);
+            // Use transaction + row locking to avoid race condition between approval and walk-in inserts
+            $conn->begin_transaction();
+            try {
+                // Lock overlapping approved facility bookings for this date range
+                $lockFacSql = "SELECT id, start_time, end_time FROM facility_bookings WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
+                $stmtCheck = $conn->prepare($lockFacSql);
+                $stmtCheck->bind_param("iss", $facility_id, $from_date, $from_date);
+                $stmtCheck->execute();
+                $res = $stmtCheck->get_result();
+                while ($row = $res->fetch_assoc()) {
+                    if (!(strtotime($end_time) <= strtotime($row['start_time']) || strtotime($start_time) >= strtotime($row['end_time']))) {
+                        throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
+                    }
+                }
+                $stmtCheck->close();
+
+                // Lock overlapping active walkin_bookings for same item/date range
+                $sqlWalk = "SELECT id, start_time, end_time FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
+                $stmtWalk = $conn->prepare($sqlWalk);
+                $stmtWalk->bind_param("iss", $facility_id, $from_date, $from_date);
+                $stmtWalk->execute();
+                $rWalk = $stmtWalk->get_result();
+                while ($w = $rWalk->fetch_assoc()) {
+                    if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
+                        throw new Exception("Selected time overlaps with an existing walk-in booking ({$w['start_time']} - {$w['end_time']})");
+                    }
+                }
+                $stmtWalk->close();
+
+                // Save booking
+                $stmt = $conn->prepare("\n            INSERT INTO facility_bookings \n                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) \n            VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n        ");
+                $stmt->bind_param("iissssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status);
+
+                if (!$stmt->execute()) {
+                    // insertion failed, roll back
+                    $conn->rollback();
+                    throw new Exception($stmt->error);
+                }
+
+                // commit after successful insert
+                $conn->commit();
+                $stmt->close();
+            } catch (Exception $e) {
+                // If we caught an overlap or other error, ensure rollback and rethrow for outer catch
+                if ($conn->in_transaction) {
+                    $conn->rollback();
+                }
+                throw $e;
             }
+
+        // Also check overlapping active walk-in bookings (facility walk-ins)
+    $sqlWalk = "SELECT start_time, end_time, from_date, to_date FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?)";
+        $stmtWalk = $conn->prepare($sqlWalk);
+        $stmtWalk->bind_param("iss", $facility_id, $from_date, $from_date);
+        if ($stmtWalk) {
+            $stmtWalk->execute();
+            $rWalk = $stmtWalk->get_result();
+            while ($w = $rWalk->fetch_assoc()) {
+                // If times overlap, reject
+                if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
+                    throw new Exception("Selected time overlaps with an existing walk-in booking ({$w['start_time']} - {$w['end_time']})");
+                }
+            }
+            $stmtWalk->close();
         }
 
         // Save booking

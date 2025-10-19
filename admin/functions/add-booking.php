@@ -205,21 +205,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (empty($errors)) {
-      $stmt = $conn->prepare("INSERT INTO walkin_bookings 
-        (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,quantity,status)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-      $stmt->bind_param(
-        "ssssssissssssis",
-        $role, $fname, $mname, $lname, $department, $type, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $quantity, $statusToSet
-      );
+    // Normalize booking type to lowercase so it matches enum values ('equipment'|'facility')
+    $booking_type_db = strtolower($type);
+
+    // Begin transaction and lock potential overlapping rows to avoid race conditions
+    $conn->begin_transaction();
+    try {
+      // Lock facility_bookings rows that overlap the requested date range
+      $lockFacSql = "SELECT id, start_time, end_time FROM facility_bookings WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
+      $lockFacStmt = $conn->prepare($lockFacSql);
+      $lockFacStmt->bind_param('iss', $item_id, $start_date, $start_date);
+      $lockFacStmt->execute();
+      $lockFacRes = $lockFacStmt->get_result();
+      while ($r = $lockFacRes->fetch_assoc()) {
+        if (!(strtotime($end_time) <= strtotime($r['start_time']) || strtotime($start_time) >= strtotime($r['end_time']))) {
+          $errors[] = "Selected time overlaps with an existing approved facility booking ({$r['start_time']} - {$r['end_time']})";
+          break;
         }
+      }
+      $lockFacStmt->close();
+
+      if (empty($errors)) {
+        // Lock existing active walkin_bookings for the same item/date range
+        $lockWiSql = "SELECT id, start_time, end_time FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
+        $lockWiStmt = $conn->prepare($lockWiSql);
+        $lockWiStmt->bind_param('iss', $item_id, $start_date, $start_date);
+        $lockWiStmt->execute();
+        $lockWiRes = $lockWiStmt->get_result();
+        while ($w = $lockWiRes->fetch_assoc()) {
+          if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
+            $errors[] = "Selected time overlaps with an existing walk-in booking ({$w['start_time']} - {$w['end_time']})";
+            break;
+          }
+        }
+        $lockWiStmt->close();
+      }
+
+      if (empty($errors)) {
+        $stmt = $conn->prepare("INSERT INTO walkin_bookings 
+          (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,quantity,status)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        $stmt->bind_param(
+          "ssssssissssssis",
+          $role, $fname, $mname, $lname, $department, $booking_type_db, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $quantity, $statusToSet
+        );
+
         if ($stmt->execute()) {
-            $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
-            header("Location: ../bookings/walk-in_bookings.php");
-            exit();
+          // commit transaction after successful insert
+          $conn->commit();
+          $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
+          header("Location: ../bookings/walk-in_bookings.php");
+          exit();
         } else {
-            $errors[] = "Error: ".$stmt->error;
+          $conn->rollback();
+          $errors[] = "Error: " . $stmt->error;
         }
+        $stmt->close();
+      } else {
+        // conflict detected during locked check -> rollback
+        $conn->rollback();
+      }
+    } catch (Exception $ex) {
+      // ensure rollback on exception
+      $conn->rollback();
+      $errors[] = 'An internal error occurred while checking availability.';
+    }
     }
 
     if (!empty($errors)) {
@@ -283,6 +333,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
 
   echo json_encode(['success'=>true,'stock'=>$stock,'damaged_count'=>$damaged_count,'lost_count'=>$lost_count,'available'=>$available,'tierCap'=>$tierCap,'max_allowed'=>$max_allowed]);
   exit;
+}
+
+// Ensure any opened PHP blocks are properly closed (fix for unclosed brace during recent edits)
 }
 ?>
 

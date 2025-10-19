@@ -150,14 +150,15 @@ $equipmentList = getEquipment($conn, $searchTerm);
                 Available: <?= $available ?>
             </span>
 
-            <a href="#"
-               class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
-               data-equipment-id="<?= (int)$row['id'] ?>"
-               data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
-               data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
-               data-available="<?= $available ?>">
-               + New Booking
-            </a>
+        <a href="#"
+          onclick="(function(){ try{ document.getElementById('equipmentId').value=<?= (int)$row['id'] ?>; document.getElementById('bookingFor').textContent = 'for ' + <?= json_encode($row['name']) ?>; document.getElementById('availableQuantity').value = <?= $available ?>; document.getElementById('quantity_input').value = 1; document.getElementById('slotDatePickerEqF').value = new Date().toISOString().split('T')[0]; document.getElementById('slotPickerModalEqF').classList.remove('hidden'); if(typeof renderSlotsEqF==='function') renderSlotsEqF(); }catch(e){ try{ openSlotPickerEqF(<?= (int)$row['id'] ?>,'equipment', <?= json_encode($row['name']) ?>); }catch(e2){} } })(); return false;"
+          class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+          data-equipment-id="<?= (int)$row['id'] ?>"
+          data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
+          data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
+          data-available="<?= $available ?>">
+          + New Booking
+        </a>
           </div>
         </div>
       </div>
@@ -174,19 +175,27 @@ $equipmentList = getEquipment($conn, $searchTerm);
     </h2>
     <input type="hidden" id="equipmentId">
 
-    <!-- From Date (opens custom calendar) -->
-    <div class="mb-4">
-      <label class="block font-medium mb-1 text-gray-700">From Date</label>
-      <input 
-        type="text" 
-        id="bookingDate" 
-        readonly
-        placeholder="Select a date"
-        class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 cursor-pointer"
-        onclick="openCalendar(document.getElementById('equipmentId').value)"
-      >
-      <p class="text-xs text-gray-500 mt-1">Max 1 semester ahead</p>
+  <!-- From Date (admin-style display + hidden inputs) -->
+    <div class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="space-y-1">
+        <label class="block font-medium mb-1 text-gray-700">Start Date</label>
+        <div class="relative">
+          <input type="text" id="start_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer" placeholder="Select a date" onclick="openCalendar('start_date')">
+          <input type="hidden" id="start_date_hidden" name="start_date">
+        </div>
+      </div>
+      <div class="space-y-1">
+        <label class="block font-medium mb-1 text-gray-700">End Date</label>
+        <div class="relative">
+          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer" placeholder="Select a date" onclick="openCalendar('end_date')">
+          <input type="hidden" id="end_date_hidden" name="end_date">
+          <!-- keep legacy ids for existing JS compatibility -->
+          <input type="date" id="returnDate" style="display:none">
+        </div>
+      </div>
     </div>
+  <!-- legacy hidden date fields kept for compatibility -->
+  <input type="date" id="bookingDate" style="display:none" name="bookingDate">
 
     <!-- Booking Type -->
     <div class="mb-4">
@@ -201,9 +210,9 @@ $equipmentList = getEquipment($conn, $searchTerm);
     <!-- Quantity -->
     <div class="mb-4">
       <label class="block font-medium mb-1 text-gray-700">Quantity</label>
-      <input type="number" id="quantity" min="1" value="1" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+      <input type="number" id="quantity_input" name="quantity" min="1" value="1" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
       <input type="hidden" id="availableQuantity">
-      <p class="text-xs text-gray-500 mt-1" id="quantityInfo"></p>
+      <div id="availability_text" class="text-xs text-gray-500 mt-1">Available: -</div>
     </div>
 
     <!-- Single-day Start/End time -->
@@ -230,11 +239,13 @@ $equipmentList = getEquipment($conn, $searchTerm);
     <div id="timeRangeGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div>
         <label class="block font-medium mb-1 text-gray-700">Start Time (First Day)</label>
-        <input type="time" id="startTimeRange" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+        <input type="text" id="start_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('start')">
+        <input type="hidden" id="start_time_hidden">
       </div>
       <div>
         <label class="block font-medium mb-1 text-gray-700">End Time (Last Day)</label>
-        <input type="time" id="endTimeRange" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+        <input type="text" id="end_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
+        <input type="hidden" id="end_time_hidden">
       </div>
       <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
     </div>
@@ -242,7 +253,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
     <!-- Purpose -->
     <div class="mb-4">
       <label class="block font-medium mb-1 text-gray-700">Purpose / Academic Justification</label>
-      <textarea id="purpose" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Explain your purpose for borrowing"></textarea>
+      <textarea id="purpose" name="purpose" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Explain your purpose for borrowing"></textarea>
     </div>
 
     <!-- Actions -->
@@ -450,16 +461,29 @@ function renderCalendar() {
       // available
       dayDiv.className = "py-2 rounded-lg text-center bg-green-100 text-green-700 hover:bg-green-200 cursor-pointer";
       dayDiv.addEventListener('click', () => {
-        const bookingDateInput = document.getElementById('bookingDate');
-        bookingDateInput.value = dateStr;
+        // admin-style fields
+        const startDisplay = document.getElementById('start_date_display');
+        const startHidden = document.getElementById('start_date_hidden');
+        const endDisplay = document.getElementById('end_date_display');
+        const endHidden = document.getElementById('end_date_hidden');
+        if (startDisplay) startDisplay.value = dateStr;
+        if (startHidden) startHidden.value = dateStr;
+        if (endDisplay) endDisplay.value = dateStr;
+        if (endHidden) endHidden.value = dateStr;
 
-        const returnDateInput = document.getElementById('returnDate');
-        returnDateInput.setAttribute('min', dateStr);
+        // legacy hidden inputs (some JS expects these ids)
+        const legacyBooking = document.getElementById('bookingDate');
+        const legacyReturn = document.getElementById('returnDate');
+        if (legacyBooking) legacyBooking.value = dateStr;
 
-        let maxReturn = new Date(thisDate);
-        maxReturn.setDate(maxReturn.getDate() + 14); // 2 weeks
-        if (maxReturn > maxDate) maxReturn = maxDate;
-        returnDateInput.setAttribute('max', maxReturn.toISOString().split('T')[0]);
+        if (legacyReturn) {
+          legacyReturn.setAttribute('min', dateStr);
+          let maxReturn = new Date(thisDate);
+          maxReturn.setDate(maxReturn.getDate() + 14); // 2 weeks
+          if (maxReturn > maxDate) maxReturn = maxDate;
+          legacyReturn.setAttribute('max', maxReturn.toISOString().split('T')[0]);
+          legacyReturn.value = dateStr;
+        }
 
         closeCalendar();
       });
@@ -780,6 +804,54 @@ quantityInput.addEventListener("input", () => {
   if (qty < 1) qty = 1;
   quantityInput.value = qty;
 });
+
+// --- Availability wiring (mirror admin Add Booking availability behavior) ---
+function updateAvailabilityForEquipment() {
+  try {
+    const itemId = equipmentIdInput.value;
+    const type = bookingTypeSelect.value || 'single';
+
+    // Prefer admin-style hidden fields if present
+    const from = (document.getElementById('start_date_hidden') && document.getElementById('start_date_hidden').value) ? document.getElementById('start_date_hidden').value : (bookingDateInput ? bookingDateInput.value : '');
+    const to = (document.getElementById('end_date_hidden') && document.getElementById('end_date_hidden').value) ? document.getElementById('end_date_hidden').value : (type === 'range' ? (document.getElementById('returnDate') ? document.getElementById('returnDate').value : from) : from);
+
+    const start_time = (document.getElementById('start_time_hidden') && document.getElementById('start_time_hidden').value) ? document.getElementById('start_time_hidden').value : (type === 'single' ? (startTimeSingleInput ? startTimeSingleInput.value : '09:00') : (startTimeRangeInput ? startTimeRangeInput.value : '09:00'));
+    const end_time = (document.getElementById('end_time_hidden') && document.getElementById('end_time_hidden').value) ? document.getElementById('end_time_hidden').value : (type === 'single' ? (returnTimeInput ? returnTimeInput.value : '17:00') : (endTimeRangeInput ? endTimeRangeInput.value : '17:00'));
+
+    if (!itemId || !from) return;
+
+    fetch(`../admin/functions/add-booking.php?action=availability&item=${encodeURIComponent(itemId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&start_time=${encodeURIComponent(start_time)}&end_time=${encodeURIComponent(end_time)}`)
+      .then(r => r.json())
+      .then(data => {
+        if (!data || !data.success) return;
+        const avail = parseInt(data.available || 0);
+        const max_allowed = parseInt(data.max_allowed || 0);
+        const availInput = document.getElementById('availableQuantity') || document.getElementById('availableQuantity');
+        if (availInput) availInput.value = avail;
+        const availText = document.getElementById('availability_text') || document.getElementById('quantityInfo');
+        if (availText) availText.textContent = `Available: ${avail} — Max allowed: ${max_allowed}`;
+        window._lastMaxAllowed = max_allowed;
+        const qtyEl = document.getElementById('quantity_input') || document.getElementById('quantity');
+        const q = parseInt(qtyEl ? qtyEl.value : '1') || 1;
+        if (qtyEl && q > max_allowed) qtyEl.value = Math.max(1, max_allowed);
+      })
+      .catch(err => console.error('Availability fetch failed', err));
+  } catch (e) { console.error(e); }
+}
+
+// Wire change handlers to refresh availability when booking inputs change
+[bookingDateInput, returnDateInput, startTimeSingleInput, returnTimeInput, startTimeRangeInput, endTimeRangeInput, bookingTypeSelect,
+ document.getElementById('start_date_hidden'), document.getElementById('end_date_hidden'),
+ document.getElementById('start_time_hidden'), document.getElementById('end_time_hidden'), document.getElementById('quantity_input')]
+  .filter(Boolean)
+  .forEach(el => el.addEventListener('change', updateAvailabilityForEquipment));
+
+// Also refresh availability when opening the modal / slot confirm
+function refreshAvailabilityOnOpen(eqId) {
+  // small timeout to allow fields to be populated
+  setTimeout(updateAvailabilityForEquipment, 150);
+}
+
 
 // ===== Slot Picker logic (equipment - faculty) =====
 let slotPickerStateEqF = { itemId: null, type: 'equipment' };

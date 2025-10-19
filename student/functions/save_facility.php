@@ -53,23 +53,44 @@ try {
     }
 
     // --- 1. Check total booked hours for this date ---
-    $sqlDay = "SELECT start_time, end_time 
-               FROM facility_bookings 
-               WHERE facility_id = ? AND from_date = ? AND status='Approved'";
-    $stmtDay = $conn->prepare($sqlDay);
-    $stmtDay->bind_param("is", $facility_id, $from_date);
-    $stmtDay->execute();
-    $resDay = $stmtDay->get_result();
+    // Use transaction + FOR UPDATE to lock overlapping rows and avoid races
+    $conn->begin_transaction();
+    try {
+        $sqlDay = "SELECT id, start_time, end_time, from_date, to_date
+               FROM facility_bookings
+               WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
+        $stmtDay = $conn->prepare($sqlDay);
+        $stmtDay->bind_param("iss", $facility_id, $from_date, $from_date);
+        $stmtDay->execute();
+        $resDay = $stmtDay->get_result();
 
-    $totalDayHours = $diffHrs;
-    while ($row = $resDay->fetch_assoc()) {
-        $s = strtotime($row['start_time']);
-        $e = strtotime($row['end_time']);
-        $totalDayHours += ($e - $s) / 3600;
+        $totalDayHours = $diffHrs;
+        while ($row = $resDay->fetch_assoc()) {
+            $s = strtotime($row['start_time']);
+            $e = strtotime($row['end_time']);
+            $totalDayHours += ($e - $s) / 3600;
 
-        if (!(strtotime($end_time) <= $s || strtotime($start_time) >= $e)) {
-            throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
+            if (!(strtotime($end_time) <= $s || strtotime($start_time) >= $e)) {
+                throw new Exception("Selected time overlaps with an existing booking ({$row['start_time']} - {$row['end_time']})");
+            }
         }
+        $stmtDay->close();
+
+        // Also check overlapping active walk-in bookings for facilities
+        $sqlWalk = "SELECT id, start_time, end_time, from_date, to_date FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
+        $stmtWalk = $conn->prepare($sqlWalk);
+        $stmtWalk->bind_param("iss", $facility_id, $from_date, $from_date);
+        $stmtWalk->execute();
+        $rWalk = $stmtWalk->get_result();
+        while ($w = $rWalk->fetch_assoc()) {
+            if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
+                throw new Exception("Selected time overlaps with an existing walk-in booking ({$w['start_time']} - {$w['end_time']})");
+            }
+        }
+        $stmtWalk->close();
+    } catch (Exception $e) {
+        if ($conn->in_transaction) $conn->rollback();
+        throw $e;
     }
     if ($totalDayHours > 8) throw new Exception("This day already has bookings totaling 8 hours. No more slots available.");
 

@@ -71,16 +71,19 @@ try {
         $faculty_approved = "Yes";
     }
 
-    // ✅ Unified time rules: 7:30–17:30 and 30-minute lead time for non-admin
+    // ✅ Unified time rules: 7:30–17:30 and 1-hour lead time for faculty (match Walk-in rules)
     $role = $_SESSION['role'] ?? 'faculty';
     $openMinutes  = 7*60 + 30;   // 07:30
     $closeMinutes = 17*60 + 30;  // 17:30
-    $leadMinutes  = 30;
+    $leadMinutes  = 60;
     $toMinutes = function($t){
         $parts = explode(':', $t);
         if (count($parts) < 2) return null;
         return intval($parts[0]) * 60 + intval($parts[1]);
     };
+
+    // Enforce faculty advance booking limit (7 days ahead)
+    $maxAdvanceDays = 7;
 
     // ✅ Insert booking
     if ($type === 'single') {
@@ -94,6 +97,14 @@ try {
             throw new Exception('Cannot book past dates');
         }
 
+        // Enforce faculty advance window
+        $bookingDate = new DateTime($from_date);
+        $nowDate = new DateTime('today');
+        $maxAdvance = (new DateTime('today'))->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+        if ($bookingDate > $maxAdvance) {
+            throw new Exception('Faculty can only book up to ' . $maxAdvanceDays . ' days in advance.');
+        }
+
         $s = $toMinutes($start_time);
         $e = $toMinutes($end_time);
         if ($e === null || $s === null || $e <= $s) throw new Exception("Return time must be after start time");
@@ -102,20 +113,19 @@ try {
         if ($role !== 'admin') {
             if ($s < $openMinutes || $e > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
             $startDT = strtotime($from_date . ' ' . $start_time);
-            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 1 hour in advance.');
         }
 
         $to_date = $from_date; // ensure to_date is populated for single-day bookings
 
-        // Quantity-based availability (single day)
-        $stock = 0;
-        $qStock = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
-        $qStock->bind_param("i", $equipment_id);
-        $qStock->execute();
-        $qStock->bind_result($stock);
-        $qStock->fetch();
-        $qStock->close();
-        if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
+    // Quantity-based availability (single day)
+    $stock = 0; $damaged_count = 0; $lost_count = 0;
+    $qStock = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment WHERE id=? LIMIT 1");
+    $qStock->bind_param("i", $equipment_id);
+    $qStock->execute();
+    $resStock = $qStock->get_result(); if ($resStock && ($rs = $resStock->fetch_assoc())) { $stock = (int)$rs['quantity']; $damaged_count = (int)$rs['damaged_count']; $lost_count = (int)$rs['lost_count']; }
+    $qStock->close();
+    if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
 
         $date_from = $from_date; $date_to = $from_date; $time_start = $start_time; $time_end = $end_time;
 
@@ -182,9 +192,10 @@ try {
         if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
         $stWi->close();
 
-        $alreadyBooked = $eventSum + $bookSum + $walkinSum;
-        $available = max(0, (int)$stock - $alreadyBooked);
-        if ($quantity > $available) throw new Exception('Not enough stock available for the selected time. Available: ' . $available);
+    // Subtract damaged/lost units from usable stock
+    $alreadyBooked = $eventSum + $bookSum + $walkinSum;
+    $available = max(0, (int)$stock - ($damaged_count + $lost_count) - $alreadyBooked);
+    if ($quantity > $available) throw new Exception('Not enough stock available for the selected time. Available: ' . $available);
 
         // end single-day branch
 
@@ -208,11 +219,18 @@ try {
             throw new Exception('Cannot book past dates');
         }
 
+        // Enforce faculty advance window for range bookings too
+        $bookingDate = new DateTime($from_date);
+        $maxAdvance = (new DateTime('today'))->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+        if ($bookingDate > $maxAdvance) {
+            throw new Exception('Faculty can only book up to ' . $maxAdvanceDays . ' days in advance.');
+        }
+
         if ($role !== 'admin') {
             $sMin = $toMinutes($start_time); $eMin = $toMinutes($end_time);
             if ($sMin < $openMinutes || $eMin > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
             $startDT = strtotime($from_date . ' ' . $start_time);
-            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 1 hour in advance.');
         }
 
         $stmt = $conn->prepare("

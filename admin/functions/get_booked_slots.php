@@ -25,14 +25,15 @@
     try {
         if ($type === 'equipment') {
             // Compute per-slot counts vs stock for the day
-            // 1) Fetch stock
-            $stock = 0;
-            $sStmt = $conn->prepare("SELECT quantity FROM equipment WHERE id=?");
+            // 1) Fetch stock and maintenance counters
+            $stock = 0; $damaged_count = 0; $lost_count = 0;
+            $sStmt = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment WHERE id=?");
             $sStmt->bind_param('i', $item_id);
             $sStmt->execute();
-            $sStmt->bind_result($stock);
-            $sStmt->fetch();
+            $resS = $sStmt->get_result(); if ($resS && ($rs = $resS->fetch_assoc())) { $stock = (int)$rs['quantity']; $damaged_count = (int)$rs['damaged_count']; $lost_count = (int)$rs['lost_count']; }
             $sStmt->close();
+            // Adjust usable stock by subtracting damaged and lost
+            $stock = max(0, $stock - ($damaged_count + $lost_count));
 
             // 2) Fetch all overlapping reservations for the date
             $sql = "(SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, quantity, status, 'booking' AS src
