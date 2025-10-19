@@ -143,6 +143,8 @@ $equipmentList = getEquipment($conn, $searchTerm);
               <?= $typeIcon ?> <?= htmlspecialchars($row['name']) ?>
             </h2>
             <p class="text-gray-600 text-sm mt-1 line-clamp-3"><?= htmlspecialchars($row['description']) ?></p>
+          
+
             <p class="text-sm text-gray-500 mt-2">Booking Date: <?= $displayDate ?></p>
           </div>
           <div class="flex justify-between items-center mt-4">
@@ -150,9 +152,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
                 Available: <?= $available ?>
             </span>
 
-        <a href="#"
-          onclick="(function(){ try{ document.getElementById('equipmentId').value=<?= (int)$row['id'] ?>; document.getElementById('bookingFor').textContent = 'for ' + <?= json_encode($row['name']) ?>; document.getElementById('availableQuantity').value = <?= $available ?>; document.getElementById('quantity_input').value = 1; document.getElementById('slotDatePickerEqF').value = new Date().toISOString().split('T')[0]; document.getElementById('slotPickerModalEqF').classList.remove('hidden'); if(typeof renderSlotsEqF==='function') renderSlotsEqF(); }catch(e){ try{ openSlotPickerEqF(<?= (int)$row['id'] ?>,'equipment', <?= json_encode($row['name']) ?>); }catch(e2){} } })(); return false;"
-          class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
+        <a href="#" class="bookNowBtn bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-medium transition shadow-sm"
           data-equipment-id="<?= (int)$row['id'] ?>"
           data-equipment-name="<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"
           data-equipment-type="<?= strtolower($row['equipment_type']) ?>"
@@ -175,29 +175,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
     </h2>
     <input type="hidden" id="equipmentId">
 
-  <!-- From Date (admin-style display + hidden inputs) -->
-    <div class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-      <div class="space-y-1">
-        <label class="block font-medium mb-1 text-gray-700">Start Date</label>
-        <div class="relative">
-          <input type="text" id="start_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer" placeholder="Select a date" onclick="openCalendar('start_date')">
-          <input type="hidden" id="start_date_hidden" name="start_date">
-        </div>
-      </div>
-      <div class="space-y-1">
-        <label class="block font-medium mb-1 text-gray-700">End Date</label>
-        <div class="relative">
-          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer" placeholder="Select a date" onclick="openCalendar('end_date')">
-          <input type="hidden" id="end_date_hidden" name="end_date">
-          <!-- keep legacy ids for existing JS compatibility -->
-          <input type="date" id="returnDate" style="display:none">
-        </div>
-      </div>
-    </div>
-  <!-- legacy hidden date fields kept for compatibility -->
-  <input type="date" id="bookingDate" style="display:none" name="bookingDate">
-
-    <!-- Booking Type -->
+  <!-- Booking Type -->
     <div class="mb-4">
       <label class="block font-medium mb-1 text-gray-700">Booking Type</label>
       <select id="bookingType" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
@@ -207,47 +185,47 @@ $equipmentList = getEquipment($conn, $searchTerm);
       </select>
     </div>
 
+  <!-- Dates (Start / End) -->
+    <div class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="space-y-1">
+        <label class="block font-medium mb-1 text-gray-700">Start Date</label>
+        <div class="relative">
+          <input type="text" id="start_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer text-gray-400" placeholder="Select a date" onclick="openCalendar('start_date')">
+          <input type="hidden" id="start_date_hidden" name="start_date">
+        </div>
+      </div>
+      <div class="space-y-1">
+        <label class="block font-medium mb-1 text-gray-700">End Date</label>
+        <div class="relative">
+          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer text-gray-400" placeholder="Select a date" onclick="openCalendar('end_date')">
+          <input type="hidden" id="end_date_hidden" name="end_date">
+        </div>
+      </div>
+    </div>
+  <!-- legacy hidden date fields kept for compatibility -->
+  <input type="date" id="bookingDate" style="display:none" name="bookingDate">
+
+    <!-- Time (single/range use same picker) -->
+    <div id="timeGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label id="timeLabelStart" class="block font-medium mb-1 text-gray-700">Start Time</label>
+        <input type="text" id="start_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('start')">
+        <input type="hidden" id="start_time_hidden">
+      </div>
+      <div>
+        <label id="timeLabelEnd" class="block font-medium mb-1 text-gray-700">End Time</label>
+        <input type="text" id="end_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
+        <input type="hidden" id="end_time_hidden">
+      </div>
+      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
+    </div>
+
     <!-- Quantity -->
     <div class="mb-4">
       <label class="block font-medium mb-1 text-gray-700">Quantity</label>
       <input type="number" id="quantity_input" name="quantity" min="1" value="1" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
       <input type="hidden" id="availableQuantity">
       <div id="availability_text" class="text-xs text-gray-500 mt-1">Available: -</div>
-    </div>
-
-    <!-- Single-day Start/End time -->
-    <div id="timeReturnGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <div>
-        <label class="block font-medium mb-1 text-gray-700">Start Time</label>
-        <input type="time" id="startTimeSingle" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
-      </div>
-      <div>
-        <label class="block font-medium mb-1 text-gray-700">End Time</label>
-        <input type="time" id="returnTime" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
-      </div>
-      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
-    </div>
-
-    <!-- Multi-day return date -->
-    <div id="dateReturnGroup" class="hidden mb-4">
-      <label class="block font-medium mb-1 text-gray-700">Return Date</label>
-      <input type="date" id="returnDate" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
-      <p class="text-xs text-gray-500 mt-1">Max 2 weeks after borrow date</p>
-    </div>
-
-    <!-- Multi-day Start/End time -->
-    <div id="timeRangeGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <div>
-        <label class="block font-medium mb-1 text-gray-700">Start Time (First Day)</label>
-        <input type="text" id="start_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('start')">
-        <input type="hidden" id="start_time_hidden">
-      </div>
-      <div>
-        <label class="block font-medium mb-1 text-gray-700">End Time (Last Day)</label>
-        <input type="text" id="end_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
-        <input type="hidden" id="end_time_hidden">
-      </div>
-      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
     </div>
 
     <!-- Purpose -->
@@ -316,6 +294,44 @@ $equipmentList = getEquipment($conn, $searchTerm);
 	<input type="hidden" id="confStartValEqF">
 	<input type="hidden" id="confEndValEqF">
 	<input type="hidden" id="confEquipIdEqF">
+</div>
+
+<!-- Time Range Picker Modal (global) -->
+<div id="timeRangeModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 sm:p-0" style="z-index:9999;">
+  <div class="bg-white rounded-2xl shadow-2xl w-auto max-w-sm p-6 sm:p-8 relative">
+    <button onclick="closeTimeRangePicker()" class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 transition-colors p-2 rounded-full hover:bg-gray-100">
+      <i data-lucide="x" class="w-5 h-5"></i>
+    </button>
+
+    <h3 class="text-lg font-bold text-gray-800 mb-4 text-center">Select Time Range</h3>
+
+    <div class="space-y-3">
+      <div class="flex items-center gap-3">
+        <div class="flex-1">
+          <label class="block text-sm font-semibold text-gray-600 mb-1">From</label>
+          <div class="relative">
+            <input type="text" id="startTimeInput" class="w-full border rounded-lg px-3 py-2 bg-gray-50 cursor-pointer" placeholder="1:00 AM" readonly onclick="openTimeDropdown('start')">
+            <div id="startTimeDropdown" class="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow hidden max-h-56 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <div class="text-gray-500 font-semibold">to</div>
+
+        <div class="flex-1">
+          <label class="block text-sm font-semibold text-gray-600 mb-1">To</label>
+          <div class="relative">
+            <input type="text" id="endTimeInput" class="w-full border rounded-lg px-3 py-2 bg-gray-50 cursor-pointer" placeholder="2:00 AM" readonly onclick="openTimeDropdown('end')">
+            <div id="endTimeDropdown" class="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow hidden max-h-56 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-3 mt-4">
+      <button onclick="closeTimeRangePicker()" class="px-4 py-2 border rounded-lg">Cancel</button>
+      <button onclick="confirmTimeRange()" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">Confirm</button>
+    </div>
+  </div>
 </div>
 
 <!-- Calendar Modal -->
@@ -402,19 +418,50 @@ function fetchBookedDatesForEquipment(equipmentId) {
 }
 
 /** ---------- Calendar ---------- **/
-function openCalendar(equipmentId) {
-  if (!equipmentId) return Swal.fire("Error", "Missing equipment id for calendar.", "error");
+// calendar opener: accepts either a target field ('start_date'|'end_date') or an equipment id
+function openCalendar(targetOrEquipmentId) {
+  // decide if caller passed a target field or an equipment id
+  if (!targetOrEquipmentId) return Swal.fire("Error", "Missing parameter for calendar.", "error");
 
-  // If already loaded for same equipment
-  if (activeEquipmentId === equipmentId && bookedDatesArray.length) {
-    currentMonth = today.getMonth();
-    currentYear = today.getFullYear();
-    renderCalendar();
-    document.getElementById('calendarModal').classList.remove('hidden');
+  // if target is 'start_date' or 'end_date', the equipment id should already be set in equipmentIdInput
+  if (targetOrEquipmentId === 'start_date' || targetOrEquipmentId === 'end_date') {
+    currentDateField = targetOrEquipmentId;
+    // ensure we have an equipment id to fetch booked dates for
+    const eqId = equipmentIdInput && equipmentIdInput.value ? equipmentIdInput.value : null;
+    // If we don't have an equipment id, just open an empty calendar (no bookedDates)
+    if (!eqId) {
+      bookedDatesArray = [];
+      currentMonth = today.getMonth();
+      currentYear = today.getFullYear();
+      renderCalendar();
+      document.getElementById('calendarModal').classList.remove('hidden');
+      return;
+    }
+
+    // if already loaded for same equipment
+    if (activeEquipmentId === eqId && bookedDatesArray.length) {
+      currentMonth = today.getMonth();
+      currentYear = today.getFullYear();
+      renderCalendar();
+      document.getElementById('calendarModal').classList.remove('hidden');
+      return;
+    }
+
+    fetchBookedDatesForEquipment(eqId).then(() => {
+      currentMonth = today.getMonth();
+      currentYear = today.getFullYear();
+      renderCalendar();
+      document.getElementById('calendarModal').classList.remove('hidden');
+    });
     return;
   }
 
-  fetchBookedDatesForEquipment(equipmentId).then(() => {
+  // otherwise caller passed an equipment id
+  const maybeEq = targetOrEquipmentId;
+  const eqIdNum = String(maybeEq);
+  if (!eqIdNum) return Swal.fire("Error", "Missing equipment id for calendar.", "error");
+  // set active equipment and fetch booked dates
+  fetchBookedDatesForEquipment(eqIdNum).then(() => {
     currentMonth = today.getMonth();
     currentYear = today.getFullYear();
     renderCalendar();
@@ -466,23 +513,44 @@ function renderCalendar() {
         const startHidden = document.getElementById('start_date_hidden');
         const endDisplay = document.getElementById('end_date_display');
         const endHidden = document.getElementById('end_date_hidden');
-        if (startDisplay) startDisplay.value = dateStr;
-        if (startHidden) startHidden.value = dateStr;
-        if (endDisplay) endDisplay.value = dateStr;
-        if (endHidden) endHidden.value = dateStr;
 
-        // legacy hidden inputs (some JS expects these ids)
-        const legacyBooking = document.getElementById('bookingDate');
-        const legacyReturn = document.getElementById('returnDate');
-        if (legacyBooking) legacyBooking.value = dateStr;
+        // If the calendar was opened for the start date
+        if (currentDateField === 'start_date') {
+          if (startDisplay) { startDisplay.value = dateStr; startDisplay.classList.remove('text-gray-400'); }
+          if (startHidden) startHidden.value = dateStr;
+          // legacy fallback
+          const legacyBooking = document.getElementById('bookingDate');
+          if (legacyBooking) legacyBooking.value = dateStr;
 
-        if (legacyReturn) {
-          legacyReturn.setAttribute('min', dateStr);
-          let maxReturn = new Date(thisDate);
-          maxReturn.setDate(maxReturn.getDate() + 14); // 2 weeks
-          if (maxReturn > maxDate) maxReturn = maxDate;
-          legacyReturn.setAttribute('max', maxReturn.toISOString().split('T')[0]);
-          legacyReturn.value = dateStr;
+          // Only auto-copy start->end for 'single' (Within the Day) bookings.
+          if ((bookingTypeSelect && bookingTypeSelect.value === 'single') || !bookingTypeSelect) {
+            if (endDisplay) { endDisplay.value = dateStr; endDisplay.classList.remove('text-gray-400'); }
+            if (endHidden) endHidden.value = dateStr;
+            const legacyReturn = document.getElementById('returnDate');
+            if (legacyReturn) {
+              legacyReturn.setAttribute('min', dateStr);
+              let maxReturn = new Date(thisDate);
+              maxReturn.setDate(maxReturn.getDate() + 14); // 2 weeks
+              if (maxReturn > maxDate) maxReturn = maxDate;
+              legacyReturn.setAttribute('max', maxReturn.toISOString().split('T')[0]);
+              legacyReturn.value = dateStr;
+            }
+          } else {
+            // For range bookings, ensure endDate min is at least start
+            if (endHidden) endHidden.setAttribute('min', dateStr);
+            if (endDisplay) endDisplay.setAttribute('placeholder', 'Select end date');
+          }
+
+        } else if (currentDateField === 'end_date') {
+          // Calendar was opened explicitly for end date
+          if (endDisplay) { endDisplay.value = dateStr; endDisplay.classList.remove('text-gray-400'); }
+          if (endHidden) endHidden.value = dateStr;
+          // legacy fallback
+          const legacyReturn = document.getElementById('returnDate');
+          if (legacyReturn) {
+            legacyReturn.setAttribute('min', legacyReturn.getAttribute('min') || dateStr);
+            legacyReturn.value = dateStr;
+          }
         }
 
         closeCalendar();
@@ -554,55 +622,81 @@ const bookingForEl   = document.getElementById("bookingFor");
 const equipmentIdInput   = document.getElementById("equipmentId");
 const bookingDateInput   = document.getElementById("bookingDate");
 const bookingTypeSelect  = document.getElementById("bookingType");
-const timeReturnGroup    = document.getElementById("timeReturnGroup");
 const dateReturnGroup    = document.getElementById("dateReturnGroup");
-const startTimeSingleInput = document.getElementById("startTimeSingle");
-const returnTimeInput    = document.getElementById("returnTime");
-const timeRangeGroup     = document.getElementById("timeRangeGroup");
-const startTimeRangeInput = document.getElementById("startTimeRange");
-const endTimeRangeInput   = document.getElementById("endTimeRange");
-const returnDateInput    = document.getElementById("returnDate");
+// unified time group (both single and range use the same picker/display)
+const timeGroup = document.getElementById("timeGroup");
+const startTimeDisplayInput = document.getElementById('start_time_display');
+const endTimeDisplayInput = document.getElementById('end_time_display');
+const startTimeHidden = document.getElementById('start_time_hidden');
+const endTimeHidden = document.getElementById('end_time_hidden');
+// End date inputs (admin-style)
+const endDateHiddenInput = document.getElementById('end_date_hidden');
+const endDateDisplayInput = document.getElementById('end_date_display');
 const closeModalBtn      = document.getElementById("closeModal");
 const saveBookingBtn     = document.getElementById("saveBooking");
 const purposeInput       = document.getElementById("purpose");
-const quantityInput      = document.getElementById("quantity");
+// The markup uses id="quantity_input" and availability text id="availability_text"
+const quantityInput      = document.getElementById("quantity_input");
 const availableQuantityInput = document.getElementById("availableQuantity");
-const quantityInfoEl     = document.getElementById("quantityInfo");
+const quantityInfoEl     = document.getElementById("availability_text");
 
 // Restrict past dates for native date input fallbacks
 const todayISO = new Date().toISOString().split('T')[0];
 bookingDateInput.setAttribute('min', todayISO);
-returnDateInput.setAttribute('min', todayISO);
+if (endDateHiddenInput) endDateHiddenInput.setAttribute('min', todayISO);
 
   // Faculty advance window: 7 days
   const maxBorrowDate = new Date();
   maxBorrowDate.setDate(maxBorrowDate.getDate() + 7);
   bookingDateInput.setAttribute('max', maxBorrowDate.toISOString().split('T')[0]);
 
-// Open slot picker first
+// Open booking modal (walk-in style) when user clicks New Booking
 document.querySelectorAll(".bookNowBtn").forEach(btn => {
-	btn.addEventListener("click", (e) => {
-		e.preventDefault();
-		const eqId = btn.dataset.equipmentId;
-		const eqName = btn.dataset.equipmentName || "";
-		const available = parseInt(btn.dataset.available) || 0;
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    const eqId = btn.dataset.equipmentId;
+    const eqName = btn.dataset.equipmentName || "";
+    const available = parseInt(btn.dataset.available) || 0;
 
-		equipmentIdInput.value = eqId;
-		bookingForEl.textContent = eqName ? `for ${eqName}` : "";
-		availableQuantityInput.value = available;
-		quantityInput.value = 1;
-		quantityInfoEl.textContent = `Available: ${available}`;
+    equipmentIdInput.value = eqId;
+    bookingForEl.textContent = eqName ? `for ${eqName}` : "";
+    availableQuantityInput.value = available;
+    quantityInput.value = 1;
+    quantityInfoEl.textContent = `Available: ${available}`;
 
-		// reset fields
-		bookingDateInput.value = "";
-		returnTimeInput.value = "";
-		returnDateInput.value = "";
-		bookingTypeSelect.value = "single";
-		timeReturnGroup.classList.remove("hidden");
-		dateReturnGroup.classList.add("hidden");
+    // Prefill walk-in style fields
+    const todayISO = new Date().toISOString().split('T')[0];
+    const todayDisplay = new Date().toLocaleDateString('en-GB'); // dd/mm/yyyy
 
-		openSlotPickerEqF(eqId, 'equipment', eqName);
-	});
+  // Do not prefill Start/End display fields — leave them blank and greyed until user selects a date (match Facilities UX)
+  try { if (document.getElementById('start_date_hidden')) document.getElementById('start_date_hidden').value = ''; } catch(e) {}
+  try { if (document.getElementById('start_date_display')) { document.getElementById('start_date_display').value = ''; document.getElementById('start_date_display').classList.add('text-gray-400'); } } catch(e) {}
+  try { if (document.getElementById('end_date_hidden')) document.getElementById('end_date_hidden').value = ''; } catch(e) {}
+  try { if (document.getElementById('end_date_display')) { document.getElementById('end_date_display').value = ''; document.getElementById('end_date_display').classList.add('text-gray-400'); } } catch(e) {}
+
+  // Do not prefill booking type or times here — user should pick Booking Type first (same UX as Facilities)
+  bookingTypeSelect.value = '';
+  // hide unified time/date groups until booking type chosen
+  try{ timeGroup.classList.add('hidden'); }catch(e){}
+  try{ dateReturnGroup.classList.add('hidden'); }catch(e){}
+
+  // Clear any display/hidden time values so the picker starts empty
+  try { if (startTimeDisplayInput) startTimeDisplayInput.value = ''; } catch(e) {}
+  try { if (endTimeDisplayInput) endTimeDisplayInput.value = ''; } catch(e) {}
+  try { if (startTimeHidden) startTimeHidden.value = ''; } catch(e) {}
+  try { if (endTimeHidden) endTimeHidden.value = ''; } catch(e) {}
+  try { if (document.getElementById('confStartValEqF')) document.getElementById('confStartValEqF').value = ''; } catch(e) {}
+  try { if (document.getElementById('confEndValEqF')) document.getElementById('confEndValEqF').value = ''; } catch(e) {}
+
+    // show modal
+    bookingModalEl.classList.remove('hidden');
+    bookingModalEl.classList.add('flex');
+
+    // refresh availability (small delay to allow fields to populate)
+    setTimeout(() => {
+      try { updateAvailabilityForEquipment(); } catch (e) { console.error('Availability update failed', e); }
+    }, 120);
+  });
 });
 
 // Close modal
@@ -616,16 +710,51 @@ bookingTypeSelect.addEventListener("change", function() {
   const type = this.value;
   const selectedDate = bookingDateInput.value || todayISO;
 
-  // Update min/max for return date (cap inside 7 days window)
-  returnDateInput.setAttribute('min', selectedDate);
+  // Update min/max for End Date (cap inside 7 days window)
+  if (endDateHiddenInput) endDateHiddenInput.setAttribute('min', selectedDate);
   const maxReturn = new Date(selectedDate);
   maxReturn.setDate(maxReturn.getDate() + 7);
   const cap = (maxReturn > maxDate) ? maxDate : maxReturn;
-  returnDateInput.setAttribute('max', cap.toISOString().split('T')[0]);
+  if (endDateHiddenInput) endDateHiddenInput.setAttribute('max', cap.toISOString().split('T')[0]);
 
-  timeReturnGroup.classList.toggle("hidden", type !== "single");
-  dateReturnGroup.classList.toggle("hidden", type !== "range");
-  timeRangeGroup.classList.toggle("hidden", type !== "range");
+  // Keep the explanatory end-date paragraph visible (match Facilities UX)
+  try{ dateReturnGroup.classList.remove('hidden'); }catch(e){}
+
+  if (type === 'single') {
+    // show unified time group
+    try{ timeGroup.classList.remove('hidden'); }catch(e){}
+
+    // auto-copy start -> end for single bookings (if start is set)
+    try{
+      const s = document.getElementById('start_date_hidden') ? document.getElementById('start_date_hidden').value : '';
+      if (s) {
+        if (document.getElementById('end_date_hidden')) document.getElementById('end_date_hidden').value = s;
+        if (document.getElementById('end_date_display')) document.getElementById('end_date_display').value = document.getElementById('start_date_display').value || s;
+      }
+    }catch(e){}
+
+    // clear hidden times to force user to pick via the picker
+    try{ if (startTimeHidden) startTimeHidden.value = ''; }catch(e){}
+    try{ if (endTimeHidden) endTimeHidden.value = ''; }catch(e){}
+
+    try{ document.getElementById('timeLabelStart').textContent = 'Start Time'; }catch(e){}
+    try{ document.getElementById('timeLabelEnd').textContent = 'End Time'; }catch(e){}
+
+  } else if (type === 'range') {
+    // show unified time group for range (same picker)
+    try{ timeGroup.classList.remove('hidden'); }catch(e){}
+    try{ if (endDateHiddenInput) endDateHiddenInput.setAttribute('min', selectedDate); }catch(e){}
+
+    try{ if (startTimeHidden) startTimeHidden.value = ''; }catch(e){}
+    try{ if (endTimeHidden) endTimeHidden.value = ''; }catch(e){}
+
+    try{ document.getElementById('timeLabelStart').textContent = 'Start Time (First Day)'; }catch(e){}
+    try{ document.getElementById('timeLabelEnd').textContent = 'End Time (Last Day)'; }catch(e){}
+
+  } else {
+    // no type selected: hide time inputs
+    try{ timeGroup.classList.add('hidden'); }catch(e){}
+  }
 });
 
 // Save booking (refresh booked-dates from server first, then validate & submit)
@@ -677,8 +806,9 @@ saveBookingBtn.addEventListener("click", () => {
 
     if (type === "single") {
       payload.from = bookingDateInput.value;
-      payload.start_time = startTimeSingleInput.value;
-      payload.end_time = returnTimeInput.value;
+      // prefer hidden 24-hour values if set, otherwise use display converted
+      payload.start_time = (startTimeHidden && startTimeHidden.value) ? startTimeHidden.value : (startTimeDisplayInput ? (convertTo24Hour(startTimeDisplayInput.value)||'') : '');
+      payload.end_time   = (endTimeHidden && endTimeHidden.value) ? endTimeHidden.value : (endTimeDisplayInput ? (convertTo24Hour(endTimeDisplayInput.value)||'') : '');
 
       if (!payload.from || !payload.start_time || !payload.end_time) {
         saveBookingBtn.disabled = false;
@@ -703,9 +833,10 @@ saveBookingBtn.addEventListener("click", () => {
       }
     } else if (type === "range") {
       payload.from = bookingDateInput.value;
-      payload.to   = returnDateInput.value;
-      payload.start_time = startTimeRangeInput.value;
-      payload.end_time = endTimeRangeInput.value;
+      payload.to   = (endDateHiddenInput && endDateHiddenInput.value) ? endDateHiddenInput.value : bookingDateInput.value;
+      // For range bookings use the unified hidden 24-hour values (start_time_hidden / end_time_hidden) or display fallback
+      payload.start_time = (startTimeHidden && startTimeHidden.value) ? startTimeHidden.value : (startTimeDisplayInput ? convertTo24Hour(startTimeDisplayInput.value) : '09:00');
+      payload.end_time   = (endTimeHidden && endTimeHidden.value) ? endTimeHidden.value : (endTimeDisplayInput ? convertTo24Hour(endTimeDisplayInput.value) : '17:00');
 
       if (!payload.from || !payload.to) {
         saveBookingBtn.disabled = false;
@@ -806,6 +937,119 @@ quantityInput.addEventListener("input", () => {
 });
 
 // --- Availability wiring (mirror admin Add Booking availability behavior) ---
+// -----------------------------
+// Time Range Picker (equipment page)
+// -----------------------------
+let selectedStartTime = null;
+let selectedEndTime = null;
+let currentTimeRangeType = null;
+
+function openTimeRangePicker(type){
+  currentTimeRangeType = type || 'start';
+  populateTimeDropdowns();
+  // prefill modal inputs from existing display values so Confirm works immediately
+  try{
+    // prefer hidden 24-hour values if present (convert to 12-hour display)
+    const hiddenStart = document.getElementById('start_time_hidden') ? document.getElementById('start_time_hidden').value : '';
+    const hiddenEnd = document.getElementById('end_time_hidden') ? document.getElementById('end_time_hidden').value : '';
+    let curStart = '';
+    let curEnd = '';
+    if (hiddenStart) curStart = convertTo12Hour(hiddenStart);
+    if (hiddenEnd) curEnd = convertTo12Hour(hiddenEnd);
+    // fallback to display inputs if hidden not set
+    if (!curStart && document.getElementById('start_time_display')) curStart = document.getElementById('start_time_display').value || '';
+    if (!curEnd && document.getElementById('end_time_display')) curEnd = document.getElementById('end_time_display').value || '';
+    selectedStartTime = curStart || null;
+    selectedEndTime = curEnd || null;
+    if(document.getElementById('startTimeInput')) document.getElementById('startTimeInput').value = curStart || '';
+    if(document.getElementById('endTimeInput')) document.getElementById('endTimeInput').value = curEnd || '';
+  }catch(e){}
+  try{ document.getElementById('timeRangeModal').classList.remove('hidden'); }catch(e){}
+  // if the user opened the picker by clicking the start display, open the start dropdown for convenience
+  if (currentTimeRangeType === 'start') {
+    try{ openTimeDropdown('start'); }catch(e){}
+  }
+}
+
+function closeTimeRangePicker(){
+  try{ document.getElementById('timeRangeModal').classList.add('hidden'); }catch(e){}
+  try{ document.getElementById('startTimeDropdown').classList.add('hidden'); }catch(e){}
+  try{ document.getElementById('endTimeDropdown').classList.add('hidden'); }catch(e){}
+  currentTimeRangeType = null;
+}
+
+function populateTimeDropdowns(){
+  const times = ['7:30 AM','8:00 AM','8:30 AM','9:00 AM','9:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM','12:00 PM','12:30 PM','1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM','4:00 PM','4:30 PM','5:00 PM','5:30 PM'];
+  const startDropdown = document.getElementById('startTimeDropdown');
+  const endDropdown = document.getElementById('endTimeDropdown');
+  if(!startDropdown || !endDropdown) return;
+  startDropdown.innerHTML = '';
+  endDropdown.innerHTML = '';
+  times.forEach(t=>{
+    const s = document.createElement('div'); s.className='px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm'; s.textContent=t; s.onclick=()=>selectTimeFromDropdown('start',t); startDropdown.appendChild(s);
+    const e = document.createElement('div'); e.className='px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm'; e.textContent=t; e.onclick=()=>selectTimeFromDropdown('end',t); endDropdown.appendChild(e);
+  });
+}
+
+function openTimeDropdown(type){
+  const dropdown = document.getElementById(type==='start' ? 'startTimeDropdown' : 'endTimeDropdown');
+  const other = document.getElementById(type==='start' ? 'endTimeDropdown' : 'startTimeDropdown');
+  if(!dropdown) return;
+  try{ other.classList.add('hidden'); }catch(e){}
+  dropdown.classList.toggle('hidden');
+}
+
+function selectTimeFromDropdown(type, time){
+  if(type==='start'){
+    selectedStartTime = time;
+    try{ document.getElementById('startTimeInput').value = time; }catch(e){}
+  } else {
+    selectedEndTime = time;
+    try{ document.getElementById('endTimeInput').value = time; }catch(e){}
+  }
+  try{ document.getElementById(type==='start' ? 'startTimeDropdown' : 'endTimeDropdown').classList.add('hidden'); }catch(e){}
+}
+
+function confirmTimeRange(){
+  if(selectedStartTime && selectedEndTime){
+    const s24 = convertTo24Hour(selectedStartTime);
+    const e24 = convertTo24Hour(selectedEndTime);
+    // write both display and hidden values; also set the confirmed hidden values used by payload
+    try{ document.getElementById('start_time_display').value = selectedStartTime; }catch(e){}
+    try{ document.getElementById('end_time_display').value = selectedEndTime; }catch(e){}
+    try{ document.getElementById('start_time_hidden').value = s24; }catch(e){}
+    try{ document.getElementById('end_time_hidden').value = e24; }catch(e){}
+    // equipment confirm hidden fields
+    try{ document.getElementById('confStartValEqF').value = s24; }catch(e){}
+    try{ document.getElementById('confEndValEqF').value = e24; }catch(e){}
+    closeTimeRangePicker();
+    setTimeout(function(){ try{ /* optionally refresh availability */ updateAvailabilityForEquipment(); }catch(e){} },80);
+  } else {
+    Swal.fire('Error','Please select both start and end times','error');
+  }
+}
+
+function convertTo24Hour(time12h){
+  if(!time12h) return '';
+  const parts = time12h.split(' ');
+  const hm = parts[0];
+  const modifier = parts[1] || '';
+  let [hh,mm] = hm.split(':');
+  hh = parseInt(hh,10);
+  if(modifier.toUpperCase()==='PM' && hh!==12) hh += 12;
+  if(modifier.toUpperCase()==='AM' && hh===12) hh = 0;
+  return `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+}
+
+function convertTo12Hour(hhmm24){
+  if(!hhmm24) return '';
+  const [hh, mm] = hhmm24.split(':').map(Number);
+  const period = hh >= 12 ? 'PM' : 'AM';
+  let h12 = hh % 12;
+  if (h12 === 0) h12 = 12;
+  return `${h12}:${String(mm).padStart(2,'0')} ${period}`;
+}
+
 function updateAvailabilityForEquipment() {
   try {
     const itemId = equipmentIdInput.value;
@@ -815,14 +1059,23 @@ function updateAvailabilityForEquipment() {
     const from = (document.getElementById('start_date_hidden') && document.getElementById('start_date_hidden').value) ? document.getElementById('start_date_hidden').value : (bookingDateInput ? bookingDateInput.value : '');
     const to = (document.getElementById('end_date_hidden') && document.getElementById('end_date_hidden').value) ? document.getElementById('end_date_hidden').value : (type === 'range' ? (document.getElementById('returnDate') ? document.getElementById('returnDate').value : from) : from);
 
-    const start_time = (document.getElementById('start_time_hidden') && document.getElementById('start_time_hidden').value) ? document.getElementById('start_time_hidden').value : (type === 'single' ? (startTimeSingleInput ? startTimeSingleInput.value : '09:00') : (startTimeRangeInput ? startTimeRangeInput.value : '09:00'));
-    const end_time = (document.getElementById('end_time_hidden') && document.getElementById('end_time_hidden').value) ? document.getElementById('end_time_hidden').value : (type === 'single' ? (returnTimeInput ? returnTimeInput.value : '17:00') : (endTimeRangeInput ? endTimeRangeInput.value : '17:00'));
+  // Prefer hidden 24-hour values; fall back to display inputs converted to 24-hour
+  const start_time = (startTimeHidden && startTimeHidden.value) ? startTimeHidden.value : (startTimeDisplayInput && startTimeDisplayInput.value ? convertTo24Hour(startTimeDisplayInput.value) : '09:00');
+  const end_time = (endTimeHidden && endTimeHidden.value) ? endTimeHidden.value : (endTimeDisplayInput && endTimeDisplayInput.value ? convertTo24Hour(endTimeDisplayInput.value) : '17:00');
 
     if (!itemId || !from) return;
 
     fetch(`../admin/functions/add-booking.php?action=availability&item=${encodeURIComponent(itemId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&start_time=${encodeURIComponent(start_time)}&end_time=${encodeURIComponent(end_time)}`)
-      .then(r => r.json())
-      .then(data => {
+      .then(r => r.text())
+      .then(text => {
+        // Try parse JSON; if parsing fails, dump raw HTML/text to console for debugging
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch (err) {
+          console.error('Availability endpoint returned non-JSON response:', text.slice(0,200));
+          throw new Error('Availability JSON parse error');
+        }
         if (!data || !data.success) return;
         const avail = parseInt(data.available || 0);
         const max_allowed = parseInt(data.max_allowed || 0);
@@ -835,14 +1088,14 @@ function updateAvailabilityForEquipment() {
         const q = parseInt(qtyEl ? qtyEl.value : '1') || 1;
         if (qtyEl && q > max_allowed) qtyEl.value = Math.max(1, max_allowed);
       })
-      .catch(err => console.error('Availability fetch failed', err));
+  .catch(err => console.error('Availability fetch failed', err));
   } catch (e) { console.error(e); }
 }
 
 // Wire change handlers to refresh availability when booking inputs change
-[bookingDateInput, returnDateInput, startTimeSingleInput, returnTimeInput, startTimeRangeInput, endTimeRangeInput, bookingTypeSelect,
+[bookingDateInput, bookingTypeSelect,
  document.getElementById('start_date_hidden'), document.getElementById('end_date_hidden'),
- document.getElementById('start_time_hidden'), document.getElementById('end_time_hidden'), document.getElementById('quantity_input')]
+ document.getElementById('start_time_hidden'), document.getElementById('end_time_hidden'), document.getElementById('quantity_input'), startTimeDisplayInput, endTimeDisplayInput]
   .filter(Boolean)
   .forEach(el => el.addEventListener('change', updateAvailabilityForEquipment));
 

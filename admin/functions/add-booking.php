@@ -285,6 +285,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
   $start_time = $_GET['start_time'] ?? null;
   $end_time = $_GET['end_time'] ?? null;
 
+  // Ensure the AJAX endpoint returns strict JSON: clear any buffered output and suppress PHP warnings
+  if (ob_get_level()) { @ob_clean(); }
+  @ini_set('display_errors', 0);
+  @error_reporting(0);
   header('Content-Type: application/json');
   if (!$item || !$from || !$start_time || !$end_time) {
     echo json_encode(['success'=>false,'message'=>'Missing parameters']);
