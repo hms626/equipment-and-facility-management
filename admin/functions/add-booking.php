@@ -684,7 +684,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">End Date</label>
             <div class="relative">
-              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-200 cursor-not-allowed" placeholder="Auto-synced with start date" readonly disabled>
               <input type="hidden" name="end_date" id="end_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -762,7 +762,7 @@ function updateFormFields() {
           <div class="space-y-1">
             <label class="font-semibold">End Date</label>
             <div class="relative">
-              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
+              <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-200 cursor-not-allowed" placeholder="Auto-synced with start date" readonly disabled>
               <input type="hidden" name="end_date" id="end_date_hidden">
               <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
@@ -881,7 +881,22 @@ document.getElementById('type').addEventListener('change', () => {
   showItems();
   updateFormFields();
 });
-document.getElementById('duration').addEventListener('change', updateFormFields);
+document.getElementById('duration').addEventListener('change', () => {
+  updateFormFields();
+  // If switching to 'one' (Within the Day), sync end date with start date
+  const duration = document.getElementById('duration').value;
+  if (duration === 'one') {
+    const startDateDisplay = document.getElementById('start_date_display');
+    const startDateHidden = document.getElementById('start_date_hidden');
+    const endDateDisplay = document.getElementById('end_date_display');
+    const endDateHidden = document.getElementById('end_date_hidden');
+    
+    if (startDateDisplay && startDateHidden && endDateDisplay && endDateHidden) {
+      endDateDisplay.value = startDateDisplay.value;
+      endDateHidden.value = startDateHidden.value;
+    }
+  }
+});
 document.getElementById('role').addEventListener('change', () => {
   loadUsers();
   updateFormFields();
@@ -1202,6 +1217,13 @@ function confirmTime() {
 
 // Date Range Picker Functions
 function openDateRangePicker(fieldName) {
+  // Check if this is end_date and duration is 'one' (Within the Day)
+  const duration = document.getElementById('duration').value;
+  if (fieldName === 'end_date' && duration === 'one') {
+    // Don't allow editing end date for within the day bookings
+    return;
+  }
+  
   // Remember which date field opened the calendar so selectDate can set it
   currentDateField = fieldName || null;
   const today = new Date();

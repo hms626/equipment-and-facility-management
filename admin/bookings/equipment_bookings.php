@@ -44,6 +44,40 @@ if (isset($_GET['delete_id'])) {
     exit();
 }
 
+// --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
+function autoArchiveExpiredBookings($conn) {
+    // Mark equipment bookings as 'Completed' if they have passed their end date/time
+    $conditions = "(
+        -- Past date bookings
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
+        OR 
+        (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
+        OR
+        -- Same day bookings with end_time passed
+        (
+          (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
+          AND end_time IS NOT NULL 
+          AND end_time <> '00:00:00' 
+          AND end_time < CURTIME()
+        )
+      )";
+
+    // Equipment bookings -> mark as Completed if they have passed their end time
+    $eqQuery = "UPDATE equipment_bookings SET status = 'Completed' WHERE status = 'Approved' AND " . $conditions;
+    $res = $conn->query($eqQuery);
+    $count = ($res ? $conn->affected_rows : 0);
+
+    return $count;
+}
+
+// Run auto-archive on every page load to ensure real-time updates
+$archivedCount = autoArchiveExpiredBookings($conn);
+
+// Optional: Log the auto-archive activity
+if ($archivedCount > 0) {
+    error_log("Auto-archived $archivedCount expired equipment bookings");
+}
+
 // --- STATUS COUNTS FOR TABS ---
 $statusCounts = [
     'pending'  => 0,
@@ -271,12 +305,19 @@ $tabsConfig = [
             $facultyLabelText     = 'Faculty approval not required';
             $facultyDisplayName   = 'Faculty';
             $cancelledStatuses    = ['cancelled', 'canceled'];
+            
+            // Check if the requester is the same as the faculty member (self-request)
+            $isSelfRequest = false;
             if ($requiresFaculty) {
                 $nameRaw = trim($row['faculty_name'] ?? '');
                 if ($nameRaw !== '') {
                     $facultyDisplayName = $nameRaw;
+                    // Check if faculty name matches requester name (self-request)
+                    $isSelfRequest = (strtolower(trim($row['requester'] ?? '')) === strtolower(trim($nameRaw)));
                 }
-
+            }
+            
+            if ($requiresFaculty && !$isSelfRequest) {
                 if (in_array($statusLower, $cancelledStatuses, true)) {
                     $facultyBadgeClass = '';
                     $facultyLabelText  = '';
@@ -290,6 +331,10 @@ $tabsConfig = [
                     $facultyBadgeClass = 'bg-yellow-100 text-yellow-700';
                     $facultyLabelText  = 'Pending faculty approval (' . $facultyDisplayName . ')';
                 }
+            } elseif ($requiresFaculty && $isSelfRequest) {
+                // For self-requests, don't show faculty approval status
+                $facultyBadgeClass = '';
+                $facultyLabelText  = '';
             }
 
             $canAdminApprove     = ($statusLower === 'pending') && (!$requiresFaculty || $facultyStatusRaw === 'yes');

@@ -57,10 +57,34 @@ function getEquipment($conn, $search = null) {
         }
         $stmtEvent->close();
 
-        // Calculate available quantity (subtract damaged/lost + booked + events)
+        // Calculate available quantity (subtract damaged/lost + booked + events + active walk-ins)
         $damaged = intval($row['damaged_count'] ?? 0);
         $lost    = intval($row['lost_count'] ?? 0);
-        $row['available'] = max(0, (int)$row['quantity'] - $damaged - $lost - $bookedQty - $eventQty);
+        // Active walk-ins (not yet finished): status Walk-in/Borrowed, and not past its end window
+        // Only count active walk-ins (not completed/cancelled/deleted) that haven't passed their end time
+        $walkinQty = 0;
+        $stmtWi = $conn->prepare(
+            "SELECT COALESCE(SUM(COALESCE(quantity,1)),0) AS total FROM walkin_bookings 
+             WHERE booking_type='equipment' AND item_id=? 
+             AND COALESCE(status,'') IN ('Walk-in','Borrowed') 
+             AND (
+                (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date >= CURDATE())
+                OR 
+                (from_date >= CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date))
+                OR
+                (from_date = CURDATE() AND (end_time IS NULL OR end_time >= CURTIME()))
+             )"
+        );
+        $stmtWi->bind_param('i', $equipmentId);
+        $stmtWi->execute();
+        $resWi = $stmtWi->get_result();
+        if ($resWi) {
+            $tmpWi = $resWi->fetch_assoc();
+            if ($tmpWi) { $walkinQty = (int)$tmpWi['total']; }
+        }
+        $stmtWi->close();
+
+        $row['available'] = max(0, (int)$row['quantity'] - $damaged - $lost - $bookedQty - $eventQty - $walkinQty);
 
         $equipmentList[] = $row;
     }
@@ -197,7 +221,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <div class="space-y-1">
         <label class="block font-medium mb-1 text-gray-700">End Date</label>
         <div class="relative">
-          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer text-gray-400" placeholder="Select a date" onclick="openCalendar('end_date')">
+          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg text-gray-400 bg-gray-100 cursor-not-allowed" placeholder="Same as start date" disabled>
           <input type="hidden" id="end_date_hidden" name="end_date">
         </div>
       </div>
@@ -217,7 +241,10 @@ $equipmentList = getEquipment($conn, $searchTerm);
         <input type="text" id="end_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
         <input type="hidden" id="end_time_hidden">
       </div>
-      <p class="sm:col-span-2 text-xs text-gray-500">Faculty: 7:30 AM–5:30 PM</p>
+      <p class="sm:col-span-2 text-xs text-blue-600">
+        <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
+        <strong>Faculty Booking Rules:</strong> Max Hours: 10 hours per day • Advance: Up to 7 days • Notice: 1 hour for same-day • Duration: Max 7 days
+      </p>
     </div>
 
     <!-- Quantity -->
@@ -425,6 +452,10 @@ function openCalendar(targetOrEquipmentId) {
 
   // if target is 'start_date' or 'end_date', the equipment id should already be set in equipmentIdInput
   if (targetOrEquipmentId === 'start_date' || targetOrEquipmentId === 'end_date') {
+    // Prevent opening end date when booking type is Within the Day
+    if (targetOrEquipmentId === 'end_date') {
+      try { if (bookingTypeSelect && bookingTypeSelect.value === 'single') return; } catch(e) {}
+    }
     currentDateField = targetOrEquipmentId;
     // ensure we have an equipment id to fetch booked dates for
     const eqId = equipmentIdInput && equipmentIdInput.value ? equipmentIdInput.value : null;
@@ -724,13 +755,15 @@ bookingTypeSelect.addEventListener("change", function() {
     // show unified time group
     try{ timeGroup.classList.remove('hidden'); }catch(e){}
 
-    // auto-copy start -> end for single bookings (if start is set)
+    // auto-copy start -> end for single bookings (if start is set) and disable end date editing
     try{
       const s = document.getElementById('start_date_hidden') ? document.getElementById('start_date_hidden').value : '';
       if (s) {
         if (document.getElementById('end_date_hidden')) document.getElementById('end_date_hidden').value = s;
         if (document.getElementById('end_date_display')) document.getElementById('end_date_display').value = document.getElementById('start_date_display').value || s;
       }
+      // lock end date UI
+      try{ document.getElementById('end_date_display').setAttribute('disabled','disabled'); document.getElementById('end_date_display').classList.add('bg-gray-100','cursor-not-allowed'); }catch(e){}
     }catch(e){}
 
     // clear hidden times to force user to pick via the picker
@@ -744,6 +777,8 @@ bookingTypeSelect.addEventListener("change", function() {
     // show unified time group for range (same picker)
     try{ timeGroup.classList.remove('hidden'); }catch(e){}
     try{ if (endDateHiddenInput) endDateHiddenInput.setAttribute('min', selectedDate); }catch(e){}
+    // unlock end date UI for range
+    try{ document.getElementById('end_date_display').removeAttribute('disabled'); document.getElementById('end_date_display').classList.remove('bg-gray-100','cursor-not-allowed'); }catch(e){}
 
     try{ if (startTimeHidden) startTimeHidden.value = ''; }catch(e){}
     try{ if (endTimeHidden) endTimeHidden.value = ''; }catch(e){}

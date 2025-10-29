@@ -3,3 +3,13 @@ stmt3 exists after updates
 About to fetch new_status from DB
 DB new_status=Returned
 
+2025-10-29T07:17:53+01:00 | facility_booking_inserted | id=0 | user=34 | facility=9 | from=2025-10-30 07:30-09:30 | status=Pending | faculty_id=31
+2025-10-29T07:29:43+01:00 | facility_booking_inserted | id=62 | user=34 | facility=9 | from=2025-10-30 07:30-09:00 | status=Pending | faculty_id=31
+2025-10-29T07:32:41+01:00 | facility_booking_inserted | id=63 | user=34 | facility=58 | from=2025-10-30 07:30-09:30 | status=Pending | faculty_id=31
+2025-10-29T07:32:41+01:00 | facility_booking_snapshot | {"id":63,"user_id":34,"facility_id":58,"from_date":"0000-00-00","to_date":"2025-10-30","start_time":"07:30:00","end_time":"09:30:00","status":"Pending","faculty_id":31,"faculty_approved":"No","created_at":"2025-10-29 14:32:41","booking_date":"2025-10-29 14:32:41"}
+2025-10-29T07:33:28+01:00 | facility_booking_inserted | id=64 | user=34 | facility=58 | from=2025-10-30 07:30-09:30 | status=Pending | faculty_id=31
+2025-10-29T07:33:28+01:00 | facility_booking_snapshot | {"id":64,"user_id":34,"facility_id":58,"from_date":"0000-00-00","to_date":"2025-10-30","start_time":"07:30:00","end_time":"09:30:00","status":"Pending","faculty_id":31,"faculty_approved":"No","created_at":"2025-10-29 14:33:28","booking_date":"2025-10-29 14:33:28"}
+2025-10-29T07:37:47+01:00 | facility_booking_inserted | id=65 | user=34 | facility=59 | from=2025-10-30 07:30-10:00 | status=Pending | faculty_id=31
+2025-10-29T07:37:47+01:00 | facility_booking_snapshot | {"id":65,"user_id":34,"facility_id":59,"from_date":"2025-10-30","to_date":"2025-10-30","start_time":"07:30:00","end_time":"10:00:00","status":"Pending","faculty_id":31,"faculty_approved":"No","created_at":"2025-10-29 14:37:47","booking_date":"2025-10-29 14:37:47"}
+2025-10-29T07:45:34+01:00 | facility_booking_inserted | id=66 | user=34 | facility=1 | from=2025-10-30 07:30-09:00 | status=Pending | faculty_id=31
+2025-10-29T07:45:34+01:00 | facility_booking_snapshot | {"id":66,"user_id":34,"facility_id":1,"from_date":"2025-10-30","to_date":"2025-10-30","start_time":"07:30:00","end_time":"09:00:00","status":"Pending","faculty_id":31,"faculty_approved":"No","created_at":"2025-10-29 14:45:34","booking_date":"2025-10-29 14:45:34"}

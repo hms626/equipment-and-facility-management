@@ -172,83 +172,74 @@ $result = getFacilities($conn, $searchTerm);
 </div>
 
 <!-- Booking Modal -->
-<div id="bookingModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center z-50 p-4">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg sm:max-w-xl p-4 sm:p-6 relative transition-all duration-200 ease-in-out select-none">
+<div id="bookingModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4 overflow-y-auto">
+  <div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+    
+    <p class="text-center text-gray-600 mb-3 font-medium">Fill out the booking form</p>
 
-        <!-- Drag Handle -->
-        <div id="dragHandle" class="absolute top-0 left-0 w-full h-8 cursor-move"></div>
+    <h2 class="text-xl font-bold mb-4 text-gray-800">
+      New Booking <span id="bookingFor" class="text-green-700"></span>
+    </h2>
+    <input type="hidden" id="facilityId">
 
-        <h2 class="text-xl font-bold mb-4">New Booking</h2>
-
-        <input type="hidden" id="facilityId">
-
-        <div class="grid grid-cols-1 gap-3 mb-3">
-            <div>
-                <label class="block font-medium mb-1">Type</label>
-                <div class="w-full border rounded-lg px-3 py-2 bg-gray-50 text-gray-700">Facility</div>
-            </div>
-
-            <div>
-                <label class="block font-medium mb-1">Duration</label>
-                <select id="bookingType" class="w-full border px-3 py-2 rounded-lg mb-2">
-                    <option value="single">Within the Day</option>
-                    <option value="range">Multiple Days</option>
-                </select>
-            </div>
-
-            <div>
-                <label class="block font-medium mb-1">Facility</label>
-                <div id="facilityNameDisplay" class="w-full border rounded-lg px-3 py-2 bg-gray-50 text-gray-700">-</div>
-            </div>
-
-            <div>
-                <label class="block font-medium mb-1">Purpose</label>
-                <textarea id="purpose" name="purpose" class="w-full border px-3 py-2 rounded-lg mb-2" rows="3" placeholder="Enter purpose..."></textarea>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-            <div>
-                <label class="block font-medium mb-1">Start Date</label>
-                <div class="relative">
-                    <input type="text" id="start_date_display" readonly class="w-full border px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="19/10/2025" onclick="openCalendar('start_date')">
-                    <input type="hidden" id="start_date_hidden" name="start_date">
-                </div>
-            </div>
-            <div id="dateReturnGroup">
-                <label class="block font-medium mb-1">End Date</label>
-                <div class="relative">
-                    <input type="text" id="end_date_display" readonly class="w-full border px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="19/10/2025" onclick="openCalendar('end_date')">
-                    <input type="hidden" id="end_date_hidden" name="end_date">
-                </div>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4" id="timeGroup">
-            <div>
-                <label class="block font-medium mb-1">Start Time</label>
-                <input type="text" id="start_time_display" readonly class="w-full border px-3 py-2 rounded-lg bg-gray-50 cursor-pointer" placeholder="--:-- --" onclick="openTimeRangePicker('start')">
-                <input type="hidden" id="start_time_hidden">
-            </div>
-            <div>
-                <label class="block font-medium mb-1">End Time</label>
-                <input type="text" id="end_time_display" readonly class="w-full border px-3 py-2 rounded-lg bg-gray-50 cursor-pointer" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
-                <input type="hidden" id="end_time_hidden">
-            </div>
-        </div>
-
-        <!-- legacy hidden date inputs for compatibility -->
-        <input type="text" id="fromDate" name="fromDate" style="display:none">
-        <input type="date" id="toDate" name="toDate" style="display:none">
-    <!-- hidden fields to hold confirmed 24-hour time values (used by payload) -->
-    <input type="hidden" id="confStartValFacF">
-    <input type="hidden" id="confEndValFacF">
-
-        <div class="flex justify-end gap-3">
-            <button id="closeModal" class="px-4 py-2 bg-gray-300 rounded-lg">Cancel</button>
-            <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg">Submit</button>
-        </div>
+  <!-- Booking Type -->
+    <div class="mb-4">
+      <label class="block font-medium mb-1 text-gray-700">Booking Type</label>
+      <select id="bookingType" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+        <option value="">Select Type</option>
+        <option value="single">Within the Day</option>
+        <option value="range">Multiple Days</option>
+      </select>
     </div>
+
+  <!-- Dates (Start / End) -->
+    <div class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="space-y-1">
+        <label class="block font-medium mb-1 text-gray-700">Start Date</label>
+        <div class="relative">
+          <input type="text" id="start_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer text-gray-400" placeholder="Select a date" onclick="openCalendar('start_date')">
+          <input type="hidden" id="start_date_hidden" name="start_date">
+        </div>
+      </div>
+      <div class="space-y-1">
+        <label class="block font-medium mb-1 text-gray-700">End Date</label>
+        <div class="relative">
+          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg text-gray-400 bg-gray-100 cursor-not-allowed" placeholder="Same as start date" disabled>
+          <input type="hidden" id="end_date_hidden" name="end_date">
+        </div>
+      </div>
+    </div>
+
+    <!-- Time (single/range use same picker) -->
+    <div id="timeGroup" class="hidden mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <label id="timeLabelStart" class="block font-medium mb-1 text-gray-700">Start Time</label>
+        <input type="text" id="start_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('start')">
+        <input type="hidden" id="start_time_hidden">
+      </div>
+      <div>
+        <label id="timeLabelEnd" class="block font-medium mb-1 text-gray-700">End Time</label>
+        <input type="text" id="end_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg-gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
+        <input type="hidden" id="end_time_hidden">
+      </div>
+      <p class="sm:col-span-2 text-xs text-blue-600">
+        <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
+        <strong>Faculty Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 7 days • Notice: 1 hour for same-day • Duration: Max 7 days • Max: 8 hours per booking
+      </p>
+    </div>
+
+    <!-- Purpose -->
+    <div class="mb-4">
+      <label class="block font-medium mb-1 text-gray-700">Purpose / Reason</label>
+      <textarea id="purpose" name="purpose" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Enter purpose..."></textarea>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex justify-end gap-3 mt-2">
+      <button id="closeModal" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+      <button id="saveBooking" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Submit</button>
+    </div>
+  </div>
 </div>
 
     <!-- Calendar inside modal -->
@@ -348,9 +339,20 @@ maxDate.setDate(today.getDate() + 14); // faculty facilities: 14-day advance win
 
 // Time picker state (used by time range picker)
 
-// Inputs
+// Define actual inputs present on this page
+const startDateDisplay = document.getElementById('start_date_display');
+const startDateHidden  = document.getElementById('start_date_hidden');
+const endDateDisplay   = document.getElementById('end_date_display');
+const endDateHidden    = document.getElementById('end_date_hidden');
+const startTimeDisplay = document.getElementById('start_time_display');
+const startTimeHidden  = document.getElementById('start_time_hidden');
+const endTimeDisplay   = document.getElementById('end_time_display');
+const endTimeHidden    = document.getElementById('end_time_hidden');
+
+// Optional compatibility handles (not strictly used by this UI)
 const fromDateInput = document.getElementById('fromDate');
 const returnDateInput = document.getElementById('toDate');
+
 const bookingTypeSelect = document.getElementById('bookingType');
 const dateReturnGroup = document.getElementById('dateReturnGroup');
 const timeGroup = document.getElementById('timeGroup');
@@ -423,15 +425,20 @@ function stopDrag() {
 // =====================
 // Open slot picker first for faculty facility
 document.querySelectorAll('.bookNowBtn').forEach(btn => {
-    btn.addEventListener('click', async function(e){
+    btn.addEventListener('click', function(e){
         e.preventDefault();
         const facilityId = this.dataset.facilityId;
         const facilityName = this.dataset.facilityName;
-        const facilityIdEl = document.getElementById('facilityId');
-        const facilityNameDisplay = document.getElementById('facilityNameDisplay');
-        if (facilityIdEl) facilityIdEl.value = facilityId;
-        if (facilityNameDisplay) facilityNameDisplay.textContent = facilityName || '';
-        openSlotPickerFacF(facilityId, 'facility', facilityName);
+        
+        document.getElementById('facilityId').value = facilityId;
+        document.getElementById('bookingFor').textContent = facilityName;
+        
+        // Reset form and open modal
+        bookingTypeSelect.value = 'single';
+        timeGroup.classList.remove('hidden');
+        
+        bookingModalEl.classList.remove('hidden');
+        bookingModalEl.classList.add('flex');
     });
 });
 
@@ -444,18 +451,20 @@ document.getElementById('closeModal').addEventListener('click', () => {
 // =====================
 // Calendar Rendering
 // =====================
-fromDateInput.addEventListener('click', () => {
-    currentDateField = 'start_date';
-    currentMonth = today.getMonth();
-    currentYear = today.getFullYear();
-    renderCalendar();
-    document.getElementById('calendarModal').classList.remove('hidden');
-});
+// Open calendar when clicking the visible start date field
+if (startDateDisplay) {
+    startDateDisplay.addEventListener('click', () => {
+        currentDateField = 'start_date';
+        currentMonth = today.getMonth();
+        currentYear = today.getFullYear();
+        renderCalendar();
+        document.getElementById('calendarModal').classList.remove('hidden');
+    });
+}
 
 // allow clicking end date field to open calendar as well
-const endDateDisplayEl = document.getElementById('end_date_display');
-if (endDateDisplayEl) {
-    endDateDisplayEl.addEventListener('click', () => {
+if (endDateDisplay) {
+    endDateDisplay.addEventListener('click', () => {
         currentDateField = 'end_date';
         currentMonth = today.getMonth();
         currentYear = today.getFullYear();
@@ -739,23 +748,31 @@ function convertTo24Hour(time12h){
 // Booking Type Toggle
 // =====================
 bookingTypeSelect.addEventListener('change', function(){
+    const startDateVal = startDateHidden.value || today.toISOString().split('T')[0];
+    
     // Keep the End Date visible for both single and range modes.
     try{ dateReturnGroup.classList.remove('hidden'); }catch(e){}
     timeGroup.classList.remove('hidden');
 
     if(this.value==='single'){
-        // For within-the-day, auto-copy start -> end so UX is consistent
+        // For within-the-day, auto-copy start -> end and disable end date
         try{
-            const s = document.getElementById('start_date_hidden') ? document.getElementById('start_date_hidden').value : '';
+            const s = startDateHidden.value || '';
             if(s){
-                document.getElementById('end_date_hidden').value = s;
-                document.getElementById('end_date_display').value = document.getElementById('start_date_display').value || s;
-                if(returnDateInput) returnDateInput.value = s;
+                endDateHidden.value = s;
+                endDateDisplay.value = startDateDisplay.value || s;
+                endDateDisplay.disabled = true;
+                endDateDisplay.classList.add("bg-gray-100", "cursor-not-allowed");
+                endDateDisplay.placeholder = "Same as start date";
             }
         }catch(e){}
     } else if(this.value==='range'){
+        // Enable end date for multi-day
+        endDateDisplay.disabled = false;
+        endDateDisplay.classList.remove("bg-gray-100", "cursor-not-allowed");
+        endDateDisplay.placeholder = "Select end date";
         // ensure min for return date is at least start
-        try{ returnDateInput.setAttribute('min', fromDateInput.value || today.toISOString().split('T')[0]); }catch(e){}
+        try{ returnDateInput.setAttribute('min', startDateVal); }catch(e){}
     }
 
     // Refresh booked dates / slots when booking type changes
@@ -806,7 +823,7 @@ saveBookingBtn.addEventListener("click", () => {
         const fromDate = new Date(payload.from_date);
         const toDate = new Date(payload.to);
         const diffDays = (toDate-fromDate)/(1000*60*60*24)+1;
-        if(diffDays>3) return Swal.fire("Limit Exceeded","You can only book up to 3 consecutive days.","error");
+        if(diffDays>7) return Swal.fire("Limit Exceeded","Faculty can book up to 7 consecutive days.","error");
     }
 
     // === Disable button & show processing ===

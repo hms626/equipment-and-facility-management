@@ -1,5 +1,10 @@
 <?php
 session_start();
+// Ensure clean JSON responses even if warnings occur
+@ini_set('display_errors', '0');
+@ini_set('implicit_flush', '0');
+ob_start();
+
 require_once __DIR__ . '/../../includes/db_connect.php';
 require '../../vendor/autoload.php'; // PHPMailer
 
@@ -24,14 +29,29 @@ $start_time  = $data['start_time'] ?? '';
 $end_time    = $data['end_time'] ?? '';
 
 $status           = "Pending";
-$faculty_approved = "no";
+$faculty_approved = "No";
 
 if (!$facility_id || !$from_date || !$start_time || !$end_time) {
     echo json_encode(['success' => false, 'message' => 'Missing required fields']);
     exit;
 }
 
+if (!$faculty_id) {
+    echo json_encode(['success' => false, 'message' => 'Faculty approval is required for facility bookings']);
+    exit;
+}
+
 try {
+    // Validate faculty ID
+    $checkFaculty = $conn->prepare("SELECT id FROM users WHERE id = ? AND role = 'faculty' LIMIT 1");
+    $checkFaculty->bind_param("i", $faculty_id);
+    $checkFaculty->execute();
+    $checkFaculty->store_result();
+    if ($checkFaculty->num_rows === 0) {
+        throw new Exception("Invalid faculty selected");
+    }
+    $checkFaculty->close();
+
     // Disallow past dates
     if (strtotime($from_date) < strtotime(date('Y-m-d'))) throw new Exception('Cannot book past dates');
 
@@ -118,7 +138,7 @@ try {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
     $stmt->bind_param(
-        "iiisssssss",
+        "iiiissssss",
         $user_id,
         $facility_id,
         $faculty_id,
@@ -132,11 +152,36 @@ try {
     );
 
     if ($stmt->execute()) {
-        echo json_encode([
-            'success' => true,
-            'message' => 'Booking submitted! Please wait for approval (1-3 business days).'
-        ]);
+        // Verify insert and resolve new id
+        $affected = $stmt->affected_rows;
+        $newId = $conn->insert_id;
+        if ($affected < 1) {
+            if ($conn->in_transaction) { $conn->rollback(); }
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            echo json_encode(['success' => false, 'message' => 'Insert returned 0 affected rows.']);
+            exit;
+        }
 
+        // Fallback: if insert_id is 0 (non-AI table), try to resolve the new id
+        if ((int)$newId === 0) {
+            $probe = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND start_time=? ORDER BY id DESC LIMIT 1");
+            $probe->bind_param('iiss', $user_id, $facility_id, $from_date, $start_time);
+            $probe->execute();
+            $probeRes = $probe->get_result();
+            if ($row = $probeRes->fetch_assoc()) { $newId = (int)$row['id']; }
+            $probe->close();
+        }
+
+        // Fix edge case: some environments store empty dates as '0000-00-00'
+        try {
+            $fix = $conn->prepare("UPDATE facility_bookings SET from_date = CASE WHEN from_date='0000-00-00' OR from_date IS NULL OR from_date='' THEN to_date ELSE from_date END WHERE id = ?");
+            $fix->bind_param('i', $newId);
+            $fix->execute();
+            $fix->close();
+        } catch (Throwable $t) { /* ignore */ }
+
+        // Persist all changes
+        if ($conn->in_transaction) { $conn->commit(); }
         // --- Fetch user info for email ---
         $userQuery = $conn->prepare("SELECT fname, mname, lname, email FROM users WHERE id = ? LIMIT 1");
         $userQuery->bind_param("i", $user_id);
@@ -154,16 +199,25 @@ try {
         $facQuery->close();
         $facilityName = $facData['name'] ?? "Facility";
 
-        // --- Flush output for frontend ---
-        if (function_exists('fastcgi_finish_request')) {
-            fastcgi_finish_request();
-        } else {
-            @ob_end_flush();
-            flush();
-        }
-
-        // --- Send confirmation email ---
+        // Write debug log for visibility
         try {
+            $logLine = date('c') . " | facility_booking_inserted | id=" . $newId . " | user=" . $user_id . " | facility=" . $facility_id . " | from=" . $from_date . " " . $start_time . "-" . $end_time . " | status=" . $status . " | faculty_id=" . $faculty_id . "\n";
+            @file_put_contents(__DIR__ . '/../../admin/debug_log.txt', $logLine, FILE_APPEND);
+            // Snapshot the inserted row for diagnostics
+            $snap = $conn->prepare("SELECT id, user_id, facility_id, from_date, to_date, start_time, end_time, status, faculty_id, faculty_approved, created_at, booking_date FROM facility_bookings WHERE id = ? LIMIT 1");
+            $snap->bind_param('i', $newId);
+            $snap->execute();
+            $snapRes = $snap->get_result();
+            if ($row = $snapRes->fetch_assoc()) {
+                @file_put_contents(__DIR__ . '/../../admin/debug_log.txt', date('c') . ' | facility_booking_snapshot | ' . json_encode($row) . "\n", FILE_APPEND);
+            }
+            $snap->close();
+        } catch (Throwable $t) { /* ignore logging failures */ }
+
+        // --- Send confirmation email (suppress any output) ---
+        try {
+            $mailBufferLevel = ob_get_level();
+            ob_start();
    $mail = new PHPMailer(true);
 $mail->isSMTP();
 $mail->Host       = 'smtp.gmail.com';
@@ -235,23 +289,40 @@ $mail->Body = "
     </tr>
 </table>
 ";
-
             $mail->send();
+            // Discard any accidental output produced while sending email
+            if (ob_get_level() > $mailBufferLevel) { @ob_end_clean(); }
         } catch (Exception $e) {
             error_log("Mailer Error: {$mail->ErrorInfo}");
+            // Ensure buffer is clean even on error
+            while (ob_get_level() > 0) { @ob_end_clean(); }
         }
 
+        // Ensure no stray output precedes JSON
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        echo json_encode([
+            'success' => true,
+            'message' => 'Booking submitted! Please wait for approval (1-3 business days).'
+        ]);
+        exit;
+
     } else {
-        echo json_encode(['success' => false, 'message' => $stmt->error]);
+        if ($conn->in_transaction) { $conn->rollback(); }
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        echo json_encode(['success' => false, 'message' => 'Database error: ' . $stmt->error]);
+        exit;
     }
 
-    $stmt->close();
-    $stmtDay->close();
-    $stmtUser->close();
+    if (isset($stmt)) $stmt->close();
+    if (isset($stmtDay)) $stmtDay->close();
+    if (isset($stmtUser)) $stmtUser->close();
 
 } catch (Exception $e) {
+    error_log("Save facility error: " . $e->getMessage());
+    while (ob_get_level() > 0) { @ob_end_clean(); }
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    exit;
 }
 
 $conn->close();
-?>
+// Intentionally omit closing PHP tag to avoid accidental output

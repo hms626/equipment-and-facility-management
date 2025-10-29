@@ -1326,6 +1326,7 @@ function openTimeSlotModal(itemId, itemName, itemType) {
     currentItemType = itemType;
     
     document.getElementById('modalItemName').textContent = itemName;
+    // Always default to today (local) when opening, so the grid is real-time
     document.getElementById('slotDatePicker').value = new Date().toISOString().split('T')[0];
     
     generateTimeSlots();
@@ -1350,6 +1351,7 @@ function generateTimeSlots() {
         '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
     ];
     
+    // Use the picker value (defaults to "today" when modal opens)
     const selectedDate = document.getElementById('slotDatePicker').value;
     
     // Fetch per-slot stock info
