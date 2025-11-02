@@ -28,8 +28,8 @@ $from_date   = $data['from_date'] ?? '';
 $start_time  = $data['start_time'] ?? '';
 $end_time    = $data['end_time'] ?? '';
 
-$status           = "Pending";
-$faculty_approved = "No";
+    $status           = "Pending";  // Ensure exact case matching enum
+    $faculty_approved = "No";      // Ensure exact case matching enum ('Yes','No','','')
 
 if (!$facility_id || !$from_date || !$start_time || !$end_time) {
     echo json_encode(['success' => false, 'message' => 'Missing required fields']);
@@ -151,16 +151,24 @@ try {
         $faculty_approved
     );
 
-    if ($stmt->execute()) {
-        // Verify insert and resolve new id
-        $affected = $stmt->affected_rows;
-        $newId = $conn->insert_id;
-        if ($affected < 1) {
-            if ($conn->in_transaction) { $conn->rollback(); }
-            while (ob_get_level() > 0) { @ob_end_clean(); }
-            echo json_encode(['success' => false, 'message' => 'Insert returned 0 affected rows.']);
-            exit;
-        }
+    if (!$stmt->execute()) {
+        if ($conn->in_transaction) { $conn->rollback(); }
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        error_log("Facility booking INSERT failed: " . $stmt->error);
+        echo json_encode(['success' => false, 'message' => 'Database error: ' . $stmt->error]);
+        exit;
+    }
+    
+    // Verify insert and resolve new id
+    $affected = $stmt->affected_rows;
+    $newId = $conn->insert_id;
+    if ($affected < 1) {
+        if ($conn->in_transaction) { $conn->rollback(); }
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        error_log("Facility booking INSERT returned 0 affected rows");
+        echo json_encode(['success' => false, 'message' => 'Insert returned 0 affected rows.']);
+        exit;
+    }
 
         // Fallback: if insert_id is 0 (non-AI table), try to resolve the new id
         if ((int)$newId === 0) {
@@ -180,8 +188,16 @@ try {
             $fix->close();
         } catch (Throwable $t) { /* ignore */ }
 
-        // Persist all changes
-        if ($conn->in_transaction) { $conn->commit(); }
+        // Persist all changes - COMMIT TRANSACTION
+        if ($conn->in_transaction) { 
+            if (!$conn->commit()) {
+                error_log("Transaction commit failed: " . $conn->error);
+                $conn->rollback();
+                while (ob_get_level() > 0) { @ob_end_clean(); }
+                echo json_encode(['success' => false, 'message' => 'Failed to save booking. Please try again.']);
+                exit;
+            }
+        }
         // --- Fetch user info for email ---
         $userQuery = $conn->prepare("SELECT fname, mname, lname, email FROM users WHERE id = ? LIMIT 1");
         $userQuery->bind_param("i", $user_id);
@@ -298,20 +314,50 @@ $mail->Body = "
             while (ob_get_level() > 0) { @ob_end_clean(); }
         }
 
+        // Verify the booking was actually created with correct values
+        $verifyStmt = $conn->prepare("SELECT id, status, faculty_id, faculty_approved, from_date, created_at FROM facility_bookings WHERE id = ? LIMIT 1");
+        $verifyStmt->bind_param('i', $newId);
+        $verifyStmt->execute();
+        $verifyResult = $verifyStmt->get_result();
+        $verifyRow = $verifyResult->fetch_assoc();
+        $verifyStmt->close();
+        
+        if (!$verifyRow || $verifyRow['id'] != $newId) {
+            error_log("Facility booking verification failed for ID: " . $newId);
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            echo json_encode(['success' => false, 'message' => 'Booking created but verification failed. Please contact support.']);
+            exit;
+        }
+        
+        // Verify status is exactly 'Pending' (check for exact match)
+        if (trim($verifyRow['status']) !== 'Pending') {
+            error_log("WARNING: Facility booking ID {$newId} has status '{$verifyRow['status']}' instead of 'Pending'");
+        }
+        
+        // Verify faculty_approved is exactly 'No' 
+        if (trim($verifyRow['faculty_approved'] ?? '') !== 'No') {
+            error_log("WARNING: Facility booking ID {$newId} has faculty_approved '{$verifyRow['faculty_approved']}' instead of 'No'");
+        }
+        
+        // Log successful booking for debugging
+        error_log("Facility booking created successfully - ID: {$newId}, Status: '{$verifyRow['status']}', Faculty ID: {$verifyRow['faculty_id']}, Faculty Approved: '{$verifyRow['faculty_approved']}', User ID: {$user_id}, Facility ID: {$facility_id}");
+        
+        // Write to debug log file for easier inspection
+        $debugLog = __DIR__ . '/../../admin/debug_log.txt';
+        $debugEntry = date('Y-m-d H:i:s') . " | FACILITY_BOOKING_CREATED | ID={$newId} | USER_ID={$user_id} | FACULTY_ID={$verifyRow['faculty_id']} | STATUS='{$verifyRow['status']}' | FACULTY_APPROVED='{$verifyRow['faculty_approved']}' | FROM_DATE={$from_date}\n";
+        @file_put_contents($debugLog, $debugEntry, FILE_APPEND);
+        
         // Ensure no stray output precedes JSON
         while (ob_get_level() > 0) { @ob_end_clean(); }
+        
+        // Send clean JSON response
+        header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
             'success' => true,
-            'message' => 'Booking submitted! Please wait for approval (1-3 business days).'
+            'message' => 'Booking submitted! Please wait for approval (1-3 business days).',
+            'booking_id' => $newId
         ]);
         exit;
-
-    } else {
-        if ($conn->in_transaction) { $conn->rollback(); }
-        while (ob_get_level() > 0) { @ob_end_clean(); }
-        echo json_encode(['success' => false, 'message' => 'Database error: ' . $stmt->error]);
-        exit;
-    }
 
     if (isset($stmt)) $stmt->close();
     if (isset($stmtDay)) $stmtDay->close();

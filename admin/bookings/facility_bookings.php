@@ -103,10 +103,11 @@ if ($currentTab === 'history') {
     $whereClause = "WHERE fb.status <> 'Pending'";
     $whereClauseCount = "WHERE status <> 'Pending'";
 } elseif (isset($statusLabels[$currentTab])) {
+    // Use exact match for status (case-sensitive for enum)
     $whereClause = "WHERE fb.status = ?";
     $whereClauseCount = "WHERE status = ?";
     $bindTypes .= 's';
-    $bindValues[] = $statusLabels[$currentTab];
+    $bindValues[] = $statusLabels[$currentTab];  // Should be 'Pending' for pending tab
 }
 
 // Count total rows for filter

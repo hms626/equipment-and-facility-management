@@ -770,9 +770,17 @@ saveBookingBtn.addEventListener("click", () => {
 });
 
 function submitBooking(payload) {
+    // Disable button and show loading state
     saveBookingBtn.disabled = true;
     const originalText = saveBookingBtn.innerHTML;
-    saveBookingBtn.innerHTML = `Processing...`;
+    saveBookingBtn.innerHTML = `<span class="inline-block animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2"></span>Processing...`;
+
+    // Show loading overlay on modal
+    const modalContent = bookingModalEl.querySelector('.bg-white');
+    if (modalContent) {
+        modalContent.style.opacity = '0.6';
+        modalContent.style.pointerEvents = 'none';
+    }
 
     fetch("functions/save_facility.php", {
         method: "POST",
@@ -780,27 +788,82 @@ function submitBooking(payload) {
         body: JSON.stringify(payload)
     })
     .then(async (res) => {
+        // Check if response is ok
+        if (!res.ok) {
+            throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        
         const text = await res.text();
-        try { return JSON.parse(text); } catch (_) { return { success: false, message: text || 'Invalid server response' }; }
+        let data;
+        try { 
+            data = JSON.parse(text);
+        } catch (e) { 
+            console.error('JSON Parse Error:', e, 'Response text:', text);
+            // Try to extract error message from non-JSON response
+            const errorMatch = text.match(/message["\s:]+([^"}\n]+)/i);
+            throw new Error(errorMatch ? errorMatch[1] : 'Invalid server response. Please check the console.');
+        }
+        return data;
     })
     .then(data => {
+        // Restore button state
         saveBookingBtn.disabled = false;
         saveBookingBtn.innerHTML = originalText;
+        
+        // Restore modal
+        if (modalContent) {
+            modalContent.style.opacity = '1';
+            modalContent.style.pointerEvents = 'auto';
+        }
 
         if (data.success) {
-            Swal.fire("Success", data.message || "Booking saved successfully!", "success");
-            bookingModalEl.classList.add("hidden");
-            bookingModalEl.classList.remove("flex");
-            setTimeout(() => location.reload(), 1500);
+            // Show success message
+            Swal.fire({
+                icon: "success",
+                title: "Booking Submitted!",
+                text: data.message || "Your booking has been submitted for approval.",
+                confirmButtonText: "OK",
+                confirmButtonColor: "#16a34a"
+            }).then(() => {
+                // Close modal
+                bookingModalEl.classList.add("hidden");
+                bookingModalEl.classList.remove("flex");
+                
+                // Reset form
+                purposeInput.value = "";
+                document.getElementById("facultyId").value = "";
+                bookingTypeSelect.value = "";
+                
+                // Reload page to show updated bookings
+                location.reload();
+            });
         } else {
-            Swal.fire("Error", data.message || "Failed to save booking.", "error");
+            Swal.fire({
+                icon: "error",
+                title: "Error",
+                text: data.message || "Failed to save booking. Please try again.",
+                confirmButtonText: "OK"
+            });
         }
     })
     .catch(err => {
+        // Restore button state
         saveBookingBtn.disabled = false;
         saveBookingBtn.innerHTML = originalText;
-        console.error(err);
-        Swal.fire("Error", "Something went wrong.", "error");
+        
+        // Restore modal
+        if (modalContent) {
+            modalContent.style.opacity = '1';
+            modalContent.style.pointerEvents = 'auto';
+        }
+        
+        console.error('Booking submission error:', err);
+        Swal.fire({
+            icon: "error",
+            title: "Error",
+            text: err.message || "Something went wrong. Please try again.",
+            confirmButtonText: "OK"
+        });
     });
 }
 

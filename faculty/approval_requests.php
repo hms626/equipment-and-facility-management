@@ -32,7 +32,7 @@ $offset = ($page - 1) * $limit;
 
 // Build WHERE conditions based on category
 $equipmentWhere = "b.faculty_id = ? AND e.equipment_type = 'advanced'";
-$facilityWhere = "f.faculty_id = ?";
+$facilityWhere = "f.faculty_id = ? AND f.faculty_id > 0";  // Ensure faculty_id is set
 
 // Status filters
 if ($category === 'history') {
@@ -41,8 +41,9 @@ if ($category === 'history') {
     $facilityWhere .= " AND (f.status IN ('Approved', 'Rejected', 'Cancelled', 'Completed') OR f.from_date < CURDATE())";
 } else {
     // For pending/active approvals: only show pending bookings that need approval
-    $equipmentWhere .= " AND b.status = 'Pending' AND (b.faculty_approved IS NULL OR b.faculty_approved = '' OR LOWER(b.faculty_approved) IN ('no','pending'))";
-    $facilityWhere .= " AND f.status = 'Pending' AND (f.faculty_approved IS NULL OR f.faculty_approved = '' OR LOWER(f.faculty_approved) IN ('no','pending'))";
+    // faculty_approved enum is ('Yes','No','','') NOT NULL, so we check for 'No' or empty string
+    $equipmentWhere .= " AND b.status = 'Pending' AND (b.faculty_approved = '' OR b.faculty_approved = 'No' OR LOWER(TRIM(b.faculty_approved)) = 'no')";
+    $facilityWhere .= " AND f.status = 'Pending' AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')";
     
     // Filter by type if not 'all'
     if ($category === 'equipment') {
@@ -133,11 +134,27 @@ $sql = "
     ORDER BY combined.booking_date DESC
     LIMIT ? OFFSET ?
 ";
+// Debug: Log the query and parameters (comment out in production)
+if (isset($_GET['debug']) && $_GET['debug'] === '1') {
+    error_log("Faculty Approval Query Debug - Faculty ID: {$facultyId}, Category: {$category}");
+    error_log("Equipment WHERE: {$equipmentWhere}");
+    error_log("Facility WHERE: {$facilityWhere}");
+}
+
 $stmt = $conn->prepare($sql);
+if (!$stmt) {
+    error_log("Faculty approval query prepare failed: " . $conn->error);
+    error_log("SQL: " . $sql);
+    die("Query preparation failed. Check error logs.");
+}
+
 // Always bind all parameters even if some queries will return no rows (UNION ALL requires all params)
 // Equipment WHERE has 1 param (faculty_id), Facility WHERE has 1 param (faculty_id), LIMIT has 1, OFFSET has 1 = 4 total
 $stmt->bind_param("iiii", $facultyId, $facultyId, $limit, $offset);
-$stmt->execute();
+if (!$stmt->execute()) {
+    error_log("Faculty approval query execute failed: " . $stmt->error);
+    die("Query execution failed. Check error logs.");
+}
 $result = $stmt->get_result();
 
 $bookingsData = [];
