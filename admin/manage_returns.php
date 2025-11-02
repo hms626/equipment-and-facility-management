@@ -14,32 +14,36 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 <title>EFMS | Manage Returns</title>
 <link rel="icon" type="image/png" href="../assets/logo.png">
 <script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<style> body { font-family: 'Poppins', sans-serif; } </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 <?php include 'sidebar.php'; ?>
-<main class="flex-1 bg-white" style="color:#343A40">
-  <div class="p-5 border-b" style="background:#f5f7f9">
+<main class="flex-1 bg-gray-100 min-h-screen">
+  <div class="p-5 bg-white border-b border-gray-200">
     <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold" style="color:#2563eb">Manage Returns</h1>
+      <div>
+        <h1 class="text-2xl font-bold text-green-700">Manage Returns</h1>
+        <p class="text-gray-600 text-sm mt-1">Showing equipment with active borrowed bookings. Use Overdue to review late returns.</p>
+      </div>
       <div class="flex items-center gap-2">
-        <input id="equipmentSearch" class="border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Search equipment by name..." />
-        <select id="typeFilter" class="border rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <input id="equipmentSearch" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Search equipment by name..." />
+        <select id="typeFilter" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
           <option value="">All Types</option>
           <option value="Basic">Basic</option>
           <option value="Advanced">Advanced</option>
         </select>
-        <button id="applySearch" class="px-3 py-2 rounded-lg text-white transition" style="background-color:#16a34a">Apply</button>
+        <button id="applySearch" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors">Apply</button>
       </div>
     </div>
-    <div class="mt-2 text-sm text-gray-600">Showing equipment with active borrowed bookings. Use Overdue to review late returns.</div>
-    <div class="mt-3 flex items-center gap-2 text-sm">
-      <button id="tabAll" class="px-3 py-1.5 rounded-md bg-blue-600 text-white">All</button>
-      <button id="tabOverdue" class="px-3 py-1.5 rounded-md bg-red-600 text-white">Overdue</button>
-      <span class="text-gray-500" title="Overdue means approved & borrowed beyond due date, not yet returned.">?</span>
+    <div class="mt-3 flex items-center gap-2">
+      <button id="tabAll" class="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition">All</button>
+      <button id="tabOverdue" class="px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300">Overdue</button>
+      <span class="text-gray-500 text-sm" title="Overdue means approved & borrowed beyond due date, not yet returned.">?</span>
     </div>
   </div>
-  <div class="p-5">
+  <div class="p-5 bg-gray-100">
     <div id="list"></div>
   </div>
 </main>
@@ -61,23 +65,23 @@ async function renderList(items){
   const c = document.getElementById('list');
   const sItems = sortItems(items);
   const headerCell = (key, label) => `
-    <th class="px-4 py-2 text-left text-sm font-semibold text-gray-700 cursor-pointer select-none hover:text-blue-600" data-key="${key}">
+    <th class="px-4 py-3 text-left text-sm font-semibold text-white cursor-pointer select-none hover:text-green-200" data-key="${key}">
       ${label}
       ${sortBy===key ? (sortDir==='asc'?'\u25B2':'\u25BC') : ''}
     </th>`;
   c.innerHTML = `
-    <div class="overflow-x-auto">
-      <table class="min-w-full bg-white border border-gray-200 rounded-xl overflow-hidden" title="Click column headers to sort">
-        <thead class="bg-gray-50">
+    <div class="overflow-x-auto bg-white rounded-2xl shadow-lg">
+      <table class="min-w-full border-collapse" title="Click column headers to sort">
+        <thead class="bg-green-700">
           <tr>
             ${headerCell('name','Equipment')}
             ${headerCell('type','Type')}
             ${headerCell('active_bookings','Borrowed')}
-            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-700">Overdue</th>
+            <th class="px-4 py-3 text-left text-sm font-semibold text-white">Overdue</th>
             ${headerCell('damaged_count','Damaged')}
             ${headerCell('lost_count','Lost')}
             ${headerCell('quantity','Qty')}
-            <th class="px-4 py-2 text-left text-sm font-semibold text-gray-700">Actions</th>
+            <th class="px-4 py-3 text-left text-sm font-semibold text-white">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -96,7 +100,7 @@ async function renderList(items){
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>
               <td class="px-4 py-3">
-                <button class="px-4 py-2 rounded-lg text-white transition hover:opacity-90" style="background:#007BFF" title="Manage returns" data-manage-id="${it.id}" data-manage-name="${it.name}">Manage</button>
+                <button class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors" title="Manage returns" data-manage-id="${it.id}" data-manage-name="${it.name}">Manage</button>
               </td>
             </tr>
           `).join('')}

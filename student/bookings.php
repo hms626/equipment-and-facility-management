@@ -13,13 +13,16 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
 
 $username = $_SESSION['username'];
 
-// Fetch Equipment bookings for this user (student view)
+// Fetch Equipment bookings for this user (student view) - Active bookings only
 $eqStmt = $conn->prepare("
     SELECT 
         b.id AS booking_id,
         e.name AS item_name,
         b.created_at AS request_date,
         b.from_date AS scheduled_date,
+        b.to_date,
+        b.start_time,
+        b.end_time,
         b.approved_at,
         b.returned_at,
         b.status,
@@ -35,7 +38,10 @@ $eqStmt = $conn->prepare("
     JOIN equipment e ON b.equipment_id = e.id
     JOIN users u ON b.user_id = u.id
     LEFT JOIN users fu ON b.faculty_id = fu.id
-    WHERE u.username = ?
+    WHERE u.username = ? 
+      AND (b.returned_at IS NULL OR b.returned_at = '')
+      AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
+      AND b.from_date >= CURDATE()
     ORDER BY b.created_at DESC
 ");
 if (!$eqStmt) { die("Prepare failed: " . $conn->error); }
@@ -43,19 +49,55 @@ $eqStmt->bind_param("s", $username);
 $eqStmt->execute();
 $eqRes = $eqStmt->get_result();
 $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
-// Exclude returned equipment from active lists
-$equipmentBookings = array_values(array_filter($equipmentBookings, function($row){
-    return empty($row['returned_at']);
-}));
 $eqStmt->close();
 
-// Fetch Facility bookings for this user (student view)
+// Fetch Equipment History (cancelled, rejected, returned, or past dates)
+$eqHistoryStmt = $conn->prepare("
+    SELECT 
+        b.id AS booking_id,
+        e.name AS item_name,
+        b.created_at AS request_date,
+        b.from_date AS scheduled_date,
+        b.to_date,
+        b.start_time,
+        b.end_time,
+        b.approved_at,
+        b.returned_at,
+        b.status,
+        b.faculty_id,
+        b.faculty_approved,
+        CONCAT(
+            fu.fname,
+            ' ',
+            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+            fu.lname
+        ) AS faculty_name
+    FROM equipment_bookings b
+    JOIN equipment e ON b.equipment_id = e.id
+    JOIN users u ON b.user_id = u.id
+    LEFT JOIN users fu ON b.faculty_id = fu.id
+    WHERE u.username = ? AND (
+        b.returned_at IS NOT NULL AND b.returned_at != '' OR
+        b.status IN ('Cancelled', 'Rejected', 'Completed') OR
+        b.from_date < CURDATE()
+    )
+    ORDER BY b.created_at DESC
+");
+if (!$eqHistoryStmt) { die("Prepare failed: " . $conn->error); }
+$eqHistoryStmt->bind_param("s", $username);
+$eqHistoryStmt->execute();
+$eqHistoryRes = $eqHistoryStmt->get_result();
+$equipmentHistory = $eqHistoryRes ? $eqHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
+$eqHistoryStmt->close();
+
+// Fetch Facility bookings for this user (student view) - Active bookings only
 $fcStmt = $conn->prepare("
     SELECT 
         b.id AS booking_id,
         f.name AS item_name,
         b.created_at AS request_date,
         b.from_date AS scheduled_date,
+        b.to_date,
         b.start_time,
         b.end_time,
         b.approved_at,
@@ -72,7 +114,9 @@ $fcStmt = $conn->prepare("
     JOIN facilities f ON b.facility_id = f.id
     JOIN users u ON b.user_id = u.id
     LEFT JOIN users fu ON b.faculty_id = fu.id
-    WHERE u.username = ?
+    WHERE u.username = ? 
+      AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
+      AND (b.from_date > CURDATE() OR (b.from_date = CURDATE() AND b.end_time > CURTIME()))
     ORDER BY b.created_at DESC
 ");
 if (!$fcStmt) { die("Prepare failed: " . $conn->error); }
@@ -81,6 +125,43 @@ $fcStmt->execute();
 $fcRes = $fcStmt->get_result();
 $facilityBookings = $fcRes ? $fcRes->fetch_all(MYSQLI_ASSOC) : [];
 $fcStmt->close();
+
+// Fetch Facility History (cancelled, rejected, or past dates)
+$fcHistoryStmt = $conn->prepare("
+    SELECT 
+        b.id AS booking_id,
+        f.name AS item_name,
+        b.created_at AS request_date,
+        b.from_date AS scheduled_date,
+        b.to_date,
+        b.start_time,
+        b.end_time,
+        b.approved_at,
+        b.status,
+        b.faculty_id,
+        b.faculty_approved,
+        CONCAT(
+            fu.fname,
+            ' ',
+            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+            fu.lname
+        ) AS faculty_name
+    FROM facility_bookings b
+    JOIN facilities f ON b.facility_id = f.id
+    JOIN users u ON b.user_id = u.id
+    LEFT JOIN users fu ON b.faculty_id = fu.id
+    WHERE u.username = ? AND (
+        b.status IN ('Cancelled', 'Rejected', 'Completed') OR
+        (b.from_date < CURDATE() OR (b.from_date = CURDATE() AND b.end_time < CURTIME()))
+    )
+    ORDER BY b.created_at DESC
+");
+if (!$fcHistoryStmt) { die("Prepare failed: " . $conn->error); }
+$fcHistoryStmt->bind_param("s", $username);
+$fcHistoryStmt->execute();
+$fcHistoryRes = $fcHistoryStmt->get_result();
+$facilityHistory = $fcHistoryRes ? $fcHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
+$fcHistoryStmt->close();
 
 if (!function_exists('getFacultyStatusBadge')) {
     function getFacultyStatusBadge(array $row): array
@@ -180,6 +261,7 @@ if (!function_exists('getFacultyStatusBadge')) {
     <button onclick="switchTab('all')" id="tab-all" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-green-700 text-white">All Bookings</button>
     <button onclick="switchTab('equipment')" id="tab-equipment" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Equipment</button>
     <button onclick="switchTab('facility')" id="tab-facility" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Facilities</button>
+    <button onclick="switchTab('history')" id="tab-history" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">History</button>
   </div>
 
   <div class="bg-white rounded-2xl shadow-lg overflow-x-auto">
@@ -404,6 +486,82 @@ if (!function_exists('getFacultyStatusBadge')) {
           <?php endforeach; ?>
           <?php if(empty($facilityBookings)): ?>
           <tr><td colspan="6" class="text-center p-8 text-gray-500">No facility bookings.</td></tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- History Table -->
+    <div id="table-history" style="display:none;">
+      <table class="w-full border-collapse text-sm">
+        <thead class="bg-green-700 text-white sticky top-0">
+          <tr>
+            <th class="p-3 text-left">#</th>
+            <th class="p-3 text-left">Booking ID</th>
+            <th class="p-3 text-left">Type</th>
+            <th class="p-3 text-left">Item/Facility Name</th>
+            <th class="p-3 text-left">Date & Time of Use</th>
+            <th class="p-3 text-left">Status</th>
+            <th class="p-3 text-left">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200">
+          <?php 
+          $allHistory = array_merge($equipmentHistory, $facilityHistory);
+          usort($allHistory, function($a, $b) {
+              return strtotime($b['request_date']) - strtotime($a['request_date']);
+          });
+          $i = 1; 
+          foreach($allHistory as $r): 
+            $booking_type = in_array($r, $equipmentHistory) ? 'Equipment' : 'Facility';
+            $date_time = date('M d, Y', strtotime($r['scheduled_date']));
+            if ($booking_type === 'Facility' && !empty($r['start_time']) && !empty($r['end_time'])) {
+              $date_time .= ' (' . date('h:i A', strtotime($r['start_time'])) . ' - ' . date('h:i A', strtotime($r['end_time'])) . ')';
+            }
+            
+            // Status badge styling
+            $status_lower = strtolower(trim($r['status']));
+            $status_class = 'bg-gray-100 text-gray-700';
+            if (in_array($status_lower, ['approved','pending','ongoing','booked'], true)) {
+                $status_class = 'bg-orange-100 text-orange-700';
+            } elseif (in_array($status_lower, ['rejected','cancelled','canceled','declined'], true)) {
+                $status_class = 'bg-red-100 text-red-700';
+            }
+            $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
+            $faculty_badge = getFacultyStatusBadge($r);
+          ?>
+          <tr class="hover:bg-gray-50">
+            <td class="p-3 font-medium"><?php echo $i++; ?></td>
+            <td class="p-3">#<?php echo str_pad($r['booking_id'], 6, '0', STR_PAD_LEFT); ?></td>
+            <td class="p-3">
+              <span class="px-2 py-1 text-xs font-semibold rounded-full <?= $booking_type === 'Equipment' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700' ?>">
+                <?= $booking_type ?>
+              </span>
+            </td>
+            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3"><?php echo $date_time; ?></td>
+            <td class="p-3">
+              <div class="flex flex-col gap-1">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                  <?php echo htmlspecialchars($display_status); ?>
+                </span>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
+              </div>
+            </td>
+            <td class="p-3">
+              <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                      class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
+                View
+              </button>
+            </td>
+          </tr>
+          <?php endforeach; ?>
+          <?php if(empty($allHistory)): ?>
+          <tr><td colspan="7" class="text-center p-8 text-gray-500">No history found.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -667,14 +825,17 @@ function switchTab(which){
   const all = document.getElementById('table-all');
   const eq = document.getElementById('table-equipment');
   const fc = document.getElementById('table-facility');
+  const hist = document.getElementById('table-history');
   const tall = document.getElementById('tab-all');
   const teq = document.getElementById('tab-equipment');
   const tfc = document.getElementById('tab-facility');
+  const thist = document.getElementById('tab-history');
   
   // Hide all tables
   if (all) all.style.display = 'none';
   if (eq) eq.style.display = 'none';
   if (fc) fc.style.display = 'none';
+  if (hist) hist.style.display = 'none';
   
   // Reset all tab buttons
   if (tall) {
@@ -688,6 +849,10 @@ function switchTab(which){
   if (tfc) {
     tfc.classList.remove('bg-green-700','text-white');
     tfc.classList.add('bg-gray-200','text-gray-700');
+  }
+  if (thist) {
+    thist.classList.remove('bg-green-700','text-white');
+    thist.classList.add('bg-gray-200','text-gray-700');
   }
   
   // Show selected table and activate tab
@@ -708,6 +873,12 @@ function switchTab(which){
     if (tfc) {
       tfc.classList.add('bg-green-700','text-white');
       tfc.classList.remove('bg-gray-200','text-gray-700');
+    }
+  } else if (which === 'history') {
+    if (hist) hist.style.display = '';
+    if (thist) {
+      thist.classList.add('bg-green-700','text-white');
+      thist.classList.remove('bg-gray-200','text-gray-700');
     }
   }
 }

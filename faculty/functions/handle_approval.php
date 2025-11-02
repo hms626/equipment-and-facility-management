@@ -14,9 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $reason       = $_POST['rejection_reason'] ?? null;
     $page         = isset($_POST['page']) ? (int)$_POST['page'] : 1;
     $bookingType  = $_POST['booking_type'] ?? 'equipment'; // default
+    $category     = isset($_POST['category']) ? $_POST['category'] : 'all';
 
     if ($bookingId <= 0 || !in_array($action, ['approve', 'reject'])) {
-        header("Location: ../approval_requests.php?page=$page&msg=Invalid+request&type=error");
+        header("Location: ../approval_requests.php?category=$category&page=$page&msg=Invalid+request&type=error");
         exit();
     }
 
@@ -34,14 +35,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->close();
 
         if ($success) {
-            header("Location: ../approval_requests.php?page=$page&msg=Booking+approved!+Awaiting+admin+approval.&type=success");
+            header("Location: ../approval_requests.php?category=$category&page=$page&msg=Booking+approved!+Awaiting+admin+approval.&type=success");
         } else {
-            header("Location: ../approval_requests.php?page=$page&msg=Failed+to+approve&type=error");
+            header("Location: ../approval_requests.php?category=$category&page=$page&msg=Failed+to+approve&type=error");
         }
 
     } elseif ($action === "reject") {
         if (empty($reason)) {
-            header("Location: ../approval_requests.php?page=$page&msg=Rejection+reason+is+required&type=error");
+            header("Location: ../approval_requests.php?category=$category&page=$page&msg=Rejection+reason+is+required&type=error");
             exit();
         }
 
@@ -55,11 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->close();
 
         if ($success) {
-            header("Location: ../approval_requests.php?page=$page&msg=Booking+rejected.&type=success");
+            header("Location: ../approval_requests.php?category=$category&page=$page&msg=Booking+rejected.&type=success");
         } else {
-            header("Location: ../approval_requests.php?page=$page&msg=Failed+to+reject&type=error");
+            header("Location: ../approval_requests.php?category=$category&page=$page&msg=Failed+to+reject&type=error");
         }
     }
 } else {
-    header("Location: ../approval_requests.php?msg=Invalid+request&type=error");
+    header("Location: ../approval_requests.php?category=all&msg=Invalid+request&type=error");
 }

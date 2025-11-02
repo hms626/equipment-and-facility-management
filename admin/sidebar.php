@@ -74,7 +74,17 @@ if (strpos($currentDir, '/bookings') !== false) {
             ],
           ],
           'facilities.php' => ['icon' => 'building-2', 'label' => 'Facilities', 'color' => 'teal', 'badge' => null, 'desc' => 'Room & Space Management'],
-          'equipment.php' => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'purple', 'badge' => null, 'desc' => 'Inventory Management'],
+          'equipment' => [
+            'icon' => 'package',
+            'label' => 'Equipment',
+            'color' => 'purple',
+            'badge' => null,
+            'desc' => 'Inventory Management',
+            'submenu' => [
+              'Inventory' => 'equipment.php',
+              'Manage Returns' => 'manage_returns.php',
+            ],
+          ],
           'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance', 'color' => 'amber', 'badge' => null, 'desc' => 'System Maintenance'],
           'event.php' => ['icon' => 'calendar-plus', 'label' => 'Events', 'color' => 'indigo', 'badge' => null, 'desc' => 'Event Management'],
           'users.php' => ['icon' => 'users', 'label' => 'Users', 'color' => 'blue', 'badge' => null, 'desc' => 'User Administration'],
@@ -106,7 +116,7 @@ if (strpos($currentDir, '/bookings') !== false) {
             foreach ($item['submenu'] as $subLabel => $subLink) {
               // Check if current page matches submenu item
               $subFile = basename($subLink);
-              if ($subFile === $currentPage && strpos($currentDir, '/bookings') !== false) {
+              if ($subFile === $currentPage && (strpos($currentDir, '/bookings') !== false || strpos($currentDir, '/admin') !== false)) {
                 $isActiveMain = true;
                 break;
               }
@@ -146,7 +156,7 @@ if (strpos($currentDir, '/bookings') !== false) {
             
             foreach ($item['submenu'] as $subLabel => $subLink) {
               $subFile = basename($subLink);
-              $isActiveSub = ($subFile === $currentPage && strpos($currentDir, '/bookings') !== false);
+              $isActiveSub = ($subFile === $currentPage && (strpos($currentDir, '/bookings') !== false || strpos($currentDir, '/admin') !== false));
               $subClass = $isActiveSub 
                 ? 'bg-gradient-to-r '.$color['bg'].' font-medium text-gray-900' 
                 : 'hover:bg-gray-100 text-gray-600';

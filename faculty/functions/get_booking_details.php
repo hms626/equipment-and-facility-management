@@ -17,6 +17,7 @@
 
     $booking_id = intval($_GET['id']);
     $username = $_SESSION['username'];
+    $userRole = $_SESSION['role'] ?? '';
 
     // Get user ID
     $stmt = $conn->prepare("SELECT id FROM users WHERE username = ?");
@@ -26,6 +27,21 @@
     $user = $result->fetch_assoc();
     $userId = $user['id'];
     $stmt->close();
+
+    // Build WHERE clause based on role
+    // Faculty can see bookings where they are assigned (faculty_id) OR their own bookings (user_id)
+    // Others can only see their own bookings
+    if ($userRole === 'faculty') {
+        $equipmentWhere = "eb.id = ? AND (eb.user_id = ? OR eb.faculty_id = ?)";
+        $facilityWhere = "fb.id = ? AND (fb.user_id = ? OR fb.faculty_id = ?)";
+        $bindParams = "iii";
+        $bindValues = [$booking_id, $userId, $userId];
+    } else {
+        $equipmentWhere = "eb.id = ? AND eb.user_id = ?";
+        $facilityWhere = "fb.id = ? AND fb.user_id = ?";
+        $bindParams = "ii";
+        $bindValues = [$booking_id, $userId];
+    }
 
     // Try to fetch from equipment_bookings first
     $sql = "
@@ -42,12 +58,12 @@
         FROM equipment_bookings eb
         JOIN users u ON eb.user_id = u.id
         JOIN equipment e ON eb.equipment_id = e.id
-        WHERE eb.id = ? AND eb.user_id = ?
+        WHERE $equipmentWhere
         LIMIT 1
     ";
 
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("ii", $booking_id, $userId);
+    $stmt->bind_param($bindParams, ...$bindValues);
     $stmt->execute();
     $result = $stmt->get_result();
 
@@ -82,12 +98,12 @@
         FROM facility_bookings fb
         JOIN users u ON fb.user_id = u.id
         JOIN facilities f ON fb.facility_id = f.id
-        WHERE fb.id = ? AND fb.user_id = ?
+        WHERE $facilityWhere
         LIMIT 1
     ";
 
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("ii", $booking_id, $userId);
+    $stmt->bind_param($bindParams, ...$bindValues);
     $stmt->execute();
     $result = $stmt->get_result();
 

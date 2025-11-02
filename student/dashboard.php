@@ -138,6 +138,40 @@ if ($result) {
     });
 }
 $stmt->close();
+
+// Fetch borrowed equipment for Return Now tab
+// Show approved bookings where equipment can be returned (Borrowed status) OR approved bookings where the date has passed/today (ready to borrow)
+$returnStmt = $conn->prepare("
+    SELECT 
+        b.id AS booking_id,
+        e.name AS item_name,
+        b.from_date,
+        b.to_date,
+        b.quantity,
+        b.equipment_status,
+        b.status,
+        CASE 
+            WHEN (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE()) THEN 'Overdue'
+            WHEN (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date = CURDATE()) THEN 'Due Today'
+            WHEN b.equipment_status = 'Returned' THEN 'Returned'
+            ELSE 'Active'
+        END AS return_status
+    FROM equipment_bookings b
+    JOIN equipment e ON b.equipment_id = e.id
+    JOIN users u ON b.user_id = u.id
+    WHERE u.username = ? 
+      AND b.status = 'Approved' 
+      AND (b.equipment_status = 'Borrowed' OR b.equipment_status IS NULL OR b.equipment_status = '')
+      AND (b.from_date <= CURDATE())
+      AND (b.returned_at IS NULL OR b.returned_at = '')
+    ORDER BY b.to_date ASC, b.from_date DESC
+");
+if (!$returnStmt) { die("Prepare failed: " . $conn->error); }
+$returnStmt->bind_param("s", $username);
+$returnStmt->execute();
+$returnRes = $returnStmt->get_result();
+$returnableItems = $returnRes ? $returnRes->fetch_all(MYSQLI_ASSOC) : [];
+$returnStmt->close();
 ?>
 
 <!DOCTYPE html>
@@ -198,6 +232,76 @@ $stmt->close();
       <option value="non-academic">Non-academic</option>
     </select>
   </div>
+
+  <!-- Return Now Tab (if items exist) -->
+  <?php if (!empty($returnableItems)): ?>
+  <div class="mb-6 fade-in">
+    <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+      <!-- Tabs -->
+      <div class="flex space-x-3 p-4 border-b bg-gray-50">
+        <button onclick="switchReturnTab('all')" id="return-tab-all" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-green-700 text-white">All</button>
+        <button onclick="switchReturnTab('due-today')" id="return-tab-due-today" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Due Today</button>
+        <button onclick="switchReturnTab('overdue')" id="return-tab-overdue" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Overdue</button>
+      </div>
+
+      <!-- Return Now Table -->
+      <div id="return-table-all">
+        <table class="w-full border-collapse text-sm">
+          <thead class="bg-green-700 text-white">
+            <tr>
+              <th class="p-3 text-left">#</th>
+              <th class="p-3 text-left">Item Name</th>
+              <th class="p-3 text-left">Due Date</th>
+              <th class="p-3 text-left">Quantity</th>
+              <th class="p-3 text-left">Status</th>
+              <th class="p-3 text-left">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-200">
+            <?php 
+            $i = 1;
+            foreach($returnableItems as $item): 
+              $dueDate = $item['to_date'] && $item['to_date'] !== '0000-00-00' 
+                ? date('M d, Y', strtotime($item['to_date'])) 
+                : ($item['from_date'] ? date('M d, Y', strtotime($item['from_date'])) : 'N/A');
+              $returnStatus = $item['return_status'];
+              $statusClass = 'bg-gray-100 text-gray-700';
+              $dataStatus = 'active';
+              if ($returnStatus === 'Overdue') {
+                $statusClass = 'bg-red-100 text-red-700';
+                $dataStatus = 'overdue';
+              } elseif ($returnStatus === 'Due Today') {
+                $statusClass = 'bg-yellow-100 text-yellow-700';
+                $dataStatus = 'due-today';
+              } elseif ($returnStatus === 'Returned') {
+                $statusClass = 'bg-green-100 text-green-700';
+                $dataStatus = 'returned';
+              }
+            ?>
+            <tr class="hover:bg-gray-50 return-row" data-status="<?= $dataStatus ?>">
+              <td class="p-3 font-medium"><?= $i++ ?></td>
+              <td class="p-3"><?= htmlspecialchars($item['item_name']) ?></td>
+              <td class="p-3"><?= $dueDate ?></td>
+              <td class="p-3"><?= $item['quantity'] ?></td>
+              <td class="p-3">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full <?= $statusClass ?>">
+                  <?= htmlspecialchars($returnStatus) ?>
+                </span>
+              </td>
+              <td class="p-3">
+                <button onclick="returnEquipment(<?= (int)$item['booking_id'] ?>)" 
+                        class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
+                  Return
+                </button>
+              </td>
+            </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
 
   <!-- Upcoming Academic Events -->
 <div class="fade-in mt-10" id="academicSection">
@@ -338,6 +442,91 @@ $stmt->close();
   }
   searchInput.addEventListener('input', filterLists);
   typeSelect.addEventListener('change', filterLists);
+
+  <?php if (!empty($returnableItems)): ?>
+  // Return Now Tab Switching
+  function switchReturnTab(filter) {
+    const all = document.getElementById('return-tab-all');
+    const dueToday = document.getElementById('return-tab-due-today');
+    const overdue = document.getElementById('return-tab-overdue');
+    const rows = document.querySelectorAll('.return-row');
+    
+    // Reset tabs
+    [all, dueToday, overdue].forEach(btn => {
+      if (btn) {
+        btn.classList.remove('bg-green-700', 'text-white');
+        btn.classList.add('bg-gray-200', 'text-gray-700');
+      }
+    });
+    
+    // Activate selected tab
+    const activeBtn = filter === 'all' ? all : (filter === 'due-today' ? dueToday : overdue);
+    if (activeBtn) {
+      activeBtn.classList.add('bg-green-700', 'text-white');
+      activeBtn.classList.remove('bg-gray-200', 'text-gray-700');
+    }
+    
+    // Filter rows
+    rows.forEach(row => {
+      const status = row.getAttribute('data-status');
+      if (filter === 'all') {
+        row.style.display = '';
+      } else if (filter === 'due-today' && status === 'due-today') {
+        row.style.display = '';
+      } else if (filter === 'overdue' && status === 'overdue') {
+        row.style.display = '';
+      } else {
+        row.style.display = 'none';
+      }
+    });
+  }
+
+  function returnEquipment(bookingId) {
+    Swal.fire({
+      title: 'Return Equipment',
+      text: 'Are you sure you want to return this equipment?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#16a34a',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Yes, return it',
+      cancelButtonText: 'Cancel'
+    }).then(result => {
+      if (!result.isConfirmed) return;
+      
+      // Use AJAX to return equipment
+      const formData = new URLSearchParams();
+      formData.append('booking_id', bookingId);
+      
+      fetch('functions/return_equipment.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: formData.toString()
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire({
+            title: 'Returned',
+            text: data.message || 'Equipment returned successfully',
+            icon: 'success',
+            confirmButtonColor: '#16a34a'
+          }).then(() => {
+            location.reload();
+          });
+        } else {
+          Swal.fire('Error', data.message || 'Failed to return equipment', 'error');
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        Swal.fire('Error', 'Failed to return equipment', 'error');
+      });
+    });
+  }
+  <?php endif; ?>
 </script>
 
 <!-- Enhanced shared modal (FEU theme) -->
@@ -465,6 +654,7 @@ $stmt->close();
   function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
 </script>
 
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
 </body>
