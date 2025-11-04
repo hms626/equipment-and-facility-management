@@ -798,8 +798,16 @@ saveBookingBtn.addEventListener("click", () => {
     if(type==='single'){
         // prefer hidden admin-style fields when available
         payload.from_date = (document.getElementById('start_date_hidden') && document.getElementById('start_date_hidden').value) ? document.getElementById('start_date_hidden').value : fromDateInput.value;
-        payload.start_time = document.getElementById("confStartValFacF").value || (document.getElementById('start_time_hidden') ? document.getElementById('start_time_hidden').value : document.getElementById("startTime").value);
-        payload.end_time = document.getElementById("confEndValFacF").value || (document.getElementById('end_time_hidden') ? document.getElementById('end_time_hidden').value : document.getElementById("endTime").value);
+    // Use safe accessors: some legacy hidden inputs (confStartValFacF/confEndValFacF) may not exist
+    const confStartEl = document.getElementById("confStartValFacF");
+    const confEndEl = document.getElementById("confEndValFacF");
+    const startTimeHiddenEl = document.getElementById('start_time_hidden');
+    const endTimeHiddenEl = document.getElementById('end_time_hidden');
+    const startTimeLegacy = document.getElementById("startTime");
+    const endTimeLegacy = document.getElementById("endTime");
+
+    payload.start_time = (confStartEl && confStartEl.value) || (startTimeHiddenEl && startTimeHiddenEl.value) || (startTimeLegacy && startTimeLegacy.value) || '';
+    payload.end_time = (confEndEl && confEndEl.value) || (endTimeHiddenEl && endTimeHiddenEl.value) || (endTimeLegacy && endTimeLegacy.value) || '';
 
         if(!payload.from_date) return Swal.fire("Incomplete","Please select booking date.","warning");
         if(!payload.start_time || !payload.end_time) return Swal.fire("Incomplete","Please select start and end time.","warning");
