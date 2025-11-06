@@ -103,11 +103,17 @@ if ($currentTab === 'history') {
     $whereClause = "WHERE fb.status <> 'Pending'";
     $whereClauseCount = "WHERE status <> 'Pending'";
 } elseif (isset($statusLabels[$currentTab])) {
-    // Use exact match for status (case-sensitive for enum)
+  // For pending tab, treat empty/NULL status as pending (legacy rows)
+  if ($currentTab === 'pending') {
+    $whereClause = "WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL)";
+    $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+  } else {
+    // Use exact match for other statuses (approved/rejected)
     $whereClause = "WHERE fb.status = ?";
     $whereClauseCount = "WHERE status = ?";
     $bindTypes .= 's';
-    $bindValues[] = $statusLabels[$currentTab];  // Should be 'Pending' for pending tab
+    $bindValues[] = $statusLabels[$currentTab];
+  }
 }
 
 // Count total rows for filter
@@ -151,6 +157,24 @@ $stmt->bind_param($dataBindTypes, ...$dataBindValues);
 $stmt->execute();
 $result = $stmt->get_result();
 if (!$result) die("Query failed: " . $conn->error);
+
+// Fallback: if no rows returned for the selected tab, try a relaxed fetch (recent bookings)
+$usedFallback = false;
+if ($result && $result->num_rows === 0) {
+  $usedFallback = true;
+  // For pending tab, include empty/NULL statuses; otherwise show recent bookings
+  if ($currentTab === 'pending') {
+    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL) ORDER BY fb.created_at DESC LIMIT 50";
+  } else {
+    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at DESC LIMIT 50";
+  }
+  $fbStmt = $conn->prepare($fbSql);
+  if ($fbStmt) {
+    $fbStmt->execute();
+    $result = $fbStmt->get_result();
+    // note: we deliberately do not bind pagination here for the fallback
+  }
+}
 
 // Configuration for tab badges
 $tabsConfig = [
@@ -242,6 +266,23 @@ $statusClasses = [
       </div>
     </div>
   </div>
+  <!-- Quick recent bookings (last 30 minutes) so admins see newly-created student requests immediately -->
+  <?php
+  $adminRecent = [];
+  $recentSql = "SELECT fb.id, fb.user_id, fb.facility_id, fb.status, fb.faculty_approved, fb.created_at, CONCAT(u.fname,' ',u.lname) AS requester FROM facility_bookings fb JOIN users u ON fb.user_id = u.id WHERE fb.created_at >= (NOW() - INTERVAL 30 MINUTE) ORDER BY fb.created_at DESC LIMIT 20";
+  if ($rs = $conn->query($recentSql)) {
+      while ($r = $rs->fetch_assoc()) { $adminRecent[] = $r; }
+  }
+  if (!empty($adminRecent)): ?>
+  <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded mb-4">
+    <strong class="text-yellow-700">Recent bookings</strong> — bookings created in the last 30 minutes:
+    <ul class="mt-2 text-sm">
+      <?php foreach ($adminRecent as $rb): ?>
+        <li>#<?= htmlspecialchars($rb['id']) ?> — <?= htmlspecialchars($rb['requester']) ?> — <?= htmlspecialchars($rb['status'] ?: 'Pending') ?> — <?= htmlspecialchars($rb['created_at']) ?> </li>
+      <?php endforeach; ?>
+    </ul>
+  </div>
+  <?php endif; ?>
 
   <!-- Success & Error Alerts -->
   <?php if (isset($_SESSION['success'])): ?>

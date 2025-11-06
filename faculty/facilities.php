@@ -425,18 +425,25 @@ function stopDrag() {
 // =====================
 // Open slot picker first for faculty facility
 document.querySelectorAll('.bookNowBtn').forEach(btn => {
-    btn.addEventListener('click', function(e){
+    btn.addEventListener('click', async function(e){
         e.preventDefault();
         const facilityId = this.dataset.facilityId;
         const facilityName = this.dataset.facilityName;
-        
+
         document.getElementById('facilityId').value = facilityId;
         document.getElementById('bookingFor').textContent = facilityName;
-        
+
         // Reset form and open modal
         bookingTypeSelect.value = 'single';
         timeGroup.classList.remove('hidden');
-        
+
+        // fetch booked dates for this facility so calendar shows availability colors
+        try{
+            activeFacilityId = facilityId;
+            await fetchBookedDatesForFacility(facilityId);
+        }catch(e){ console.warn('fetchBookedDatesForFacility failed', e); }
+
+        // show modal
         bookingModalEl.classList.remove('hidden');
         bookingModalEl.classList.add('flex');
     });

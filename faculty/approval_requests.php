@@ -42,8 +42,9 @@ if ($category === 'history') {
 } else {
     // For pending/active approvals: only show pending bookings that need approval
     // faculty_approved enum is ('Yes','No','','') NOT NULL, so we check for 'No' or empty string
-    $equipmentWhere .= " AND b.status = 'Pending' AND (b.faculty_approved = '' OR b.faculty_approved = 'No' OR LOWER(TRIM(b.faculty_approved)) = 'no')";
-    $facilityWhere .= " AND f.status = 'Pending' AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')";
+  // Treat empty/NULL status as pending (legacy rows may have empty status)
+  $equipmentWhere .= " AND (b.status = 'Pending' OR b.status IS NULL OR b.status = '') AND (b.faculty_approved = '' OR b.faculty_approved = 'No' OR LOWER(TRIM(b.faculty_approved)) = 'no')";
+  $facilityWhere .= " AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')";
     
     // Filter by type if not 'all'
     if ($category === 'equipment') {
@@ -53,115 +54,182 @@ if ($category === 'history') {
     }
 }
 
-/* ---------- COUNT: advanced equipment + facilities ---------- */
-$countSql = "
+/* ---------- COUNT & FETCH: split path for facilities-only (direct) vs combined (union) ---------- */
+if ($category === 'facilities') {
+  // Count facility bookings for this faculty (tolerant to empty/NULL status)
+  $countSql = "SELECT COUNT(*) AS total FROM facility_bookings f WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')";
+  $countStmt = $conn->prepare($countSql);
+  if (!$countStmt) {
+    error_log("Facility count prepare failed: " . $conn->error);
+    die("Query preparation failed. Check error logs.");
+  }
+  $countStmt->bind_param("i", $facultyId);
+  $countStmt->execute();
+  $countResult = $countStmt->get_result()->fetch_assoc();
+  $totalBookings = (int)($countResult['total'] ?? 0);
+  $totalPages = max(1, (int)ceil($totalBookings / $limit));
+  $countStmt->close();
+
+  // Fetch facility bookings directly
+  $sql = "
+    SELECT 
+      f.id AS booking_id,
+      fa.name AS item_name,
+      u.fname,
+      u.lname,
+      f.from_date AS booking_date,
+      f.created_at,
+      f.to_date,
+      f.start_time,
+      f.end_time,
+      f.purpose,
+      NULL AS quantity,
+      f.status,
+      f.faculty_approved,
+      NULL AS rejection_reason,
+      'facility' AS booking_type
+    FROM facility_bookings f
+    JOIN facilities fa ON f.facility_id = fa.id
+    JOIN users u ON f.user_id = u.id
+    WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')
+    ORDER BY f.created_at DESC
+    LIMIT ? OFFSET ?
+  ";
+
+  if (isset($_GET['debug']) && $_GET['debug'] === '1') {
+    error_log("Facility-only Query Debug - Faculty ID: {$facultyId}, SQL: {$sql}");
+  }
+
+  $stmt = $conn->prepare($sql);
+  if (!$stmt) {
+    error_log("Facility fetch prepare failed: " . $conn->error);
+    die("Query preparation failed. Check error logs.");
+  }
+  $stmt->bind_param("iii", $facultyId, $limit, $offset);
+  if (!$stmt->execute()) {
+    error_log("Facility fetch execute failed: " . $stmt->error);
+    die("Query execution failed. Check error logs.");
+  }
+  $result = $stmt->get_result();
+
+  $bookingsData = [];
+  while ($row = $result->fetch_assoc()) {
+    $bookingsData[] = $row;
+  }
+  $stmt->close();
+
+} else {
+  // Use existing UNION ALL approach for combined equipment+facility queries (works for 'all', 'equipment', 'history')
+  $countSql = "
     SELECT COUNT(*) AS total
     FROM (
-        SELECT b.id
-        FROM equipment_bookings b
-        JOIN equipment e ON b.equipment_id = e.id
-        WHERE $equipmentWhere
+      SELECT b.id
+      FROM equipment_bookings b
+      JOIN equipment e ON b.equipment_id = e.id
+      WHERE $equipmentWhere
 
-        UNION ALL
+      UNION ALL
 
-        SELECT f.id
-        FROM facility_bookings f
-        JOIN facilities fa ON f.facility_id = fa.id
-        WHERE $facilityWhere
+      SELECT f.id
+      FROM facility_bookings f
+      JOIN facilities fa ON f.facility_id = fa.id
+      WHERE $facilityWhere
     ) AS combined
-";
-$countStmt = $conn->prepare($countSql);
-// Always bind all parameters even if some queries will return no rows
-if ($category === 'equipment') {
-    $countStmt->bind_param("ii", $facultyId, $facultyId); // Still need both for UNION ALL
-} elseif ($category === 'facilities') {
-    $countStmt->bind_param("ii", $facultyId, $facultyId); // Still need both for UNION ALL
-} else {
-    $countStmt->bind_param("ii", $facultyId, $facultyId);
-}
-$countStmt->execute();
-$countResult = $countStmt->get_result()->fetch_assoc();
-$totalBookings = (int)($countResult['total'] ?? 0);
-$totalPages = max(1, (int)ceil($totalBookings / $limit));
-$countStmt->close();
+  ";
+  $countStmt = $conn->prepare($countSql);
+  if (!$countStmt) {
+    error_log("Combined count prepare failed: " . $conn->error);
+    die("Query preparation failed. Check error logs.");
+  }
+  // bind facultyId for equipment and facility parts
+  $countStmt->bind_param("ii", $facultyId, $facultyId);
+  $countStmt->execute();
+  $countResult = $countStmt->get_result()->fetch_assoc();
+  $totalBookings = (int)($countResult['total'] ?? 0);
+  $totalPages = max(1, (int)ceil($totalBookings / $limit));
+  $countStmt->close();
 
-/* ---------- FETCH: union, wrapped for ORDER BY/LIMIT ---------- */
-$sql = "
+  /* ---------- FETCH: union, wrapped for ORDER BY/LIMIT ---------- */
+  $sql = "
     SELECT *
     FROM (
-        SELECT 
-            b.id AS booking_id,
-            e.name AS item_name,
-            u.fname,
-            u.lname,
-            b.from_date AS booking_date,
-            b.to_date,
-            b.start_time,
-            b.end_time,
-            b.purpose,
-            b.quantity,
-            b.status,
-            b.faculty_approved,
-            b.rejection_reason,
-            'equipment' AS booking_type
-        FROM equipment_bookings b
-        JOIN equipment e ON b.equipment_id = e.id
-        JOIN users u ON b.user_id = u.id
-        WHERE $equipmentWhere
+      SELECT 
+        b.id AS booking_id,
+        e.name AS item_name,
+        u.fname,
+        u.lname,
+        b.from_date AS booking_date,
+        b.created_at,
+        b.to_date,
+        b.start_time,
+        b.end_time,
+        b.purpose,
+        b.quantity,
+        b.status,
+        b.faculty_approved,
+        b.rejection_reason,
+        'equipment' AS booking_type
+      FROM equipment_bookings b
+      JOIN equipment e ON b.equipment_id = e.id
+      JOIN users u ON b.user_id = u.id
+      WHERE $equipmentWhere
 
-        UNION ALL
+      UNION ALL
 
-        SELECT 
-            f.id AS booking_id,
-            fa.name AS item_name,
-            u.fname,
-            u.lname,
-            f.from_date AS booking_date,
-            f.to_date,
-            f.start_time,
-            f.end_time,
-            f.purpose,
-            NULL AS quantity,
-            f.status,
-            f.faculty_approved,
-            NULL AS rejection_reason,
-            'facility' AS booking_type
-        FROM facility_bookings f
-        JOIN facilities fa ON f.facility_id = fa.id
-        JOIN users u ON f.user_id = u.id
-        WHERE $facilityWhere
+      SELECT 
+        f.id AS booking_id,
+        fa.name AS item_name,
+        u.fname,
+        u.lname,
+        f.from_date AS booking_date,
+        f.created_at,
+        f.to_date,
+        f.start_time,
+        f.end_time,
+        f.purpose,
+        NULL AS quantity,
+        f.status,
+        f.faculty_approved,
+        NULL AS rejection_reason,
+        'facility' AS booking_type
+      FROM facility_bookings f
+      JOIN facilities fa ON f.facility_id = fa.id
+      JOIN users u ON f.user_id = u.id
+      WHERE $facilityWhere
     ) AS combined
-    ORDER BY combined.booking_date DESC
+    ORDER BY combined.created_at DESC
     LIMIT ? OFFSET ?
-";
-// Debug: Log the query and parameters (comment out in production)
-if (isset($_GET['debug']) && $_GET['debug'] === '1') {
+  ";
+
+  // Debug: Log the query and parameters (comment out in production)
+  if (isset($_GET['debug']) && $_GET['debug'] === '1') {
     error_log("Faculty Approval Query Debug - Faculty ID: {$facultyId}, Category: {$category}");
     error_log("Equipment WHERE: {$equipmentWhere}");
     error_log("Facility WHERE: {$facilityWhere}");
-}
+  }
 
-$stmt = $conn->prepare($sql);
-if (!$stmt) {
+  $stmt = $conn->prepare($sql);
+  if (!$stmt) {
     error_log("Faculty approval query prepare failed: " . $conn->error);
     error_log("SQL: " . $sql);
     die("Query preparation failed. Check error logs.");
-}
+  }
 
-// Always bind all parameters even if some queries will return no rows (UNION ALL requires all params)
-// Equipment WHERE has 1 param (faculty_id), Facility WHERE has 1 param (faculty_id), LIMIT has 1, OFFSET has 1 = 4 total
-$stmt->bind_param("iiii", $facultyId, $facultyId, $limit, $offset);
-if (!$stmt->execute()) {
+  // bind params: equipment faculty_id, facility faculty_id, limit, offset
+  $stmt->bind_param("iiii", $facultyId, $facultyId, $limit, $offset);
+  if (!$stmt->execute()) {
     error_log("Faculty approval query execute failed: " . $stmt->error);
     die("Query execution failed. Check error logs.");
-}
-$result = $stmt->get_result();
+  }
+  $result = $stmt->get_result();
 
-$bookingsData = [];
-while ($row = $result->fetch_assoc()) {
+  $bookingsData = [];
+  while ($row = $result->fetch_assoc()) {
     $bookingsData[] = $row;
+  }
+  $stmt->close();
+
 }
-$stmt->close();
 
 function showActionButtons($status, $facultyApproved, $category) {
     // For history category, don't show approve/reject buttons
@@ -290,6 +358,102 @@ function getStatusDisplay($status, $facultyApproved) {
       History
     </a>
   </div>
+
+  <?php if (isset($_GET['debug']) && $_GET['debug'] === '1'): ?>
+    <?php
+      // Visible debug panel: show resolved faculty id, session info and recent bookings for this faculty
+      $debugFacultyId = (int)$facultyId;
+      $sessionSnapshot = [
+        'user_id' => $_SESSION['user_id'] ?? null,
+        'username' => $_SESSION['username'] ?? null,
+        'role' => $_SESSION['role'] ?? null,
+      ];
+      // Fetch recent facility_bookings for this faculty
+      $dbgRows = [];
+      if ($debugFacultyId > 0) {
+          $dbgSql = "SELECT id, user_id, facility_id, faculty_id, status, faculty_approved, created_at FROM facility_bookings WHERE faculty_id = ? ORDER BY created_at DESC LIMIT 20";
+          $dbgStmt = $conn->prepare($dbgSql);
+          if ($dbgStmt) {
+              $dbgStmt->bind_param('i', $debugFacultyId);
+              $dbgStmt->execute();
+              $dbgRes = $dbgStmt->get_result();
+              while ($r = $dbgRes->fetch_assoc()) { $dbgRows[] = $r; }
+              $dbgStmt->close();
+          }
+      }
+      // Additionally fetch recent bookings (last 30 minutes) for diagnostic reasons
+      $recentRows = [];
+      $recentSql = "SELECT id, user_id, facility_id, faculty_id, status, faculty_approved, from_date, start_time, end_time, created_at FROM facility_bookings WHERE created_at >= (NOW() - INTERVAL 30 MINUTE) ORDER BY created_at DESC LIMIT 100";
+      if ($rs2 = $conn->query($recentSql)) {
+        while ($r2 = $rs2->fetch_assoc()) { $recentRows[] = $r2; }
+      }
+      // Build duplicate detection map
+      $dupMap = [];
+      foreach ($recentRows as $rr) {
+        $key = implode('|', [intval($rr['user_id']), intval($rr['facility_id']), ($rr['from_date'] ?? ''), substr(($rr['start_time'] ?? ''),0,5), substr(($rr['end_time'] ?? ''),0,5)]);
+        if (!isset($dupMap[$key])) $dupMap[$key] = [];
+        $dupMap[$key][] = $rr['id'];
+      }
+    ?>
+    <div class="mb-6 p-4 rounded-lg bg-yellow-50 border-l-4 border-yellow-400 text-sm">
+      <div class="font-semibold mb-2">Debug (visible) — facultyId: <?= htmlspecialchars((string)$debugFacultyId) ?></div>
+      <div class="mb-2"><strong>Session:</strong> <?= htmlspecialchars(json_encode($sessionSnapshot)) ?></div>
+      <div>
+        <strong>Recent facility_bookings for this faculty (last 20):</strong>
+        <?php if (count($dbgRows) === 0): ?>
+          <div class="text-gray-600">No rows found for faculty_id <?= htmlspecialchars((string)$debugFacultyId) ?>.</div>
+        <?php else: ?>
+          <div class="overflow-x-auto mt-2">
+            <table class="text-sm w-full border-collapse">
+              <thead><tr class="text-left"><th class="pr-3">id</th><th class="pr-3">user_id</th><th class="pr-3">facility_id</th><th class="pr-3">status</th><th class="pr-3">faculty_approved</th><th class="pr-3">created_at</th></tr></thead>
+              <tbody>
+                <?php foreach ($dbgRows as $dr): ?>
+                  <tr><td class="pr-3"><?= htmlspecialchars((string)$dr['id']) ?></td><td class="pr-3"><?= htmlspecialchars((string)$dr['user_id']) ?></td><td class="pr-3"><?= htmlspecialchars((string)$dr['facility_id']) ?></td><td class="pr-3"><?= htmlspecialchars((string)$dr['status']) ?></td><td class="pr-3"><?= htmlspecialchars((string)$dr['faculty_approved']) ?></td><td class="pr-3"><?= htmlspecialchars((string)$dr['created_at']) ?></td></tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php endif; ?>
+
+        <hr class="my-3">
+        <strong>All recent bookings (last 30 minutes) — diagnostic view</strong>
+        <div class="overflow-x-auto mt-2">
+          <table class="text-sm w-full border-collapse">
+            <thead>
+              <tr class="text-left"><th class="pr-3">id</th><th class="pr-3">user_id</th><th class="pr-3">facility_id</th><th class="pr-3">from_date</th><th class="pr-3">start</th><th class="pr-3">end</th><th class="pr-3">status</th><th class="pr-3">faculty_approved</th><th class="pr-3">faculty_match</th><th class="pr-3">status_ok</th><th class="pr-3">faculty_approved_ok</th><th class="pr-3">dup_count</th><th class="pr-3">created_at</th></tr>
+            </thead>
+            <tbody>
+            <?php foreach ($recentRows as $rr): 
+                $s = strtolower(trim((string)$rr['status'] ?? ''));
+                $fa = strtolower(trim((string)$rr['faculty_approved'] ?? ''));
+                $status_ok = ($s === 'pending' || $s === '' || is_null($rr['status']));
+                $faculty_approved_ok = ($fa === '' || $fa === 'no' || $fa === '0' || $fa === 'pending');
+                $faculty_match = ((int)$rr['faculty_id'] === (int)$debugFacultyId) ? 'yes' : 'no';
+                $dupKey = implode('|', [intval($rr['user_id']), intval($rr['facility_id']), ($rr['from_date'] ?? ''), substr(($rr['start_time'] ?? ''),0,5), substr(($rr['end_time'] ?? ''),0,5)]);
+                $dupCount = isset($dupMap[$dupKey]) ? count($dupMap[$dupKey]) : 1;
+            ?>
+              <tr>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['id']) ?></td>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['user_id']) ?></td>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['facility_id']) ?></td>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['from_date']) ?></td>
+                <td class="pr-3"><?= htmlspecialchars(substr((string)$rr['start_time'],0,5)) ?></td>
+                <td class="pr-3"><?= htmlspecialchars(substr((string)$rr['end_time'],0,5)) ?></td>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['status']) ?></td>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['faculty_approved']) ?></td>
+                <td class="pr-3"><?= $faculty_match ?></td>
+                <td class="pr-3"><?= $status_ok ? 'yes' : 'no' ?></td>
+                <td class="pr-3"><?= $faculty_approved_ok ? 'yes' : 'no' ?></td>
+                <td class="pr-3"><?= $dupCount > 1 ? intval($dupCount) : '' ?></td>
+                <td class="pr-3"><?= htmlspecialchars((string)$rr['created_at']) ?></td>
+              </tr>
+            <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  <?php endif; ?>
 
   <div class="bg-white rounded-2xl shadow-lg overflow-x-auto">
     <table class="w-full border-collapse text-sm">
