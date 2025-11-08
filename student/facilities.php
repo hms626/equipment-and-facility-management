@@ -64,7 +64,7 @@ if ($fq) while ($a = $fq->fetch_assoc()) $approvers[] = $a;
         <p class="text-sm text-gray-600 mt-1 line-clamp-3"><?= htmlspecialchars($f['description']) ?></p>
         <div class="mt-4 flex items-center justify-between">
           <span class="text-sm font-medium text-gray-700">Capacity: <?= (int)$f['capacity'] ?></span>
-          <a href="#" data-fid="<?= (int)$f['id'] ?>" data-name="<?= htmlspecialchars($f['name'], ENT_QUOTES) ?>" class="openBooking bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded">+ Book</a>
+          <a href="#" data-fid="<?= (int)$f['id'] ?>" data-name="<?= htmlspecialchars($f['name'], ENT_QUOTES) ?>" class="openBooking bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded">+ New Booking</a>
         </div>
       </div>
     <?php endforeach; ?>
@@ -156,6 +156,56 @@ if ($fq) while ($a = $fq->fetch_assoc()) $approvers[] = $a;
       </div>
       <div class="grid grid-cols-7 text-center font-semibold text-gray-500 mb-2 text-xs sm:text-sm"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
       <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2 text-sm sm:text-base"></div>
+      
+      <!-- Events and Bookings Tables -->
+      <div class="mt-4 pt-3 border-t border-gray-200">
+        <h3 class="text-sm font-semibold text-gray-800 mb-2">Events</h3>
+        <div class="bg-gray-50 rounded-xl p-3 mb-3 max-h-32 overflow-y-auto">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="bg-orange-500 text-white">
+                <th class="px-2 py-1 rounded-l-lg text-left">Date</th>
+                <th class="px-2 py-1">Time</th>
+                <th class="px-2 py-1 rounded-r-lg">Status</th>
+              </tr>
+            </thead>
+            <tbody id="eventSlotsTable">
+              <tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">No events</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3 class="text-sm font-semibold text-gray-800 mb-2">Bookings</h3>
+        <div class="bg-gray-50 rounded-xl p-3 max-h-32 overflow-y-auto">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="bg-purple-500 text-white">
+                <th class="px-2 py-1 rounded-l-lg text-left">Date</th>
+                <th class="px-2 py-1">Time</th>
+                <th class="px-2 py-1 rounded-r-lg">Status</th>
+              </tr>
+            </thead>
+            <tbody id="bookedSlotsTable">
+              <tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">No bookings</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      
+      <!-- Booked Dates Legend -->
+      <div class="mt-3 pt-3 border-t border-gray-200 flex items-center justify-center gap-3 text-xs flex-wrap">
+        <div class="flex items-center gap-1">
+          <span class="inline-block w-2 h-2 rounded-full bg-green-100 border border-green-600"></span>
+          <span class="text-gray-600">Available</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="inline-block w-2 h-2 rounded-full bg-yellow-300"></span>
+          <span class="text-gray-600">Partially Booked</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="inline-block w-2 h-2 rounded-full bg-red-500"></span>
+          <span class="text-gray-600">Fully Booked</span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -269,8 +319,77 @@ async function fetchBookedDatesForFacility(facilityId){
         if(!res.ok) throw new Error(await res.text());
         const data = await res.json();
         bookedDatesArray = Array.isArray(data) ? data.map(d => ({ date: d.date, booked_hours: Array.isArray(d.booked_hours) ? d.booked_hours : [] })) : [];
+        // Load booked slots tables
+        loadBookedSlots(facilityId);
         return bookedDatesArray;
     } catch(err){ console.error('Error fetching booked dates:', err); bookedDatesArray = []; return []; }
+}
+
+// Load booked slots into Events and Bookings tables
+async function loadBookedSlots(facilityId) {
+    const tableBody = document.getElementById('bookedSlotsTable');
+    const eventBody = document.getElementById('eventSlotsTable');
+    if (!tableBody || !eventBody) return;
+    
+    tableBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">Loading...</td></tr>';
+    eventBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">Loading...</td></tr>';
+    
+    try {
+        const response = await fetch(`functions/get_upcoming_bookings.php?item_id=${facilityId}&type=facility`);
+        const data = await response.json();
+        const bookings = data.bookings || [];
+        
+        tableBody.innerHTML = '';
+        eventBody.innerHTML = '';
+        
+        if (bookings.length === 0) {
+            tableBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">No bookings</td></tr>';
+            eventBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">No events</td></tr>';
+            return;
+        }
+        
+        let hasEvents = false;
+        let hasBookings = false;
+        
+        bookings.forEach(slot => {
+            const row = document.createElement('tr');
+            row.className = 'border-b border-gray-200';
+            
+            // Format status with appropriate colors
+            let statusClass = 'bg-blue-100 text-blue-700';
+            if (slot.status === 'Approved') statusClass = 'bg-green-100 text-green-700';
+            if (slot.status === 'Pending') statusClass = 'bg-yellow-100 text-yellow-700';
+            if (slot.status === 'Walk-in') statusClass = 'bg-blue-100 text-blue-700';
+            if (slot.status === 'Event') statusClass = 'bg-orange-100 text-orange-700';
+            
+            const statusText = slot.is_event && slot.event_state ? `${slot.status} - ${slot.event_state}` : slot.status;
+            
+            row.innerHTML = `
+                <td class="px-2 py-1 text-xs">${slot.date}</td>
+                <td class="px-2 py-1 text-xs">${slot.time}</td>
+                <td class="px-2 py-1"><span class="px-2 py-0.5 ${statusClass} rounded-full text-xs">${statusText}</span></td>
+            `;
+            
+            if (slot.is_event) {
+                eventBody.appendChild(row);
+                hasEvents = true;
+            } else {
+                tableBody.appendChild(row);
+                hasBookings = true;
+            }
+        });
+        
+        if (!hasEvents) {
+            eventBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">No events</td></tr>';
+        }
+        if (!hasBookings) {
+            tableBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-gray-500 text-xs">No bookings</td></tr>';
+        }
+    } catch (error) {
+        console.error('Error fetching booked slots:', error);
+        tableBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-red-500 text-xs">Error loading data</td></tr>';
+        eventBody.innerHTML = '<tr><td colspan="3" class="px-2 py-2 text-center text-red-500 text-xs">Error loading data</td></tr>';
+    }
 }
 
 // Drag/drop not required here; implement calendar render and controls
@@ -298,7 +417,17 @@ function renderCalendar(){
     }
 }
 
-function openCalendar(field){ currentDateField = field || 'start_date'; currentMonth = today.getMonth(); currentYear = today.getFullYear(); renderCalendar(); document.getElementById('calendarModal').classList.remove('hidden'); }
+function openCalendar(field){ 
+    currentDateField = field || 'start_date'; 
+    currentMonth = today.getMonth(); 
+    currentYear = today.getFullYear(); 
+    renderCalendar(); 
+    // Load booked slots if facility is selected
+    if (activeFacilityId) {
+        loadBookedSlots(activeFacilityId);
+    }
+    document.getElementById('calendarModal').classList.remove('hidden'); 
+}
 function closeCalendar(){ document.getElementById('calendarModal').classList.add('hidden'); }
 function prevMonth(){ if(currentYear>startYear||(currentYear===startYear && currentMonth>startMonth)){ currentMonth--; if(currentMonth<0){currentMonth=11;currentYear--;} renderCalendar(); } }
 function nextMonth(){ currentMonth++; if(currentMonth>11){currentMonth=0;currentYear++;} renderCalendar(); }

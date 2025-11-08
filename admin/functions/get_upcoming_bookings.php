@@ -72,15 +72,15 @@ try {
     } else if ($type === 'facility') {
         // Query upcoming facility bookings including walk-in bookings and events
         $sql = "SELECT booking_date, start_time, end_time, status, requester, to_date, event_status FROM (
-                    SELECT fb.booking_date, fb.start_time, fb.end_time, fb.status,
+                    SELECT fb.from_date as booking_date, fb.start_time, fb.end_time, fb.status,
                            CONCAT(u.fname, ' ', u.lname) as requester,
-                           NULL as to_date,
+                           fb.to_date as to_date,
                            NULL as event_status
                     FROM facility_bookings fb
                     JOIN users u ON fb.user_id = u.id
                     WHERE fb.facility_id = ? 
-                    AND (fb.booking_date > ? OR (fb.booking_date = ? AND COALESCE(fb.end_time, '23:59:59') > ?))
-                    AND fb.status IN ('Approved', 'Pending', 'Ongoing')
+                    AND (fb.from_date > ? OR (fb.from_date = ? AND COALESCE(fb.end_time, '23:59:59') > ?))
+                    AND fb.status IN ('Approved', 'Pending')
                     
                     UNION ALL
                     

@@ -14,7 +14,7 @@ define('RUN_CLEANUP', true);
 require_once __DIR__ . '/../includes/auto_cleanup_bookings.php';
 $cleanupResult = cleanupOutdatedBookings($conn);
 
-// Fetch all facilities with their approved bookings and events
+// Fetch all facilities with their approved bookings, pending bookings, walk-in bookings, and events
 $sql = "
 SELECT 
     f.id, 
@@ -24,12 +24,17 @@ SELECT
     f.floor,
     f.type AS facility_type,
     f.image,
-    COALESCE(GROUP_CONCAT(DISTINCT DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
+    COALESCE(GROUP_CONCAT(DISTINCT dates.booking_date SEPARATOR ','), '') AS booked_dates
 FROM facilities f
-LEFT JOIN facility_bookings b 
-    ON f.id = b.facility_id AND b.status = 'Approved'
-LEFT JOIN event_facilities ef ON f.id = ef.facility_id
-LEFT JOIN event e ON ef.event_id = e.id AND e.status IN ('Upcoming', 'Ongoing')
+LEFT JOIN (
+    SELECT DISTINCT b.facility_id, DATE_FORMAT(b.from_date, '%Y-%m-%d') AS booking_date
+    FROM facility_bookings b
+    WHERE b.status IN ('Approved', 'Pending')
+    UNION
+    SELECT DISTINCT wb.item_id AS facility_id, DATE_FORMAT(wb.from_date, '%Y-%m-%d') AS booking_date
+    FROM walkin_bookings wb
+    WHERE wb.booking_type = 'facility' AND wb.status = 'Walk-in'
+) dates ON f.id = dates.facility_id
 GROUP BY f.id, f.name, f.description, f.capacity, f.image
 ORDER BY f.name ASC
 ";
@@ -983,7 +988,16 @@ function openTimeSlotModal(itemId, itemName, itemType) {
     const timeSlotModal = document.getElementById('timeSlotModal');
     
     if (modalItemName) modalItemName.textContent = itemName;
-    if (slotDatePicker) slotDatePicker.value = new Date().toISOString().split('T')[0];
+    // Set date picker to current date in local timezone (Asia/Manila)
+    if (slotDatePicker) {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const todayStr = `${year}-${month}-${day}`;
+        slotDatePicker.value = todayStr;
+        slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
+    }
     
     generateTimeSlots();
     loadBookedSlots();
@@ -1020,7 +1034,15 @@ function generateTimeSlots() {
         '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
     ];
     
-    const selectedDate = document.getElementById('slotDatePicker')?.value || new Date().toISOString().split('T')[0];
+    // Get selected date or use today's date in local timezone
+    let selectedDate = document.getElementById('slotDatePicker')?.value;
+    if (!selectedDate) {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        selectedDate = `${year}-${month}-${day}`;
+    }
     
     // Fetch actual booked slots for the selected date and item
     fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(data => {

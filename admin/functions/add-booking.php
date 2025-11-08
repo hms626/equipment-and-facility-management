@@ -4,6 +4,10 @@ ini_set('display_errors', 1);
 
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
+require_once __DIR__ . '/../../vendor/autoload.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
 
 if (!isset($_SESSION['username'])) {
     header("Location: ../login.php");
@@ -251,8 +255,172 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
 
         if ($stmt->execute()) {
+          $walkin_booking_id = $conn->insert_id;
+          
+          // If this is a booking for a registered user, also create entry in the appropriate bookings table
+          if ($user_id > 0) {
+            $faculty_id_default = 0; // Walk-ins don't require faculty approval
+            
+            if ($booking_type_db === 'facility') {
+              // Insert into facility_bookings so it appears in user's booking list (students and faculty)
+              $to_date_value = $end_date ?: $start_date;
+              $facilityBookingStmt = $conn->prepare("INSERT INTO facility_bookings 
+                (user_id, facility_id, from_date, to_date, end_date, start_time, end_time, purpose, status, faculty_id, faculty_approved, booking_date) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', ?, 'Yes', NOW())");
+              $facilityBookingStmt->bind_param(
+                "iissssssi",
+                $user_id, $item_id, $start_date, $to_date_value, $to_date_value, $start_time, $end_time, $purpose, $faculty_id_default
+              );
+              
+              if (!$facilityBookingStmt->execute()) {
+                // Log error but don't fail the walk-in booking
+                error_log("Failed to create facility_bookings entry for walk-in booking {$walkin_booking_id}: " . $facilityBookingStmt->error);
+              }
+              $facilityBookingStmt->close();
+            } elseif ($booking_type_db === 'equipment') {
+              // Insert into equipment_bookings so it appears in user's booking list (students and faculty)
+              $to_date_value = $end_date ?: $start_date;
+              $equipmentBookingStmt = $conn->prepare("INSERT INTO equipment_bookings 
+                (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved, equipment_status) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', ?, 'Yes', 'Borrowed')");
+              $equipmentBookingStmt->bind_param(
+                "iissssisi",
+                $item_id, $user_id, $start_date, $to_date_value, $start_time, $end_time, $quantity, $purpose, $faculty_id_default
+              );
+              
+              if (!$equipmentBookingStmt->execute()) {
+                // Log error but don't fail the walk-in booking
+                error_log("Failed to create equipment_bookings entry for walk-in booking {$walkin_booking_id}: " . $equipmentBookingStmt->error);
+              }
+              $equipmentBookingStmt->close();
+            }
+          }
+          
           // commit transaction after successful insert
           $conn->commit();
+          
+          // Send email notification in background (flush output first)
+          if ($user_id > 0) {
+            // Fetch user email
+            $userEmailStmt = $conn->prepare("SELECT email, fname, mname, lname FROM users WHERE id = ? LIMIT 1");
+            $userEmailStmt->bind_param("i", $user_id);
+            $userEmailStmt->execute();
+            $userEmailResult = $userEmailStmt->get_result();
+            $userEmailData = $userEmailResult->fetch_assoc();
+            $userEmailStmt->close();
+            
+            if ($userEmailData && !empty($userEmailData['email'])) {
+              // Send email notification
+              try {
+                $userEmail = $userEmailData['email'];
+                $userName = trim($userEmailData['fname'] . ' ' . (!empty($userEmailData['mname']) ? $userEmailData['mname'] . ' ' : '') . $userEmailData['lname']);
+                
+                // Get item name (facility or equipment)
+                $itemNameStmt = $conn->prepare("SELECT name FROM " . ($booking_type_db === 'facility' ? 'facilities' : 'equipment') . " WHERE id = ? LIMIT 1");
+                $itemNameStmt->bind_param("i", $item_id);
+                $itemNameStmt->execute();
+                $itemNameResult = $itemNameStmt->get_result();
+                $itemNameData = $itemNameResult->fetch_assoc();
+                $itemNameStmt->close();
+                $itemName = $itemNameData['name'] ?? ($booking_type_db === 'facility' ? 'Facility' : 'Equipment');
+                
+                // Format date and time for email
+                $dateDisplay = date("F j, Y", strtotime($start_date));
+                if ($end_date && $end_date !== $start_date) {
+                  $dateDisplay .= ' - ' . date("F j, Y", strtotime($end_date));
+                }
+                $timeDisplay = date("h:i A", strtotime($start_time)) . ' - ' . date("h:i A", strtotime($end_time));
+                
+                // Build quantity row for equipment bookings
+                $quantityRow = '';
+                if ($booking_type_db === 'equipment') {
+                  $quantityRow = "
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Quantity:</strong></td>
+                                <td style='border: 1px solid #ddd;'>{$quantity}</td>
+                            </tr>";
+                }
+                
+                $mail = new PHPMailer(true);
+                $mail->isSMTP();
+                $mail->Host       = 'smtp.gmail.com';
+                $mail->SMTPAuth   = true;
+                $mail->Username   = 'feuroosevelt.efms@gmail.com';
+                $mail->Password   = 'hmma evqz itgx ofur';
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+                $mail->Port       = 587;
+                
+                $mail->setFrom('feuroosevelt.efms@gmail.com', 'EFMS System');
+                $mail->addAddress($userEmail, $userName);
+                
+                $mail->isHTML(true);
+                $mail->Subject = "Walk-in Booking Confirmation - EFMS";
+                
+                // Try to attach logo if it exists
+                $logoPath = __DIR__ . '/logo.png';
+                if (file_exists($logoPath)) {
+                  $mail->addEmbeddedImage($logoPath, 'efms_logo');
+                  $logoHtml = '<img src="cid:efms_logo" alt="EFMS Logo" width="120" style="display: block; margin: 0 auto;">';
+                } else {
+                  $logoHtml = '<h1 style="color: #ffffff; font-size: 24px; margin: 10px 0 0 0;">EFMS</h1>';
+                }
+                
+                $mail->Body = "
+<table width='100%' cellpadding='0' cellspacing='0' style='font-family: Arial, sans-serif; background-color: #f4f4f4; padding: 20px;'>
+    <tr>
+        <td align='center'>
+            <table width='600' cellpadding='0' cellspacing='0' style='background-color: #ffffff; border-radius: 8px; overflow: hidden;'>
+                <tr>
+                    <td style='background-color: #16a34a; padding: 20px; text-align: center;'>
+                        {$logoHtml}
+                        <h1 style='color: #ffffff; font-size: 24px; margin: 10px 0 0 0;'>Walk-in Booking Confirmation</h1>
+                    </td>
+                </tr>
+                <tr>
+                    <td style='padding: 20px; color: #333333; font-size: 16px; line-height: 1.5;'>
+                        <p>Hello <strong>{$userName}</strong>,</p>
+                        <p>Your walk-in booking for <strong>{$itemName}</strong> has been confirmed.</p>
+                        <table cellpadding='5' cellspacing='0' width='100%' style='margin: 20px 0; border-collapse: collapse;'>
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd; width: 150px;'><strong>Date:</strong></td>
+                                <td style='border: 1px solid #ddd;'>{$dateDisplay}</td>
+                            </tr>
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Time:</strong></td>
+                                <td style='border: 1px solid #ddd;'>{$timeDisplay}</td>
+                            </tr>
+                            {$quantityRow}
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Purpose:</strong></td>
+                                <td style='border: 1px solid #ddd;'>{$purpose}</td>
+                            </tr>
+                            <tr>
+                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Status:</strong></td>
+                                <td style='border: 1px solid #ddd;'><strong style='color: #16a34a;'>Walk-in (Approved)</strong></td>
+                            </tr>
+                        </table>
+                        <p>Thank you for using EFMS!</p>
+                    </td>
+                </tr>
+                <tr>
+                    <td style='background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 12px; color: #777777;'>
+                        &copy; " . date('Y') . " EFMS System. All rights reserved.
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+";
+                
+                $mail->send();
+              } catch (Exception $e) {
+                $errorMsg = isset($mail) ? $mail->ErrorInfo : $e->getMessage();
+                error_log("Mailer Error for walk-in booking {$walkin_booking_id}: {$errorMsg}");
+              }
+            }
+          }
+          
           $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
           header("Location: ../bookings/walk-in_bookings.php");
           exit();

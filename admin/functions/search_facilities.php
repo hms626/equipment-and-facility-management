@@ -13,10 +13,17 @@ SELECT
     f.capacity, 
     f.floor,
     f.image,
-    COALESCE(GROUP_CONCAT(DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
+    COALESCE(GROUP_CONCAT(DISTINCT dates.booking_date SEPARATOR ','), '') AS booked_dates
 FROM facilities f
-LEFT JOIN facility_bookings b 
-    ON f.id = b.facility_id AND b.status = 'Approved'
+LEFT JOIN (
+    SELECT DISTINCT b.facility_id, DATE_FORMAT(b.from_date, '%Y-%m-%d') AS booking_date
+    FROM facility_bookings b
+    WHERE b.status IN ('Approved', 'Pending')
+    UNION
+    SELECT DISTINCT wb.item_id AS facility_id, DATE_FORMAT(wb.from_date, '%Y-%m-%d') AS booking_date
+    FROM walkin_bookings wb
+    WHERE wb.booking_type = 'facility' AND wb.status = 'Walk-in'
+) dates ON f.id = dates.facility_id
 WHERE f.name LIKE ? OR f.description LIKE ?
 GROUP BY f.id, f.name, f.description, f.capacity, f.floor, f.image
 ORDER BY f.name ASC

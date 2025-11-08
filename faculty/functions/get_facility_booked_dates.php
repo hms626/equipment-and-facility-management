@@ -3,10 +3,22 @@ require_once __DIR__ . '/../../includes/db_connect.php';
 
 $facility_id = intval($_GET['facility_id']);
 
-$sql = "SELECT from_date, to_date, start_time, end_time 
+$sql = "(SELECT from_date, to_date, start_time, end_time 
         FROM facility_bookings 
         WHERE facility_id = $facility_id 
-          AND status IN ('Approved','Pending')";
+          AND status = 'Approved')
+        UNION ALL
+        (SELECT wb.from_date, wb.to_date, wb.start_time, wb.end_time
+        FROM walkin_bookings wb
+        WHERE wb.item_id = $facility_id 
+          AND wb.booking_type = 'facility'
+          AND wb.status = 'Walk-in')
+        UNION ALL
+        (SELECT e.date_from as from_date, e.date_to as to_date, e.start_time, e.end_time
+        FROM event e
+        JOIN event_facilities ef ON e.id = ef.event_id
+        WHERE ef.facility_id = $facility_id
+          AND e.status IN ('Upcoming', 'Ongoing'))";
 $result = $conn->query($sql);
 
 $bookedDates = [];
