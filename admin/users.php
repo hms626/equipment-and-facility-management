@@ -596,6 +596,53 @@ function showTab(tabId) {
 </script>
 
 <script>
+// Reset password handler
+document.addEventListener('click', function(e){
+  if (e.target && e.target.id === 'eu-reset-password') {
+    const id = document.getElementById('eu-id').value;
+    if (!id) return Swal.fire('Error','Missing user id','error');
+    Swal.fire({
+      title: 'Reset password?'
+      ,text: 'This will generate a temporary password and update the user account.'
+      ,icon: 'warning'
+      ,showCancelButton: true
+      ,confirmButtonText: 'Yes, reset'
+    }).then(res=>{
+      if (!res.isConfirmed) return;
+      const btn = document.getElementById('eu-reset-password');
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = 'Processing...';
+      fetch('functions/reset_user_password.php',{
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ user_id: id })
+      }).then(r=>r.json()).then(data=>{
+        btn.disabled = false;
+        btn.innerHTML = orig;
+        if (data && data.success) {
+          // show temporary password once
+          Swal.fire({
+            icon: 'success',
+            title: 'Temporary password generated',
+            html: `<div class="text-sm">Temporary password: <strong>${data.temp_password}</strong></div>`,
+            showConfirmButton: true
+          });
+        } else {
+          Swal.fire('Error', data.message || 'Failed to reset password', 'error');
+        }
+      }).catch(err=>{
+        btn.disabled = false;
+        btn.innerHTML = orig;
+        console.error(err);
+        Swal.fire('Error','Request failed.','error');
+      });
+    });
+  }
+});
+</script>
+
+<script>
   // Restore active tab on load from hash/localStorage
   (function(){
     const hash = (location.hash || '').replace('#','');
@@ -732,6 +779,7 @@ Swal.fire({
     </div>
     <div class="efms-modal__footer">
       <button class="btn btn-secondary" onclick="toggleEdit(false)">Cancel</button>
+      <button class="btn btn-secondary" id="eu-reset-password">Reset Password</button>
       <button class="btn btn-primary" id="eu-save">Update</button>
     </div>
   </div>
