@@ -318,7 +318,7 @@
       </div>
 
       <!-- Table Container -->
-      <div class="overflow-x-auto max-h-[650px]">
+  <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
       <table class="w-full border-collapse text-sm">
         <thead class="bg-green-700 text-white sticky top-0">
           <tr>

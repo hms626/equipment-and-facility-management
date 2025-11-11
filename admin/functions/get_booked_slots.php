@@ -93,9 +93,26 @@
             $end_time_value = $row['end_time'];
             if (empty($end_time_value)) $end_time_value = date('H:i:s', strtotime($row['start_time']) + 3600);
 
-            $cur = strtotime($row['start_time']);
-            $end = strtotime($end_time_value);
-            while ($cur < $end) {
+            // For multi-day bookings we must compute the effective start/end for THIS day.
+            // If this is the first day use the booking's start_time; if last day use the booking's end_time;
+            // if middle day, treat as full-day (will be clipped to day window below).
+            if ($date === $d1 && $date === $d2) {
+                $cur = strtotime($row['start_time']);
+                $end = strtotime($end_time_value);
+            } elseif ($date === $d1) {
+                $cur = strtotime($row['start_time']);
+                $end = strtotime('23:59:59');
+            } elseif ($date === $d2) {
+                $cur = strtotime('00:00:00');
+                $end = strtotime($end_time_value);
+            } else {
+                $cur = strtotime('00:00:00');
+                $end = strtotime('23:59:59');
+            }
+
+            // Clip to day view window implicitly by only iterating slots between 07:30 and 17:30
+            // Include the slot that starts exactly at the booking end time so an end_time of 9:00 highlights the 9:00 slot
+            while ($cur <= $end) {
                 $label = date('g:i A', $cur);
                 if (isset($slot_details[$label])) {
                     $slot_details[$label]['booked'] += (int)$row['quantity'];

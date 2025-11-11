@@ -185,10 +185,11 @@ try {
         } else {
             // Full return/lost/damaged
             if ($return_time) {
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
+                // mark both equipment_status and the booking status so it no longer appears under Approved
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
                 $stmt3->bind_param('si', $return_time, $booking_id);
             } else {
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
                 $stmt3->bind_param('i', $booking_id);
             }
             $stmt3->execute();
@@ -197,15 +198,16 @@ try {
     }
 
     // After successful commit, fetch the updated status for confirmation
-    $newStatus = null;
+    $newBookingStatus = null;
+    $newEquipmentStatus = null;
     if ($booking_source === 'walkin') {
-        $s = $conn->prepare("SELECT status FROM walkin_bookings WHERE id = ? LIMIT 1");
+        $s = $conn->prepare("SELECT status, equipment_status FROM walkin_bookings WHERE id = ? LIMIT 1");
         $s->bind_param('i', $booking_id);
-        $s->execute(); $r = $s->get_result(); if ($r && ($rr = $r->fetch_assoc())) $newStatus = $rr['status']; $s->close();
+        $s->execute(); $r = $s->get_result(); if ($r && ($rr = $r->fetch_assoc())) { $newBookingStatus = $rr['status'] ?? null; $newEquipmentStatus = $rr['equipment_status'] ?? null; } $s->close();
     } else {
-        $s = $conn->prepare("SELECT equipment_status AS status FROM equipment_bookings WHERE id = ? LIMIT 1");
+        $s = $conn->prepare("SELECT status AS booking_status, equipment_status FROM equipment_bookings WHERE id = ? LIMIT 1");
         $s->bind_param('i', $booking_id);
-        $s->execute(); $r = $s->get_result(); if ($r && ($rr = $r->fetch_assoc())) $newStatus = $rr['status']; $s->close();
+        $s->execute(); $r = $s->get_result(); if ($r && ($rr = $r->fetch_assoc())) { $newBookingStatus = $rr['booking_status'] ?? null; $newEquipmentStatus = $rr['equipment_status'] ?? null; } $s->close();
     }
 
     // Debug: write a short trace to admin/debug_log.txt
@@ -216,12 +218,13 @@ try {
         $logLines[] = "stmt3 exists after updates";
     }
     $logLines[] = "About to fetch new_status from DB";
-    if ($newStatus !== null) $logLines[] = "DB new_status={$newStatus}";
+    if ($newBookingStatus !== null) $logLines[] = "DB booking_status={$newBookingStatus}";
+    if ($newEquipmentStatus !== null) $logLines[] = "DB equipment_status={$newEquipmentStatus}";
     $log = implode("\n", $logLines) . "\n\n";
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
 
     $conn->commit();
-    echo json_encode(value: ['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'new_status' => $newStatus]);
+    echo json_encode(value: ['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
 } catch (Throwable $t) {
     if ($conn) $conn->rollback();
     echo json_encode(['success' => false, 'message' => $t->getMessage()]);

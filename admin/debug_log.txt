@@ -20,3 +20,118 @@ stmt3 exists after updates
 About to fetch new_status from DB
 DB new_status=Returned
 
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=140; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Returned
+
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=139; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Returned
+
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=138; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Returned
+
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=137; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Returned
+
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=87; booking_source=walkin; booking_type=equipment; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Completed
+
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=86; booking_source=walkin; booking_type=equipment; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Completed
+
+[2025-11-11 11:51:35] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=85; booking_source=walkin; booking_type=equipment; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB new_status=Completed
+
+[2025-11-11 12:11:50] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=141; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-11 12:14:10] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=88; booking_source=walkin; booking_type=equipment; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=1
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=Completed
+DB equipment_status=Returned
+
+[2025-11-11 12:29:44] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=142; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=1
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-11 13:46:05] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:46:08] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:49:46] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:49:47] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:49:49] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:52:33] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:52:46] normalize_facility_pending: moved=0
+[2025-11-11 13:53:31] normalize_facility_pending: moved=0
+[2025-11-11 13:53:33] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:53:36] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:54:06] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:54:08] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+[2025-11-11 13:54:11] facility_bookings: pending badge=12 but fetched_rows=0 for tab=pending. Status distribution:
+  '' => 12
+  'Cancelled' => 7
+  'Rejected' => 6
+  'Approved' => 3
+2025-11-11T14:18:34+01:00 | facility_booking_inserted | id=129 | user=35 | facility=5 | from=2025-11-12 07:30-09:00 | status=Pending | faculty_id=31
+2025-11-11T14:38:32+01:00 | faculty_save_booking range_payload | user=31 | payload={"equipment_id":"37","type":"range","purpose":"dfsdf","quantity":1,"from":"2025-11-12","to":"2025-11-13","start_time":"07:30","end_time":"09:00"}
+2025-11-11T17:43:09+01:00 | facility_booking_inserted | id=130 | user=35 | facility=5 | from=2025-11-12 07:30-08:00 | status=Pending | faculty_id=31
+2025-11-11T17:45:10+01:00 | facility_booking_inserted | id=131 | user=35 | facility=58 | from=2025-11-12 07:30-08:30 | status=Pending | faculty_id=31
+2025-11-11T17:47:17+01:00 | facility_booking_inserted | id=132 | user=35 | facility=63 | from=2025-11-12 07:30-09:00 | status=Pending | faculty_id=31

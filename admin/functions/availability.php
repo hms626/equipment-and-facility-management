@@ -42,28 +42,29 @@ $st->close();
 
 $date_from = $from; $date_to = $to;
 $time_start = $start_time; $time_end = $end_time;
+// treat requested interval as continuous datetime range
+$slot_start = $date_from . ' ' . $time_start;
+$slot_end   = $date_to   . ' ' . $time_end;
 
 // sum events
 $eventSum = 0;
 $sqlEvents = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment ee JOIN event e ON e.id=ee.event_id
-        WHERE ee.equipment_id=? AND NOT (COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) < ? OR e.date_from > ?)
-        AND ((e.start_time IS NOT NULL AND e.end_time IS NOT NULL AND NOT (e.end_time<=? OR e.start_time>=?)) OR (e.start_time IS NULL OR e.end_time IS NULL))";
-$se = $conn->prepare($sqlEvents); $se->bind_param('issss',$item,$date_from,$date_to,$time_start,$time_end); $se->execute();
+    WHERE ee.equipment_id=? AND NOT (TIMESTAMP(COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from), COALESCE(e.end_time,'23:59:59')) <= ? OR TIMESTAMP(e.date_from, COALESCE(e.start_time,'00:00:00')) >= ?)";
+$se = $conn->prepare($sqlEvents); $se->bind_param('iss',$item,$slot_start,$slot_end); $se->execute();
 $re = $se->get_result(); if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; $se->close();
 
 // bookings
 $bookSum = 0;
 $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending')
-        AND NOT (COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ? OR b.from_date > ?) AND NOT (b.end_time<=? OR b.start_time>=?)";
-$sb = $conn->prepare($sqlBk); $sb->bind_param('issss',$item,$date_from,$date_to,$time_start,$time_end); $sb->execute();
+    AND NOT (TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ? OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?)";
+$sb = $conn->prepare($sqlBk); $sb->bind_param('iss',$item,$slot_start,$slot_end); $sb->execute();
 $rb = $sb->get_result(); if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; $sb->close();
 
 // walk-ins existing
 $wiSum = 0;
 $sqlWi = "SELECT COALESCE(SUM(COALESCE(quantity,1)),0) AS total FROM walkin_bookings w WHERE w.booking_type='equipment' AND w.item_id=?
-        AND COALESCE(w.status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ? OR w.from_date > ?)
-        AND NOT (w.end_time<=? OR w.start_time>=?)";
-$sw = $conn->prepare($sqlWi); $sw->bind_param('issss',$item,$date_from,$date_to,$time_start,$time_end); $sw->execute();
+    AND COALESCE(w.status,'') IN ('Walk-in','Borrowed') AND NOT (TIMESTAMP(COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date), COALESCE(w.end_time,'23:59:59')) <= ? OR TIMESTAMP(w.from_date, COALESCE(w.start_time,'00:00:00')) >= ?)";
+$sw = $conn->prepare($sqlWi); $sw->bind_param('iss',$item,$slot_start,$slot_end); $sw->execute();
 $rw = $sw->get_result(); if ($rw && ($r3=$rw->fetch_assoc())) $wiSum = (int)$r3['total']; $sw->close();
 
 // Subtract damaged and lost counts from stock when reporting availability

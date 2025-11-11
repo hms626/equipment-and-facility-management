@@ -1,0 +1,4 @@
+[2025-11-11T15:20:07+01:00] INPUT: {"equipment_id":"21","type":"range","purpose":"dfgwsdfg","quantity":1,"from":"2025-11-12","to":"2025-11-13","start_time":"07:30","end_time":"10:00"}
+[2025-11-11T15:20:23+01:00] INPUT: {"equipment_id":"21","type":"range","purpose":"asdasd","quantity":1,"from":"2025-11-12","to":"2025-11-13","start_time":"07:30","end_time":"09:00"}
+[2025-11-11T15:26:06+01:00] INPUT: {"equipment_id":"21","type":"range","purpose":"asdasd","quantity":1,"from":"2025-11-12","to":"2025-11-13","start_time":"07:30","end_time":"09:00"}
+[2025-11-11T15:41:49+01:00] INPUT: {"equipment_id":"16","type":"range","purpose":"werwerew","quantity":1,"from":"2025-11-12","to":"2025-11-13","start_time":"07:30","end_time":"09:00"}

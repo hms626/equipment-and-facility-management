@@ -221,7 +221,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <div class="space-y-1">
         <label class="block font-medium mb-1 text-gray-700">End Date</label>
         <div class="relative">
-          <input type="text" id="end_date_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg text-gray-400 bg-gray-100 cursor-not-allowed" placeholder="Same as start date" disabled>
+          <input type="text" id="end_date_display" readonly onclick="openCalendar('end_date')" class="w-full border border-gray-300 px-3 py-2 rounded-lg text-gray-400 bg-gray-100 cursor-not-allowed" placeholder="Same as start date" disabled>
           <input type="hidden" id="end_date_hidden" name="end_date">
         </div>
       </div>

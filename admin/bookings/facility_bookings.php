@@ -63,16 +63,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
         $_SESSION['error'] = "Failed to delete facility booking. Please try again.";
     }
     $stmt->close();
+  // Determine where to redirect: use posted values but ensure the page exists after deletion
+  $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
+  if (!in_array($redirectTab, $validTabs, true)) {
+    $redirectTab = 'pending';
+  }
+  $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
 
-    $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
-    if (!in_array($redirectTab, $validTabs, true)) {
-        $redirectTab = 'pending';
-    }
-    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+  // Recount rows for this tab after deletion to avoid redirecting to an empty page
+  $countWhere = '';
+  if ($redirectTab === 'history') {
+    $countWhere = "WHERE status <> 'Pending'";
+  } elseif ($redirectTab === 'pending') {
+    $countWhere = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+  } else {
+    $label = $statusLabels[$redirectTab] ?? ucfirst($redirectTab);
+    // Safe binding via simple query since labels are controlled
+    $countWhere = "WHERE status = '" . $conn->real_escape_string($label) . "'";
+  }
 
-    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
-    header("Location: {$redirectUrl}");
-    exit();
+  $countSqlAfter = "SELECT COUNT(*) AS total FROM facility_bookings {$countWhere}";
+  $afterRes = $conn->query($countSqlAfter);
+  $afterTotal = 0;
+  if ($afterRes) {
+    $r = $afterRes->fetch_assoc();
+    $afterTotal = (int) ($r['total'] ?? 0);
+  }
+  $afterTotalPages = max(1, (int) ceil($afterTotal / $limit));
+  if ($redirectPage > $afterTotalPages) { $redirectPage = $afterTotalPages; }
+
+  $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+  header("Location: {$redirectUrl}");
+  exit();
 }
 
 // --- STATUS COUNTS FOR TABS ---
@@ -82,19 +104,50 @@ $statusCounts = [
     'rejected' => 0,
 ];
 $historyCount = 0;
-$countsQuery = "SELECT status, COUNT(*) AS total FROM facility_bookings GROUP BY status";
-if ($countsResult = $conn->query($countsQuery)) {
-    while ($countRow = $countsResult->fetch_assoc()) {
-        $statusKey = strtolower($countRow['status'] ?? '');
-        $countValue = (int) $countRow['total'];
-        if (isset($statusCounts[$statusKey])) {
-            $statusCounts[$statusKey] = $countValue;
-        }
-        if (strtolower($countRow['status']) !== 'pending') {
-            $historyCount += $countValue;
-        }
-    }
+// Move expired pending bookings into history with explicit admin-not-approved status
+function autoMoveUnapprovedFacility($conn) {
+  $conditions = "(
+    (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+    OR
+    (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE())
+    OR
+    ((to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
+      AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
+  )";
+
+  $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
+  $res = $conn->query($sql);
+  return ($res ? $conn->affected_rows : 0);
 }
+
+// run mover early so counts reflect moved rows
+@autoMoveUnapprovedFacility($conn);
+
+// Compute normalized counts explicitly to avoid GROUP BY anomalies and ensure badge counts
+// use LOWER(TRIM(COALESCE(status,''))) to normalize whitespace/case issues
+$totalSql = "SELECT COUNT(*) AS total FROM facility_bookings";
+$totalRowsRes = $conn->query($totalSql);
+$totalRowsAll = 0;
+if ($totalRowsRes) { $tr = $totalRowsRes->fetch_assoc(); $totalRowsAll = (int) ($tr['total'] ?? 0); }
+
+$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
+$approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved'";
+$rejectedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')";
+
+$pendingRes = $conn->query($pendingCountSql);
+$approvedRes = $conn->query($approvedCountSql);
+$rejectedRes = $conn->query($rejectedCountSql);
+
+$pendingCount = ($pendingRes ? (int) ($pendingRes->fetch_assoc()['total'] ?? 0) : 0);
+$approvedCount = ($approvedRes ? (int) ($approvedRes->fetch_assoc()['total'] ?? 0) : 0);
+$rejectedCount = ($rejectedRes ? (int) ($rejectedRes->fetch_assoc()['total'] ?? 0) : 0);
+
+$statusCounts['pending'] = $pendingCount;
+$statusCounts['approved'] = $approvedCount;
+$statusCounts['rejected'] = $rejectedCount;
+
+// History is everything that's not pending (simpler and consistent)
+$historyCount = max(0, $totalRowsAll - $pendingCount);
 
 // --- FILTERED FETCH ---
 $whereClause      = '';
@@ -103,13 +156,14 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-    $whereClause = "WHERE fb.status <> 'Pending'";
-    $whereClauseCount = "WHERE status <> 'Pending'";
+  $whereClause = "WHERE LOWER(TRIM(COALESCE(fb.status,''))) NOT REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)'";
+  $whereClauseCount = "WHERE LOWER(TRIM(COALESCE(status,''))) NOT REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)'";
 } elseif (isset($statusLabels[$currentTab])) {
-  // For pending tab, treat empty/NULL status as pending (legacy rows)
+  // For pending tab, treat empty/NULL status as pending (legacy rows).
+  // Use normalized REGEXP comparison to avoid mismatches due to whitespace/case or stray characters.
   if ($currentTab === 'pending') {
-    $whereClause = "WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL)";
-    $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+    $whereClause = "WHERE (LOWER(TRIM(COALESCE(fb.status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR fb.status = '' OR fb.status IS NULL)";
+    $whereClauseCount = "WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
   } else {
     // Use exact match for other statuses (approved/rejected)
     $whereClause = "WHERE fb.status = ?";
@@ -145,10 +199,10 @@ $sql = "
            u.department,
            f.name AS item_name,
            CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name
-    FROM facility_bookings fb
-    JOIN users u ON fb.user_id = u.id
-    JOIN facilities f ON fb.facility_id = f.id
-    LEFT JOIN users fu ON fb.faculty_id = fu.id
+  FROM facility_bookings fb
+  LEFT JOIN users u ON fb.user_id = u.id
+  LEFT JOIN facilities f ON fb.facility_id = f.id
+  LEFT JOIN users fu ON fb.faculty_id = fu.id
     {$whereClause}
   ORDER BY fb.created_at {$orderDirection}
     LIMIT ? OFFSET ?
@@ -163,6 +217,19 @@ if (!$result) die("Query failed: " . $conn->error);
 
 // Fallback: if no rows returned for the selected tab, try a relaxed fetch (recent bookings)
 $usedFallback = false;
+// Diagnostic: if we have a pending badge but no fetched rows, log status distribution for troubleshooting
+if ($currentTab === 'pending' && ($statusCounts['pending'] ?? 0) > 0 && $result && $result->num_rows === 0) {
+  $ts = date('Y-m-d H:i:s');
+  $sres = $conn->query("SELECT COALESCE(status,'') AS status, COUNT(*) AS c FROM facility_bookings GROUP BY status ORDER BY c DESC");
+  $log = "[$ts] facility_bookings: pending badge={$statusCounts['pending']} but fetched_rows=0 for tab=pending. Status distribution:\n";
+  if ($sres) {
+    while ($r = $sres->fetch_assoc()) {
+      $stat = $r['status']; if ($stat === null) $stat = 'NULL';
+      $log .= "  '" . $stat . "' => " . $r['c'] . "\n";
+    }
+  }
+  @file_put_contents(__DIR__ . '/../debug_log.txt', $log, FILE_APPEND);
+}
 if ($result && $result->num_rows === 0) {
   $usedFallback = true;
   // For pending tab, include empty/NULL statuses; otherwise show recent bookings
@@ -300,7 +367,7 @@ $statusClasses = [
   <?php endif; ?>
 
   <!-- Bookings Table -->
-  <div class="overflow-x-auto bg-white rounded-2xl shadow-lg max-h-[650px]">
+  <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
@@ -464,6 +531,42 @@ function viewFacilityBooking(id) {
           }
         }
 
+        // Determine history and return info (match walk-in modal behavior)
+        const historyStatuses = ['completed','deleted','canceled','cancelled','returned'];
+        const statusNorm = (booking.status||'').toString().trim().toLowerCase();
+        const isHistory = historyStatuses.includes(statusNorm);
+
+        // For facilities, we show condition (use returned_at) and return time when present
+        let condition = booking.status || '';
+        let returnTimeDisplay = 'N/A';
+        let parsedReturnTime = null;
+        const rawReturn = (booking.return_time || booking.returned_at || '').toString().trim();
+        if (rawReturn && rawReturn !== '0000-00-00 00:00:00') {
+          const timeOnly = /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawReturn);
+          let parseString = rawReturn;
+          if (timeOnly) {
+            const datePart = (booking.to_date && booking.to_date !== '0000-00-00') ? booking.to_date : ((booking.from_date && booking.from_date !== '0000-00-00') ? booking.from_date : new Date().toISOString().slice(0,10));
+            parseString = datePart + ' ' + rawReturn;
+          }
+          const iso = parseString.replace(' ', 'T');
+          const rtms = Date.parse(iso);
+          if (!isNaN(rtms)) { parsedReturnTime = new Date(rtms); returnTimeDisplay = parsedReturnTime.toLocaleString(); }
+        }
+
+        // compute due datetime
+        let dueDateTime = null;
+        if (booking.to_date && booking.to_date !== '0000-00-00') {
+          const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+          dueDateTime = new Date(booking.to_date + 'T' + t + ':00');
+        } else if (booking.from_date) {
+          const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+          dueDateTime = new Date(booking.from_date + 'T' + t + ':00');
+        }
+        let returnStatusLabel = 'Not Returned';
+        if (parsedReturnTime && dueDateTime) {
+          returnStatusLabel = parsedReturnTime.getTime() <= dueDateTime.getTime() ? 'On Time' : 'Overdue';
+        } else if (parsedReturnTime) { returnStatusLabel = 'Returned'; }
+
         // Create comprehensive HTML content
         let content = `
           <div class="text-left space-y-6">
@@ -500,6 +603,10 @@ function viewFacilityBooking(id) {
                     <span class="font-medium text-gray-600">Type:</span>
                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">Facility</span>
                   </div>
+                  ${( (booking.return_time || booking.returned_at) || isHistory) ? `
+                    <div class="flex justify-between"><span class="font-medium text-gray-600">Condition:</span><span class="text-gray-900">${condition || 'Completed'}</span></div>
+                    <div class="flex justify-between"><span class="font-medium text-gray-600">Return Time:</span><span class="text-gray-900">${returnTimeDisplay} • ${returnStatusLabel}</span></div>
+                  ` : ''}
                   <div class="flex justify-between">
                     <span class="font-medium text-gray-600">Status:</span>
                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
@@ -566,9 +673,19 @@ function viewFacilityBooking(id) {
           html: content,
           width: '900px',
           showCloseButton: true,
-          showConfirmButton: false,
+          showConfirmButton: !isHistory,
+          confirmButtonText: 'Finish Early',
           customClass: {
             popup: 'text-left'
+          },
+          preConfirm: () => { openFinishDialog(booking); return false; },
+          didOpen: () => {
+            try {
+              if (!isHistory) {
+                const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
+                if (inlineBtn) inlineBtn.addEventListener('click', ()=> openFinishDialog(booking));
+              }
+            } catch(e) { /* ignore */ }
           }
         });
       } else {
@@ -579,6 +696,43 @@ function viewFacilityBooking(id) {
       console.error('Error:', error);
       Swal.fire('Error', 'Failed to load booking details', 'error');
     });
+}
+
+async function openFinishDialog(booking) {
+  // Facility finish early dialog (admin)
+  const bodyHtml = `
+    <div class="grid grid-cols-1 gap-3 text-left">
+      <div>
+        <label class="block text-sm font-medium mb-1">Finish time</label>
+        <input type="datetime-local" id="ret_time" class="w-full border rounded p-2" value="${(new Date()).toISOString().slice(0,16)}">
+      </div>
+    </div>`;
+
+  const { value: formValues } = await Swal.fire({
+    title: `Finish Early — Booking #${booking.id}`,
+    html: bodyHtml,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: 'Finish Early',
+    preConfirm: () => {
+      const rt = document.getElementById('ret_time').value;
+      if (!rt) { Swal.showValidationMessage('Please enter finish time'); return false; }
+      return { return_time: rt };
+    }
+  });
+
+  if (!formValues) return;
+  const body = new URLSearchParams();
+  body.append('booking_id', booking.id);
+  body.append('return_time', formValues.return_time);
+  body.append('admin_force', '1');
+
+  try {
+    const res = await fetch('../functions/finish_facility_booking.php', { method: 'POST', body });
+    const data = await res.json();
+    if (data.success) { Swal.fire('Done', 'Facility booking finished', 'success'); location.reload(); }
+    else { Swal.fire('Error', data.message || 'Failed to finish booking', 'error'); }
+  } catch (e) { console.error(e); Swal.fire('Error', 'Network error', 'error'); }
 }
 
 function confirmDelete(id) {

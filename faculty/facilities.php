@@ -951,8 +951,13 @@ saveBookingBtn.addEventListener("click", () => {
         const toM = t => { const [h,m]=t.split(":").map(Number); return h*60+m; };
         if (toM(payload.start_time) < 7*60+30 || toM(payload.end_time) > 17*60+30) return Swal.fire("Not allowed","Bookings allowed 7:30 AM–5:30 PM.","error");
     } else if(type==='range'){
-        payload.from_date = fromDateInput.value;
-        payload.to = returnDateInput.value;
+        // prefer the hidden date fields used by this modal; fall back to any legacy inputs
+        payload.from_date = (document.getElementById('start_date_hidden') && document.getElementById('start_date_hidden').value) ? document.getElementById('start_date_hidden').value : (fromDateInput ? fromDateInput.value : '');
+        payload.to = (document.getElementById('end_date_hidden') && document.getElementById('end_date_hidden').value) ? document.getElementById('end_date_hidden').value : (returnDateInput ? returnDateInput.value : '');
+
+        // include start/end times for multi-day bookings (start = first day, end = last day)
+        payload.start_time = (document.getElementById('start_time_hidden') && document.getElementById('start_time_hidden').value) ? document.getElementById('start_time_hidden').value : '';
+        payload.end_time = (document.getElementById('end_time_hidden') && document.getElementById('end_time_hidden').value) ? document.getElementById('end_time_hidden').value : '';
 
         if(!payload.from_date || !payload.to) return Swal.fire("Incomplete","Select start and end dates.","warning");
 

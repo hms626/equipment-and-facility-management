@@ -70,6 +70,15 @@ function autoArchiveExpiredBookings($conn) {
     $res = $conn->query($eqQuery);
     $count = ($res ? $conn->affected_rows : 0);
 
+  // Pending bookings that have already passed their scheduled date/time should be moved to History
+  // and labeled as 'Admin did not Approved' (exclude walk-in bookings - equipment_bookings are regular bookings)
+  $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE status = 'Pending' AND " . $conditions;
+  $pres = $conn->query($pendingQuery);
+  $pendingMoved = ($pres ? $conn->affected_rows : 0);
+
+  // Return total changed rows for logging
+  return $count + $pendingMoved;
+
     return $count;
 }
 
@@ -253,7 +262,7 @@ $tabsConfig = [
     </div>
   <?php endif; ?>
 
-  <div class="overflow-x-auto bg-white rounded-2xl shadow-lg max-h-[650px]">
+  <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
@@ -421,13 +430,13 @@ $tabsConfig = [
 lucide.createIcons();
 
 function viewEquipmentBooking(id) {
-  // Fetch booking details via AJAX
+  // Use the same behavior as walk-in booking details (includes inline Return/Finish options)
   fetch(`../functions/get_equipment_booking.php?id=${id}`)
     .then(response => response.json())
     .then(data => {
-      if (data.success) {
+      if (data && data.success) {
         const booking = data.booking;
-        
+        // reuse the detailed modal logic from walk-in
         // Format date display
         let dateDisplay = '';
         if (booking.from_date && booking.from_date !== '0000-00-00') {
@@ -446,104 +455,98 @@ function viewEquipmentBooking(id) {
           }
         }
 
-        // Create comprehensive HTML content
+        // Determine if history and compute return/condition details (reuse walk-in logic)
+        const historyStatuses = ['completed','deleted','canceled','cancelled','returned'];
+        const statusNorm = (booking.status||'').toString().trim().toLowerCase();
+        const isHistory = historyStatuses.includes(statusNorm);
+
+        // Condition / return time logic: support different column names returned_at or return_time
+        let condition = booking.equipment_status || 'Good';
+        let returnTimeDisplay = 'N/A';
+        let parsedReturnTime = null;
+        const rawReturn = (booking.return_time || booking.returned_at || '').toString().trim();
+        if (rawReturn && rawReturn !== '0000-00-00 00:00:00') {
+          const timeOnly = /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawReturn);
+          let parseString = rawReturn;
+          if (timeOnly) {
+            const datePart = (booking.to_date && booking.to_date !== '0000-00-00') ? booking.to_date : ((booking.from_date && booking.from_date !== '0000-00-00') ? booking.from_date : new Date().toISOString().slice(0,10));
+            parseString = datePart + ' ' + rawReturn;
+          }
+          const iso = parseString.replace(' ', 'T');
+          const rtms = Date.parse(iso);
+          if (!isNaN(rtms)) { parsedReturnTime = new Date(rtms); returnTimeDisplay = parsedReturnTime.toLocaleString(); }
+        }
+
+        // compute due datetime from to_date+end_time or from_date+end_time
+        let dueDateTime = null;
+        if (booking.to_date && booking.to_date !== '0000-00-00') {
+          const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+          dueDateTime = new Date(booking.to_date + 'T' + t + ':00');
+        } else if (booking.from_date) {
+          const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+          dueDateTime = new Date(booking.from_date + 'T' + t + ':00');
+        }
+        let returnStatusLabel = 'Not Returned';
+        if (parsedReturnTime && dueDateTime) {
+          returnStatusLabel = parsedReturnTime.getTime() <= dueDateTime.getTime() ? 'On Time' : 'Overdue';
+        } else if (parsedReturnTime) {
+          returnStatusLabel = 'Returned';
+        }
+
+        // Compute a CSS class for the booking status to show in the modal
+        const statusClassMap = {
+          'walk-in': 'bg-blue-100 text-blue-700',
+          'walkin': 'bg-blue-100 text-blue-700',
+          'approved': 'bg-green-100 text-green-700',
+          'done': 'bg-green-100 text-green-700',
+          'completed': 'bg-green-100 text-green-700',
+          'pending': 'bg-yellow-100 text-yellow-700',
+          'canceled': 'bg-gray-100 text-gray-700',
+          'cancelled': 'bg-gray-100 text-gray-700',
+          'deleted': 'bg-red-100 text-red-700'
+        };
+        const statusClassKey = statusNorm || 'approved';
+        const statusPillClass = statusClassMap[statusClassKey] || 'bg-red-100 text-red-700';
+
+        // build content
         let content = `
           <div class="text-left space-y-6">
-            <!-- Booking Header -->
             <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
               <h3 class="text-xl font-bold text-green-800 mb-2">Equipment Booking #${booking.id}</h3>
               <p class="text-green-700 text-sm">Equipment Reservation</p>
             </div>
-            
-            <!-- Main Content Grid -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <!-- Left Column: Booking Information -->
               <div class="bg-white rounded-lg border border-gray-200 p-4">
-                <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                  </svg>
-                  Booking Information
-                </h4>
+                <h4 class="font-semibold text-gray-800 mb-3">Booking Information</h4>
                 <div class="space-y-3 text-sm">
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Booking ID:</span>
-                    <span class="text-gray-900">#${booking.id}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Date:</span>
-                    <span class="text-gray-900">${dateDisplay || 'Not specified'}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Time:</span>
-                    <span class="text-gray-900">${timeDisplay || 'Not specified'}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Type:</span>
-                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Equipment</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Status:</span>
-                    <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
-                      booking.status === 'Approved' ? 'bg-green-100 text-green-700' : 
-                      booking.status === 'Pending' ? 'bg-yellow-100 text-yellow-800' :
-                      booking.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
-                    }">${booking.status || 'Not specified'}</span>
-                  </div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Date:</span><span class="text-gray-900">${dateDisplay || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Time:</span><span class="text-gray-900">${timeDisplay || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Borrowed quantity:</span><span class="text-gray-900">${booking.quantity || 1}</span></div>
+                  ${( (booking.return_time || booking.returned_at) || isHistory) ? `
+                    <div class="flex justify-between"><span class="font-medium text-gray-600">Condition:</span><span class="text-gray-900">${condition}</span></div>
+                    <div class="flex justify-between"><span class="font-medium text-gray-600">Return Time:</span><span class="text-gray-900">${returnTimeDisplay} • ${returnStatusLabel}</span></div>
+                  ` : ''}
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Type:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">Equipment</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Not specified'}</span></div>
                 </div>
               </div>
-
-              <!-- Right Column: Requester Information -->
               <div class="bg-white rounded-lg border border-gray-200 p-4">
-                <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-                  <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
-                  </svg>
-                  Requester Information
-                </h4>
+                <h4 class="font-semibold text-gray-800 mb-3">Requester Information</h4>
                 <div class="space-y-3 text-sm">
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Name:</span>
-                    <span class="text-gray-900">${booking.requester || 'Not specified'}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Role:</span>
-                    <span class="text-gray-900">${booking.role || 'Not specified'}</span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Department:</span>
-                    <span class="text-gray-900">${booking.department || 'Not specified'}</span>
-                  </div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Name:</span><span class="text-gray-900">${booking.requester || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Role:</span><span class="text-gray-900">${booking.role || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Department:</span><span class="text-gray-900">${booking.department || 'Not specified'}</span></div>
                 </div>
               </div>
             </div>
-
-            <!-- Equipment Information -->
             <div class="bg-white rounded-lg border border-gray-200 p-4">
-              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-                <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
-                </svg>
-                Equipment Details
-              </h4>
+              <h4 class="font-semibold text-gray-800 mb-3">Equipment Details</h4>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div class="flex justify-between">
-                  <span class="font-medium text-gray-600">Item:</span>
-                  <span class="text-gray-900">${booking.item_name || 'Not specified'}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="font-medium text-gray-600">Type:</span>
-                  <span class="text-gray-900">${booking.equipment_type || 'Not specified'}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="font-medium text-gray-600">Quantity:</span>
-                  <span class="text-gray-900">${booking.quantity || '1'}</span>
-                </div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity:</span><span class="text-gray-900">${booking.quantity || '1'}</span></div>
                 ${booking.purpose ? `
-                  <div class="flex justify-between">
-                    <span class="font-medium text-gray-600">Purpose:</span>
-                    <span class="text-gray-900">${booking.purpose}</span>
-                  </div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Purpose:</span><span class="text-gray-900">${booking.purpose}</span></div>
                 ` : ''}
               </div>
             </div>
@@ -553,21 +556,92 @@ function viewEquipmentBooking(id) {
         Swal.fire({
           title: 'Equipment Booking Details',
           html: content,
-          width: '900px',
+          width: '1000px',
           showCloseButton: true,
-          showConfirmButton: false,
-          customClass: {
-            popup: 'text-left'
+          showConfirmButton: !isHistory,
+          confirmButtonText: 'Return',
+          customClass: { popup: 'text-left' },
+          preConfirm: () => { openReturnDialog(booking); return false; },
+          didOpen: () => {
+            try {
+              if (!isHistory) {
+                const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
+                if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
+              }
+            } catch(e) { }
           }
         });
       } else {
         Swal.fire('Error', 'Failed to load booking details', 'error');
       }
     })
-    .catch(error => {
-      console.error('Error:', error);
-      Swal.fire('Error', 'Failed to load booking details', 'error');
-    });
+    .catch(error => { console.error('Error:', error); Swal.fire('Error', 'Failed to load booking details', 'error'); });
+}
+
+async function openReturnDialog(booking) {
+  const isFacility = booking.booking_type && booking.booking_type.toString().toLowerCase() === 'facility';
+  const bodyHtml = isFacility ? `
+      <div class="grid grid-cols-1 gap-3 text-left">
+        <div>
+          <label class="block text-sm font-medium mb-1">Finish time</label>
+          <input type="datetime-local" id="ret_time" class="w-full border rounded p-2" value="${(new Date()).toISOString().slice(0,16)}">
+        </div>
+      </div>
+    ` : `
+      <div class="grid grid-cols-1 gap-3 text-left">
+        <div class="flex justify-between"><div class="text-sm font-medium">Borrowed quantity</div><div class="text-sm">${booking.quantity}</div></div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Return time</label>
+          <input type="datetime-local" id="ret_time" class="w-full border rounded p-2" value="${(new Date()).toISOString().slice(0,16)}">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Quantity to return</label>
+          <input type="number" id="ret_qty" min="1" max="${booking.quantity}" value="${booking.quantity}" class="w-full border rounded p-2">
+        </div>
+        <div class="flex items-center gap-4">
+          <label class="inline-flex items-center"><input type="checkbox" id="ret_damaged"> <span class="ml-2 text-sm">Damaged</span></label>
+          <label class="inline-flex items-center"><input type="checkbox" id="ret_lost"> <span class="ml-2 text-sm">Lost</span></label>
+        </div>
+      </div>
+    `;
+
+  const { value: formValues } = await Swal.fire({
+    title: `${isFacility ? 'Finish Early' : 'Return'} Booking #${booking.id}`,
+    html: bodyHtml,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: isFacility ? 'Finish Early' : 'Apply Return',
+    preConfirm: () => {
+      const rt = document.getElementById('ret_time').value;
+      if (!rt) { Swal.showValidationMessage('Please enter return time'); return false; }
+      if (isFacility) {
+        return { return_time: rt, return_qty: 1, damaged: false, lost: false };
+      } else {
+        const rq = parseInt(document.getElementById('ret_qty').value || '0',10);
+        const damaged = document.getElementById('ret_damaged').checked;
+        const lost = document.getElementById('ret_lost').checked;
+        if (!rq || rq < 1) { Swal.showValidationMessage('Please enter a valid return quantity'); return false; }
+        return { return_time: rt, return_qty: rq, damaged, lost };
+      }
+    }
+  });
+
+  if (!formValues) return;
+  let mark = isFacility ? 'Completed' : 'Returned';
+  if (!isFacility) { if (formValues.lost) mark = 'Lost'; else if (formValues.damaged) mark = 'Damaged'; }
+  const body = new URLSearchParams();
+  body.append('booking_id', booking.id);
+  body.append('return_qty', formValues.return_qty || 1);
+  body.append('mark_status', mark);
+  // This page is for regular equipment bookings, not walk-ins
+  body.append('booking_source', 'regular');
+  body.append('return_time', formValues.return_time);
+  body.append('admin_force', '1');
+
+  const res = await fetch('../process_return.php', { method: 'POST', body });
+  const data = await res.json();
+  if (data.success) { Swal.fire('Done', data.forced ? 'Return processed (forced)' : 'Return processed', 'success'); location.reload(); }
+  else { Swal.fire('Error', data.message || 'Failed to process return', 'error'); }
 }
 
 function confirmDelete(id) {

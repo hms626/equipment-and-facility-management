@@ -70,7 +70,7 @@ async function renderList(items){
       ${sortBy===key ? (sortDir==='asc'?'\u25B2':'\u25BC') : ''}
     </th>`;
   c.innerHTML = `
-    <div class="overflow-x-auto bg-white rounded-2xl shadow-lg">
+    <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
       <table class="min-w-full border-collapse" title="Click column headers to sort">
         <thead class="bg-green-700">
           <tr>
@@ -179,6 +179,27 @@ async function openManage(equipmentId, name){
         loadList();
       });
     }
+    // Insert View buttons next to Apply buttons inside the Swal popup list
+    try{
+      const popup = document.querySelector('.swal2-popup');
+      if (popup) {
+        const applyButtons = popup.querySelectorAll('button[onclick^="submitReturn("]');
+        applyButtons.forEach(btn => {
+          // avoid inserting twice
+          if (btn.previousElementSibling && btn.previousElementSibling.classList && btn.previousElementSibling.classList.contains('view-return-btn')) return;
+          const onclick = btn.getAttribute('onclick') || '';
+          const m = onclick.match(/submitReturn\((\d+),/);
+          const id = m ? m[1] : null;
+          const viewBtn = document.createElement('button');
+          viewBtn.className = 'px-3 py-1 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-medium transition-colors view-return-btn';
+          viewBtn.type = 'button';
+          viewBtn.textContent = 'View';
+          viewBtn.title = 'View booking details';
+          if (id) viewBtn.addEventListener('click', ()=> viewReturnBooking(id));
+          btn.parentNode.insertBefore(viewBtn, btn);
+        });
+      }
+    }catch(e){ console.debug('Failed to inject view buttons', e); }
   }, 0);
 }
 
@@ -235,6 +256,122 @@ async function submitReturn(bookingId, bookingSource){
       Swal.fire('Error', msg, 'error');
     }
   }
+}
+
+// Show booking details modal for a specific booking id (reuses server endpoint)
+function viewReturnBooking(id) {
+  // Prefer equipment booking endpoint; fallback to walkin booking endpoint
+  const eqUrl = `functions/get_equipment_booking.php?id=${id}`;
+  const walkUrl = `functions/get_walkin_booking.php?id=${id}`;
+  fetch(eqUrl)
+    .then(r => r.json())
+    .then(data => {
+      if (!data || !data.success) {
+        // try walkin endpoint
+        return fetch(walkUrl).then(r2 => r2.json()).then(d2 => ({ fallback: true, data: d2 }));
+      }
+      return { fallback: false, data };
+    })
+    .then(res => {
+      const payload = res.fallback ? res.data : res.data;
+      if (!payload || !payload.success) { Swal.fire('Error','Failed to load booking details','error'); return; }
+      const booking = payload.booking;
+
+      // Format date/time
+      let dateDisplay = '';
+      if (booking.from_date && booking.from_date !== '0000-00-00') {
+        dateDisplay = new Date(booking.from_date).toLocaleDateString();
+        if (booking.to_date && booking.to_date !== '0000-00-00' && booking.to_date !== booking.from_date) {
+          dateDisplay += ' - ' + new Date(booking.to_date).toLocaleDateString();
+        }
+      }
+      let timeDisplay = '';
+      if (booking.start_time && booking.start_time !== '00:00:00') {
+        timeDisplay = booking.start_time.substring(0,5);
+        if (booking.end_time && booking.end_time !== '00:00:00') timeDisplay += ' - ' + booking.end_time.substring(0,5);
+      }
+
+      // Compute condition / return info similar to walk-in modal
+      const historyStatuses = ['completed','deleted','canceled','cancelled','returned'];
+      const statusNorm = (booking.status||'').toString().trim().toLowerCase();
+      const isHistory = historyStatuses.includes(statusNorm);
+      let condition = booking.equipment_status || 'Good';
+      let returnTimeDisplay = 'N/A';
+      let parsedReturnTime = null;
+      const rawReturn = (booking.return_time || booking.returned_at || '').toString().trim();
+      if (rawReturn && rawReturn !== '0000-00-00 00:00:00') {
+        const timeOnly = /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawReturn);
+        let parseString = rawReturn;
+        if (timeOnly) {
+          const datePart = (booking.to_date && booking.to_date !== '0000-00-00') ? booking.to_date : ((booking.from_date && booking.from_date !== '0000-00-00') ? booking.from_date : new Date().toISOString().slice(0,10));
+          parseString = datePart + ' ' + rawReturn;
+        }
+        const iso = parseString.replace(' ', 'T');
+        const rtms = Date.parse(iso);
+        if (!isNaN(rtms)) { parsedReturnTime = new Date(rtms); returnTimeDisplay = parsedReturnTime.toLocaleString(); }
+      }
+      let dueDateTime = null;
+      if (booking.to_date && booking.to_date !== '0000-00-00') {
+        const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+        dueDateTime = new Date(booking.to_date + 'T' + t + ':00');
+      } else if (booking.from_date) {
+        const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
+        dueDateTime = new Date(booking.from_date + 'T' + t + ':00');
+      }
+      let returnStatusLabel = 'Not Returned';
+      if (parsedReturnTime && dueDateTime) {
+        returnStatusLabel = parsedReturnTime.getTime() <= dueDateTime.getTime() ? 'On Time' : 'Overdue';
+      } else if (parsedReturnTime) { returnStatusLabel = 'Returned'; }
+
+      // Build HTML same as Equipment Booking Details
+      let content = `
+        <div class="text-left space-y-6">
+          <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+            <h3 class="text-xl font-bold text-green-800 mb-2">${(booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility') ? 'Facility' : 'Equipment'} Booking #${booking.id}</h3>
+            <p class="text-green-700 text-sm">${(booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility') ? 'Facility Reservation' : 'Equipment Reservation'}</p>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Booking Information</h4>
+              <div class="space-y-3 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Date:</span><span class="text-gray-900">${dateDisplay || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Time:</span><span class="text-gray-900">${timeDisplay || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Type:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}">${booking.booking_type || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.status === 'Approved' ? 'bg-green-100 text-green-700' : booking.status === 'Pending' ? 'bg-yellow-100 text-yellow-800' : booking.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'}">${booking.status || 'Not specified'}</span></div>
+              </div>
+            </div>
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Requester Information</h4>
+              <div class="space-y-3 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Name:</span><span class="text-gray-900">${booking.requester || booking.fname+' '+(booking.lname||'') || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Role:</span><span class="text-gray-900">${booking.role || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Department:</span><span class="text-gray-900">${booking.department || 'Not specified'}</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white rounded-lg border border-gray-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">${(booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility') ? 'Facility Details' : 'Equipment Details'}</h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || booking.name || 'Not specified'}</span></div>
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Type:</span><span class="text-gray-900">${booking.equipment_type || booking.type || 'Not specified'}</span></div>
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity:</span><span class="text-gray-900">${booking.quantity || '1'}</span></div>
+              ${( (booking.return_time || booking.returned_at) || isHistory) ? `
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Condition:</span><span class="text-gray-900">${condition}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Return Time:</span><span class="text-gray-900">${returnTimeDisplay} • ${returnStatusLabel}</span></div>
+              ` : ''}
+              ${booking.purpose ? `
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Purpose:</span><span class="text-gray-900">${booking.purpose}</span></div>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Wider modal so texts fit
+      Swal.fire({ title: 'Booking Details', html: content, width: '1000px', showCloseButton: true, showConfirmButton: false, customClass: { popup: 'text-left' } });
+    })
+    .catch(err => { console.error('Failed to load booking', err); Swal.fire('Error','Failed to load booking details','error'); });
 }
 </script>
 </body>

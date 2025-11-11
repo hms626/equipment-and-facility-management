@@ -21,14 +21,31 @@ if (!is_array($data)) {
 $facility_id = isset($data['facility_id']) ? (int)$data['facility_id'] : 0;
 $faculty_id  = isset($data['faculty_id']) ? (int)$data['faculty_id'] : 0;
 $purpose     = trim($data['purpose'] ?? '');
+$type        = $data['type'] ?? 'single';
 $from_date   = $data['from_date'] ?? '';
+$to_date     = $data['to'] ?? '';
 $start_time  = $data['start_time'] ?? '';
 $end_time    = $data['end_time'] ?? '';
 
 // Basic validation
-if ($facility_id <= 0 || $faculty_id <= 0 || !$from_date || !$start_time || !$end_time || !$purpose) {
+if ($facility_id <= 0 || $faculty_id <= 0 || !$purpose) {
     echo json_encode(['success' => false, 'message' => 'Missing required fields']);
     exit;
+}
+
+// For single-day bookings ensure times and from_date are present
+if ($type === 'single') {
+    if (!$from_date || !$start_time || !$end_time) {
+        echo json_encode(['success' => false, 'message' => 'Missing required fields for single-day booking']);
+        exit;
+    }
+    $to_date = $from_date; // ensure to_date set for single
+} else {
+    // range booking: require both dates and times (times optional but recommended)
+    if (!$from_date || !$to_date) {
+        echo json_encode(['success' => false, 'message' => 'Both start and end dates are required for range bookings']);
+        exit;
+    }
 }
 
 // Validate faculty exists
@@ -42,8 +59,8 @@ if ($chk->num_rows === 0) {
 }
 $chk->close();
 
-// Basic time sanity
-if (strtotime($end_time) <= strtotime($start_time)) {
+// Basic time sanity for cases where times are provided
+if (!empty($start_time) && !empty($end_time) && strtotime($end_time) <= strtotime($start_time)) {
     echo json_encode(['success' => false, 'message' => 'End time must be after start time']);
     exit;
 }
@@ -60,9 +77,14 @@ if ($r = $dupRes->fetch_assoc()) {
 }
 $dup->close();
 
-// Simple overlap check against Approved bookings
-$over = $conn->prepare("SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) AND NOT (TIME_TO_SEC(end_time) <= TIME_TO_SEC(?) OR TIME_TO_SEC(start_time) >= TIME_TO_SEC(?)) LIMIT 1");
-$over->bind_param('issss', $facility_id, $from_date, $from_date, $start_time, $end_time);
+// Overlap check using continuous datetime interval semantics so multi-day ranges behave like continuous bookings
+$slot_start = $from_date . ' ' . ($start_time ?: '00:00:00');
+$slot_end   = $to_date   . ' ' . ($end_time   ?: '23:59:59');
+
+$over = $conn->prepare(
+    "SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) LIMIT 1"
+);
+$over->bind_param('iss', $facility_id, $slot_start, $slot_end);
 $over->execute();
 $overRes = $over->get_result();
 if ($overRes->fetch_assoc()) {
@@ -72,8 +94,11 @@ if ($overRes->fetch_assoc()) {
 $over->close();
 
 // Insert booking
-$ins = $conn->prepare("INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())");
-$ins->bind_param('iiisssss', $user_id, $facility_id, $faculty_id, $from_date, $from_date, $start_time, $end_time, $purpose);
+// Insert booking (supporting multi-day to_date)
+$ins = $conn->prepare(
+    "INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
+);
+$ins->bind_param('iiisssss', $user_id, $facility_id, $faculty_id, $from_date, $to_date, $start_time, $end_time, $purpose);
 if (!$ins->execute()) {
     echo json_encode(['success' => false, 'message' => 'Database error: ' . $ins->error]);
     exit;

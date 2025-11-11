@@ -37,7 +37,10 @@ try {
     }
 
     $user_id = intval($_SESSION['user_id']);
-    $data    = json_decode(file_get_contents("php://input"), true);
+    // Capture raw input for debugging (temporary)
+    $rawInput = file_get_contents("php://input");
+    @file_put_contents(__DIR__ . '/debug_save_booking_student.log', "[".date('c')."] INPUT: " . $rawInput . PHP_EOL, FILE_APPEND | LOCK_EX);
+    $data    = json_decode($rawInput, true);
 
     if (!$data) {
         throw new Exception("Invalid request data");
@@ -100,10 +103,18 @@ try {
 
     // ✅ Insert booking
     if ($type === 'single') {
-        $from_date  = $data['from'] ?? '';
+        $from_date_raw  = $data['from'] ?? '';
         $start_time = $data['start_time'] ?? '';
         $end_time   = $data['end_time'] ?? '';
-        if (!$from_date || !$start_time || !$end_time) throw new Exception("Please provide date, start and end time");
+        if (!$from_date_raw || !$start_time || !$end_time) throw new Exception("Please provide date, start and end time");
+
+        // normalize single-day date
+        try {
+            $from_dt = new DateTime($from_date_raw);
+        } catch (Exception $e) {
+            throw new Exception('Invalid booking date');
+        }
+        $from_date = $from_dt->format('Y-m-d');
 
         // Disallow past dates
         if (strtotime($from_date) < strtotime(date('Y-m-d'))) {
@@ -121,7 +132,7 @@ try {
             if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
         }
 
-        $to_date = $from_date; // ensure to_date is populated for single-day bookings
+    $to_date = $from_date; // ensure to_date is populated for single-day bookings
 
         // ✅ Quantity-based availability check
         // 1) Get total stock for this equipment
@@ -135,29 +146,29 @@ try {
 
         if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
 
-        // Normalize variables for overlap checks
-        $date_from = $from_date; // single-day booking
-        $date_to   = $from_date;
-        $time_start = $start_time; $time_end = $end_time;
+    // Normalize variables for overlap checks (treat as datetime interval)
+    $date_from = $from_date; // single-day booking
+    $date_to   = $from_date;
+    $time_start = $start_time; $time_end = $end_time;
+    $slot_start = $date_from . ' ' . $time_start;
+    $slot_end   = $date_to   . ' ' . $time_end;
 
         // 2) Sum overlapping event allocations
         $eventSum = 0;
-        $sqlEvents = "
-            SELECT COALESCE(SUM(ee.quantity),0) AS total
-            FROM event_equipment ee
-            JOIN event ev ON ev.id = ee.event_id
-            WHERE ee.equipment_id = ?
-              AND NOT (
-                COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ?
-                OR ev.date_from > ?
-              )
-              AND (
-                (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL AND NOT (ev.end_time <= ? OR ev.start_time >= ?))
-                OR (ev.start_time IS NULL OR ev.end_time IS NULL)
-              )
-        ";
-        $stEv = $conn->prepare($sqlEvents);
-        $stEv->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+                $sqlEvents = "
+                        SELECT COALESCE(SUM(ee.quantity),0) AS total
+                        FROM event_equipment ee
+                        JOIN event ev ON ev.id = ee.event_id
+                        WHERE ee.equipment_id = ?
+                            AND NOT (
+                                TIMESTAMP(COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from), COALESCE(ev.end_time,'23:59:59')) <= ?
+                                OR TIMESTAMP(ev.date_from, COALESCE(ev.start_time,'00:00:00')) >= ?
+                            )
+                ";
+    // compare event allocations against full datetime range
+    $stEv = $conn->prepare($sqlEvents);
+    // rewrite SQL to expect datetime range bindings (slot_start, slot_end)
+    $stEv->bind_param('iss', $equipment_id, $slot_start, $slot_end);
         $stEv->execute();
         $resEv = $stEv->get_result();
         if ($resEv && ($row = $resEv->fetch_assoc())) { $eventSum = (int)$row['total']; }
@@ -165,19 +176,18 @@ try {
 
         // 3) Sum overlapping equipment bookings (Approved + Pending)
         $bookSum = 0;
-        $sqlBk = "
-            SELECT COALESCE(SUM(b.quantity),0) AS total
-            FROM equipment_bookings b
-            WHERE b.equipment_id=?
-              AND b.status IN ('Approved','Pending')
-              AND NOT (
-                COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ?
-                OR b.from_date > ?
-              )
-              AND NOT (b.end_time <= ? OR b.start_time >= ?)
-        ";
-        $stBk = $conn->prepare($sqlBk);
-        $stBk->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+                $sqlBk = "
+                        SELECT COALESCE(SUM(b.quantity),0) AS total
+                        FROM equipment_bookings b
+                        WHERE b.equipment_id=?
+                            AND b.status IN ('Approved','Pending')
+                            AND NOT (
+                                TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ?
+                                OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?
+                            )
+                ";
+    $stBk = $conn->prepare($sqlBk);
+    $stBk->bind_param('iss', $equipment_id, $slot_start, $slot_end);
         $stBk->execute();
         $resBk = $stBk->get_result();
         if ($resBk && ($row2 = $resBk->fetch_assoc())) { $bookSum = (int)$row2['total']; }
@@ -185,19 +195,18 @@ try {
 
         // 4) Sum overlapping walk-in bookings (active)
         $walkinSum = 0;
-        $sqlWi = "
-            SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
-            FROM walkin_bookings w
-            WHERE w.booking_type='equipment' AND w.item_id=?
-              AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
-              AND NOT (
-                COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ?
-                OR w.from_date > ?
-              )
-              AND NOT (w.end_time <= ? OR w.start_time >= ?)
-        ";
-        $stWi = $conn->prepare($sqlWi);
-        $stWi->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+                $sqlWi = "
+                        SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
+                        FROM walkin_bookings w
+                        WHERE w.booking_type='equipment' AND w.item_id=?
+                            AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
+                            AND NOT (
+                                TIMESTAMP(COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date), COALESCE(w.end_time,'23:59:59')) <= ?
+                                OR TIMESTAMP(w.from_date, COALESCE(w.start_time,'00:00:00')) >= ?
+                            )
+                ";
+    $stWi = $conn->prepare($sqlWi);
+    $stWi->bind_param('iss', $equipment_id, $slot_start, $slot_end);
         $stWi->execute();
         $resWi = $stWi->get_result();
         if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
@@ -217,13 +226,24 @@ try {
         $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
 
     } elseif ($type === 'range') {
-        $from_date  = $data['from'] ?? '';
-        $to_date    = $data['to'] ?? '';
+        $from_date_raw  = $data['from'] ?? '';
+        $to_date_raw    = $data['to'] ?? '';
         $start_time = $data['start_time'] ?? '';
         $end_time   = $data['end_time'] ?? '';
-        if (!$from_date || !$to_date) throw new Exception("Please select both start and end dates");
-        if ($to_date < $from_date) throw new Exception("End date cannot be earlier than start date");
+        if (!$from_date_raw || !$to_date_raw) throw new Exception("Please select both start and end dates");
         if (!$start_time || !$end_time) throw new Exception('Please provide start time and end time');
+
+        // Normalize incoming dates to YYYY-MM-DD and validate
+        try {
+            $from_dt = new DateTime($from_date_raw);
+            $to_dt = new DateTime($to_date_raw);
+        } catch (Exception $e) {
+            throw new Exception('Invalid booking dates');
+        }
+        $from_date = $from_dt->format('Y-m-d');
+        $to_date = $to_dt->format('Y-m-d');
+
+        if ($to_date < $from_date) throw new Exception("End date cannot be earlier than start date");
 
         // Disallow past start date
         if (strtotime($from_date) < strtotime(date('Y-m-d'))) {
@@ -249,26 +269,24 @@ try {
         $qStock->close();
         if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
 
-        $date_from = $from_date; $date_to = $to_date; $time_start = $start_time; $time_end = $end_time;
+    $date_from = $from_date; $date_to = $to_date; $time_start = $start_time; $time_end = $end_time;
+    $slot_start = $date_from . ' ' . $time_start;
+    $slot_end   = $date_to   . ' ' . $time_end;
 
         // events
         $eventSum = 0;
-        $sqlEvents = "
-            SELECT COALESCE(SUM(ee.quantity),0) AS total
-            FROM event_equipment ee
-            JOIN event ev ON ev.id = ee.event_id
-            WHERE ee.equipment_id = ?
-              AND NOT (
-                COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from) < ?
-                OR ev.date_from > ?
-              )
-              AND (
-                (ev.start_time IS NOT NULL AND ev.end_time IS NOT NULL AND NOT (ev.end_time <= ? OR ev.start_time >= ?))
-                OR (ev.start_time IS NULL OR ev.end_time IS NULL)
-              )
-        ";
+                $sqlEvents = "
+                        SELECT COALESCE(SUM(ee.quantity),0) AS total
+                        FROM event_equipment ee
+                        JOIN event ev ON ev.id = ee.event_id
+                        WHERE ee.equipment_id = ?
+                            AND NOT (
+                                TIMESTAMP(COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from), COALESCE(ev.end_time,'23:59:59')) <= ?
+                                OR TIMESTAMP(ev.date_from, COALESCE(ev.start_time,'00:00:00')) >= ?
+                            )
+                ";
         $stEv = $conn->prepare($sqlEvents);
-        $stEv->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stEv->bind_param('iss', $equipment_id, $slot_start, $slot_end);
         $stEv->execute();
         $resEv = $stEv->get_result();
         if ($resEv && ($row = $resEv->fetch_assoc())) { $eventSum = (int)$row['total']; }
@@ -276,19 +294,18 @@ try {
 
         // bookings
         $bookSum = 0;
-        $sqlBk = "
-            SELECT COALESCE(SUM(b.quantity),0) AS total
-            FROM equipment_bookings b
-            WHERE b.equipment_id=?
-              AND b.status IN ('Approved','Pending')
-              AND NOT (
-                COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ?
-                OR b.from_date > ?
-              )
-              AND NOT (b.end_time <= ? OR b.start_time >= ?)
-        ";
+                $sqlBk = "
+                        SELECT COALESCE(SUM(b.quantity),0) AS total
+                        FROM equipment_bookings b
+                        WHERE b.equipment_id=?
+                            AND b.status IN ('Approved','Pending')
+                            AND NOT (
+                                TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ?
+                                OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?
+                            )
+                ";
         $stBk = $conn->prepare($sqlBk);
-        $stBk->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stBk->bind_param('iss', $equipment_id, $slot_start, $slot_end);
         $stBk->execute();
         $resBk = $stBk->get_result();
         if ($resBk && ($row2 = $resBk->fetch_assoc())) { $bookSum = (int)$row2['total']; }
@@ -296,19 +313,18 @@ try {
 
         // walk-ins
         $walkinSum = 0;
-        $sqlWi = "
-            SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
-            FROM walkin_bookings w
-            WHERE w.booking_type='equipment' AND w.item_id=?
-              AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
-              AND NOT (
-                COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ?
-                OR w.from_date > ?
-              )
-              AND NOT (w.end_time <= ? OR w.start_time >= ?)
-        ";
+                $sqlWi = "
+                        SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
+                        FROM walkin_bookings w
+                        WHERE w.booking_type='equipment' AND w.item_id=?
+                            AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
+                            AND NOT (
+                                TIMESTAMP(COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date), COALESCE(w.end_time,'23:59:59')) <= ?
+                                OR TIMESTAMP(w.from_date, COALESCE(w.start_time,'00:00:00')) >= ?
+                            )
+                ";
         $stWi = $conn->prepare($sqlWi);
-        $stWi->bind_param('issss', $equipment_id, $date_from, $date_to, $time_start, $time_end);
+        $stWi->bind_param('iss', $equipment_id, $slot_start, $slot_end);
         $stWi->execute();
         $resWi = $stWi->get_result();
         if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
@@ -434,6 +450,18 @@ $mail->Body = "
     exit; // make sure script stops
 
 } catch (Exception $e) {
+    // Log exception details for diagnosis (temporary)
+    try {
+        $log = [
+            'ts' => date('c'),
+            'message' => $e->getMessage(),
+            'trace' => $e->getTraceAsString(),
+            'input' => isset($rawInput) ? $rawInput : ''
+        ];
+        @file_put_contents(__DIR__ . '/debug_save_booking_student.log', json_encode($log) . PHP_EOL, FILE_APPEND | LOCK_EX);
+    } catch (Throwable $t) {
+        // ignore logging failures
+    }
     $response = ['success' => false, 'message' => $e->getMessage()];
     echo json_encode($response);
     $conn->close();

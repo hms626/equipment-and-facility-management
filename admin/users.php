@@ -366,7 +366,8 @@ foreach ($roles as $role) {
 
 <!-- Admins Table -->
 <div id="admins" class="tab-content">
-    <table class="w-full bg-white rounded-xl shadow text-sm">
+  <div class="overflow-x-auto bg-white rounded-xl shadow h-[650px] p-4">
+  <table class="w-full text-sm">
         <thead class="bg-green-700 text-white uppercase text-xs">
             <tr>
                 <th class="p-3 text-left">Full Name</th>
@@ -410,12 +411,14 @@ foreach ($roles as $role) {
             <tr><td colspan="4" class="p-3 text-center text-gray-500">No admins found.</td></tr>
             <?php endif; ?>
         </tbody>
-    </table>
+  </table>
+  </div>
 </div>
 
 <!-- Students Table -->
 <div id="students" class="tab-content hidden">
-    <table class="w-full bg-white rounded-xl shadow text-sm">
+  <div class="overflow-x-auto bg-white rounded-xl shadow h-[650px] p-4">
+  <table class="w-full text-sm">
         <thead class="bg-green-700 text-white uppercase text-xs">
             <tr>
                 <th class="p-3 text-left">Full Name</th>
@@ -471,12 +474,14 @@ foreach ($roles as $role) {
             <tr><td colspan="6" class="p-3 text-center text-gray-500">No students found.</td></tr>
             <?php endif; ?>
         </tbody>
-    </table>
+  </table>
+  </div>
 </div>
 
 <!-- Faculty Table -->
 <div id="faculty" class="tab-content hidden">
-    <table class="w-full bg-white rounded-xl shadow text-sm">
+  <div class="overflow-x-auto bg-white rounded-xl shadow h-[650px] p-4">
+  <table class="w-full text-sm">
         <thead class="bg-green-700 text-white uppercase text-xs">
             <tr>
                 <th class="p-3 text-left">Full Name</th>
@@ -530,7 +535,8 @@ foreach ($roles as $role) {
             <tr><td colspan="6" class="p-3 text-center text-gray-500">No faculty found.</td></tr>
             <?php endif; ?>
         </tbody>
-    </table>
+  </table>
+  </div>
 </div>
 
 <script>

@@ -141,18 +141,21 @@ try {
     } elseif ($type === 'range') {
         $from = $data['from_date'] ?? '';
         $to   = $data['to'] ?? '';
+        // optional times for first/last day
+        $start_time = $data['start_time'] ?? '';
+        $end_time = $data['end_time'] ?? '';
         if (!$from || !$to) throw new Exception('Both start and end dates are required');
 
         $start = new DateTime($from);
         $end   = new DateTime($to);
         if ($end < $start) throw new Exception('End date cannot be before start date');
 
-        $stmt = $conn->prepare("
-            INSERT INTO facility_bookings 
-                (user_id, facility_id, from_date, to_date, purpose, status) 
-            VALUES (?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->bind_param("iissss", $user_id, $facility_id, $from, $to, $purpose, $status);
+            $stmt = $conn->prepare("
+                INSERT INTO facility_bookings 
+                    (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->bind_param("iissssss", $user_id, $facility_id, $from, $to, $start_time, $end_time, $purpose, $status);
 
     } else {
         throw new Exception('Invalid booking type');
