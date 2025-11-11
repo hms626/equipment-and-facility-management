@@ -71,6 +71,9 @@
   // Get active tab (default to 'equipment')
   $activeTab = isset($_GET['tab']) ? $_GET['tab'] : 'equipment';
 
+  // Order direction: history -> newest first (DESC), other tabs -> oldest first (ASC)
+  $orderDirection = ($activeTab === 'history') ? 'DESC' : 'ASC';
+
   // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
   // This function automatically moves expired bookings to history
   function autoArchiveExpiredBookings($conn) {
@@ -159,7 +162,7 @@
   }
 
   // Fetch bookings for active tab
-  $sql = $baseQuery . " WHERE " . $tabConditions[$activeTab] . " ORDER BY w.created_at DESC LIMIT $limit OFFSET $offset";
+  $sql = $baseQuery . " WHERE " . $tabConditions[$activeTab] . " ORDER BY w.created_at {$orderDirection} LIMIT $limit OFFSET $offset";
   $result = $conn->query($sql);
   if (!$result) {
       die("Main query failed: " . $conn->error . "<br>Query: " . $sql);

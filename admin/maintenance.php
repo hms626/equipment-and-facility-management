@@ -43,13 +43,13 @@ $sql = "SELECT * FROM (
         COALESCE(e.damaged_count,0) AS damaged_count,
         COALESCE(e.lost_count,0) AS lost_count,
         (
-            SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved' AND eb2.equipment_status = 'Borrowed'
+            SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved'
         ) AS active_bookings,
         (
             SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed'))
         ) AS active_walkins,
         GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - (
-            (SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved' AND eb2.equipment_status = 'Borrowed')
+            (SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved')
         ) - (
             (SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed')))
         ), 0) AS available_total
@@ -116,7 +116,7 @@ $stats_sql = "SELECT
     ) > 0 THEN 1 ELSE 0 END) as borrowed_count,
     SUM(CASE WHEN (
         e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0)
-        - (SELECT COALESCE(SUM(eb3.quantity),0) FROM equipment_bookings eb3 WHERE eb3.equipment_id=e.id AND eb3.status='Approved' AND eb3.equipment_status='Borrowed')
+    - (SELECT COALESCE(SUM(eb3.quantity),0) FROM equipment_bookings eb3 WHERE eb3.equipment_id=e.id AND eb3.status='Approved')
         - (SELECT COALESCE(SUM(COALESCE(wb2.quantity,1)),0) FROM walkin_bookings wb2 WHERE wb2.item_id=e.id AND wb2.booking_type='equipment' AND (wb2.status='Walk-in' OR (wb2.status IN ('Borrowed') AND wb2.equipment_status='Borrowed')))
     ) > 0 THEN 1 ELSE 0 END) as available_count,
     COUNT(*) as total_count

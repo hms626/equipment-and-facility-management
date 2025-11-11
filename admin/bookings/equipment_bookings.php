@@ -24,6 +24,9 @@ if (!in_array($currentTab, $validTabs, true)) {
     $currentTab = 'pending';
 }
 
+// Order direction: history shows newest first, pending/requests show earliest first
+$orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
+
 // Track original pagination request for redirects
 $requestedPage = $page;
 
@@ -147,7 +150,7 @@ $sql = "
     JOIN equipment e ON eb.equipment_id = e.id
     LEFT JOIN users fu ON eb.faculty_id = fu.id
     {$whereClause}
-    ORDER BY eb.created_at DESC
+  ORDER BY eb.created_at {$orderDirection}
     LIMIT ? OFFSET ?
 ";
 

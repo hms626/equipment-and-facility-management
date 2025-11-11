@@ -47,31 +47,16 @@ SELECT
         SELECT COALESCE(SUM(ee.quantity),0)
         FROM event_equipment ee
         JOIN event ev ON ev.id = ee.event_id
-        WHERE ee.equipment_id = e.id
-          AND ev.status IN ('Upcoming','Ongoing')
+        WHERE ee.equipment_id = e.id AND ev.status IN ('Upcoming','Ongoing')
     ) AS event_quantity,
     /* Compute available total from base minus borrowed/damaged/lost/event */
     GREATEST(
         e.quantity 
         - COALESCE(e.damaged_count,0)
         - COALESCE(e.lost_count,0)
-        - (
-            SELECT COALESCE(SUM(b2.quantity),0)
-            FROM equipment_bookings b2
-            WHERE b2.equipment_id = e.id AND b2.status='Approved' AND b2.equipment_status='Borrowed'
-          )
-        - (
-            SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0)
-            FROM walkin_bookings w2
-            WHERE w2.item_id = e.id AND w2.booking_type='equipment'
-              AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed'))
-              AND COALESCE(w2.quantity,1) > 0
-          )
-        - (
-            SELECT COALESCE(SUM(ee2.quantity),0)
-            FROM event_equipment ee2 JOIN event ev2 ON ev2.id=ee2.event_id
-            WHERE ee2.equipment_id = e.id AND ev2.status IN ('Upcoming','Ongoing')
-          ),
+        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status='Approved')
+        - (SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0) FROM walkin_bookings w2 WHERE w2.item_id = e.id AND w2.booking_type='equipment' AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed')) AND COALESCE(w2.quantity,1) > 0)
+        - (SELECT COALESCE(SUM(ee2.quantity),0) FROM event_equipment ee2 JOIN event ev2 ON ev2.id=ee2.event_id WHERE ee2.equipment_id = e.id AND ev2.status IN ('Upcoming','Ongoing')),
         0
     ) AS available_total
 FROM equipment e

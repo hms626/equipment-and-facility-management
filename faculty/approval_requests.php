@@ -25,6 +25,9 @@ if (!in_array($category, $validCategories)) {
     $category = 'all';
 }
 
+// Order direction: history views show newest first, request lists show earliest first
+$orderDirection = ($category === 'history') ? 'DESC' : 'ASC';
+
 // Pagination
 $limit = 10;
 $page = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
@@ -92,7 +95,7 @@ if ($category === 'facilities') {
     JOIN facilities fa ON f.facility_id = fa.id
     JOIN users u ON f.user_id = u.id
     WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')
-    ORDER BY f.created_at DESC
+    ORDER BY f.created_at {$orderDirection}
     LIMIT ? OFFSET ?
   ";
 
@@ -197,7 +200,7 @@ if ($category === 'facilities') {
       JOIN users u ON f.user_id = u.id
       WHERE $facilityWhere
     ) AS combined
-    ORDER BY combined.created_at DESC
+    ORDER BY combined.created_at {$orderDirection}
     LIMIT ? OFFSET ?
   ";
 

@@ -45,45 +45,20 @@ $stmt->close();
 // Fetch upcoming academic events with access control for faculty
 $today = date('Y-m-d');
 $events = [];
-$stmt = $conn->prepare("
-    SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, image, extras, department, program
-    FROM event
-    WHERE LOWER(COALESCE(event_type,'')) = 'academic'
-      AND (
-        (date IS NOT NULL AND date <> '0000-00-00' AND date >= ?)
-        OR (
-          (date IS NULL OR date = '0000-00-00')
-          AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= ?
-        )
-      )
-      AND (
-        (LOWER(COALESCE(department,'')) = 'all' OR COALESCE(department,'') = '' OR department IS NULL OR COALESCE(department,'') = ?)
-        AND (LOWER(COALESCE(program,'')) = 'all' OR COALESCE(program,'') = '' OR program IS NULL OR COALESCE(program,'') = ?)
-        AND (
-          COALESCE(grade_level,'') = 'All'
-          OR COALESCE(grade_level,'') = ''
-          OR grade_level IS NULL
-          OR COALESCE(grade_level,'') = ?
-          OR (
-            ? = 'TED' AND COALESCE(grade_level,'') IN ('First Year', 'Second Year', 'Third Year', 'Fourth Year')
-          )
-          OR (
-            ? = 'SHS' AND COALESCE(grade_level,'') IN ('Grade 11', 'Grade 12')
-          )
-          OR (
-            ? = 'JHS' AND COALESCE(grade_level,'') IN ('Grade 7', 'Grade 8', 'Grade 9', 'Grade 10')
-          )
-          OR (
-            ? = 'Elementary' AND COALESCE(grade_level,'') IN ('Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6')
-          )
-          OR (
-            ? = 'Pre-School' AND COALESCE(grade_level,'') IN ('Pre-K', 'Kindergarten')
-          )
-        )
-      )
-    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
-");
-$stmt->bind_param("ssssssssss", $today, $today, $department, $program, $grade_level, $department, $department, $department, $department, $department);
+$stmt = $conn->prepare(
+    "SELECT id, name, description, date, date_from, date_to, start_time, end_time, grade_level, image, extras, department, program
+     FROM event
+     WHERE LOWER(COALESCE(event_type,'')) = 'academic'
+       AND (
+         (date IS NOT NULL AND date <> '0000-00-00' AND date >= ?)
+         OR (
+           (date IS NULL OR date = '0000-00-00')
+           AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= ?
+         )
+       )
+     ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC"
+);
+$stmt->bind_param("ss", $today, $today);
 $stmt->execute();
 $result = $stmt->get_result();
 if ($result) {
@@ -295,75 +270,7 @@ $returnStmt->close();
     </select>
   </div>
 
-  <!-- Return Now Tab (if items exist) -->
-  <?php if (!empty($returnableItems)): ?>
-  <div class="mb-6 fade-in">
-    <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-      <!-- Tabs -->
-      <div class="flex space-x-3 p-4 border-b bg-gray-50">
-        <button onclick="switchReturnTab('all')" id="return-tab-all" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-green-700 text-white">All</button>
-        <button onclick="switchReturnTab('due-today')" id="return-tab-due-today" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Due Today</button>
-        <button onclick="switchReturnTab('overdue')" id="return-tab-overdue" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Overdue</button>
-      </div>
-
-      <!-- Return Now Table -->
-      <div id="return-table-all">
-        <table class="w-full border-collapse text-sm">
-          <thead class="bg-green-700 text-white">
-            <tr>
-              <th class="p-3 text-left">#</th>
-              <th class="p-3 text-left">Item Name</th>
-              <th class="p-3 text-left">Due Date</th>
-              <th class="p-3 text-left">Quantity</th>
-              <th class="p-3 text-left">Status</th>
-              <th class="p-3 text-left">Actions</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-200">
-            <?php 
-            $i = 1;
-            foreach($returnableItems as $item): 
-              $dueDate = $item['to_date'] && $item['to_date'] !== '0000-00-00' 
-                ? date('M d, Y', strtotime($item['to_date'])) 
-                : ($item['from_date'] ? date('M d, Y', strtotime($item['from_date'])) : 'N/A');
-              $returnStatus = $item['return_status'];
-              $statusClass = 'bg-gray-100 text-gray-700';
-              $dataStatus = 'active';
-              if ($returnStatus === 'Overdue') {
-                $statusClass = 'bg-red-100 text-red-700';
-                $dataStatus = 'overdue';
-              } elseif ($returnStatus === 'Due Today') {
-                $statusClass = 'bg-yellow-100 text-yellow-700';
-                $dataStatus = 'due-today';
-              } elseif ($returnStatus === 'Returned') {
-                $statusClass = 'bg-green-100 text-green-700';
-                $dataStatus = 'returned';
-              }
-            ?>
-            <tr class="hover:bg-gray-50 return-row" data-status="<?= $dataStatus ?>">
-              <td class="p-3 font-medium"><?= $i++ ?></td>
-              <td class="p-3"><?= htmlspecialchars($item['item_name']) ?></td>
-              <td class="p-3"><?= $dueDate ?></td>
-              <td class="p-3"><?= $item['quantity'] ?></td>
-              <td class="p-3">
-                <span class="px-3 py-1 text-xs font-semibold rounded-full <?= $statusClass ?>">
-                  <?= htmlspecialchars($returnStatus) ?>
-                </span>
-              </td>
-              <td class="p-3">
-                <button onclick="returnEquipment(<?= (int)$item['booking_id'] ?>)" 
-                        class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
-                  Return
-                </button>
-              </td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-  <?php endif; ?>
+  <!-- Equipment return section removed from dashboard; handled in faculty/bookings.php -->
 
 
 <!-- Upcoming Academic Events -->

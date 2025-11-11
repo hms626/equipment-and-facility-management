@@ -22,11 +22,11 @@ function getEquipment($conn, $search = null) {
             e.image,
             COALESCE(e.damaged_count,0) AS damaged_count,
             COALESCE(e.lost_count,0)     AS lost_count,
-            (
-                SELECT COALESCE(SUM(b.quantity),0)
-                FROM equipment_bookings b
-                WHERE b.equipment_id=e.id AND b.status IN ('Approved','Pending')
-            ) AS booked_qty,
+      (
+        SELECT COALESCE(SUM(b.quantity),0)
+        FROM equipment_bookings b
+        WHERE b.equipment_id=e.id AND b.status = 'Approved'
+      ) AS booked_qty,
             (
                 SELECT COALESCE(SUM(ee.quantity),0)
                 FROM event_equipment ee JOIN event ev ON ev.id=ee.event_id

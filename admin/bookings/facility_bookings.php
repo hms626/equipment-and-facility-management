@@ -35,6 +35,9 @@ if (!in_array($currentTab, $validTabs, true)) {
     $currentTab = 'pending';
 }
 
+// Order direction: history should show newest first, request lists show earliest first
+$orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
+
 // --- DELETE BOOKING (POST with CSRF token) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['csrf_token'])) {
     if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -147,7 +150,7 @@ $sql = "
     JOIN facilities f ON fb.facility_id = f.id
     LEFT JOIN users fu ON fb.faculty_id = fu.id
     {$whereClause}
-    ORDER BY fb.created_at DESC
+  ORDER BY fb.created_at {$orderDirection}
     LIMIT ? OFFSET ?
 ";
 $stmt = $conn->prepare($sql);
@@ -163,10 +166,10 @@ $usedFallback = false;
 if ($result && $result->num_rows === 0) {
   $usedFallback = true;
   // For pending tab, include empty/NULL statuses; otherwise show recent bookings
-  if ($currentTab === 'pending') {
-    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL) ORDER BY fb.created_at DESC LIMIT 50";
+    if ($currentTab === 'pending') {
+    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL) ORDER BY fb.created_at {$orderDirection} LIMIT 50";
   } else {
-    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at DESC LIMIT 50";
+    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at {$orderDirection} LIMIT 50";
   }
   $fbStmt = $conn->prepare($fbSql);
   if ($fbStmt) {

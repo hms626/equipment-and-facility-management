@@ -9,6 +9,29 @@ use PHPMailer\PHPMailer\Exception;
 // Force JSON response
 header('Content-Type: application/json');
 
+// Turn off display errors to avoid corrupting JSON output; log to file instead
+ini_set('display_errors', 0);
+error_reporting(E_ALL);
+
+// Start output buffering so we can control output formatting (ensure valid JSON)
+ob_start();
+
+// Log raw request body for debugging
+$rawInput = file_get_contents('php://input');
+@file_put_contents(__DIR__ . '/debug_save_facility.log', "[".date('Y-m-d H:i:s')."] INPUT: " . $rawInput . PHP_EOL, FILE_APPEND | LOCK_EX);
+
+// Shutdown handler to catch fatal errors and return JSON
+register_shutdown_function(function() {
+    $err = error_get_last();
+    if ($err && in_array($err['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_PARSE], true)) {
+        // Clear buffer and log
+        @file_put_contents(__DIR__ . '/debug_save_facility.log', "[".date('Y-m-d H:i:s')."] FATAL: " . json_encode($err) . PHP_EOL, FILE_APPEND | LOCK_EX);
+        @ob_end_clean();
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'Internal server error (fatal). Check server logs.']);
+    }
+});
+
 if (!isset($_SESSION['user_id'])) {
     echo json_encode(['success' => false, 'message' => 'Not logged in']);
     exit;
@@ -45,6 +68,7 @@ try {
     $stmtCheck->bind_param("iss", $facility_id, $from_date, $from_date);
             // Use transaction + row locking to avoid race condition between approval and walk-in inserts
             $conn->begin_transaction();
+            $alreadyInserted = false;
             try {
                 // Lock overlapping approved facility bookings for this date range
                 $lockFacSql = "SELECT id, start_time, end_time FROM facility_bookings WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
@@ -72,8 +96,12 @@ try {
                 }
                 $stmtWalk->close();
 
-                // Save booking
-                $stmt = $conn->prepare("\n            INSERT INTO facility_bookings \n                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) \n            VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n        ");
+                // Save booking (inside transaction)
+                $stmt = $conn->prepare(
+                    "INSERT INTO facility_bookings 
+                        (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                );
                 $stmt->bind_param("iissssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status);
 
                 if (!$stmt->execute()) {
@@ -85,6 +113,7 @@ try {
                 // commit after successful insert
                 $conn->commit();
                 $stmt->close();
+                $alreadyInserted = true;
             } catch (Exception $e) {
                 // If we caught an overlap or other error, ensure rollback and rethrow for outer catch
                 if ($conn->in_transaction) {
@@ -109,14 +138,6 @@ try {
             $stmtWalk->close();
         }
 
-        // Save booking
-        $stmt = $conn->prepare("
-            INSERT INTO facility_bookings 
-                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->bind_param("iissssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status);
-
     } elseif ($type === 'range') {
         $from = $data['from_date'] ?? '';
         $to   = $data['to'] ?? '';
@@ -137,8 +158,10 @@ try {
         throw new Exception('Invalid booking type');
     }
 
-    if (!$stmt->execute()) {
-        throw new Exception($stmt->error);
+    if (!isset($alreadyInserted) || !$alreadyInserted) {
+        if (!$stmt->execute()) {
+            throw new Exception($stmt->error);
+        }
     }
 
     // Fetch user info for email
@@ -252,7 +275,14 @@ $mail->Body = "
         error_log("Mailer Error: {$mail->ErrorInfo}");
     }
 
-    $stmt->close();
+    if (isset($stmt) && $stmt instanceof mysqli_stmt) {
+        try {
+            $stmt->close();
+        } catch (Throwable $t) {
+            // ignore: stmt may have been closed earlier inside transaction
+            error_log('Non-fatal: stmt close ignored - ' . $t->getMessage());
+        }
+    }
     $conn->close();
     exit;
 

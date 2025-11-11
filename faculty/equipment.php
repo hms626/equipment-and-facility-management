@@ -31,7 +31,7 @@ function getEquipment($conn, $search = null) {
 
         // Sum all approved + pending bookings for this equipment
         $stmtBooked = $conn->prepare(
-            "SELECT COALESCE(SUM(quantity),0) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status IN ('Approved','Pending')"
+      "SELECT COALESCE(SUM(quantity),0) as total_booked FROM equipment_bookings WHERE equipment_id = ? AND status = 'Approved'"
         );
         $stmtBooked->bind_param("i", $equipmentId);
         $stmtBooked->execute();

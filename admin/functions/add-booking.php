@@ -9,9 +9,13 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-if (!isset($_SESSION['username'])) {
+// Allow unauthenticated GET availability checks (AJAX) to return JSON.
+// Require login only for POST actions that create bookings or change state.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  if (!isset($_SESSION['username'])) {
     header("Location: ../login.php");
     exit();
+  }
 }
 
 $equipments = $conn->query("SELECT id, name FROM equipment ORDER BY name ASC");
@@ -452,6 +456,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
   $to = $_GET['to'] ?? $from;
   $start_time = $_GET['start_time'] ?? null;
   $end_time = $_GET['end_time'] ?? null;
+
+  // server-side debug: log incoming availability requests to a file for diagnostics
+  try {
+    $dbg = [
+      'ts' => date('c'),
+      'request_uri' => $_SERVER['REQUEST_URI'] ?? '',
+      'remote_addr' => $_SERVER['REMOTE_ADDR'] ?? '',
+      'get' => $_GET,
+      'cookie' => isset($_COOKIE) ? array_intersect_key($_COOKIE, array_flip(['PHPSESSID'])) : []
+    ];
+    @file_put_contents(__DIR__ . '/availability_debug.log', json_encode($dbg) . "\n", FILE_APPEND | LOCK_EX);
+  } catch (Exception $e) {
+    // ignore logging errors
+  }
 
   // Ensure the AJAX endpoint returns strict JSON: clear any buffered output and suppress PHP warnings
   if (ob_get_level()) { @ob_clean(); }
@@ -1041,6 +1059,8 @@ function updateFormFields() {
       }
     }, 100);
     setTimeout(function(){ try{ fetchAvailability(); }catch(e){} }, 300);
+  // re-bind availability listeners for the newly created form controls
+  bindAvailabilityListeners();
   }
 }
 
@@ -1114,11 +1134,27 @@ function fetchAvailability(){
   const st = startTime.value || '09:00';
   const et = endTime.value || '17:00';
   if (!item || !from) return;
-  fetch(`add-booking.php?action=availability&item=${encodeURIComponent(item)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&start_time=${encodeURIComponent(st)}&end_time=${encodeURIComponent(et)}`)
+  // build an absolute endpoint URL to avoid relative-path resolution issues when this form
+  // is opened from different directories (eg. ../bookings/*). Use origin+pathname to
+  // ensure we call the same script file that served this page.
+  // call the dedicated availability endpoint (same directory but a single-purpose file)
+  const endpoint = window.location.origin + window.location.pathname.replace(/add-booking\.php$/, 'availability.php');
+  // show a quick loading hint while waiting for response
+  availText.textContent = 'Available: loading...';
+  // construct full URL for debugging
+  const fullUrl = `${endpoint}?action=availability&item=${encodeURIComponent(item)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&start_time=${encodeURIComponent(st)}&end_time=${encodeURIComponent(et)}`;
+  // debug: log the URL and current hidden field values
+  console.debug('fetchAvailability ->', { fullUrl, item, from, to, start_time: st, end_time: et, start_hidden: startDate.value, start_time_hidden: startTime.value, end_time_hidden: endTime.value });
+  fetch(fullUrl)
     .then(r=>r.json())
     .then(data=>{
-      if (!data.success) {
-        availText.textContent = 'Available: -';
+      if (!data || !data.success) {
+        console.warn('Availability endpoint returned no data or error', data && data.message);
+        // show error + endpoint for quick debugging (client-side only)
+        availText.textContent = 'Available: error';
+        const debugInfo = data && data.message ? ` (${data.message})` : '';
+        console.debug('Availability debug:', fullUrl, debugInfo, data);
+        window._lastMaxAllowed = 0;
         return;
       }
       // show both available stock and the computed max allowed for this user
@@ -1138,7 +1174,27 @@ function fetchAvailability(){
         submitBtn.classList.toggle('opacity-50', data.max_allowed <= 0);
       }
     })
-    .catch(err=>{ console.error(err); });
+  .catch(err=>{ console.error('Failed to fetch availability:', err); availText.textContent = 'Available: -'; window._lastMaxAllowed = 0; });
+}
+
+// Ensure listeners are attached whenever updateFormFields re-renders inputs
+function bindAvailabilityListeners(){
+  try{
+    const itemEl = document.getElementById('item');
+    const startDate = document.getElementById('start_date_hidden');
+    const endDate = document.getElementById('end_date_hidden');
+    const startTime = document.getElementById('start_time_hidden');
+    const endTime = document.getElementById('end_time_hidden');
+    const qty = document.getElementById('quantity_input');
+    if (itemEl) {
+      itemEl.removeEventListener('change', fetchAvailability);
+      itemEl.addEventListener('change', fetchAvailability);
+    }
+    [startDate,endDate,startTime,endTime].forEach(el=>{
+      if(el){ el.removeEventListener('change', fetchAvailability); el.addEventListener('change', fetchAvailability); }
+    });
+    if (qty){ qty.removeEventListener('input', onQuantityInput); qty.addEventListener('input', onQuantityInput); }
+  }catch(e){ console.debug('bindAvailabilityListeners failed', e); }
 }
 
 // Calendar Functions
