@@ -135,3 +135,28 @@ DB equipment_status=Returned
 2025-11-11T17:43:09+01:00 | facility_booking_inserted | id=130 | user=35 | facility=5 | from=2025-11-12 07:30-08:00 | status=Pending | faculty_id=31
 2025-11-11T17:45:10+01:00 | facility_booking_inserted | id=131 | user=35 | facility=58 | from=2025-11-12 07:30-08:30 | status=Pending | faculty_id=31
 2025-11-11T17:47:17+01:00 | facility_booking_inserted | id=132 | user=35 | facility=63 | from=2025-11-12 07:30-09:00 | status=Pending | faculty_id=31
+[2025-11-12 04:58:40] PHP_WARNING: require_once(C:\xampp\htdocs\EMFS\admin\functions/../includes/db_connect.php): Failed to open stream: No such file or directory in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+[2025-11-12 04:58:40] PHP_SHUTDOWN: Uncaught Error: Failed opening required 'C:\xampp\htdocs\EMFS\admin\functions/../includes/db_connect.php' (include_path='C:\xampp\php\PEAR') in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+Stack trace:
+#0 {main}
+  thrown in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+[2025-11-12 04:58:54] PHP_WARNING: require_once(C:\xampp\htdocs\EMFS\admin\functions/../includes/db_connect.php): Failed to open stream: No such file or directory in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+[2025-11-12 04:58:54] PHP_SHUTDOWN: Uncaught Error: Failed opening required 'C:\xampp\htdocs\EMFS\admin\functions/../includes/db_connect.php' (include_path='C:\xampp\php\PEAR') in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+Stack trace:
+#0 {main}
+  thrown in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+[2025-11-12 04:59:09] PHP_WARNING: require_once(C:\xampp\htdocs\EMFS\admin\functions/../includes/db_connect.php): Failed to open stream: No such file or directory in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+[2025-11-12 04:59:09] PHP_SHUTDOWN: Uncaught Error: Failed opening required 'C:\xampp\htdocs\EMFS\admin\functions/../includes/db_connect.php' (include_path='C:\xampp\php\PEAR') in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+Stack trace:
+#0 {main}
+  thrown in C:\xampp\htdocs\EMFS\admin\functions\finish_facility_booking.php:29
+[2025-11-12 05:03:42] finish_facility_booking invoked; POST={"booking_id":"130","return_time":"2025-11-12T04:03","admin_force":"1"}
+[2025-11-12 05:03:46] finish_facility_booking invoked; POST={"booking_id":"132","return_time":"2025-11-12T04:03","admin_force":"1"}
+[2025-11-12 05:03:50] finish_facility_booking invoked; POST={"booking_id":"133","return_time":"2025-11-12T04:03","admin_force":"1"}
+[2025-11-12 05:04:00] finish_facility_booking invoked; POST={"booking_id":"134","return_time":"2025-11-12T04:03","admin_force":"1"}
+[2025-11-12 05:04:10] finish_facility_booking invoked; POST={"booking_id":"130","return_time":"2025-11-12T04:04","admin_force":"1"}
+[2025-11-12 05:04:21] finish_facility_booking invoked; POST={"booking_id":"130","return_time":"2025-11-12T10:00","admin_force":"1"}
+[2025-11-12 05:08:17] finish_facility_booking invoked; POST={"booking_id":"130","return_time":"2025-11-12T04:08","admin_force":"1"}
+[2025-11-12 05:08:17] finish_facility_booking: prepare UPDATE(return_time) failed: Unknown column 'updated_at' in 'field list'
+[2025-11-12 05:45:23] finish_facility_booking invoked; POST={"booking_id":"136","return_time":"2025-11-12T12:45","admin_force":"1"}
+[2025-11-12 05:45:23] finish_facility_booking: prepare UPDATE(return_time) failed: Unknown column 'updated_at' in 'field list'

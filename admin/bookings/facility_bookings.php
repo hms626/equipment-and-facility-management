@@ -106,14 +106,9 @@ $statusCounts = [
 $historyCount = 0;
 // Move expired pending bookings into history with explicit admin-not-approved status
 function autoMoveUnapprovedFacility($conn) {
-  $conditions = "(
-    (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-    OR
-    (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE())
-    OR
-    ((to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
-      AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
-  )";
+  // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
+  // Only move Pending bookings whose computed end datetime is strictly in the past
+  $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
   $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
   $res = $conn->query($sql);
@@ -146,8 +141,14 @@ $statusCounts['pending'] = $pendingCount;
 $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
-// History is everything that's not pending (simpler and consistent)
-$historyCount = max(0, $totalRowsAll - $pendingCount);
+// History should be computed using the same final-status OR past-end-datetime rule used by the History tab
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())";
+$historyRes = $conn->query($historySql);
+$historyCount = 0;
+if ($historyRes) {
+  $hr = $historyRes->fetch_assoc();
+  $historyCount = (int) ($hr['total'] ?? 0);
+}
 
 // --- FILTERED FETCH ---
 $whereClause      = '';
@@ -156,8 +157,11 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-  $whereClause = "WHERE LOWER(TRIM(COALESCE(fb.status,''))) NOT REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)'";
-  $whereClauseCount = "WHERE LOWER(TRIM(COALESCE(status,''))) NOT REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)'";
+  // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
+  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
+  $whereClause = "WHERE " . $historyCondition;
+  // For the count query remove the fb. alias
+  $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
 } elseif (isset($statusLabels[$currentTab])) {
   // For pending tab, treat empty/NULL status as pending (legacy rows).
   // Use normalized REGEXP comparison to avoid mismatches due to whitespace/case or stray characters.
@@ -236,7 +240,17 @@ if ($result && $result->num_rows === 0) {
     if ($currentTab === 'pending') {
     $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL) ORDER BY fb.created_at {$orderDirection} LIMIT 50";
   } else {
-    $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at {$orderDirection} LIMIT 50";
+    // For non-pending tabs, fall back to a status-appropriate query rather than returning unfiltered recent bookings
+    if ($currentTab === 'approved') {
+      $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE fb.status = 'Approved' ORDER BY fb.created_at {$orderDirection} LIMIT 50";
+    } elseif ($currentTab === 'rejected') {
+      $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE LOWER(TRIM(COALESCE(fb.status,''))) IN ('rejected','declined') ORDER BY fb.created_at {$orderDirection} LIMIT 50";
+    } elseif ($currentTab === 'history') {
+      $historyCond = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
+      $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE " . $historyCond . " ORDER BY fb.created_at {$orderDirection} LIMIT 50";
+    } else {
+      $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at {$orderDirection} LIMIT 50";
+    }
   }
   $fbStmt = $conn->prepare($fbSql);
   if ($fbStmt) {
@@ -562,6 +576,22 @@ function viewFacilityBooking(id) {
           const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
           dueDateTime = new Date(booking.from_date + 'T' + t + ':00');
         }
+        // compute start datetime
+        let startDateTime = null;
+        if (booking.from_date && booking.from_date !== '0000-00-00') {
+          const st = (booking.start_time && booking.start_time !== '00:00:00') ? booking.start_time.substring(0,5) : '00:00';
+          startDateTime = new Date(booking.from_date + 'T' + st + ':00');
+        }
+        // determine if the booking is currently ongoing (now between start and due)
+        const now = new Date();
+        let isOngoing = false;
+        if (startDateTime && dueDateTime) {
+          isOngoing = (now.getTime() >= startDateTime.getTime() && now.getTime() <= dueDateTime.getTime());
+        } else if (startDateTime && !dueDateTime) {
+          isOngoing = (now.getTime() >= startDateTime.getTime());
+        } else if (!startDateTime && dueDateTime) {
+          isOngoing = (now.getTime() <= dueDateTime.getTime());
+        }
         let returnStatusLabel = 'Not Returned';
         if (parsedReturnTime && dueDateTime) {
           returnStatusLabel = parsedReturnTime.getTime() <= dueDateTime.getTime() ? 'On Time' : 'Overdue';
@@ -668,12 +698,14 @@ function viewFacilityBooking(id) {
           </div>
         `;
 
+        // Only show Finish Early button for approved bookings that are currently ongoing
+        const isApproved = (booking.status || '').toString().trim().toLowerCase() === 'approved';
         Swal.fire({
           title: 'Facility Booking Details',
           html: content,
           width: '900px',
           showCloseButton: true,
-          showConfirmButton: !isHistory,
+          showConfirmButton: isApproved && isOngoing,
           confirmButtonText: 'Finish Early',
           customClass: {
             popup: 'text-left'
@@ -722,17 +754,53 @@ async function openFinishDialog(booking) {
   });
 
   if (!formValues) return;
-  const body = new URLSearchParams();
-  body.append('booking_id', booking.id);
-  body.append('return_time', formValues.return_time);
-  body.append('admin_force', '1');
+  const params = new URLSearchParams();
+  params.append('booking_id', booking.id);
+  params.append('return_time', formValues.return_time);
+  params.append('admin_force', '1');
 
   try {
-    const res = await fetch('../functions/finish_facility_booking.php', { method: 'POST', body });
-    const data = await res.json();
-    if (data.success) { Swal.fire('Done', 'Facility booking finished', 'success'); location.reload(); }
-    else { Swal.fire('Error', data.message || 'Failed to finish booking', 'error'); }
-  } catch (e) { console.error(e); Swal.fire('Error', 'Network error', 'error'); }
+    // Make body an encoded string and explicitly include credentials so cookies/session are sent
+    const bodyStr = params.toString();
+    console.debug('finish_facility_booking: sending', bodyStr);
+    const res = await fetch('../functions/finish_facility_booking.php', { 
+      method: 'POST', 
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+      body: bodyStr
+    });
+
+    // If HTTP error, surface the raw response text
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      console.error('finish_facility_booking HTTP error', res.status, txt);
+      Swal.fire('Error', txt || `Failed to finish booking (HTTP ${res.status})`, 'error');
+      return;
+    }
+
+    // Try to parse JSON, but if parsing fails show raw text for easier debugging
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      const txt = await res.text().catch(() => '');
+      console.error('finish_facility_booking parse error', parseErr, txt);
+      Swal.fire('Error', txt || 'Unexpected server response (invalid JSON)', 'error');
+      return;
+    }
+
+    if (data && data.success) { 
+      Swal.fire('Done', 'Facility booking finished', 'success');
+      // After finishing, move admin to History tab where completed bookings live
+      window.location.href = 'facility_bookings.php?tab=history&page=1';
+    } else {
+      Swal.fire('Error', (data && data.message) || 'Failed to finish booking', 'error');
+    }
+  } catch (e) {
+    // Surface the actual error message to help debugging (network/CORS/etc.)
+    console.error('finish_facility_booking fetch exception', e);
+    Swal.fire('Error', e && e.message ? e.message : 'Network error or server unreachable', 'error');
+  }
 }
 
 function confirmDelete(id) {

@@ -35,6 +35,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $status = 'Upcoming';
     }
 
+    // Validate time window according to rules:
+    // - For single-day events (date_to empty or equal to date_from): require end_time > start_time
+    // - For multi-day events (date_to > date_from): allow equal or earlier end_time (continuous across midnight)
+    if (!empty($time_start) && !empty($time_end)) {
+        if (empty($date_to) || $date_to === $date_from) {
+            if (strtotime($time_end) <= strtotime($time_start)) {
+                $_SESSION['error'] = 'Invalid time range: End Time must be after Start Time for single-day events.';
+                header('Location: ../event.php');
+                exit;
+            }
+        }
+        // else: multi-day -> allow equality or earlier end time
+    }
+
     // ✅ Start transaction (para pwede rollback)
     $conn->begin_transaction();
 
@@ -80,6 +94,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception("Facility is already booked for the selected date/time.");
                 }
                 $stmtCheck->close();
+                                // Also check against facility_bookings (approved bookings)
+                                $sqlCheck2 = "
+                                        SELECT id FROM facility_bookings
+                                        WHERE facility_id = ? AND status = 'Approved'
+                                        AND NOT (
+                                            COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ?
+                                            OR from_date > ?
+                                        )
+                                        AND (
+                                            ( (? IS NOT NULL AND ? IS NOT NULL) AND (start_time IS NOT NULL AND end_time IS NOT NULL) AND NOT (end_time <= ? OR start_time >= ?) )
+                                            OR (? IS NULL OR ? IS NULL OR start_time IS NULL OR end_time IS NULL)
+                                        )
+                                ";
+                                $stmtCheck2 = $conn->prepare($sqlCheck2);
+                                $stmtCheck2->bind_param('issssssss', $facId, $newStartDate, $newEndDate, $time_start, $time_end, $time_start, $time_end, $time_start, $time_end);
+                                $stmtCheck2->execute();
+                                $stmtCheck2->store_result();
+                                if ($stmtCheck2->num_rows > 0) {
+                                        throw new Exception("Facility is already booked (existing booking) for the selected date/time.");
+                                }
+                                $stmtCheck2->close();
+                                // Also check against walk-in facility bookings (they may be stored separately)
+                                $sqlCheck3 = "
+                                        SELECT id FROM walkin_bookings
+                                        WHERE item_id = ? AND booking_type = 'facility' AND (status = 'Walk-in' OR status = 'Borrowed')
+                                        AND NOT (
+                                            COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ?
+                                            OR from_date > ?
+                                        )
+                                        AND (
+                                            ( (? IS NOT NULL AND ? IS NOT NULL) AND (start_time IS NOT NULL AND end_time IS NOT NULL) AND NOT (end_time <= ? OR start_time >= ?) )
+                                            OR (? IS NULL OR ? IS NULL OR start_time IS NULL OR end_time IS NULL)
+                                        )
+                                ";
+                                $stmtCheck3 = $conn->prepare($sqlCheck3);
+                                $stmtCheck3->bind_param('issssssss', $facId, $newStartDate, $newEndDate, $time_start, $time_end, $time_start, $time_end, $time_start, $time_end);
+                                $stmtCheck3->execute();
+                                $stmtCheck3->store_result();
+                                if ($stmtCheck3->num_rows > 0) {
+                                        throw new Exception("Facility is already booked (walk-in) for the selected date/time.");
+                                }
+                                $stmtCheck3->close();
             }
         }
 
@@ -219,7 +275,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($r2 && $rw2 = $r2->fetch_assoc()) { $sumBk = (int)$rw2['total']; }
                 $st2->close();
 
-                $availableNow = max(0, (int)$baseStock - $sumEv - $sumBk);
+                // Sum active walk-in equipment bookings that should reduce availability
+                $sumWalkin = 0;
+                $sqlSumWalkin = "SELECT COALESCE(SUM(w.quantity),0) AS total FROM walkin_bookings w WHERE w.item_id = ? AND w.booking_type = 'equipment' AND (w.status = 'Walk-in' OR (w.status = 'Borrowed' AND w.equipment_status = 'Borrowed')) AND NOT (COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ? OR w.from_date > ?)";
+                $st3 = $conn->prepare($sqlSumWalkin);
+                $st3->bind_param("iss", $eqId, $bkStart, $bkEnd);
+                $st3->execute();
+                $r3 = $st3->get_result();
+                if ($r3 && $rw3 = $r3->fetch_assoc()) { $sumWalkin = (int)$rw3['total']; }
+                $st3->close();
+
+                $availableNow = max(0, (int)$baseStock - $sumEv - $sumBk - $sumWalkin);
                 if ($availableNow < $qty) {
                     throw new Exception("Insufficient availability for equipment ID $eqId in the selected window (Available: $availableNow, Needed: $qty).");
                 }

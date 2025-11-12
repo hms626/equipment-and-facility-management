@@ -28,11 +28,17 @@ if ($resEq) {
 }
 
 $facilities = [];
-$result = $conn->query("SELECT f.id, f.name, f.image, f.capacity, f.floor, f.type,
-                               COALESCE(GROUP_CONCAT(DISTINCT DATE_FORMAT(b.booking_date, '%Y-%m-%d') SEPARATOR ','), '') AS booked_dates
+    // Gather facility booked dates from approved facility_bookings (use from_date/to_date)
+    $result = $conn->query("SELECT f.id, f.name, f.image, f.capacity, f.floor, f.type,
+                               COALESCE(GROUP_CONCAT(DISTINCT CONCAT(DATE_FORMAT(b.from_date,'%Y-%m-%d'),
+                                 IF(b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date <> b.from_date, CONCAT('|',DATE_FORMAT(b.to_date,'%Y-%m-%d')),'')) SEPARATOR ','), '') AS booked_dates
                         FROM facilities f
-                        LEFT JOIN facility_bookings b 
-                          ON b.facility_id = f.id AND b.status = 'Approved'
+                        LEFT JOIN (
+                          SELECT facility_id, from_date, to_date FROM facility_bookings WHERE status = 'Approved'
+                          UNION ALL
+                          SELECT item_id AS facility_id, from_date, to_date FROM walkin_bookings WHERE booking_type = 'facility' AND (status = 'Walk-in' OR status = 'Borrowed')
+                        ) b
+                          ON b.facility_id = f.id
                         GROUP BY f.id, f.name, f.image, f.capacity, f.floor, f.type
                         ORDER BY f.name ASC");
 while ($row = $result->fetch_assoc()) {
@@ -47,15 +53,26 @@ while ($row = $result->fetch_assoc()) {
 }
 
 $equipment = [];
-$result = $conn->query("SELECT id, name, quantity as stock, image, equipment_type FROM equipment ORDER BY name ASC");
+// Compute equipment availability by subtracting approved equipment_bookings and event allocations
+$eqSql = "SELECT e.id, e.name, e.quantity AS stock, e.image, e.equipment_type,
+      GREATEST(
+        e.quantity
+        - COALESCE((SELECT SUM(b.quantity) FROM equipment_bookings b WHERE b.equipment_id = e.id AND b.status = 'Approved'),0)
+        - COALESCE((SELECT SUM(ee.quantity) FROM event_equipment ee JOIN event ev ON ev.id = ee.event_id WHERE ee.equipment_id = e.id AND ev.status IN ('Upcoming','Ongoing')),0)
+        - COALESCE((SELECT SUM(w.quantity) FROM walkin_bookings w WHERE w.item_id = e.id AND w.booking_type = 'equipment' AND (w.status = 'Walk-in' OR (w.status = 'Borrowed' AND w.equipment_status = 'Borrowed'))),0)
+        - COALESCE(e.damaged_count,0)
+        - COALESCE(e.lost_count,0)
+      ,0) AS available
+      FROM equipment e ORDER BY e.name ASC";
+$result = $conn->query($eqSql);
 while ($row = $result->fetch_assoc()) {
-    $equipment[$row['id']] = [
-        'name' => $row['name'],
-        'stock' => (int)$row['stock'],
-        'available' => (int)$row['stock'],
-        'image' => $row['image'],
-        'type' => $row['equipment_type'],
-    ];
+  $equipment[$row['id']] = [
+    'name' => $row['name'],
+    'stock' => (int)$row['stock'],
+    'available' => (int)$row['available'],
+    'image' => $row['image'],
+    'type' => $row['equipment_type'],
+  ];
 }
 
 $roles = $gradeLevels = $programs = $departments = [];
@@ -332,7 +349,7 @@ function toggleEventActions(btn){
               <input type="text" id="facilitySearch" class="w-full border rounded-lg px-3 py-2" placeholder="Search facilities..." oninput="filterCards('facility')">
               <div id="facilityGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <?php foreach($facilities as $id => $f): ?>
-                  <label class="block border rounded-xl overflow-hidden hover:shadow-md transition cursor-pointer facility-card border-gray-200" data-name="<?= htmlspecialchars(strtolower($f['name'])) ?>">
+                  <label class="block border rounded-xl overflow-hidden hover:shadow-md transition cursor-pointer facility-card border-gray-200" data-name="<?= htmlspecialchars(strtolower($f['name'])) ?>" data-booked="<?= htmlspecialchars($f['booked_dates']) ?>">
                     <input type="checkbox" name="facility_id[]" value="<?= $id ?>" class="hidden facility-cb">
                     <div class="relative h-28 bg-gray-100">
                       <?php if(!empty($f['image'])): ?>
@@ -364,7 +381,7 @@ function toggleEventActions(btn){
               <input type="text" id="equipmentSearch" class="w-full border rounded-lg px-3 py-2" placeholder="Search equipment..." oninput="filterCards('equipment')">
               <div id="equipmentGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <?php foreach($equipment as $id => $e): ?>
-                  <div class="border rounded-xl overflow-hidden hover:shadow-md transition equipment-card border-gray-200" data-name="<?= htmlspecialchars(strtolower($e['name'])) ?>">
+                  <div class="border rounded-xl overflow-hidden hover:shadow-md transition equipment-card border-gray-200" data-name="<?= htmlspecialchars(strtolower($e['name'])) ?>" data-available="<?= (int)$e['available'] ?>">
                     <div class="relative h-28 bg-gray-100">
                       <?php if(!empty($e['image'])): ?>
                         <img src="uploads/<?= htmlspecialchars($e['image']) ?>" alt="<?= htmlspecialchars($e['name']) ?>" class="w-full h-full object-cover">
@@ -555,6 +572,7 @@ document.querySelectorAll('#facilityGrid label').forEach(card=>{
     e.preventDefault();e.stopPropagation();
     if(e.target.tagName.toLowerCase()==='input')return;
     const checkbox=this.querySelector('input[type="checkbox"]');
+    if(!checkbox || checkbox.disabled) return; // do not toggle disabled checkboxes
     checkbox.checked=!checkbox.checked;
     this.classList.toggle('ring-2',checkbox.checked);
     this.classList.toggle('ring-green-500',checkbox.checked);
@@ -595,6 +613,52 @@ function filterCards(kind){
     c.style.display=!q||name.includes(q)?'':'none';
   });
 }
+
+function parseBookedRanges(str){
+  // str is like "2025-11-12|2025-11-13,2025-11-15"
+  if(!str) return [];
+  return str.split(',').map(s=>{
+    const parts=s.split('|');
+    const from=parts[0]||'';
+    const to=parts[1]||parts[0]||'';
+    return {from, to};
+  }).filter(r=>r.from);
+}
+
+function datesOverlap(aStart,aEnd,bStart,bEnd){
+  // compare YYYY-MM-DD strings
+  if(!aStart||!bStart) return false;
+  const Astart=new Date(aStart+'T00:00:00');
+  const Aend=new Date((aEnd||aStart)+'T23:59:59');
+  const Bstart=new Date(bStart+'T00:00:00');
+  const Bend=new Date((bEnd||bStart)+'T23:59:59');
+  return !(Aend < Bstart || Astart > Bend);
+}
+
+function updateFacilityAvailability(){
+  const df=document.getElementById('date_from').value;
+  const dt=document.getElementById('date_to').value;
+  document.querySelectorAll('#facilityGrid .facility-card').forEach(card=>{
+    const bookedStr=card.getAttribute('data-booked')||'';
+    const ranges=parseBookedRanges(bookedStr);
+    let isBooked=false;
+    for(const r of ranges){
+      if(datesOverlap(r.from,r.to, df||dt, dt||df)) { isBooked=true; break; }
+    }
+    const cb=card.querySelector('input[type="checkbox"]');
+    if(isBooked){
+      card.classList.add('opacity-60');
+      if(cb){ cb.checked=false; cb.disabled=true; cb.dispatchEvent(new Event('change')); }
+      const badge=card.querySelector('.select-badge'); if(badge) badge.classList.add('hidden');
+    } else {
+      card.classList.remove('opacity-60');
+      if(cb){ cb.disabled=false; }
+    }
+  });
+}
+
+document.getElementById('date_from').addEventListener('change', updateFacilityAvailability);
+document.getElementById('date_to').addEventListener('change', updateFacilityAvailability);
 
 const imageInput=document.getElementById('image');
 const imagePreview=document.getElementById('imagePreview');
@@ -781,9 +845,15 @@ document.getElementById('eventForm').addEventListener('submit',function(e){
     Swal.fire({icon:'error',title:'Invalid dates',text:'Date To should be the same or after Date From.'});
     return;
   }
-  if(ts && te && ts>=te){
-    e.preventDefault();
-    Swal.fire({icon:'error',title:'Invalid time range',text:'End Time must be after Start Time.'});
+  if(ts && te){
+    // single-day event: require end>start
+    if(!dt || dt==='' || df===dt){
+      if(ts>=te){
+        e.preventDefault();
+        Swal.fire({icon:'error',title:'Invalid time range',text:'End Time must be after Start Time for single-day events.'});
+        return;
+      }
+    }
   }
 });
 

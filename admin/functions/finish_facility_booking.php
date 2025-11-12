@@ -1,8 +1,36 @@
 <?php
-session_start();
-require_once __DIR__ . '/../includes/db_connect.php';
+// Setup strict error handling BEFORE including other files so any warnings/fatals are captured
+@ini_set('display_errors', '0');
+error_reporting(E_ALL);
 
+// Buffer output so any stray HTML/warnings don't break JSON responses
+ob_start();
+
+set_error_handler(function($severity, $message, $file, $line) {
+    $log = "[".date('Y-m-d H:i:s')."] PHP_WARNING: {$message} in {$file}:{$line}\n";
+    @file_put_contents(__DIR__ . '/../debug_log.txt', $log, FILE_APPEND | LOCK_EX);
+    // Continue with PHP internal handler as well
+    return false;
+});
+
+register_shutdown_function(function() {
+    $err = error_get_last();
+    if ($err) {
+        $log = "[".date('Y-m-d H:i:s')."] PHP_SHUTDOWN: {$err['message']} in {$err['file']}:{$err['line']}\n";
+        @file_put_contents(__DIR__ . '/../debug_log.txt', $log, FILE_APPEND | LOCK_EX);
+        // Clear any buffered output
+        @ob_end_clean();
+        if (!headers_sent()) header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'Server error (see admin/debug_log.txt)']);
+    }
+});
+
+session_start();
+require_once __DIR__ . '/../../includes/db_connect.php';
 header('Content-Type: application/json');
+
+// Log incoming request for diagnostics (don't log full session data)
+@file_put_contents(__DIR__ . '/../debug_log.txt', "[".date('Y-m-d H:i:s')."] finish_facility_booking invoked; POST=".json_encode($_POST)."\n", FILE_APPEND | LOCK_EX);
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -28,6 +56,11 @@ try {
     $conn->begin_transaction();
     // Lock the booking row
     $stmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id = ? FOR UPDATE");
+    if ($stmt === false) {
+        $err = $conn->error;
+        @file_put_contents(__DIR__ . '/../debug_log.txt', "[".date('Y-m-d H:i:s')."] finish_facility_booking: prepare SELECT failed: {$err}\n", FILE_APPEND | LOCK_EX);
+        throw new Exception('Database error (prepare SELECT): ' . $err);
+    }
     $stmt->bind_param('i', $booking_id);
     $stmt->execute();
     $res = $stmt->get_result();
@@ -47,9 +80,19 @@ try {
 
     if ($return_time) {
         $u = $conn->prepare("UPDATE facility_bookings SET status = 'Completed', returned_at = ?, updated_at = NOW() WHERE id = ?");
+        if ($u === false) {
+            $err = $conn->error;
+            @file_put_contents(__DIR__ . '/../debug_log.txt', "[".date('Y-m-d H:i:s')."] finish_facility_booking: prepare UPDATE(return_time) failed: {$err}\n", FILE_APPEND | LOCK_EX);
+            throw new Exception('Database error (prepare UPDATE): ' . $err);
+        }
         $u->bind_param('si', $return_time, $booking_id);
     } else {
         $u = $conn->prepare("UPDATE facility_bookings SET status = 'Completed', returned_at = NOW(), updated_at = NOW() WHERE id = ?");
+        if ($u === false) {
+            $err = $conn->error;
+            @file_put_contents(__DIR__ . '/../debug_log.txt', "[".date('Y-m-d H:i:s')."] finish_facility_booking: prepare UPDATE(no return_time) failed: {$err}\n", FILE_APPEND | LOCK_EX);
+            throw new Exception('Database error (prepare UPDATE): ' . $err);
+        }
         $u->bind_param('i', $booking_id);
     }
     $u->execute();
