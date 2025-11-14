@@ -978,6 +978,14 @@ let currentItemId = null;
 let currentItemType = null;
 let currentItemName = '';
 
+function getTodayLocalISO() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
 function openTimeSlotModal(itemId, itemName, itemType) {
     currentItemId = itemId;
     currentItemName = itemName;
@@ -988,13 +996,8 @@ function openTimeSlotModal(itemId, itemName, itemType) {
     const timeSlotModal = document.getElementById('timeSlotModal');
     
     if (modalItemName) modalItemName.textContent = itemName;
-    // Set date picker to current date in local timezone (Asia/Manila)
     if (slotDatePicker) {
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
-        const todayStr = `${year}-${month}-${day}`;
+        const todayStr = getTodayLocalISO();
         slotDatePicker.value = todayStr;
         slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
     }
@@ -1020,6 +1023,35 @@ function closeTimeSlotModal() {
     currentItemName = '';
 }
 
+function parseSlotDate(selectedDate, timeLabel) {
+    if (!selectedDate) return null;
+    const [time, meridian] = timeLabel.split(' ');
+    if (!time || !meridian) return null;
+    const [hourStr, minuteStr] = time.split(':');
+    let hours = parseInt(hourStr, 10);
+    const minutes = parseInt(minuteStr, 10);
+    if (meridian === 'PM' && hours !== 12) hours += 12;
+    if (meridian === 'AM' && hours === 12) hours = 0;
+    const hourFmt = String(hours).padStart(2, '0');
+    const minFmt = String(minutes).padStart(2, '0');
+    return new Date(`${selectedDate}T${hourFmt}:${minFmt}:00`);
+}
+
+function slotClassForState(state, isExpired) {
+    const base = 'px-2 py-1.5 text-center rounded-md text-xs font-medium ';
+    if (isExpired) return `${base}bg-gray-200 text-gray-500 cursor-not-allowed`;
+    if (state === 'full') return `${base}bg-red-200 text-red-700 cursor-not-allowed`;
+    if (state === 'partial') return `${base}bg-yellow-100 text-yellow-700`;
+    return `${base}bg-green-100 text-green-700 border border-green-200`;
+}
+
+function slotLabel(info, time) {
+    if (info.stock > 0) {
+        return `${time} (${info.available}/${info.stock} available)`;
+    }
+    return `${time} (Available)`;
+}
+
 function generateTimeSlots() {
     const grid = document.getElementById('timeSlotGrid');
     if (!grid) {
@@ -1034,33 +1066,21 @@ function generateTimeSlots() {
         '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
     ];
     
-    // Get selected date or use today's date in local timezone
-    let selectedDate = document.getElementById('slotDatePicker')?.value;
-    if (!selectedDate) {
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, '0');
-        const day = String(now.getDate()).padStart(2, '0');
-        selectedDate = `${year}-${month}-${day}`;
-    }
+    const selectedDate = document.getElementById('slotDatePicker')?.value || getTodayLocalISO();
+    const now = new Date();
     
-    // Fetch actual booked slots for the selected date and item
     fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(data => {
-        const bookedSlots = Array.isArray(data.booked_slots) ? data.booked_slots : data;
-        const hasOngoingEvent = Array.isArray(data.events) ? data.events.some(e => e.event_state === 'Ongoing') : false;
+        const slots = Array.isArray(data.slots) ? data.slots : [];
+        const stockFallback = typeof data.stock === 'number' ? data.stock : 1;
+        const byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
+
         timeSlots.forEach((time) => {
+            const info = byTime[time] || {time, booked:0, stock:stockFallback, available:stockFallback, state:'available'};
+            const slotDate = parseSlotDate(selectedDate, time);
+            const isExpired = slotDate ? slotDate.getTime() < now.getTime() : false;
             const slotDiv = document.createElement('div');
-            const isBooked = bookedSlots.includes(time);
-            if (isBooked) {
-                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-red-200 text-red-700 cursor-not-allowed';
-                slotDiv.textContent = time + ' (Booked)';
-            } else if (hasOngoingEvent) {
-                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-orange-100 text-orange-700 cursor-not-allowed';
-                slotDiv.textContent = time + ' (Event Ongoing)';
-            } else {
-                slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200';
-                slotDiv.textContent = time + ' (Available)';
-            }
+            slotDiv.className = slotClassForState(info.state, isExpired);
+            slotDiv.textContent = slotLabel(info, time);
             grid.appendChild(slotDiv);
         });
     }).catch(()=>{
@@ -1077,11 +1097,10 @@ function generateTimeSlots() {
 async function fetchBookedSlotsForDate(date, itemId, itemType) {
     try {
         const response = await fetch(`functions/get_booked_slots.php?date=${date}&item_id=${itemId}&type=${itemType}`);
-        const data = await response.json();
-        return data.booked_slots || [];
+        return await response.json();
     } catch (error) {
         console.error('Error fetching booked slots:', error);
-        return [];
+        return { booked_slots: [], slots: [], stock: 1 };
     }
 }
 

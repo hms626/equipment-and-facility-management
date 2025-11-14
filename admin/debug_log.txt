@@ -160,3 +160,125 @@ Stack trace:
 [2025-11-12 05:08:17] finish_facility_booking: prepare UPDATE(return_time) failed: Unknown column 'updated_at' in 'field list'
 [2025-11-12 05:45:23] finish_facility_booking invoked; POST={"booking_id":"136","return_time":"2025-11-12T12:45","admin_force":"1"}
 [2025-11-12 05:45:23] finish_facility_booking: prepare UPDATE(return_time) failed: Unknown column 'updated_at' in 'field list'
+[2025-11-14 09:18:19] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=173; booking_source=regular; booking_type=; requested_return_qty=6; applied=6; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 09:20:33] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=174; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 09:22:07] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=176; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 09:50:03] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=177; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 09:50:03] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=169; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 09:50:03] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=168; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 09:50:03] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=167; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+2025-11-14T10:32:18+01:00 | facility_booking_inserted | id=138 | user=34 | facility=1 | from=2025-11-17 07:30-09:00 | status=Pending | faculty_id=31
+[2025-11-14 14:46:38] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=181; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 14:46:38] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=180; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 14:46:42] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=179; booking_source=regular; booking_type=; requested_return_qty=2; applied=2; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 14:46:42] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=178; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 14:46:45] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=170; booking_source=regular; booking_type=; requested_return_qty=2; applied=2; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 14:46:47] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=172; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 14:57:28] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=186; booking_source=regular; booking_type=; requested_return_qty=5; applied=5; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 15:03:04] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=184; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 15:03:04] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=187; booking_source=regular; booking_type=; requested_return_qty=5; applied=5; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 15:03:04] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=182; booking_source=regular; booking_type=; requested_return_qty=2; applied=2; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 15:03:07] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=185; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 15:03:07] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=183; booking_source=regular; booking_type=; requested_return_qty=1; applied=1; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+[2025-11-14 15:11:29] process_return invoked by A2023029003@feuroosevelt.edu.ph; booking_id=189; booking_source=regular; booking_type=; requested_return_qty=3; applied=3; mark_status=Returned; admin_force=0
+stmt3 exists after updates
+About to fetch new_status from DB
+DB booking_status=
+DB equipment_status=Returned
+
+2025-11-14T15:13:47+01:00 | facility_booking_inserted | id=139 | user=35 | facility=3 | from=2025-11-18 07:30-09:30 | status=Pending | faculty_id=31

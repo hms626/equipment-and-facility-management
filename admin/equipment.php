@@ -364,7 +364,7 @@ if (!$result) {
                 <div class="flex gap-2">
                     <button class="flex-1 text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
                             style="background-color:#2563eb;"
-                            onclick="openTimeSlotModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', 'equipment')">
+                            onclick="openTimeSlotModal(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', 'equipment', <?= (int)$available ?>)">
                         <i data-lucide="clock" class="w-4 h-4"></i> 
                         View Booking
                     </button>
@@ -673,6 +673,39 @@ if (!$result) {
     </div>
   </div>
 </div>
+
+<style>
+  #timeSlotGrid .slot-tile {
+    padding: 0.4rem;
+    text-align: center;
+    border-radius: 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  #timeSlotGrid .slot-tile.state-available {
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+  }
+  #timeSlotGrid .slot-tile.state-partial {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  }
+  #timeSlotGrid .slot-tile.state-full {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    cursor: not-allowed;
+  }
+  #timeSlotGrid .slot-tile.state-expired {
+    background: #e5e7eb;
+    color: #6b7280;
+    border: 1px solid #d1d5db;
+    cursor: not-allowed;
+  }
+</style>
 
 </main>
 
@@ -1304,15 +1337,31 @@ function closeEditModal() {
 let currentItemId = null;
 let currentItemType = null;
 let currentItemName = '';
+let currentTrueAvailable = null;
 
-function openTimeSlotModal(itemId, itemName, itemType) {
+function getTodayLocalISO() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function openTimeSlotModal(itemId, itemName, itemType, trueAvailableQty = null) {
     currentItemId = itemId;
     currentItemName = itemName;
     currentItemType = itemType;
+    currentTrueAvailable = Number.isFinite(trueAvailableQty) ? trueAvailableQty : null;
     
-    document.getElementById('modalItemName').textContent = itemName;
-    // Always default to today (local) when opening, so the grid is real-time
-    document.getElementById('slotDatePicker').value = new Date().toISOString().split('T')[0];
+    const modalNameEl = document.getElementById('modalItemName');
+    const datePicker = document.getElementById('slotDatePicker');
+    const todayIso = getTodayLocalISO();
+
+    if (modalNameEl) modalNameEl.textContent = itemName;
+    if (datePicker) {
+        datePicker.value = todayIso;
+        datePicker.min = todayIso;
+    }
     
     generateTimeSlots();
     loadBookedSlots();
@@ -1325,6 +1374,38 @@ function closeTimeSlotModal() {
     currentItemId = null;
     currentItemType = null;
     currentItemName = '';
+    currentTrueAvailable = null;
+}
+
+function parseSlotDate(selectedDate, timeLabel) {
+    if (!selectedDate) return null;
+    const [time, meridian] = timeLabel.split(' ');
+    if (!time || !meridian) return null;
+    const [hourStr, minuteStr] = time.split(':');
+    let hours = parseInt(hourStr, 10);
+    const minutes = parseInt(minuteStr, 10);
+    if (meridian === 'PM' && hours !== 12) hours += 12;
+    if (meridian === 'AM' && hours === 12) hours = 0;
+    const hourFmt = String(hours).padStart(2, '0');
+    const minFmt = String(minutes).padStart(2, '0');
+    return new Date(`${selectedDate}T${hourFmt}:${minFmt}:00`);
+}
+
+function slotClassForState(state, isExpired) {
+    const classes = ['slot-tile'];
+    if (isExpired) {
+        classes.push('state-expired');
+        return classes.join(' ');
+    }
+    classes.push(`state-${state}`);
+    return classes.join(' ');
+}
+
+function slotLabel(time, booked) {
+    if (booked > 0) {
+        return `${time} (${booked} booked)`;
+    }
+    return `${time} (Available)`;
 }
 
 function generateTimeSlots() {
@@ -1336,32 +1417,50 @@ function generateTimeSlots() {
         '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
     ];
     
-    // Use the picker value (defaults to "today" when modal opens)
-    const selectedDate = document.getElementById('slotDatePicker').value;
+    const selectedDate = document.getElementById('slotDatePicker').value || getTodayLocalISO();
+    const now = new Date();
     
-    // Fetch per-slot stock info
     fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(data => {
         const slots = Array.isArray(data.slots) ? data.slots : [];
-        const byTime = Object.fromEntries(slots.map(s=>[s.time,s]));
-        const hasOngoingEvent = Array.isArray(data.events) ? data.events.some(e => e.event_state === 'Ongoing') : false;
+        const stockTotal = typeof data.stock === 'number' ? data.stock : 0;
+        const byTime = Object.fromEntries(slots.map(s => [s.time, s]));
+
         timeSlots.forEach((time) => {
-            const info = byTime[time] || {booked:0, stock:0, available:0, state:'available'};
+            const slotBase = byTime[time] || null;
+            // Get slot-specific booked count (already aggregated by backend for overlapping bookings)
+            const rawBooked = Math.max(0, slotBase && typeof slotBase.booked === 'number' ? slotBase.booked : 0);
+            const slotStock = slotBase && typeof slotBase.stock === 'number' ? slotBase.stock : stockTotal;
+            
+            // Cap booked quantity at stock to prevent exceeding available units
+            // This ensures booked count never exceeds stock (e.g., 12/10 becomes 10/10)
+            const booked = Math.min(rawBooked, slotStock);
+            
+            // Determine state based on booked quantity
+            // Green (available): booked = 0
+            // Yellow (partial): 0 < booked < stock
+            // Red (full): booked >= stock (all units are booked)
+            let state = 'available';
+            if (booked === 0) {
+                state = 'available'; // No bookings
+            } else if (booked >= slotStock) {
+                state = 'full'; // Fully booked - all stock is reserved
+            } else {
+                state = 'partial'; // Partially booked - some stock available
+            }
+            
+            const slotDate = parseSlotDate(selectedDate, time);
+            const isExpired = slotDate ? slotDate.getTime() < now.getTime() : false;
+
             const slotDiv = document.createElement('div');
-            let cls = 'px-2 py-1.5 text-center rounded-md text-xs font-medium ';
-            if (info.state==='full') cls += 'bg-red-200 text-red-700 cursor-not-allowed';
-            else if (info.state==='partial') cls += 'bg-yellow-100 text-yellow-700';
-            else cls += 'bg-green-100 text-green-700 border border-green-200';
-            if (hasOngoingEvent && info.state!=='full') { cls = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-orange-100 text-orange-700 cursor-not-allowed'; }
-            slotDiv.className = cls;
-            const label = info.stock>0 ? `${time} (${info.available}/${info.stock} available)` : `${time} (Available)`;
-            slotDiv.textContent = label;
+            slotDiv.className = slotClassForState(state, isExpired);
+            slotDiv.textContent = slotLabel(time, booked);
             grid.appendChild(slotDiv);
         });
     }).catch(()=>{
         timeSlots.forEach((time)=>{
             const slotDiv = document.createElement('div');
-            slotDiv.className = 'px-2 py-1.5 text-center rounded-md text-xs font-medium bg-green-100 text-green-700 border border-green-200';
-            slotDiv.textContent = time + ' (Available)';
+            slotDiv.className = 'slot-tile state-available';
+            slotDiv.textContent = `${time} (Available)`;
             grid.appendChild(slotDiv);
         });
     });
