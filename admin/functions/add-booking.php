@@ -74,11 +74,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Use strtotime for flexible parsing across formats
     $startTS = @strtotime(trim($start_date . ' ' . $start_time));
     $endTS = @strtotime(trim($end_date . ' ' . $end_time));
+    $now = time();
+    
     if ($startTS === false || $endTS === false) {
       $errors[] = 'Invalid start or end date/time. Please ensure both dates and times are selected.';
     } else {
       if ($endTS <= $startTS) {
         $errors[] = "End time must be after start time. (start={$start_date} {$start_time}, end={$end_date} {$end_time})";
+      }
+      
+      // Prevent expired bookings: start_time must be in the future
+      if ($startTS <= $now) {
+        $errors[] = "Cannot book a time slot that has already started. Start time must be in the future.";
+      }
+      
+      // Prevent expired bookings: end_time must be in the future
+      if ($endTS <= $now) {
+        $errors[] = "Cannot book expired time slot. End time must be in the future.";
       }
     }
 
@@ -653,6 +665,46 @@ body{font-family:'Poppins',sans-serif;}
     <button type="submit" class="w-full bg-green-600 text-white font-semibold py-3 rounded-xl hover:bg-green-700 transition">Add Booking</button>
   </form>
 </main>
+
+<script>
+// Add form submission validation to prevent expired bookings
+document.querySelector('form').addEventListener('submit', function(e) {
+  const startDate = document.getElementById('start_date_hidden')?.value;
+  const endDate = document.getElementById('end_date_hidden')?.value || startDate;
+  const startTime = document.getElementById('start_time_hidden')?.value;
+  const endTime = document.getElementById('end_time_hidden')?.value;
+  
+  if (startDate && endDate && startTime && endTime) {
+    const now = new Date();
+    const bookingStart = new Date(`${startDate}T${startTime}:00`);
+    const bookingEnd = new Date(`${endDate}T${endTime}:00`);
+    
+    // Check if start time is in the past
+    if (bookingStart <= now) {
+      e.preventDefault();
+      Swal.fire({
+        icon: 'error',
+        title: 'Expired Time Slot',
+        text: 'Cannot book a time slot that has already started. Start time must be in the future.',
+        confirmButtonText: 'OK'
+      });
+      return false;
+    }
+    
+    // Check if end time is in the past
+    if (bookingEnd <= now) {
+      e.preventDefault();
+      Swal.fire({
+        icon: 'error',
+        title: 'Expired Time Slot',
+        text: 'Cannot book expired time slot. End time must be in the future.',
+        confirmButtonText: 'OK'
+      });
+      return false;
+    }
+  }
+});
+</script>
 
 <!-- Modern Calendar Modal -->
 <div id="calendarModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
@@ -1481,21 +1533,55 @@ function populateTimeDropdowns() {
   
   const startDropdown = document.getElementById('startTimeDropdown');
   const endDropdown = document.getElementById('endTimeDropdown');
+  const startDate = document.getElementById('start_date_hidden')?.value;
+  const endDate = document.getElementById('end_date_hidden')?.value || startDate;
+  const now = new Date();
   
   startDropdown.innerHTML = '';
   endDropdown.innerHTML = '';
   
   times.forEach(time => {
+    const time24 = convertTo24Hour(time);
+    
+    // For start time, disable expired slots when date is today
     const startOption = document.createElement('div');
-    startOption.className = 'px-4 py-2 hover:bg-blue-50 cursor-pointer text-sm';
-    startOption.textContent = time;
-    startOption.onclick = () => selectTimeFromDropdown('start', time);
+    let isStartExpired = false;
+    
+    if (startDate) {
+      const isToday = new Date(startDate).toDateString() === now.toDateString();
+      if (isToday) {
+        const bookingStart = new Date(`${startDate}T${time24}:00`);
+        isStartExpired = bookingStart <= now;
+      }
+    }
+    
+    if (isStartExpired) {
+      startOption.className = 'px-4 py-2 text-gray-400 cursor-not-allowed text-sm opacity-50';
+      startOption.textContent = time + ' (Expired)';
+    } else {
+      startOption.className = 'px-4 py-2 hover:bg-blue-50 cursor-pointer text-sm';
+      startOption.textContent = time;
+      startOption.onclick = () => selectTimeFromDropdown('start', time);
+    }
     startDropdown.appendChild(startOption);
     
+    // For end time, disable expired slots
     const endOption = document.createElement('div');
-    endOption.className = 'px-4 py-2 hover:bg-blue-50 cursor-pointer text-sm';
-    endOption.textContent = time;
-    endOption.onclick = () => selectTimeFromDropdown('end', time);
+    let isEndExpired = false;
+    
+    if (endDate) {
+      const bookingEnd = new Date(`${endDate}T${time24}:00`);
+      isEndExpired = bookingEnd <= now;
+    }
+    
+    if (isEndExpired) {
+      endOption.className = 'px-4 py-2 text-gray-400 cursor-not-allowed text-sm opacity-50';
+      endOption.textContent = time + ' (Expired)';
+    } else {
+      endOption.className = 'px-4 py-2 hover:bg-blue-50 cursor-pointer text-sm';
+      endOption.textContent = time;
+      endOption.onclick = () => selectTimeFromDropdown('end', time);
+    }
     endDropdown.appendChild(endOption);
   });
 }
@@ -1512,6 +1598,40 @@ function openTimeDropdown(type) {
 }
 
 function selectTimeFromDropdown(type, time) {
+  // Validate expired time slots
+  const startDate = document.getElementById('start_date_hidden')?.value;
+  const endDate = document.getElementById('end_date_hidden')?.value || startDate;
+  const now = new Date();
+  const time24 = convertTo24Hour(time);
+  
+  if (type === 'start' && startDate) {
+    const bookingStart = new Date(`${startDate}T${time24}:00`);
+    
+    if (bookingStart <= now) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Expired Time Slot',
+        text: 'Cannot book a time slot that has already started. Please select a future time.',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+  }
+  
+  if (endDate && type === 'end') {
+    const bookingEnd = new Date(`${endDate}T${time24}:00`);
+    
+    if (bookingEnd <= now) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Expired Time Slot',
+        text: 'Cannot book expired time slot. Please select a future time.',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+  }
+  
   if (type === 'start') {
     selectedStartTime = time;
     document.getElementById('startTimeInput').value = time;

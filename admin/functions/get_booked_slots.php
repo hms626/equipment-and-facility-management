@@ -45,13 +45,13 @@ try {
         $stock = max(0, $stock - ($damaged_count + $lost_count));
 
         // 2) Fetch all overlapping reservations for the date
-        $sql = "(SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, quantity, status, 'booking' AS src
+        $sql = "(SELECT id, from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, quantity, status, 'booking' AS src
                  FROM equipment_bookings WHERE equipment_id=? AND status IN ('Approved','Pending','Ongoing'))
                 UNION ALL
-                (SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, COALESCE(NULLIF(end_time,''), ADDTIME(start_time,'01:00:00')) AS end_time, COALESCE(quantity,1) AS quantity, status, 'walkin' AS src
+                (SELECT id, from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, COALESCE(NULLIF(end_time,''), ADDTIME(start_time,'01:00:00')) AS end_time, COALESCE(quantity,1) AS quantity, status, 'walkin' AS src
                  FROM walkin_bookings WHERE booking_type='equipment' AND item_id=? AND COALESCE(status,'') IN ('Walk-in','Borrowed'))
                 UNION ALL
-                (SELECT e.date_from AS d1, COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) AS d2, e.start_time, e.end_time, ee.quantity, e.status, 'event' AS src
+                (SELECT e.id, e.date_from AS d1, COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) AS d2, e.start_time, e.end_time, ee.quantity, e.status, 'event' AS src
                  FROM event e JOIN event_equipment ee ON e.id=ee.event_id WHERE ee.equipment_id=?)";
 
         $stmt = $conn->prepare($sql);
@@ -62,15 +62,15 @@ try {
         $stock = 1;
         // Query regular facility bookings, walk-in bookings, and events for the specific date
         // Use from_date/to_date windows consistently and include a quantity=1 column
-        $sql = "(SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status, 'booking' AS src 
+        $sql = "(SELECT id, from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status, 'booking' AS src 
                 FROM facility_bookings 
                 WHERE facility_id = ? AND status IN ('Approved', 'Pending', 'Ongoing'))
                 UNION ALL
-                (SELECT from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status, 'walkin' AS src 
+                (SELECT id, from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status, 'walkin' AS src 
                 FROM walkin_bookings 
                 WHERE item_id = ? AND booking_type = 'facility' AND status IN ('Walk-in','Borrowed'))
                 UNION ALL
-                (SELECT e.date_from AS d1, COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) AS d2, e.start_time, e.end_time, 1 AS quantity, e.status as status, 'event' AS src 
+                (SELECT e.id, e.date_from AS d1, COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) AS d2, e.start_time, e.end_time, 1 AS quantity, e.status as status, 'event' AS src 
                 FROM event e
                 JOIN event_facilities ef ON e.id = ef.event_id
                 WHERE ef.facility_id = ? AND e.status IN ('Upcoming','Ongoing'))";
@@ -91,7 +91,13 @@ try {
     $dayEndTs   = strtotime($date . ' 17:30:00');
     for ($t=$dayStartTs; $t<=$dayEndTs; $t+=1800) {
         $label = date('g:i A',$t);
-        $slot_details[$label] = ['time'=>$label,'booked'=>0,'stock'=>max(0,(int)$stock)];
+        $slot_details[$label] = [
+            'time'=>$label,
+            'booked'=>0,  // Keep for backward compatibility (quantity total)
+            'user_count'=>0,  // Number of distinct users/bookings
+            'booking_ids'=>[],  // Track unique booking IDs
+            'stock'=>max(0,(int)$stock)
+        ];
     }
 
     while ($row = $result->fetch_assoc()) {
@@ -146,7 +152,13 @@ try {
             // - Booking 07:30-09:00 affects slots: 7:30 AM (7:30-8:00), 8:00 AM (8:00-8:30), 8:30 AM (8:30-9:00), 9:00 AM (9:00-9:30)
             // - The slot at the booking end time (09:00 AM) is included for visual consistency
             if ($slotStartTs <= $windowEnd && $slotEndTs > $windowStart) {
-                // Sum quantities for all overlapping bookings in this slot
+                // Track unique booking IDs to count distinct users
+                $bookingId = $row['src'] . '_' . $row['id']; // Create unique ID per booking
+                if (!in_array($bookingId, $slot_details[$label]['booking_ids'])) {
+                    $slot_details[$label]['booking_ids'][] = $bookingId;
+                    $slot_details[$label]['user_count']++;
+                }
+                // Also sum quantities for backward compatibility
                 $slot_details[$label]['booked'] += (int)$row['quantity'];
                 if ($slot_details[$label]['booked'] >= $slot_details[$label]['stock']) {
                     if (!in_array($label, $booked_slots)) $booked_slots[] = $label; // fully booked
@@ -180,7 +192,14 @@ try {
     foreach ($slot_details as $s) {
         $available = max(0, $s['stock'] - $s['booked']);
         $state = $available <= 0 ? 'full' : ($s['booked']>0 ? 'partial' : 'available');
-        $slots[] = ['time'=>$s['time'],'booked'=>$s['booked'],'stock'=>$s['stock'],'available'=>$available,'state'=>$state];
+        $slots[] = [
+            'time'=>$s['time'],
+            'booked'=>$s['booked'],  // Quantity total (for backward compatibility)
+            'user_count'=>$s['user_count'],  // Number of distinct users/bookings
+            'stock'=>$s['stock'],
+            'available'=>$available,
+            'state'=>$state
+        ];
     }
 
     echo json_encode(['booked_slots' => $booked_slots, 'events' => $events, 'slots'=>$slots, 'stock'=>(int)$stock]);

@@ -25,20 +25,21 @@ SELECT
     e.sub_category AS sub_category,
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
-    /* Active borrowed quantity from approved bookings plus walk-ins */
+    /* Active bookings: Approved or Pending with end_date >= today */
     (
         COALESCE((
             SELECT SUM(b.quantity)
             FROM equipment_bookings b
             WHERE b.equipment_id = e.id
-              AND b.status = 'Approved'
-              AND b.equipment_status = 'Borrowed'
+              AND b.status IN ('Approved', 'Pending')
+              AND COALESCE(NULLIF(b.to_date, '0000-00-00'), b.from_date) >= CURDATE()
         ),0) +
         COALESCE((
             SELECT SUM(COALESCE(w.quantity,1))
             FROM walkin_bookings w
             WHERE w.item_id = e.id AND w.booking_type='equipment'
               AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed'))
+              AND COALESCE(NULLIF(w.to_date, '0000-00-00'), w.from_date) >= CURDATE()
               AND COALESCE(w.quantity,1) > 0
         ),0)
     ) AS booked_quantity,
@@ -49,13 +50,13 @@ SELECT
         JOIN event ev ON ev.id = ee.event_id
         WHERE ee.equipment_id = e.id AND ev.status IN ('Upcoming','Ongoing')
     ) AS event_quantity,
-    /* Compute available total from base minus borrowed/damaged/lost/event */
+    /* Compute available total from base minus active bookings/damaged/lost/event */
     GREATEST(
         e.quantity 
         - COALESCE(e.damaged_count,0)
         - COALESCE(e.lost_count,0)
-        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status='Approved')
-        - (SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0) FROM walkin_bookings w2 WHERE w2.item_id = e.id AND w2.booking_type='equipment' AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed')) AND COALESCE(w2.quantity,1) > 0)
+        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status IN ('Approved', 'Pending') AND COALESCE(NULLIF(b2.to_date, '0000-00-00'), b2.from_date) >= CURDATE())
+        - (SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0) FROM walkin_bookings w2 WHERE w2.item_id = e.id AND w2.booking_type='equipment' AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed')) AND COALESCE(NULLIF(w2.to_date, '0000-00-00'), w2.from_date) >= CURDATE() AND COALESCE(w2.quantity,1) > 0)
         - (SELECT COALESCE(SUM(ee2.quantity),0) FROM event_equipment ee2 JOIN event ev2 ON ev2.id=ee2.event_id WHERE ee2.equipment_id = e.id AND ev2.status IN ('Upcoming','Ongoing')),
         0
     ) AS available_total
@@ -705,6 +706,18 @@ if (!$result) {
     border: 1px solid #d1d5db;
     cursor: not-allowed;
   }
+  
+  #timeSlotGrid .time-slot {
+    cursor: pointer;
+    position: relative;
+    z-index: 1;
+    user-select: none;
+  }
+  
+  #timeSlotGrid .time-slot:hover:not(.state-expired):not(.state-full) {
+    transform: scale(1.05);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  }
 </style>
 
 </main>
@@ -1347,6 +1360,12 @@ function getTodayLocalISO() {
     return `${year}-${month}-${day}`;
 }
 
+// Helper function to get selected date string
+function getSelectedDateStr() {
+    const datePicker = document.getElementById('slotDatePicker');
+    return datePicker ? datePicker.value || getTodayLocalISO() : getTodayLocalISO();
+}
+
 function openTimeSlotModal(itemId, itemName, itemType, trueAvailableQty = null) {
     currentItemId = itemId;
     currentItemName = itemName;
@@ -1401,9 +1420,9 @@ function slotClassForState(state, isExpired) {
     return classes.join(' ');
 }
 
-function slotLabel(time, booked) {
-    if (booked > 0) {
-        return `${time} (${booked} booked)`;
+function slotLabel(time, bookingCount) {
+    if (bookingCount > 0) {
+        return `${time} (${bookingCount} booked)`;
     }
     return `${time} (Available)`;
 }
@@ -1427,22 +1446,19 @@ function generateTimeSlots() {
 
         timeSlots.forEach((time) => {
             const slotBase = byTime[time] || null;
-            // Get slot-specific booked count (already aggregated by backend for overlapping bookings)
+            // Get slot-specific booking count (number of distinct bookings)
+            const bookingCount = Math.max(0, slotBase && typeof slotBase.user_count === 'number' ? slotBase.user_count : 0);
             const rawBooked = Math.max(0, slotBase && typeof slotBase.booked === 'number' ? slotBase.booked : 0);
             const slotStock = slotBase && typeof slotBase.stock === 'number' ? slotBase.stock : stockTotal;
             
-            // Cap booked quantity at stock to prevent exceeding available units
-            // This ensures booked count never exceeds stock (e.g., 12/10 becomes 10/10)
-            const booked = Math.min(rawBooked, slotStock);
-            
-            // Determine state based on booked quantity
+            // Determine state based on booked quantity (for color coding)
             // Green (available): booked = 0
             // Yellow (partial): 0 < booked < stock
             // Red (full): booked >= stock (all units are booked)
             let state = 'available';
-            if (booked === 0) {
+            if (rawBooked === 0) {
                 state = 'available'; // No bookings
-            } else if (booked >= slotStock) {
+            } else if (rawBooked >= slotStock) {
                 state = 'full'; // Fully booked - all stock is reserved
             } else {
                 state = 'partial'; // Partially booked - some stock available
@@ -1453,17 +1469,394 @@ function generateTimeSlots() {
 
             const slotDiv = document.createElement('div');
             slotDiv.className = slotClassForState(state, isExpired);
-            slotDiv.textContent = slotLabel(time, booked);
+            slotDiv.classList.add('time-slot');
+            slotDiv.textContent = slotLabel(time, bookingCount);
+            slotDiv.setAttribute('data-slot', time);
+            slotDiv.setAttribute('data-item-id', currentItemId);
+            slotDiv.setAttribute('data-expired', isExpired ? 'true' : 'false');
+            
+            // Set cursor and tooltip for expired slots
+            if (isExpired) {
+                slotDiv.style.cursor = 'not-allowed';
+                slotDiv.title = 'Expired slot';
+            } else {
+                slotDiv.style.cursor = 'pointer';
+            }
+            
             grid.appendChild(slotDiv);
         });
     }).catch(()=>{
         timeSlots.forEach((time)=>{
+            const slotDate = parseSlotDate(selectedDate, time);
+            const isExpired = slotDate ? slotDate.getTime() < now.getTime() : false;
+            
             const slotDiv = document.createElement('div');
-            slotDiv.className = 'slot-tile state-available';
+            slotDiv.className = slotClassForState('available', isExpired);
+            slotDiv.classList.add('time-slot');
             slotDiv.textContent = `${time} (Available)`;
+            slotDiv.setAttribute('data-slot', time);
+            slotDiv.setAttribute('data-item-id', currentItemId);
+            slotDiv.setAttribute('data-expired', isExpired ? 'true' : 'false');
+            
+            // Set cursor and tooltip for expired slots
+            if (isExpired) {
+                slotDiv.style.cursor = 'not-allowed';
+                slotDiv.title = 'Expired slot';
+            } else {
+                slotDiv.style.cursor = 'pointer';
+            }
+            
             grid.appendChild(slotDiv);
         });
     });
+    
+    // Bind click listeners after rendering
+    bindSlotClicks();
+}
+
+// Bind click listener using delegation
+function bindSlotClicks() {
+    const container = document.getElementById('timeSlotGrid');
+    if (!container) return;
+    
+    // Remove existing listener if any
+    if (container._slotClickHandler) {
+        container.removeEventListener('click', container._slotClickHandler);
+    }
+    
+    // Create and store handler
+    container._slotClickHandler = function(e) {
+        const slotDiv = e.target.closest('.time-slot');
+        if (!slotDiv) return;
+        
+        // Prevent clicks on expired slots
+        const isExpired = slotDiv.getAttribute('data-expired') === 'true';
+        if (isExpired) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+        
+        const slotTime = slotDiv.getAttribute('data-slot');
+        const itemId = slotDiv.getAttribute('data-item-id');
+        
+        if (!slotTime || !itemId) return;
+        
+        e.preventDefault();
+        e.stopPropagation();
+        openBookingDetailModal(slotTime, itemId);
+    };
+    
+    // Add new listener
+    container.addEventListener('click', container._slotClickHandler);
+}
+
+// Normalize time from "7:30 AM" format to "07:30" (24-hour format)
+function normalizeTime(slotTime) {
+    if (!slotTime) return '';
+    
+    // If already in 24-hour format (HH:MM), return as is
+    if (/^\d{2}:\d{2}$/.test(slotTime)) {
+        return slotTime;
+    }
+    
+    // Parse "7:30 AM" or "07:30 AM" format
+    const [time, meridian] = slotTime.split(' ');
+    if (!time || !meridian) return slotTime; // Return original if format is unexpected
+    
+    let [hour, minute] = time.split(':').map(Number);
+    
+    // Handle AM/PM conversion
+    if (meridian === 'PM' && hour < 12) {
+        hour += 12;
+    }
+    if (meridian === 'AM' && hour === 12) {
+        hour = 0;
+    }
+    
+    // Return in HH:MM format
+    return `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+}
+
+// Global state for booking modal
+let bookingModalState = {
+    slotTime: null,
+    date: null,
+    itemId: null,
+    allBookings: [],
+    isShowingAll: false,
+    currentFilter: 'all'
+};
+
+// Filter functions
+function applyBookingFilters(bookings) {
+    if (!bookings || bookings.length === 0) return [];
+    
+    if (bookingModalState.currentFilter === 'walk-in') {
+        return bookings.filter(b => b.booking_type === 'Walk-in');
+    }
+    if (bookingModalState.currentFilter === 'approved') {
+        return bookings.filter(b => b.status === 'Approved');
+    }
+    return bookings;
+}
+
+function setBookingFilter(type) {
+    bookingModalState.currentFilter = type;
+    // Re-render modal with updated filter
+    if (bookingModalState.slotTime && bookingModalState.itemId) {
+        renderBookingDetailModal(
+            bookingModalState.slotTime,
+            bookingModalState.date,
+            bookingModalState.allBookings,
+            bookingModalState.itemId,
+            null,
+            null,
+            bookingModalState.isShowingAll
+        );
+    }
+}
+
+// Fetch and display booking details for clicked slot
+function openBookingDetailModal(slotTime, itemId) {
+    const selectedDateStr = getSelectedDateStr();
+    
+    if (!slotTime || !itemId) {
+        console.error('Invalid slot time or item ID');
+        return;
+    }
+    
+    // Hide View Booking modal
+    const viewBookingModal = document.getElementById('timeSlotModal');
+    if (viewBookingModal) {
+        viewBookingModal.classList.add('hidden');
+    }
+    
+    // Normalize slot time to 24-hour format before sending to backend
+    const normalizedSlot = normalizeTime(slotTime);
+    
+    // Reset filter state
+    bookingModalState.currentFilter = 'all';
+    
+    // Fetch bookings from API for the specific slot
+    fetch(`functions/get_slot_bookings.php?date=${encodeURIComponent(selectedDateStr)}&item_id=${itemId}&type=equipment&slot_time=${encodeURIComponent(normalizedSlot)}`)
+        .then(res => res.json())
+        .then(data => {
+            const slotBookings = data.bookings || [];
+            
+            // If no bookings for this slot, fetch all bookings for the day
+            if (slotBookings.length === 0) {
+                fetch(`functions/get_slot_bookings.php?date=${encodeURIComponent(selectedDateStr)}&item_id=${itemId}&type=equipment&get_all=1`)
+                    .then(res => res.json())
+                    .then(allData => {
+                        const allBookings = allData.bookings || [];
+                        bookingModalState.slotTime = slotTime;
+                        bookingModalState.date = selectedDateStr;
+                        bookingModalState.itemId = itemId;
+                        bookingModalState.allBookings = allBookings;
+                        bookingModalState.isShowingAll = true;
+                        renderBookingDetailModal(slotTime, selectedDateStr, allBookings, itemId, allData.debug, normalizedSlot, true);
+                    })
+                    .catch(err => {
+                        console.error('Error fetching all bookings:', err);
+                        bookingModalState.slotTime = slotTime;
+                        bookingModalState.date = selectedDateStr;
+                        bookingModalState.itemId = itemId;
+                        bookingModalState.allBookings = [];
+                        bookingModalState.isShowingAll = true;
+                        renderBookingDetailModal(slotTime, selectedDateStr, [], itemId, null, normalizedSlot, true);
+                    });
+            } else {
+                bookingModalState.slotTime = slotTime;
+                bookingModalState.date = selectedDateStr;
+                bookingModalState.itemId = itemId;
+                bookingModalState.allBookings = slotBookings;
+                bookingModalState.isShowingAll = false;
+                renderBookingDetailModal(slotTime, selectedDateStr, slotBookings, itemId, data.debug, normalizedSlot, false);
+            }
+        })
+        .catch(err => {
+            console.error('Error fetching slot bookings:', err);
+            bookingModalState.slotTime = slotTime;
+            bookingModalState.date = selectedDateStr;
+            bookingModalState.itemId = itemId;
+            bookingModalState.allBookings = [];
+            bookingModalState.isShowingAll = false;
+            renderBookingDetailModal(slotTime, selectedDateStr, [], itemId, null, normalizedSlot, false);
+        });
+}
+
+// Render the booking detail modal (read-only)
+function renderBookingDetailModal(slotTime, date, bookings, itemId, debugInfo = null, normalizedSlot = null, isShowingAll = false) {
+    // Remove existing modal if any
+    const existingModal = document.querySelector('.booking-detail-modal-overlay');
+    if (existingModal) {
+        existingModal.remove();
+    }
+    
+    const modal = document.createElement('div');
+    modal.className = 'booking-detail-modal-overlay fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center';
+    modal.style.zIndex = '9999';
+    modal.onclick = function(e) {
+        if (e.target === modal) {
+            closeBookingDetailModal(itemId, date);
+        }
+    };
+    
+    // Filter overlapping bookings: if walk-in bookings exist for this slot, show only walk-in bookings
+    // This prevents double display of walk-in and approved bookings for the same time slot
+    // Applies to all equipment types and IDs
+    let bookingsToShow = bookings;
+    if (!isShowingAll && bookings && bookings.length > 0) {
+        // First, filter out Returned bookings
+        const activeBookings = bookings.filter(b => b.status !== 'Returned');
+        
+        // Check if walk-in bookings exist in the active bookings
+        const hasWalkIn = activeBookings.some(b => b.booking_type === 'Walk-in');
+        
+        // If walk-in bookings exist, filter to show only walk-in bookings
+        if (hasWalkIn) {
+            bookingsToShow = activeBookings.filter(b => b.booking_type === 'Walk-in');
+        } else {
+            // If no walk-ins, show active bookings (excluding Returned)
+            bookingsToShow = activeBookings;
+        }
+    } else if (isShowingAll && bookings && bookings.length > 0) {
+        // For "all bookings" view, also filter out Returned bookings
+        bookingsToShow = bookings.filter(b => b.status !== 'Returned');
+    }
+    
+    // Apply filters
+    const filteredBookings = applyBookingFilters(bookingsToShow);
+    
+    // Debug information section removed for production
+    
+    // Filter buttons
+    const allFilterClass = bookingModalState.currentFilter === 'all' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300';
+    const walkinFilterClass = bookingModalState.currentFilter === 'walk-in' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300';
+    const approvedFilterClass = bookingModalState.currentFilter === 'approved' ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300';
+    
+    const filterButtons = `
+        <div class="mb-4 flex gap-2">
+            <button onclick="setBookingFilter('all')" class="px-4 py-2 rounded-lg transition-colors font-medium ${allFilterClass}">
+                All (${bookingsToShow.length})
+            </button>
+            <button onclick="setBookingFilter('walk-in')" class="px-4 py-2 rounded-lg transition-colors font-medium ${walkinFilterClass}">
+                Walk-ins (${bookingsToShow.filter(b => b.booking_type === 'Walk-in').length})
+            </button>
+            <button onclick="setBookingFilter('approved')" class="px-4 py-2 rounded-lg transition-colors font-medium ${approvedFilterClass}">
+                Approved (${bookingsToShow.filter(b => b.status === 'Approved').length})
+            </button>
+        </div>
+    `;
+    
+    // Fallback message
+    const fallbackMessage = isShowingAll && bookingsToShow.length > 0 
+        ? '<p class="text-center text-amber-600 mb-4 bg-amber-50 p-3 rounded-lg border border-amber-200"><strong>No bookings for this slot.</strong> Showing all bookings for the day:</p>'
+        : '';
+    
+    const bookingContent = filteredBookings.length === 0 
+        ? '<p class="text-center text-gray-500">No bookings match the selected filter.</p>'
+        : filteredBookings.map(b => {
+            const role = b.role || 'N/A';
+            const department = b.department || 'N/A';
+            const booking_type = b.booking_type || (b.status === 'Walk-in' ? 'Walk-in' : 'Online');
+            const status = b.status || 'Unknown';
+            const quantity = b.quantity || 1;
+            const start_time = b.start_time || 'N/A';
+            const end_time = b.end_time || 'N/A';
+            const d1 = b.d1 || '';
+            const d2 = b.d2 || '';
+            const dateRange = d1 ? (d2 && d2 !== d1 ? `${d1} to ${d2}` : d1) : 'N/A';
+            const item_name = b.item_name || currentItemName || 'Equipment';
+            const purpose = b.purpose || 'N/A';
+            const user_name = b.user_name || 'Unknown User';
+            
+            return `
+                <div class="p-5 rounded-xl bg-gray-50 border border-gray-200 mb-4">
+                    <h3 class="font-semibold text-gray-800 mb-4 text-lg border-b border-gray-300 pb-2">${user_name}</h3>
+                    
+                    <div class="space-y-3 text-sm">
+                        <div>
+                            <h4 class="font-semibold text-gray-700 mb-2 text-base">Requester Info</h4>
+                            <div class="pl-2 space-y-1">
+                                <p><strong>Name:</strong> <span class="text-gray-700">${user_name}</span></p>
+                                <p><strong>Role:</strong> <span class="text-gray-700">${role}</span></p>
+                                <p><strong>Department:</strong> <span class="text-gray-700">${department}</span></p>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-4">
+                            <h4 class="font-semibold text-gray-700 mb-2 text-base">Booking Info</h4>
+                            <div class="pl-2 space-y-1">
+                                <p><strong>Type:</strong> <span class="text-gray-700">${booking_type}</span></p>
+                                <p><strong>Status:</strong> <span class="text-gray-700">${status}</span></p>
+                                <p><strong>Quantity:</strong> <span class="text-gray-700">${quantity}</span></p>
+                                <p><strong>Time:</strong> <span class="text-gray-700">${start_time} – ${end_time}</span></p>
+                                <p><strong>Date:</strong> <span class="text-gray-700">${dateRange}</span></p>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-4">
+                            <h4 class="font-semibold text-gray-700 mb-2 text-base">Equipment Details</h4>
+                            <div class="pl-2 space-y-1">
+                                <p><strong>Item:</strong> <span class="text-gray-700">${item_name}</span></p>
+                                <p><strong>Purpose:</strong> <span class="text-gray-700">${purpose}</span></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    
+    modal.innerHTML = `
+        <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl p-8 relative" onclick="event.stopPropagation()">
+            <button onclick="closeBookingDetailModal('${itemId}', '${date}')" class="absolute top-6 right-6 text-gray-400 hover:text-gray-600 p-2 rounded-full hover:bg-gray-100 transition-colors">
+                <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-2">Bookings for ${slotTime}</h2>
+                <p class="text-gray-600">${date}</p>
+            </div>
+            ${filterButtons}
+            ${fallbackMessage}
+            <div class="max-h-96 overflow-y-auto">
+                ${bookingContent}
+            </div>
+            <div class="mt-6 flex justify-end">
+                <button onclick="closeBookingDetailModal('${itemId}', '${date}')" class="bg-gray-300 hover:bg-gray-400 text-gray-800 px-6 py-2 rounded-lg transition-colors font-medium">Return</button>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Initialize Lucide icons if available
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
+}
+
+// Close booking detail modal and restore View Booking modal
+function closeBookingDetailModal(itemId, date) {
+    // Remove booking detail modal
+    const bookingModal = document.querySelector('.booking-detail-modal-overlay');
+    if (bookingModal) {
+        bookingModal.remove();
+    }
+    
+    // Restore View Booking modal
+    const viewBookingModal = document.getElementById('timeSlotModal');
+    if (viewBookingModal) {
+        viewBookingModal.classList.remove('hidden');
+    }
+    
+    // Re-render time slots to restore user booking counts
+    // Use provided itemId or fall back to currentItemId
+    const targetItemId = itemId || currentItemId;
+    if (targetItemId && currentItemType) {
+        generateTimeSlots();
+    }
 }
 
 // Fetch booked slots for a specific date and item

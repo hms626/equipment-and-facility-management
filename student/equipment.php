@@ -11,7 +11,7 @@ if (!isset($_SESSION['username'])) {
 }
 
 function getEquipment($conn, $search = null) {
-    // Availability: quantity - damaged - lost - booked(Approved+Pending) - event allocations
+    // Availability: quantity - damaged - lost - booked(Approved+Pending, active only) - walk-ins (active only) - event allocations
     $baseSql = "
         SELECT 
             e.id,
@@ -22,11 +22,22 @@ function getEquipment($conn, $search = null) {
             e.image,
             COALESCE(e.damaged_count,0) AS damaged_count,
             COALESCE(e.lost_count,0)     AS lost_count,
-      (
-        SELECT COALESCE(SUM(b.quantity),0)
-        FROM equipment_bookings b
-        WHERE b.equipment_id=e.id AND b.status = 'Approved'
-      ) AS booked_qty,
+            (
+                SELECT COALESCE(SUM(b.quantity),0)
+                FROM equipment_bookings b
+                WHERE b.equipment_id=e.id 
+                  AND b.status IN ('Approved', 'Pending')
+                  AND COALESCE(NULLIF(b.to_date, '0000-00-00'), b.from_date) >= CURDATE()
+            ) AS booked_qty,
+            (
+                SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0)
+                FROM walkin_bookings w
+                WHERE w.item_id = e.id 
+                  AND w.booking_type = 'equipment'
+                  AND (w.status = 'Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status = 'Borrowed'))
+                  AND COALESCE(NULLIF(w.to_date, '0000-00-00'), w.from_date) >= CURDATE()
+                  AND COALESCE(w.quantity,1) > 0
+            ) AS walkin_qty,
             (
                 SELECT COALESCE(SUM(ee.quantity),0)
                 FROM event_equipment ee JOIN event ev ON ev.id=ee.event_id
@@ -52,8 +63,9 @@ function getEquipment($conn, $search = null) {
         $damaged = intval($row['damaged_count'] ?? 0);
         $lost    = intval($row['lost_count'] ?? 0);
         $booked  = intval($row['booked_qty'] ?? 0);
+        $walkin  = intval($row['walkin_qty'] ?? 0);
         $event   = intval($row['event_qty'] ?? 0);
-        $row['available'] = max(0, intval($row['quantity']) - $damaged - $lost - $booked - $event);
+        $row['available'] = max(0, intval($row['quantity']) - $damaged - $lost - $booked - $walkin - $event);
         $equipmentList[] = $row;
     }
 

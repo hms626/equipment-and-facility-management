@@ -12,3 +12,12 @@
 [2025-11-14T14:56:19+01:00] INPUT: {"equipment_id":"17","type":"range","purpose":"ewqdasrwqe","quantity":5,"from":"2025-11-20","to":"2025-11-21","start_time":"15:00","end_time":"17:30"}
 [2025-11-14T14:58:06+01:00] INPUT: {"equipment_id":"17","type":"single","purpose":"dsadwqeqdsa","quantity":5,"from":"2025-11-17","start_time":"07:30","end_time":"09:00"}
 [2025-11-14T15:04:52+01:00] INPUT: {"equipment_id":"17","type":"single","purpose":"dwqdasdqw","quantity":3,"from":"2025-11-17","start_time":"07:30","end_time":"09:00"}
+[2025-11-15T06:34:37+01:00] INPUT: {"equipment_id":"17","type":"range","purpose":"weqdaer","quantity":3,"from":"2025-11-17","to":"2025-11-19","start_time":"07:30","end_time":"09:30"}
+[2025-11-15T06:51:37+01:00] INPUT: {"equipment_id":"17","type":"single","purpose":"dwadwaea","quantity":1,"from":"2025-11-17","start_time":"07:30","end_time":"09:00"}
+[2025-11-15T07:36:57+01:00] INPUT: {"equipment_id":"17","type":"range","purpose":"dwadsadq23","quantity":2,"from":"2025-11-17","to":"2025-11-19","start_time":"07:30","end_time":"09:00"}
+[2025-11-15T08:54:30+01:00] INPUT: {"equipment_id":"16","type":"single","purpose":"wadawq","quantity":1,"from":"2025-11-15","start_time":"07:30","end_time":"09:00"}
+{"ts":"2025-11-15T08:54:30+01:00","message":"Bookings must be made at least 30 minutes before start time","trace":"#0 {main}","input":"{\"equipment_id\":\"16\",\"type\":\"single\",\"purpose\":\"wadawq\",\"quantity\":1,\"from\":\"2025-11-15\",\"start_time\":\"07:30\",\"end_time\":\"09:00\"}"}
+[2025-11-15T08:54:34+01:00] INPUT: {"equipment_id":"16","type":"single","purpose":"wadawq","quantity":1,"from":"2025-11-15","start_time":"07:30","end_time":"09:00"}
+{"ts":"2025-11-15T08:54:34+01:00","message":"Bookings must be made at least 30 minutes before start time","trace":"#0 {main}","input":"{\"equipment_id\":\"16\",\"type\":\"single\",\"purpose\":\"wadawq\",\"quantity\":1,\"from\":\"2025-11-15\",\"start_time\":\"07:30\",\"end_time\":\"09:00\"}"}
+[2025-11-15T08:54:42+01:00] INPUT: {"equipment_id":"16","type":"single","purpose":"wadawq","quantity":1,"from":"2025-11-15","start_time":"07:30","end_time":"09:00"}
+{"ts":"2025-11-15T08:54:42+01:00","message":"Bookings must be made at least 30 minutes before start time","trace":"#0 {main}","input":"{\"equipment_id\":\"16\",\"type\":\"single\",\"purpose\":\"wadawq\",\"quantity\":1,\"from\":\"2025-11-15\",\"start_time\":\"07:30\",\"end_time\":\"09:00\"}"}

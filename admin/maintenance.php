@@ -43,15 +43,27 @@ $sql = "SELECT * FROM (
         COALESCE(e.damaged_count,0) AS damaged_count,
         COALESCE(e.lost_count,0) AS lost_count,
         (
-            SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved'
+            SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 
+            WHERE eb2.equipment_id = e.id 
+              AND eb2.status IN ('Approved', 'Pending')
+              AND COALESCE(NULLIF(eb2.to_date, '0000-00-00'), eb2.from_date) >= CURDATE()
         ) AS active_bookings,
         (
-            SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed'))
+            SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb 
+            WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' 
+              AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed'))
+              AND COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date) >= CURDATE()
         ) AS active_walkins,
         GREATEST(e.quantity - COALESCE(e.damaged_count,0) - COALESCE(e.lost_count,0) - (
-            (SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 WHERE eb2.equipment_id = e.id AND eb2.status = 'Approved')
+            (SELECT COALESCE(SUM(eb2.quantity),0) FROM equipment_bookings eb2 
+             WHERE eb2.equipment_id = e.id 
+               AND eb2.status IN ('Approved', 'Pending')
+               AND COALESCE(NULLIF(eb2.to_date, '0000-00-00'), eb2.from_date) >= CURDATE())
         ) - (
-            (SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed')))
+            (SELECT COALESCE(SUM(COALESCE(wb.quantity,1)),0) FROM walkin_bookings wb 
+             WHERE wb.item_id = e.id AND wb.booking_type = 'equipment' 
+               AND (wb.status='Walk-in' OR (wb.status IN ('Borrowed') AND wb.equipment_status='Borrowed'))
+               AND COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date) >= CURDATE())
         ), 0) AS available_total
     FROM equipment e
     GROUP BY e.id
@@ -316,7 +328,7 @@ $stats = $stats_result->fetch_assoc();
                         <td class="px-4 py-2"><?= date('Y-m-d H:i', strtotime($row['updated_at'])) ?></td>
                         <td class="px-4 py-2">
                             <div class="relative inline-block">
-                                <button class="manage-trigger px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs" data-manage='{"id":<?= (int)$row['id'] ?>,"name":"<?= addslashes($row['name']) ?>","qty":<?= (int)$row['quantity'] ?>,"damaged":<?= (int)$row['damaged_count'] ?>,"lost":<?= (int)$row['lost_count'] ?>,"booked":<?= (int)$row['active_bookings'] ?>,"available":<?= (int)$row['available_total'] ?>}'>Manage ▾</button>
+                                <button class="manage-trigger px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs" data-manage='{"id":<?= (int)$row['id'] ?>,"name":"<?= addslashes($row['name']) ?>","qty":<?= (int)$row['quantity'] ?>,"damaged":<?= (int)$row['damaged_count'] ?>,"lost":<?= (int)$row['lost_count'] ?>,"booked":<?= (int)$row['active_bookings'] + (int)$row['active_walkins'] ?>,"available":<?= (int)$row['available_total'] ?>}'>Manage ▾</button>
                             </div>
                         </td>
                     </tr>
