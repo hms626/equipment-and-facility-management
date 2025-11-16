@@ -113,34 +113,96 @@ try {
     }
 
     // 3. Walk-in Bookings Integration
-    $walkinSql = "SELECT 
-        booking_type,
-        equipment_name,
-        facility_name,
-        status,
-        COUNT(*) as walkin_count,
-        DATE(created_at) as booking_date
-        FROM walkin_bookings 
-        WHERE status = 'Walk-in'
-        GROUP BY booking_type, equipment_name, facility_name, status, DATE(created_at)
+    // Get walk-in equipment bookings
+    $walkinEquipSql = "SELECT 
+        e.name,
+        e.equipment_type,
+        COUNT(wb.id) as walkin_count
+        FROM walkin_bookings wb
+        JOIN equipment e ON wb.item_id = e.id
+        WHERE wb.booking_type = 'equipment'
+        AND wb.status IN ('Walk-in', 'Borrowed')
+        GROUP BY e.id, e.name, e.equipment_type
         ORDER BY walkin_count DESC";
     
-    $walkinData = [];
-    $walkinResult = $conn->query($walkinSql);
-    if ($walkinResult) {
-        while ($row = $walkinResult->fetch_assoc()) {
-            $walkinData[] = $row;
-            if ($row['booking_type'] == 'equipment') {
-                $walkinEquipTotal += $row['walkin_count'];
-                // Add to equipment top list if has name
-                if ($row['equipment_name'] && count($basicTop) < 5) {
-                    $basicTop[] = ['name' => $row['equipment_name'], 'total_booked' => $row['walkin_count']];
+    $walkinEquipResult = $conn->query($walkinEquipSql);
+    if ($walkinEquipResult) {
+        while ($row = $walkinEquipResult->fetch_assoc()) {
+            $walkinEquipTotal += $row['walkin_count'];
+            // Add to top equipment list (merging with online bookings)
+            if ($row['equipment_type'] == 'Basic') {
+                // Check if equipment already exists in basicTop, if so update count, otherwise add
+                $found = false;
+                foreach ($basicTop as &$item) {
+                    if ($item['name'] === $row['name']) {
+                        $item['total_booked'] += $row['walkin_count'];
+                        $found = true;
+                        break;
+                    }
+                }
+                if (!$found && count($basicTop) < 5) {
+                    $basicTop[] = ['name' => $row['name'], 'total_booked' => $row['walkin_count']];
                 }
             } else {
-                $walkinFacTotal += $row['walkin_count'];
-                // Add to facility top list if has name
-                if ($row['facility_name'] && count($floorTop) < 5) {
-                    $floorTop[] = ['floor' => 'Walk-in', 'total_booked' => $row['walkin_count']];
+                // Check if equipment already exists in advancedTop, if so update count, otherwise add
+                $found = false;
+                foreach ($advancedTop as &$item) {
+                    if ($item['name'] === $row['name']) {
+                        $item['total_booked'] += $row['walkin_count'];
+                        $found = true;
+                        break;
+                    }
+                }
+                if (!$found && count($advancedTop) < 5) {
+                    $advancedTop[] = ['name' => $row['name'], 'total_booked' => $row['walkin_count']];
+                }
+            }
+        }
+    }
+    
+    // Get walk-in facility bookings
+    $walkinFacSql = "SELECT 
+        f.floor,
+        COUNT(wb.id) as walkin_count
+        FROM walkin_bookings wb
+        JOIN facilities f ON wb.item_id = f.id
+        WHERE wb.booking_type = 'facility'
+        AND wb.status IN ('Walk-in', 'Borrowed')
+        GROUP BY f.id, f.floor
+        ORDER BY walkin_count DESC";
+    
+    $walkinFacResult = $conn->query($walkinFacSql);
+    if ($walkinFacResult) {
+        while ($row = $walkinFacResult->fetch_assoc()) {
+            $walkinFacTotal += $row['walkin_count'];
+            $floorKey = "Floor " . $row['floor'];
+            if (!in_array($floorKey, $floorLabels)) {
+                $floorLabels[] = $floorKey;
+                $floorData[] = $row['walkin_count'];
+                // Check if floor already exists in floorTop, if so update count, otherwise add
+                $found = false;
+                foreach ($floorTop as &$item) {
+                    if ($item['floor'] == $row['floor']) {
+                        $item['total_booked'] += $row['walkin_count'];
+                        $found = true;
+                        break;
+                    }
+                }
+                if (!$found && count($floorTop) < 5) {
+                    $floorTop[] = ['floor' => $row['floor'], 'total_booked' => $row['walkin_count']];
+                }
+            } else {
+                // Update existing floor data
+                $index = array_search($floorKey, $floorLabels);
+                if ($index !== false) {
+                    $floorData[$index] += $row['walkin_count'];
+                }
+                // Also update floorTop if exists
+                foreach ($floorTop as &$item) {
+                    if ($item['floor'] == $row['floor']) {
+                        $item['total_booked'] += $row['walkin_count'];
+                        break;
+                    }
                 }
             }
         }

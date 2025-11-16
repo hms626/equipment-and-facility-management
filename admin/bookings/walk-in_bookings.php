@@ -63,6 +63,45 @@
       exit();
   }
 
+  // --- BULK DELETE BOOKINGS (SOFT DELETE - MOVES TO HISTORY) ---
+  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
+      $selected_ids = $_POST['selected_ids'];
+      if (!is_array($selected_ids) || empty($selected_ids)) {
+          $_SESSION['error'] = "No bookings selected for deletion.";
+          $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+          header("Location: walk-in_bookings.php?tab=" . $currentTab);
+          exit();
+      }
+      
+      // Sanitize all IDs
+      $ids = array_map('intval', $selected_ids);
+      $ids = array_filter($ids, function($id) { return $id > 0; });
+      
+      if (empty($ids)) {
+          $_SESSION['error'] = "Invalid booking IDs provided.";
+          $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+          header("Location: walk-in_bookings.php?tab=" . $currentTab);
+          exit();
+      }
+      
+      // Create placeholders for IN clause
+      $placeholders = str_repeat('?,', count($ids) - 1) . '?';
+      $stmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders)");
+      $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+      
+      if ($stmt->execute()) {
+          $deletedCount = $stmt->affected_rows;
+          $_SESSION['success'] = "Successfully deleted {$deletedCount} booking(s)!";
+      } else {
+          $_SESSION['error'] = "Failed to delete bookings: " . $stmt->error;
+      }
+      $stmt->close();
+      
+      $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+      header("Location: walk-in_bookings.php?tab=" . $currentTab);
+      exit();
+  }
+
   // --- ENHANCED DATA FILTERING FOR THREE TABS ---
   $limit  = 10;
   $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
@@ -317,11 +356,25 @@
         </a>
       </div>
 
+      <!-- Bulk Actions Bar -->
+      <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
+        <div class="flex items-center gap-4">
+          <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
+          <button onclick="bulkDelete()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+            Delete Selected
+          </button>
+        </div>
+        <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
+      </div>
+
       <!-- Table Container -->
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
       <table class="w-full border-collapse text-sm">
         <thead class="bg-green-700 text-white sticky top-0">
           <tr>
+            <th class="p-3 text-left font-semibold w-12">
+              <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
+            </th>
             <th class="p-3 text-left font-semibold">#</th>
             <th class="p-3 text-left font-semibold">Booking ID</th>
             <?php if ($activeTab === 'equipment'): ?>
@@ -340,6 +393,13 @@
         <tbody class="divide-y divide-gray-200">
           <?php
           $counter = 1;
+          if ($result->num_rows === 0):
+          ?>
+          <tr>
+            <td colspan="8" class="p-6 text-center text-gray-500">No bookings found.</td>
+          </tr>
+          <?php
+          else:
           while ($row = $result->fetch_assoc()):
               $requester    = !empty($row['requester']) ? htmlspecialchars($row['requester']) : '-';
               $role         = !empty($row['role']) ? htmlspecialchars($row['role']) : '-';
@@ -400,6 +460,9 @@
               }
           ?>
   <tr class="hover:bg-gray-50">
+    <td class="p-3">
+      <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+    </td>
     <td class="p-3 font-medium text-gray-900"><?= $counter ?></td>
     <td class="p-3">
       <span class="font-medium text-green-600">#<?= str_pad($row['id'], 6, '0', STR_PAD_LEFT) ?></span>
@@ -442,6 +505,7 @@
           <?php
           $counter++;
           endwhile;
+          endif;
           ?>
         </tbody>
       </table>
@@ -807,6 +871,92 @@
     }
   }
 
+  // Bulk delete functions
+  function toggleSelectAll(checkbox) {
+    const checkboxes = document.querySelectorAll('.booking-checkbox');
+    checkboxes.forEach(cb => cb.checked = checkbox.checked);
+    updateBulkActions();
+  }
+
+  function updateBulkActions() {
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    const count = checkboxes.length;
+    const bulkBar = document.getElementById('bulkActionsBar');
+    const selectedCount = document.getElementById('selectedCount');
+    const selectAll = document.getElementById('selectAll');
+    
+    if (count > 0) {
+      bulkBar.classList.remove('hidden');
+      selectedCount.textContent = `${count} selected`;
+    } else {
+      bulkBar.classList.add('hidden');
+    }
+    
+    // Update select all checkbox state
+    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+    selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+    selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+  }
+
+  function clearSelection() {
+    const checkboxes = document.querySelectorAll('.booking-checkbox');
+    checkboxes.forEach(cb => cb.checked = false);
+    document.getElementById('selectAll').checked = false;
+    updateBulkActions();
+  }
+
+  function bulkDelete() {
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    if (checkboxes.length === 0) {
+      Swal.fire('No Selection', 'Please select at least one booking to delete.', 'warning');
+      return;
+    }
+    
+    const ids = Array.from(checkboxes).map(cb => cb.value);
+    
+    Swal.fire({
+      title: 'Delete Selected Bookings',
+      html: `Are you sure you want to delete <strong>${ids.length}</strong> booking(s)?<br>This action cannot be undone.`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Delete',
+      confirmButtonColor: '#dc2626',
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      focusCancel: true
+    }).then((result) => {
+      if (result.isConfirmed) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'walk-in_bookings.php';
+        
+        const bulkDeleteInput = document.createElement('input');
+        bulkDeleteInput.type = 'hidden';
+        bulkDeleteInput.name = 'bulk_delete';
+        bulkDeleteInput.value = '1';
+        form.appendChild(bulkDeleteInput);
+        
+        ids.forEach(id => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'selected_ids[]';
+          input.value = id;
+          form.appendChild(input);
+        });
+        
+        const currentTabInput = document.createElement('input');
+        currentTabInput.type = 'hidden';
+        currentTabInput.name = 'current_tab';
+        currentTabInput.value = new URLSearchParams(window.location.search).get('tab') || 'equipment';
+        form.appendChild(currentTabInput);
+        
+        document.body.appendChild(form);
+        form.submit();
+      }
+    });
+  }
+
   function confirmDelete(id) {
     Swal.fire({
       title: 'Delete Booking',
@@ -821,7 +971,8 @@
       focusCancel: true
     }).then((result) => {
       if (result.isConfirmed) {
-        window.location.href = "walk-in_bookings.php?delete_id=" + id;
+        const currentTab = new URLSearchParams(window.location.search).get('tab') || 'equipment';
+        window.location.href = `walk-in_bookings.php?delete_id=${id}&tab=${currentTab}`;
       }
     });
   }

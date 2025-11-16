@@ -11,6 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit();
     }
     $username   = $accessId . '@feuroosevelt.edu.ph';
+    $email      = trim($_POST['email'] ?? '');
     $password   = trim($_POST['password']);
     $role       = trim($_POST['role']);
     $fname      = trim($_POST['fname']);
@@ -19,6 +20,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $department = trim($_POST['department'] ?? '');
     $program    = trim($_POST['program'] ?? '');
     $gradeLevel = trim($_POST['grade_level'] ?? '');
+
+    // Validate email
+    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $_SESSION['user_error'] = "Invalid email address.";
+        header("Location: ../users.php");
+        exit();
+    }
 
     $valid_roles = ['student', 'faculty', 'admin'];
     if (!in_array($role, $valid_roles)) {
@@ -30,8 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $hashed_password = password_hash($password, PASSWORD_DEFAULT);
 
     // Insert new user (ensure fields are inserted into their correct columns)
-    $stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, department, program, grade_level, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("sssssssss", $username, $hashed_password, $fname, $mname, $lname, $department, $program, $gradeLevel, $role);
+    $stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, email, department, program, grade_level, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt->bind_param("ssssssssss", $username, $hashed_password, $fname, $mname, $lname, $email, $department, $program, $gradeLevel, $role);
 
     // Debugging log
     error_log("Add User POST Data: " . print_r($_POST, true));

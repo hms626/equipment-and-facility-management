@@ -95,17 +95,19 @@ foreach ($roles as $role) {
     
     <form id="addUserForm" action="functions/add_user.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto pr-2">
       
-        <!-- Username / Access ID (ID only + static domain) -->
+        <!-- Username / Access ID (ID only) -->
         <div class="md:col-span-2">
           <label for="access_id" class="block font-semibold text-gray-700 mb-1">Access ID</label>
-          <div class="flex items-center">
-            <input type="text" id="access_id" name="access_id" placeholder="R2023029811" required
-              class="flex-1 px-4 py-2 border border-gray-300 rounded-l-lg focus:ring-2 focus:ring-green-500 outline-none border-r-0"
-              pattern="^[A-Z][0-9A-Za-z]+$">
-            <div class="px-4 py-2 rounded-r-lg bg-gray-100 border border-gray-300 text-gray-700 text-sm whitespace-nowrap flex items-center">
-              @feuroosevelt.edu.ph
-            </div>
-          </div>
+          <input type="text" id="access_id" name="access_id" placeholder="R2023029811" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none"
+            pattern="^[A-Z][0-9A-Za-z]+$">
+        </div>
+        
+        <!-- Email -->
+        <div class="md:col-span-2">
+          <label for="email" class="block font-semibold text-gray-700 mb-1">Email</label>
+          <input type="email" id="email" name="email" placeholder="user@example.com" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
         </div>
         
         <!-- Password -->
@@ -378,7 +380,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT * FROM users WHERE role='admin' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, email, role, account_status FROM users WHERE role='admin' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -394,8 +396,9 @@ foreach ($roles as $role) {
                         data-mname="<?= htmlspecialchars($user['mname']) ?>" 
                         data-lname="<?= htmlspecialchars($user['lname']) ?>" 
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
+                        data-email="<?= htmlspecialchars($user['email'] ?? '') ?>" 
                         data-role="<?= $user['role'] ?>" 
-                        data-department="<?= htmlspecialchars($user['department']) ?>" 
+                        data-department="<?= htmlspecialchars($user['department'] ?? '') ?>"
                         data-program="<?= htmlspecialchars($user['program'] ?? '') ?>"
                         data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
@@ -433,7 +436,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT id, fname, mname, lname, username, department, program, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, email, department, program, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -456,6 +459,7 @@ foreach ($roles as $role) {
                         data-mname="<?= htmlspecialchars($user['mname']) ?>"
                         data-lname="<?= htmlspecialchars($user['lname']) ?>"
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
+                        data-email="<?= htmlspecialchars($user['email'] ?? '') ?>" 
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
                         data-department="<?= htmlspecialchars($user['department']) ?>"
@@ -495,7 +499,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT id, fname, mname, lname, username, department, program, role, account_status FROM users WHERE role='faculty' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, email, department, program, role, account_status FROM users WHERE role='faculty' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -517,6 +521,7 @@ foreach ($roles as $role) {
                         data-mname="<?= htmlspecialchars($user['mname']) ?>"
                         data-lname="<?= htmlspecialchars($user['lname']) ?>"
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
+                        data-email="<?= htmlspecialchars($user['email'] ?? '') ?>" 
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
                         data-department="<?= htmlspecialchars($user['department']) ?>"
@@ -719,8 +724,12 @@ Swal.fire({
           <input type="text" id="eu-lname" class="w-full px-4 py-2 border rounded-lg"/>
         </div>
         <div>
-          <label class="block font-semibold text-gray-700">Username</label>
-          <input type="text" id="eu-username" class="w-full px-4 py-2 border rounded-lg"/>
+          <label class="block font-semibold text-gray-700">Access ID</label>
+          <input type="text" id="eu-username" class="w-full px-4 py-2 border rounded-lg" pattern="^[A-Z][0-9A-Za-z]+$"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Email</label>
+          <input type="email" id="eu-email" class="w-full px-4 py-2 border rounded-lg"/>
         </div>
         <!-- Department (Student and Faculty) -->
         <div id="eu-studentDeptGroup" class="hidden md:col-span-2">
@@ -886,12 +895,17 @@ document.querySelectorAll('.edit-btn').forEach(btn => {
     const userDept = btn.dataset.department || '';
     const userProgram = btn.dataset.program || ''; // Added program dataset
     const userGrade = btn.dataset.gradeLevel || '';
+    const fullUsername = btn.dataset.username || '';
+    
+    // Extract access ID from username (remove @feuroosevelt.edu.ph)
+    const accessId = fullUsername.includes('@') ? fullUsername.split('@')[0] : fullUsername;
 
     document.getElementById('eu-id').value = btn.dataset.id || '';
     document.getElementById('eu-fname').value = btn.dataset.fname || '';
     document.getElementById('eu-mname').value = btn.dataset.mname || '';
     document.getElementById('eu-lname').value = btn.dataset.lname || '';
-    document.getElementById('eu-username').value = btn.dataset.username || '';
+    document.getElementById('eu-username').value = accessId;
+    document.getElementById('eu-email').value = btn.dataset.email || '';
     document.getElementById('eu-role').value = userRole;
     document.getElementById('eu-status').value = btn.dataset.status || 'active';
 
@@ -920,6 +934,7 @@ document.getElementById('eu-save').addEventListener('click', function(){
     mname: document.getElementById('eu-mname').value.trim(),
     lname: document.getElementById('eu-lname').value.trim(),
     username: document.getElementById('eu-username').value.trim(),
+    email: document.getElementById('eu-email').value.trim(),
     department: document.getElementById('eu-department').value.trim(),
     program: document.getElementById('eu-program').value.trim(),
     role: document.getElementById('eu-role').value,

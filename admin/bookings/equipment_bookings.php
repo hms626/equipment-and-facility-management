@@ -47,6 +47,43 @@ if (isset($_GET['delete_id'])) {
     exit();
 }
 
+// --- BULK DELETE BOOKINGS ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
+    $selected_ids = $_POST['selected_ids'];
+    if (!is_array($selected_ids) || empty($selected_ids)) {
+        $_SESSION['error'] = "No bookings selected for deletion.";
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    // Sanitize all IDs
+    $ids = array_map('intval', $selected_ids);
+    $ids = array_filter($ids, function($id) { return $id > 0; });
+    
+    if (empty($ids)) {
+        $_SESSION['error'] = "Invalid booking IDs provided.";
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    // Create placeholders for IN clause
+    $placeholders = str_repeat('?,', count($ids) - 1) . '?';
+    $stmt = $conn->prepare("DELETE FROM equipment_bookings WHERE id IN ($placeholders)");
+    $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+    
+    if ($stmt->execute()) {
+        $deletedCount = $stmt->affected_rows;
+        $_SESSION['success'] = "Successfully deleted {$deletedCount} booking(s)!";
+    } else {
+        $_SESSION['error'] = "Failed to delete bookings: " . $stmt->error;
+    }
+    $stmt->close();
+    
+    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
+    header("Location: {$redirectUrl}");
+    exit();
+}
+
 // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
 function autoArchiveExpiredBookings($conn) {
     // Mark equipment bookings as 'Completed' if they have passed their end date/time
@@ -262,10 +299,24 @@ $tabsConfig = [
     </div>
   <?php endif; ?>
 
+  <!-- Bulk Actions Bar -->
+  <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
+      <button onclick="bulkDelete()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+        Delete Selected
+      </button>
+    </div>
+    <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
+  </div>
+
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
+          <th class="p-3 text-left w-12">
+            <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
+          </th>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
           <th class="p-3 text-left">Item</th>
@@ -281,7 +332,7 @@ $tabsConfig = [
         if ($result->num_rows === 0):
         ?>
           <tr>
-            <td colspan="12" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+            <td colspan="8" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
           </tr>
         <?php
         else:
@@ -353,6 +404,9 @@ $tabsConfig = [
             $approveDisabledAttr = $canAdminApprove ? '' : 'disabled title="Awaiting faculty approval"';
         ?>
 <tr class="hover:bg-gray-50">
+  <td class="p-3">
+    <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+  </td>
   <td class="p-3 font-medium"><?= $counter ?></td>
   <td class="p-3" title="<?= $requester ?>"><?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?></td>
   <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
@@ -662,6 +716,86 @@ function confirmDelete(id) {
       const tab = body.dataset.currentTab || 'pending';
       const page = body.dataset.currentPage || '1';
       window.location.href = `equipment_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
+    }
+  });
+}
+
+// Bulk delete functions
+function toggleSelectAll(checkbox) {
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = checkbox.checked);
+  updateBulkActions();
+}
+
+function updateBulkActions() {
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const count = checkboxes.length;
+  const bulkBar = document.getElementById('bulkActionsBar');
+  const selectedCount = document.getElementById('selectedCount');
+  const selectAll = document.getElementById('selectAll');
+  
+  if (count > 0) {
+    bulkBar.classList.remove('hidden');
+    selectedCount.textContent = `${count} selected`;
+  } else {
+    bulkBar.classList.add('hidden');
+  }
+  
+  // Update select all checkbox state
+  const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+  selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+  selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+}
+
+function clearSelection() {
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = false);
+  document.getElementById('selectAll').checked = false;
+  updateBulkActions();
+}
+
+function bulkDelete() {
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  if (checkboxes.length === 0) {
+    Swal.fire('No Selection', 'Please select at least one booking to delete.', 'warning');
+    return;
+  }
+  
+  const ids = Array.from(checkboxes).map(cb => cb.value);
+  
+  Swal.fire({
+    title: 'Delete Selected Bookings',
+    html: `Are you sure you want to delete <strong>${ids.length}</strong> booking(s)?<br>This action cannot be undone.`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Delete',
+    confirmButtonColor: '#dc2626',
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280',
+    reverseButtons: true,
+    focusCancel: true
+  }).then((result) => {
+    if (result.isConfirmed) {
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = 'equipment_bookings.php';
+      
+      const bulkDeleteInput = document.createElement('input');
+      bulkDeleteInput.type = 'hidden';
+      bulkDeleteInput.name = 'bulk_delete';
+      bulkDeleteInput.value = '1';
+      form.appendChild(bulkDeleteInput);
+      
+      ids.forEach(id => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'selected_ids[]';
+        input.value = id;
+        form.appendChild(input);
+      });
+      
+      document.body.appendChild(form);
+      form.submit();
     }
   });
 }
