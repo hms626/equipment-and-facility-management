@@ -1,8 +1,8 @@
 # Database Environment Variables for Local Development
 SetEnv DB_HOST "localhost"
-SetEnv DB_USERNAME "root"
-SetEnv DB_PASSWORD ""
-SetEnv DB_NAME "booking_system_db"
+SetEnv DB_USERNAME "u820160382_ccccn"
+SetEnv DB_PASSWORD "mkk.u_c9rJ"
+SetEnv DB_NAME "u820160382_ccccn"
 SetEnv APP_ENV "production"
 
 # ============================================
