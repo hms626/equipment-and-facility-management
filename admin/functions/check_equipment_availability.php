@@ -74,13 +74,15 @@ $resEv = $stmtEv->get_result();
 if ($resEv && $row = $resEv->fetch_assoc()) { $eventSum = (int)$row['total']; }
 $stmtEv->close();
 
-// 3) Sum overlapping equipment_bookings (Approved + Pending)
+// 3) Sum overlapping equipment_bookings - ONLY 'Approved' (Pending bookings don't reduce availability yet)
+// Also exclude event-related bookings (they're counted via event_equipment)
 $bookSum = 0;
 $sqlBk = "
     SELECT COALESCE(SUM(b.quantity), 0) AS total
     FROM equipment_bookings b
     WHERE b.equipment_id = ?
-      AND b.status IN ('Approved','Pending')
+      AND b.status = 'Approved'
+      AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
       AND NOT (
         COALESCE(NULLIF(b.return_date,'0000-00-00'), b.booking_date) < ?
         OR b.booking_date > ?

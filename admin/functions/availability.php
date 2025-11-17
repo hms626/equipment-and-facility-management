@@ -2,8 +2,10 @@
 // Dedicated availability endpoint for Add Booking form
 error_reporting(E_ALL);
 @ini_set('display_errors', 0);
+@ini_set('log_errors', 1);
 if (ob_get_level()) { @ob_clean(); }
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-cache, must-revalidate');
 
 require_once __DIR__ . '/../../includes/db_connect.php';
 
@@ -13,6 +15,9 @@ $from = $_GET['from'] ?? null;
 $to = $_GET['to'] ?? $from;
 $start_time = $_GET['start_time'] ?? null;
 $end_time = $_GET['end_time'] ?? null;
+
+// Log request for debugging
+error_log("availability.php called - Item: $item, From: $from, To: $to, Start: $start_time, End: $end_time");
 
 // Server-side debug
 try {
@@ -28,9 +33,19 @@ try {
     // ignore
 }
 
-if (!$item || !$from || !$start_time || !$end_time) {
-    echo json_encode(['success' => false, 'message' => 'Missing parameters']);
+// Validate required parameters
+if (!$item || !$from) {
+    error_log("availability.php - Missing required parameters: item=$item, from=$from");
+    echo json_encode(['success' => false, 'message' => 'Missing required parameters', 'debug' => ['item' => $item, 'from' => $from]]);
     exit;
+}
+
+// Use default times if not provided (same as JavaScript defaults)
+if (empty($start_time)) {
+    $start_time = '09:00';
+}
+if (empty($end_time)) {
+    $end_time = '17:00';
 }
 
 $stock = 0; $damaged_count = 0; $lost_count = 0;
@@ -53,9 +68,13 @@ $sqlEvents = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment 
 $se = $conn->prepare($sqlEvents); $se->bind_param('iss',$item,$slot_start,$slot_end); $se->execute();
 $re = $se->get_result(); if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; $se->close();
 
-// bookings
+// bookings - ONLY count 'Approved' bookings (Pending bookings haven't been approved yet, so don't reduce availability)
+// Also exclude event-related bookings (they're already counted in eventSum via event_equipment)
 $bookSum = 0;
-$sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending')
+$sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b 
+    WHERE b.equipment_id=? 
+    AND b.status = 'Approved' 
+    AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
     AND NOT (TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ? OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?)";
 $sb = $conn->prepare($sqlBk); $sb->bind_param('iss',$item,$slot_start,$slot_end); $sb->execute();
 $rb = $sb->get_result(); if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; $sb->close();
@@ -74,5 +93,7 @@ $available = max(0, (int)$stock - ($damaged_count + $lost_count) - ($eventSum + 
 $tierCap = 1; if ($stock >= 10) $tierCap = 3; elseif ($stock >= 6) $tierCap = 2;
 $max_allowed = min($tierCap, $available);
 
-echo json_encode(['success'=>true,'stock'=>$stock,'damaged_count'=>$damaged_count,'lost_count'=>$lost_count,'available'=>$available,'tierCap'=>$tierCap,'max_allowed'=>$max_allowed]);
+$result = ['success'=>true,'stock'=>$stock,'damaged_count'=>$damaged_count,'lost_count'=>$lost_count,'available'=>$available,'tierCap'=>$tierCap,'max_allowed'=>$max_allowed];
+error_log("availability.php - Result: " . json_encode($result));
+echo json_encode($result);
 exit;

@@ -1,4 +1,10 @@
 <?php
+// Enable error reporting for debugging (disable in production if needed)
+error_reporting(E_ALL);
+ini_set('display_errors', 0); // Don't display errors to users
+ini_set('log_errors', 1);
+ini_set('error_log', __DIR__ . '/../../admin/debug_log.txt');
+
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
@@ -296,16 +302,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtEq->execute();
                 $stmtEq->close();
 
-                // ✅ CREATE EQUIPMENT BOOKING for integration with booking system
-                $stmtBooking = $conn->prepare("INSERT INTO equipment_bookings 
-                    (user_id, equipment_id, quantity, from_date, to_date, start_time, end_time, purpose, status, equipment_status, return_date) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', 'Borrowed', ?)");
-                $userId = $_SESSION['user_id'] ?? 1; // Use logged-in user or default admin
-                $purpose = "Event: " . $title;
-                $returnDate = $date_to ?: $date_from;
-                $stmtBooking->bind_param("iiissssss", $userId, $eqId, $qty, $date_from, $date_to, $time_start, $time_end, $purpose, $returnDate);
-                $stmtBooking->execute();
-                $stmtBooking->close();
+                // ❌ REMOVED: Don't create equipment_bookings entry for events
+                // Events are tracked via event_equipment table only to prevent double counting
+                // The availability checks count events from event_equipment, so we don't need a separate booking entry
             }
         }
         // 6. CREATE FACILITY BOOKINGS for integration
@@ -331,9 +330,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // ❌ Rollback lahat pag may error
         $conn->rollback();
         $_SESSION['error'] = "Failed to create event: " . $e->getMessage();
+        error_log("Event creation error: " . $e->getMessage());
     }
 
-    header("Location: ../event.php");
+    // Ensure output is clean before redirect
+    while (ob_get_level()) {
+        ob_end_clean();
+    }
+    
+    // Use relative path for redirect (works with URL rewriting)
+    // Go up one level from functions/ to admin/, then to event.php
+    $redirectUrl = '../event.php';
+    header("Location: " . $redirectUrl);
     exit;
 }
 ?>

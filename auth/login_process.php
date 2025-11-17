@@ -13,8 +13,23 @@ header("X-XSS-Protection: 1; mode=block");
 header("Referrer-Policy: strict-origin-when-cross-origin");
 
 // Only allow POST requests
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    $_SESSION['login_error'] = "Invalid request method";
+// Check both REQUEST_METHOD and HTTP method (some servers may differ)
+$requestMethod = $_SERVER['REQUEST_METHOD'] ?? '';
+$hasPostData = !empty($_POST);
+
+// Log for debugging (remove in production)
+error_log("Login attempt - REQUEST_METHOD: " . $requestMethod . ", POST data present: " . ($hasPostData ? 'yes' : 'no') . ", REQUEST_URI: " . ($_SERVER['REQUEST_URI'] ?? 'unknown'));
+
+// Some servers/proxies might not set REQUEST_METHOD correctly, so check POST data as fallback
+if (empty($requestMethod) && $hasPostData) {
+    $requestMethod = 'POST';
+} elseif (empty($requestMethod)) {
+    $requestMethod = 'GET';
+}
+
+if ($requestMethod !== 'POST' || !$hasPostData) {
+    error_log("Login rejected - Method: " . $requestMethod . ", Has POST: " . ($hasPostData ? 'yes' : 'no'));
+    $_SESSION['login_error'] = "Invalid request method. Please use the login form.";
     header("Location: ../login.php");
     exit();
 }
