@@ -2,20 +2,36 @@
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
+// Enable error logging for debugging
+error_log("Facility booking fetch - Session username: " . ($_SESSION['username'] ?? 'not set'));
+error_log("Facility booking fetch - GET params: " . json_encode($_GET));
+
 // Check if user is logged in
 if (!isset($_SESSION['username'])) {
     http_response_code(401);
-    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
+    echo json_encode(['success' => false, 'message' => 'Unauthorized - not logged in']);
     exit();
 }
 
-if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
+if (!isset($_GET['id'])) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'message' => 'Invalid booking ID']);
+    echo json_encode(['success' => false, 'message' => 'Missing booking ID parameter']);
+    exit();
+}
+
+if (!is_numeric($_GET['id'])) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID: must be numeric. Received: ' . $_GET['id']]);
     exit();
 }
 
 $booking_id = intval($_GET['id']);
+
+if ($booking_id <= 0) {
+    http_response_code(400);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID: must be positive']);
+    exit();
+}
 
 // Fetch facility booking details
 $sql = "

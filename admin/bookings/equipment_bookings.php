@@ -473,6 +473,12 @@ $tabsConfig = [
       >
         Reject
       </button>
+      <button
+        onclick="cancelEquipmentBooking(<?= (int)$row['id'] ?>)"
+        class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"
+      >
+        Cancel
+      </button>
       <?php endif; ?>
       <button
         onclick="confirmDelete(<?= (int)$row['id'] ?>)"
@@ -868,6 +874,47 @@ function handleEquipmentAction(id, action) {
       const redirectUrl = `${config.url}${separator}next_tab=${encodeURIComponent(nextTab)}&page=${encodeURIComponent(currentPage)}`;
       window.location.href = redirectUrl;
     }
+  });
+}
+
+function cancelEquipmentBooking(id) {
+  Swal.fire({
+    title: 'Cancel Booking',
+    text: 'Are you sure you want to cancel this booking?',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    cancelButtonColor: '#6b7280',
+    confirmButtonText: 'Yes, cancel it',
+    cancelButtonText: 'Keep booking'
+  }).then(result => {
+    if (!result.isConfirmed) {
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('id', id);
+    formData.append('booking_type', 'equipment');
+    formData.append('reason', 'Cancelled by admin');
+
+    fetch('../functions/cancel_booking.php', {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        Swal.fire('Cancelled!', data.message, 'success').then(() => {
+          location.reload();
+        });
+      } else {
+        Swal.fire('Error', data.message, 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      Swal.fire('Error', 'Failed to cancel booking', 'error');
+    });
   });
 }
 
