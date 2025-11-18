@@ -36,15 +36,17 @@ if (!$confirm) {
 
         <?php
         // Show current counts
+        // Use exact same queries as the booking pages to ensure accurate counts
         $equipPendingCount = $conn->query("SELECT COUNT(*) as c FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'pending'")->fetch_assoc()['c'];
         $equipApprovedCount = $conn->query("SELECT COUNT(*) as c FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'approved'")->fetch_assoc()['c'];
         $equipRejectedCount = $conn->query("SELECT COUNT(*) as c FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'rejected'")->fetch_assoc()['c'];
         $equipHistoryCount = $conn->query("SELECT COUNT(*) as c FROM equipment_bookings WHERE TRIM(LOWER(status)) NOT IN ('pending', 'approved', 'rejected', '')")->fetch_assoc()['c'];
         
-        $facPendingCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE TRIM(LOWER(status)) = 'pending' OR status = '' OR status IS NULL")->fetch_assoc()['c'];
-        $facApprovedCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE TRIM(LOWER(status)) = 'approved'")->fetch_assoc()['c'];
-        $facRejectedCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE TRIM(LOWER(status)) IN ('rejected', 'declined')")->fetch_assoc()['c'];
-        $facHistoryCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE TRIM(LOWER(status)) NOT IN ('pending', 'approved', 'rejected', 'declined', '') AND status IS NOT NULL")->fetch_assoc()['c'];
+        // Facility bookings use REGEXP for pending (to catch 'Faculty approval required (Pending)' etc)
+        $facPendingCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL) AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('completed','returned','deleted','admin cleared','admin did not approved')")->fetch_assoc()['c'];
+        $facApprovedCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved'")->fetch_assoc()['c'];
+        $facRejectedCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected', 'declined')")->fetch_assoc()['c'];
+        $facHistoryCount = $conn->query("SELECT COUNT(*) as c FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted','admin cleared','admin did not approved') OR (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())")->fetch_assoc()['c'];
         
         $totalToClear = $equipPendingCount + $equipApprovedCount + $equipRejectedCount + $facPendingCount + $facApprovedCount + $facRejectedCount;
         $totalToKeep = $equipHistoryCount + $facHistoryCount;
@@ -146,8 +148,8 @@ if ($backup) {
     try {
         $backupContent = "-- Bookings Backup " . date('Y-m-d H:i:s') . "\n\n";
         
-        // Backup equipment bookings
-        $result = $conn->query("SELECT * FROM equipment_bookings WHERE TRIM(LOWER(status)) IN ('pending', 'approved', 'rejected')");
+        // Backup equipment bookings (all non-history)
+        $result = $conn->query("SELECT * FROM equipment_bookings WHERE TRIM(LOWER(status)) NOT IN ('completed', 'returned', 'cancelled', 'admin cleared', 'deleted', 'admin did not approved', 'lost', 'damaged') OR status = '' OR status IS NULL");
         if ($result && $result->num_rows > 0) {
             $backupContent .= "-- Equipment Bookings (Active)\n";
             while ($row = $result->fetch_assoc()) {
@@ -158,8 +160,8 @@ if ($backup) {
             }
         }
         
-        // Backup facility bookings
-        $result = $conn->query("SELECT * FROM facility_bookings WHERE TRIM(LOWER(status)) IN ('pending', 'approved', 'rejected', 'declined') OR status = '' OR status IS NULL");
+        // Backup facility bookings (all non-history, including those with REGEXP pending pattern)
+        $result = $conn->query("SELECT * FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR LOWER(TRIM(COALESCE(status,''))) = 'approved' OR LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined') OR status = '' OR status IS NULL) AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('completed','returned','deleted','admin cleared','admin did not approved')");
         if ($result && $result->num_rows > 0) {
             $backupContent .= "\n-- Facility Bookings (Active)\n";
             while ($row = $result->fetch_assoc()) {
@@ -178,18 +180,30 @@ if ($backup) {
 }
 
 // Clear equipment bookings (soft delete - move to history)
-$equipStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Admin Cleared', updated_at = NOW() WHERE TRIM(LOWER(status)) IN ('pending', 'approved', 'rejected')");
-if ($equipStmt->execute()) {
-    $results['equipment_cleared'] = $equipStmt->affected_rows;
+// Match the exact logic from equipment_bookings.php for counting
+$equipQuery = "UPDATE equipment_bookings SET status = 'Admin Cleared', updated_at = NOW() 
+               WHERE TRIM(LOWER(status)) NOT IN ('completed', 'returned', 'cancelled', 'admin cleared', 'deleted', 'admin did not approved', 'lost', 'damaged')
+               OR status = '' OR status IS NULL";
+$equipResult = $conn->query($equipQuery);
+if ($equipResult) {
+    $results['equipment_cleared'] = $conn->affected_rows;
 }
-$equipStmt->close();
 
 // Clear facility bookings (soft delete - move to history)
-$facStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Admin Cleared', updated_at = NOW() WHERE TRIM(LOWER(status)) IN ('pending', 'approved', 'rejected', 'declined') OR status = '' OR status IS NULL");
-if ($facStmt->execute()) {
-    $results['facility_cleared'] = $facStmt->affected_rows;
+// Match the exact logic from facility_bookings.php for counting - includes REGEXP pattern
+$facQuery = "UPDATE facility_bookings SET status = 'Admin Cleared', updated_at = NOW() 
+             WHERE (
+                 LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' 
+                 OR LOWER(TRIM(COALESCE(status,''))) = 'approved'
+                 OR LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')
+                 OR status = '' 
+                 OR status IS NULL
+             )
+             AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('completed','returned','deleted','admin cleared','admin did not approved')";
+$facResult = $conn->query($facQuery);
+if ($facResult) {
+    $results['facility_cleared'] = $conn->affected_rows;
 }
-$facStmt->close();
 
 // Log the cleanup
 $admin_username = $_SESSION['username'] ?? 'Unknown';
