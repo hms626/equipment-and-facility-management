@@ -57,11 +57,11 @@ if (isset($_GET['delete_id'])) {
             }
             $updateStmt->close();
         } else {
-            // For pending/rejected bookings, hard delete
-            $deleteStmt = $conn->prepare("DELETE FROM equipment_bookings WHERE id = ?");
+            // For pending/rejected bookings, move to history (soft delete)
+            $deleteStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Deleted', updated_at = NOW() WHERE id = ?");
             $deleteStmt->bind_param("i", $delete_id);
             if ($deleteStmt->execute()) {
-                $_SESSION['success'] = "Booking deleted successfully!";
+                $_SESSION['success'] = "Booking moved to history successfully!";
             } else {
                 $_SESSION['error'] = "Failed to delete booking: " . $conn->error;
             }
@@ -129,10 +129,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         $cancelStmt->close();
     }
     
-    // Delete other bookings
+    // Move other bookings to history (soft delete)
     if (!empty($otherIds)) {
         $otherPlaceholders = str_repeat('?,', count($otherIds) - 1) . '?';
-        $deleteStmt = $conn->prepare("DELETE FROM equipment_bookings WHERE id IN ($otherPlaceholders)");
+        $deleteStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Deleted', updated_at = NOW() WHERE id IN ($otherPlaceholders)");
         $deleteStmt->bind_param(str_repeat('i', count($otherIds)), ...$otherIds);
         if ($deleteStmt->execute()) {
             $deletedCount = $deleteStmt->affected_rows;
@@ -208,19 +208,41 @@ $statusCounts = [
 ];
 $historyCount = 0;
 
-$countsQuery = "SELECT status, COUNT(*) AS total FROM equipment_bookings GROUP BY status";
-if ($countsResult = $conn->query($countsQuery)) {
-    while ($countRow = $countsResult->fetch_assoc()) {
-        $statusKey = strtolower($countRow['status'] ?? '');
-        $countValue = (int) $countRow['total'];
-        if (isset($statusCounts[$statusKey])) {
-            $statusCounts[$statusKey] = $countValue;
-        }
-        if (strtolower($countRow['status']) !== 'pending') {
-            $historyCount += $countValue;
-        }
-    }
-}
+// Count pending (excluding expired bookings that should have been moved)
+$pendingCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW())");
+$pendingCountStmt->execute();
+$pendingCountRes = $pendingCountStmt->get_result();
+$statusCounts['pending'] = $pendingCountRes ? (int) ($pendingCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$pendingCountStmt->close();
+
+// Count approved
+$approvedCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE status = 'Approved'");
+$approvedCountStmt->execute();
+$approvedCountRes = $approvedCountStmt->get_result();
+$statusCounts['approved'] = $approvedCountRes ? (int) ($approvedCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$approvedCountStmt->close();
+
+// Count rejected
+$rejectedCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')");
+$rejectedCountStmt->execute();
+$rejectedCountRes = $rejectedCountStmt->get_result();
+$statusCounts['rejected'] = $rejectedCountRes ? (int) ($rejectedCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$rejectedCountStmt->close();
+
+// Count history (only completed/cancelled/rejected/admin did not approved, or approved bookings that have passed their end date)
+$historyCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings 
+               WHERE (
+                 status IN ('Completed', 'Cancelled', 'Rejected', 'Admin did not Approved', 'Deleted')
+                 OR (status = 'Approved' AND (
+                   (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+                   OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
+                   OR (to_date = CURDATE() AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
+                 ))
+               )");
+$historyCountStmt->execute();
+$historyCountRes = $historyCountStmt->get_result();
+$historyCount = $historyCountRes ? (int) ($historyCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$historyCountStmt->close();
 
 // --- FILTERED FETCH ---
 $whereClause      = '';
@@ -229,13 +251,26 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-    $whereClause = "WHERE eb.status <> 'Pending'";
-    $whereClauseCount = "WHERE status <> 'Pending'";
+    // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
+    $historyCondition = "(eb.status IN ('Completed', 'Cancelled', 'Rejected', 'Admin did not Approved', 'Deleted')
+                         OR (eb.status = 'Approved' AND (
+                           (eb.to_date IS NOT NULL AND eb.to_date <> '0000-00-00' AND eb.to_date < CURDATE())
+                           OR (eb.from_date IS NOT NULL AND eb.from_date <> '0000-00-00' AND eb.from_date < CURDATE() AND (eb.to_date IS NULL OR eb.to_date = '0000-00-00'))
+                           OR (eb.to_date = CURDATE() AND eb.end_time IS NOT NULL AND eb.end_time <> '00:00:00' AND eb.end_time < CURTIME())
+                         )))";
+    $whereClause = "WHERE " . $historyCondition;
+    $whereClauseCount = "WHERE " . str_replace('eb.', '', $historyCondition);
 } elseif (isset($statusLabels[$currentTab])) {
-    $whereClause = "WHERE eb.status = ?";
-    $whereClauseCount = "WHERE status = ?";
-    $bindTypes .= 's';
-    $bindValues[] = $statusLabels[$currentTab];
+    if ($currentTab === 'pending') {
+        // For pending, exclude expired bookings
+        $whereClause = "WHERE (eb.status = 'Pending' OR eb.status = '' OR eb.status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(eb.to_date,'0000-00-00'), eb.from_date), COALESCE(NULLIF(eb.end_time,'00:00:00'), '23:59:59')) >= NOW())";
+        $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW())";
+    } else {
+        $whereClause = "WHERE eb.status = ?";
+        $whereClauseCount = "WHERE status = ?";
+        $bindTypes .= 's';
+        $bindValues[] = $statusLabels[$currentTab];
+    }
 }
 
 // Count total rows for current filter

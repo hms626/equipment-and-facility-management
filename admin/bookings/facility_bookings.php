@@ -65,11 +65,11 @@ if (isset($_GET['delete_id'])) {
             }
             $updateStmt->close();
         } else {
-            // For pending/rejected bookings, hard delete
-            $deleteStmt = $conn->prepare("DELETE FROM facility_bookings WHERE id = ?");
+            // For pending/rejected bookings, move to history (soft delete)
+            $deleteStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Deleted', updated_at = NOW() WHERE id = ?");
             $deleteStmt->bind_param("i", $delete_id);
             if ($deleteStmt->execute()) {
-                $_SESSION['success'] = "Facility booking deleted successfully!";
+                $_SESSION['success'] = "Facility booking moved to history successfully!";
             } else {
                 $_SESSION['error'] = "Failed to delete booking: " . $conn->error;
             }
@@ -137,10 +137,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         $cancelStmt->close();
     }
     
-    // Delete other bookings
+    // Move other bookings to history (soft delete)
     if (!empty($otherIds)) {
         $otherPlaceholders = str_repeat('?,', count($otherIds) - 1) . '?';
-        $deleteStmt = $conn->prepare("DELETE FROM facility_bookings WHERE id IN ($otherPlaceholders)");
+        $deleteStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Deleted', updated_at = NOW() WHERE id IN ($otherPlaceholders)");
         $deleteStmt->bind_param(str_repeat('i', count($otherIds)), ...$otherIds);
         if ($deleteStmt->execute()) {
             $deletedCount = $deleteStmt->affected_rows;
@@ -195,7 +195,8 @@ $totalRowsRes = $conn->query($totalSql);
 $totalRowsAll = 0;
 if ($totalRowsRes) { $tr = $totalRowsRes->fetch_assoc(); $totalRowsAll = (int) ($tr['total'] ?? 0); }
 
-$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
+// Count pending (excluding expired bookings that should have been moved)
+$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW())";
 $approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved'";
 $rejectedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')";
 
@@ -212,7 +213,11 @@ $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
 // History should be computed using the same final-status OR past-end-datetime rule used by the History tab
-$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())";
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin did not approved') OR (LOWER(TRIM(COALESCE(status,''))) = 'approved' AND (
+  (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+  OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
+  OR (to_date = CURDATE() AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
+)))";
 $historyRes = $conn->query($historySql);
 $historyCount = 0;
 if ($historyRes) {
@@ -228,16 +233,22 @@ $bindValues       = [];
 
 if ($currentTab === 'history') {
   // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
+  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin did not approved')
+                         OR (LOWER(TRIM(COALESCE(fb.status,''))) = 'approved' AND (
+                           (fb.to_date IS NOT NULL AND fb.to_date <> '0000-00-00' AND fb.to_date < CURDATE())
+                           OR (fb.from_date IS NOT NULL AND fb.from_date <> '0000-00-00' AND fb.from_date < CURDATE() AND (fb.to_date IS NULL OR fb.to_date = '0000-00-00'))
+                           OR (fb.to_date = CURDATE() AND fb.end_time IS NOT NULL AND fb.end_time <> '00:00:00' AND fb.end_time < CURTIME())
+                         )))";
   $whereClause = "WHERE " . $historyCondition;
   // For the count query remove the fb. alias
   $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
 } elseif (isset($statusLabels[$currentTab])) {
   // For pending tab, treat empty/NULL status as pending (legacy rows).
   // Use normalized REGEXP comparison to avoid mismatches due to whitespace/case or stray characters.
+  // Exclude expired bookings from pending
   if ($currentTab === 'pending') {
-    $whereClause = "WHERE (LOWER(TRIM(COALESCE(fb.status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR fb.status = '' OR fb.status IS NULL)";
-    $whereClauseCount = "WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
+    $whereClause = "WHERE (LOWER(TRIM(COALESCE(fb.status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR fb.status = '' OR fb.status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) >= NOW())";
+    $whereClauseCount = "WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW())";
   } else {
     // Use exact match for other statuses (approved/rejected)
     $whereClause = "WHERE fb.status = ?";
@@ -329,7 +340,12 @@ if ($result && $result->num_rows === 0) {
     } elseif ($currentTab === 'rejected') {
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE fb.status = 'Rejected' ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } elseif ($currentTab === 'history') {
-      $historyCond = "(fb.status IN ('Cancelled', 'Rejected', 'Admin did not Approved') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
+      $historyCond = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin did not approved')
+                         OR (LOWER(TRIM(COALESCE(fb.status,''))) = 'approved' AND (
+                           (fb.to_date IS NOT NULL AND fb.to_date <> '0000-00-00' AND fb.to_date < CURDATE())
+                           OR (fb.from_date IS NOT NULL AND fb.from_date <> '0000-00-00' AND fb.from_date < CURDATE() AND (fb.to_date IS NULL OR fb.to_date = '0000-00-00'))
+                           OR (fb.to_date = CURDATE() AND fb.end_time IS NOT NULL AND fb.end_time <> '00:00:00' AND fb.end_time < CURTIME())
+                         )))";
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE " . $historyCond . " ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } else {
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at {$orderDirection} LIMIT 50";
