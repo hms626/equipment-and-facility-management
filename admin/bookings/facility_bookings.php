@@ -260,13 +260,20 @@ function autoMoveUnapprovedFacility($conn) {
   // Only move Pending bookings whose computed end datetime is strictly in the past
   $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
-  $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
+  $sql = "UPDATE facility_bookings SET status = 'Expired', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
   $res = $conn->query($sql);
-  return ($res ? $conn->affected_rows : 0);
+  if (!$res) {
+    error_log("autoMoveUnapprovedFacility error: " . $conn->error);
+    return 0;
+  }
+  return $conn->affected_rows;
 }
 
 // run mover early so counts reflect moved rows
-@autoMoveUnapprovedFacility($conn);
+$moved = autoMoveUnapprovedFacility($conn);
+if ($moved > 0) {
+  error_log("Moved $moved expired pending facility bookings to history");
+}
 
 // Compute normalized counts explicitly to avoid GROUP BY anomalies and ensure badge counts
 // use LOWER(TRIM(COALESCE(status,''))) to normalize whitespace/case issues
@@ -275,8 +282,8 @@ $totalRowsRes = $conn->query($totalSql);
 $totalRowsAll = 0;
 if ($totalRowsRes) { $tr = $totalRowsRes->fetch_assoc(); $totalRowsAll = (int) ($tr['total'] ?? 0); }
 
-$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
-$approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE status = 'Approved'";
+$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW()";
+$approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW()";
 $rejectedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE status = 'Rejected'";
 
 $pendingRes = $conn->query($pendingCountSql);
@@ -292,7 +299,7 @@ $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
 // History should be computed using the same final-status OR past-end-datetime rule used by the History tab
-$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status IN ('Cancelled', 'Rejected') OR (status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()))";
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status IN ('Cancelled', 'Rejected', 'Expired', 'Completed', 'Returned', 'Deleted') OR (status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()))";
 $historyRes = $conn->query($historySql);
 $historyCount = 0;
 if ($historyRes) {
@@ -308,19 +315,25 @@ $bindValues       = [];
 
 if ($currentTab === 'history') {
   // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-  $historyCondition = "(fb.status IN ('Cancelled', 'Rejected') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
+  $historyCondition = "(fb.status IN ('Cancelled', 'Rejected', 'Expired', 'Completed', 'Returned', 'Deleted') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
   $whereClause = "WHERE " . $historyCondition;
   // For the count query remove the fb. alias
   $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
 } elseif (isset($statusLabels[$currentTab])) {
-  // For pending tab, treat empty/NULL status as pending (legacy rows)
+  // For pending tab, only show current Pending bookings (not expired)
   if ($currentTab === 'pending') {
-    $whereClause = "WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL)";
-    $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+    $whereClause = "WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL) AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) >= NOW()";
+    $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW()";
   } else {
     // Use exact match for other statuses (approved/rejected)
-    $whereClause = "WHERE fb.status = ?";
-    $whereClauseCount = "WHERE status = ?";
+    // For approved, exclude past bookings
+    if ($currentTab === 'approved') {
+      $whereClause = "WHERE fb.status = ? AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) >= NOW()";
+      $whereClauseCount = "WHERE status = ? AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW()";
+    } else {
+      $whereClause = "WHERE fb.status = ?";
+      $whereClauseCount = "WHERE status = ?";
+    }
     $bindTypes .= 's';
     $bindValues[] = $statusLabels[$currentTab];
   }
@@ -455,6 +468,9 @@ $statusClasses = [
     'cancelled' => 'bg-red-100 text-red-700',
     'canceled'  => 'bg-red-100 text-red-700',
     'declined'  => 'bg-red-100 text-red-700',
+    'expired'   => 'bg-gray-100 text-gray-700',
+    'completed' => 'bg-blue-100 text-blue-700',
+    'returned'  => 'bg-blue-100 text-blue-700',
 ];
 ?>
 
@@ -512,8 +528,6 @@ $statusClasses = [
       </div>
     </div>
   </div>
-  <!-- Quick recent bookings (last 30 minutes) so admins see newly-created student requests immediately -->
-  <?php
 
   <!-- Success & Error Alerts -->
   <?php if (isset($_SESSION['success'])): ?>
