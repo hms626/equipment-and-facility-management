@@ -63,31 +63,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
     
     if ($result->num_rows > 0) {
         $booking = $result->fetch_assoc();
-        $bookingStatus = strtolower($booking['status'] ?? '');
+        $bookingStatus = strtolower(trim($booking['status'] ?? ''));
         
-        // If booking is Approved, cancel it (soft delete) to return facility availability
-        // If booking is Pending or Rejected, hard delete it
-        if ($bookingStatus === 'approved') {
-            // Cancel approved booking - change status to 'Cancelled' (this returns facility to availability)
-            $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Cancelled', updated_at = NOW() WHERE id = ?");
-            $updateStmt->bind_param("i", $delete_id);
-            if ($updateStmt->execute()) {
-                $_SESSION['success'] = "Approved facility booking cancelled successfully! Facility has been returned to availability.";
-            } else {
-                $_SESSION['error'] = "Failed to cancel booking: " . $conn->error;
-            }
-            $updateStmt->close();
+        // Soft delete: Move to history with 'Deleted' status instead of hard delete
+        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Deleted', updated_at = NOW() WHERE id = ?");
+        $updateStmt->bind_param("i", $delete_id);
+        if ($updateStmt->execute()) {
+            $_SESSION['success'] = "Booking moved to history with 'Deleted' status.";
         } else {
-            // For pending/rejected bookings, hard delete
-            $deleteStmt = $conn->prepare("DELETE FROM facility_bookings WHERE id = ?");
-            $deleteStmt->bind_param("i", $delete_id);
-            if ($deleteStmt->execute()) {
-                $_SESSION['success'] = "Facility booking deleted successfully!";
-            } else {
-                $_SESSION['error'] = "Failed to delete booking: " . $conn->error;
-            }
-            $deleteStmt->close();
+            $_SESSION['error'] = "Failed to delete booking: " . $conn->error;
         }
+        $updateStmt->close();
     } else {
         $_SESSION['error'] = "Booking not found.";
     }
@@ -158,59 +144,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         exit();
     }
     
-    // Get status of all bookings
+    // Soft delete all selected bookings by moving them to history with 'Deleted' status
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
-    $checkStmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id IN ($placeholders)");
-    $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
-    $checkStmt->execute();
-    $result = $checkStmt->get_result();
+    $deleteStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Deleted', updated_at = NOW() WHERE id IN ($placeholders)");
+    $deleteStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
     
-    $approvedIds = [];
-    $otherIds = [];
-    while ($row = $result->fetch_assoc()) {
-        if (strtolower($row['status'] ?? '') === 'approved') {
-            $approvedIds[] = $row['id'];
-        } else {
-            $otherIds[] = $row['id'];
-        }
-    }
-    $checkStmt->close();
-    
-    $cancelledCount = 0;
     $deletedCount = 0;
-    
-    // Cancel approved bookings
-    if (!empty($approvedIds)) {
-        $approvedPlaceholders = str_repeat('?,', count($approvedIds) - 1) . '?';
-        $cancelStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Cancelled', updated_at = NOW() WHERE id IN ($approvedPlaceholders)");
-        $cancelStmt->bind_param(str_repeat('i', count($approvedIds)), ...$approvedIds);
-        if ($cancelStmt->execute()) {
-            $cancelledCount = $cancelStmt->affected_rows;
-        }
-        $cancelStmt->close();
+    if ($deleteStmt->execute()) {
+        $deletedCount = $deleteStmt->affected_rows;
     }
+    $deleteStmt->close();
     
-    // Delete other bookings
-    if (!empty($otherIds)) {
-        $otherPlaceholders = str_repeat('?,', count($otherIds) - 1) . '?';
-        $deleteStmt = $conn->prepare("DELETE FROM facility_bookings WHERE id IN ($otherPlaceholders)");
-        $deleteStmt->bind_param(str_repeat('i', count($otherIds)), ...$otherIds);
-        if ($deleteStmt->execute()) {
-            $deletedCount = $deleteStmt->affected_rows;
-        }
-        $deleteStmt->close();
-    }
-    
-    $message = [];
-    if ($cancelledCount > 0) {
-        $message[] = "Cancelled {$cancelledCount} approved booking(s) (facility returned)";
-    }
     if ($deletedCount > 0) {
-        $message[] = "Deleted {$deletedCount} booking(s)";
-    }
-    
-    if (!empty($message)) {
-        $_SESSION['success'] = implode('. ', $message) . "!";
+        $_SESSION['success'] = "Moved {$deletedCount} booking(s) to history with 'Deleted' status.";
     } else {
         $_SESSION['error'] = "No bookings were processed.";
     }
@@ -266,7 +212,10 @@ function autoMoveUnapprovedFacility($conn) {
 }
 
 // run mover early so counts reflect moved rows
-@autoMoveUnapprovedFacility($conn);
+$movedCount = autoMoveUnapprovedFacility($conn);
+if ($movedCount > 0) {
+    error_log("Moved $movedCount overdue pending facility bookings to history");
+}
 
 // Compute normalized counts explicitly to avoid GROUP BY anomalies and ensure badge counts
 // use LOWER(TRIM(COALESCE(status,''))) to normalize whitespace/case issues
