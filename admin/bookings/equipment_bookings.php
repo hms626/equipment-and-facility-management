@@ -34,6 +34,10 @@ $requestedPage = $page;
 if (isset($_GET['delete_id'])) {
     $delete_id = intval($_GET['delete_id']);
     
+    // Get the tab from URL to preserve current view
+    $redirectTab = isset($_GET['tab']) ? $_GET['tab'] : 'pending';
+    $redirectPage = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+    
     // Get booking details first
     $checkStmt = $conn->prepare("SELECT id, status, equipment_id, quantity FROM equipment_bookings WHERE id = ?");
     $checkStmt->bind_param("i", $delete_id);
@@ -45,7 +49,7 @@ if (isset($_GET['delete_id'])) {
         $bookingStatus = strtolower($booking['status'] ?? '');
         
         // If booking is Approved, cancel it (soft delete) to return stock availability
-        // If booking is Pending or Rejected, hard delete it
+        // If booking is Pending or Rejected, move to history
         if ($bookingStatus === 'approved') {
             // Cancel approved booking - change status to 'Cancelled' (this returns stock to availability)
             $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', updated_at = NOW() WHERE id = ?");
@@ -73,17 +77,21 @@ if (isset($_GET['delete_id'])) {
     
     $checkStmt->close();
 
-    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
+    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
     header("Location: {$redirectUrl}");
     exit();
 }
 
 // --- BULK DELETE/CANCEL BOOKINGS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
+    // Get the tab from POST to preserve current view
+    $redirectTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'pending';
+    $redirectPage = isset($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+    
     $selected_ids = $_POST['selected_ids'];
     if (!is_array($selected_ids) || empty($selected_ids)) {
         $_SESSION['error'] = "No bookings selected for deletion.";
-        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        header("Location: equipment_bookings.php?tab=" . urlencode($redirectTab) . "&page=" . $redirectPage);
         exit();
     }
     
@@ -93,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
     
     if (empty($ids)) {
         $_SESSION['error'] = "Invalid booking IDs provided.";
-        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        header("Location: equipment_bookings.php?tab=" . urlencode($redirectTab) . "&page=" . $redirectPage);
         exit();
     }
     
@@ -154,8 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         $_SESSION['error'] = "No bookings were processed.";
     }
     
-    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
-    header("Location: {$redirectUrl}");
+    header("Location: equipment_bookings.php?tab=" . urlencode($redirectTab) . "&page=" . $redirectPage);
     exit();
 }
 
