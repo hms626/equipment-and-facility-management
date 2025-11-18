@@ -258,15 +258,26 @@ $historyCount = 0;
 function autoMoveUnapprovedFacility($conn) {
   // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
   // Only move Pending bookings whose computed end datetime is strictly in the past
-  $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
+  // Also handle bookings where from_date is in the past (even without end_time)
+  $conditions = "(
+    TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()
+    OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE())
+  )";
 
   $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
   $res = $conn->query($sql);
-  return ($res ? $conn->affected_rows : 0);
+  $moved = ($res ? $conn->affected_rows : 0);
+  
+  // Log the move operation for debugging
+  if ($moved > 0) {
+    error_log("Auto-moved $moved expired pending facility bookings to 'Admin did not Approved'");
+  }
+  
+  return $moved;
 }
 
 // run mover early so counts reflect moved rows
-@autoMoveUnapprovedFacility($conn);
+$movedCount = autoMoveUnapprovedFacility($conn);
 
 // Compute normalized counts explicitly to avoid GROUP BY anomalies and ensure badge counts
 // use LOWER(TRIM(COALESCE(status,''))) to normalize whitespace/case issues
@@ -292,7 +303,7 @@ $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
 // History should be computed using the same final-status OR past-end-datetime rule used by the History tab
-$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status IN ('Cancelled', 'Rejected') OR (status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()))";
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status IN ('Cancelled', 'Rejected', 'Admin did not Approved') OR (status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()))";
 $historyRes = $conn->query($historySql);
 $historyCount = 0;
 if ($historyRes) {
@@ -308,7 +319,7 @@ $bindValues       = [];
 
 if ($currentTab === 'history') {
   // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-  $historyCondition = "(fb.status IN ('Cancelled', 'Rejected') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
+  $historyCondition = "(fb.status IN ('Cancelled', 'Rejected', 'Admin did not Approved') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
   $whereClause = "WHERE " . $historyCondition;
   // For the count query remove the fb. alias
   $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
@@ -408,7 +419,7 @@ if ($result && $result->num_rows === 0) {
     } elseif ($currentTab === 'rejected') {
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE fb.status = 'Rejected' ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } elseif ($currentTab === 'history') {
-      $historyCond = "(fb.status IN ('Cancelled', 'Rejected') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
+      $historyCond = "(fb.status IN ('Cancelled', 'Rejected', 'Admin did not Approved') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE " . $historyCond . " ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } else {
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at {$orderDirection} LIMIT 50";
@@ -512,9 +523,6 @@ $statusClasses = [
       </div>
     </div>
   </div>
-  <!-- Quick recent bookings (last 30 minutes) so admins see newly-created student requests immediately -->
-  <?php
-
   <!-- Success & Error Alerts -->
   <?php if (isset($_SESSION['success'])): ?>
     <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
