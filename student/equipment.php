@@ -26,7 +26,7 @@ function getEquipment($conn, $search = null) {
                 SELECT COALESCE(SUM(b.quantity),0)
                 FROM equipment_bookings b
                 WHERE b.equipment_id=e.id 
-                  AND b.status IN ('Approved', 'Pending')
+                  AND b.status = 'Approved'
                   AND COALESCE(NULLIF(b.to_date, '0000-00-00'), b.from_date) >= CURDATE()
             ) AS booked_qty,
             (

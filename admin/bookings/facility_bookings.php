@@ -241,7 +241,7 @@ $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
 // History should be computed using the same final-status OR past-end-datetime rule used by the History tab
-$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())";
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved') OR TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())";
 $historyRes = $conn->query($historySql);
 $historyCount = 0;
 if ($historyRes) {
@@ -257,7 +257,7 @@ $bindValues       = [];
 
 if ($currentTab === 'history') {
   // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
+  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
   $whereClause = "WHERE " . $historyCondition;
   // For the count query remove the fb. alias
   $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
@@ -638,8 +638,16 @@ lucide.createIcons();
 function viewFacilityBooking(id) {
   // Fetch booking details via AJAX
   fetch(`get_facility_booking.php?id=${id}`)
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
+      if (!data.success) {
+        throw new Error(data.message || 'Failed to fetch booking');
+      }
       if (data.success) {
         const booking = data.booking;
         
@@ -841,8 +849,8 @@ function viewFacilityBooking(id) {
       }
     })
     .catch(error => {
-      console.error('Error:', error);
-      Swal.fire('Error', 'Failed to load booking details', 'error');
+      console.error('Error fetching booking:', error);
+      Swal.fire('Error', error.message || 'Failed to load booking details', 'error');
     });
 }
 

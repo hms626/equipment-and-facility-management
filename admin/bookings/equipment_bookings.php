@@ -160,7 +160,7 @@ $historyCount = 0;
 $pendingCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'pending'";
 $approvedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'approved'";
 $rejectedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'rejected'";
-$historyCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) NOT IN ('pending', '')";
+$historyCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(status)) NOT IN ('pending', 'approved', ''))";
 
 $pendingRes = $conn->query($pendingCountSql);
 $approvedRes = $conn->query($approvedCountSql);
@@ -179,8 +179,8 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-    $whereClause = "WHERE TRIM(LOWER(eb.status)) NOT IN ('pending', '')";
-    $whereClauseCount = "WHERE TRIM(LOWER(status)) NOT IN ('pending', '')";
+    $whereClause = "WHERE (TRIM(LOWER(eb.status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(eb.status)) NOT IN ('pending', 'approved', '')))";
+    $whereClauseCount = "WHERE (TRIM(LOWER(status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(status)) NOT IN ('pending', 'approved', '')))";
 } elseif (isset($statusLabels[$currentTab])) {
     $whereClause = "WHERE TRIM(LOWER(eb.status)) = LOWER(?)";
     $whereClauseCount = "WHERE TRIM(LOWER(status)) = LOWER(?)";

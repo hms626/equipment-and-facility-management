@@ -25,13 +25,13 @@ SELECT
     e.sub_category AS sub_category,
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
-    /* Active bookings: Approved or Pending with end_date >= today */
+    /* Active bookings: Only Approved with end_date >= today (Pending should not reduce availability) */
     (
         COALESCE((
             SELECT SUM(b.quantity)
             FROM equipment_bookings b
             WHERE b.equipment_id = e.id
-              AND b.status IN ('Approved', 'Pending')
+              AND b.status = 'Approved'
               AND COALESCE(NULLIF(b.to_date, '0000-00-00'), b.from_date) >= CURDATE()
         ),0) +
         COALESCE((
@@ -55,7 +55,7 @@ SELECT
         e.quantity 
         - COALESCE(e.damaged_count,0)
         - COALESCE(e.lost_count,0)
-        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status IN ('Approved', 'Pending') AND COALESCE(NULLIF(b2.to_date, '0000-00-00'), b2.from_date) >= CURDATE())
+        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status = 'Approved' AND COALESCE(NULLIF(b2.to_date, '0000-00-00'), b2.from_date) >= CURDATE())
         - (SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0) FROM walkin_bookings w2 WHERE w2.item_id = e.id AND w2.booking_type='equipment' AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed')) AND COALESCE(NULLIF(w2.to_date, '0000-00-00'), w2.from_date) >= CURDATE() AND COALESCE(w2.quantity,1) > 0)
         - (SELECT COALESCE(SUM(ee2.quantity),0) FROM event_equipment ee2 JOIN event ev2 ON ev2.id=ee2.event_id WHERE ee2.equipment_id = e.id AND ev2.status IN ('Upcoming','Ongoing')),
         0
