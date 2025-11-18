@@ -8,11 +8,6 @@ if (!isset($_SESSION['username'])) {
     exit();
 }
 
-// --- Generate CSRF token for secure form submissions ---
-if (!isset($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-
 // --- Pagination & Tab Handling ---
 $limit  = 10;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
@@ -35,22 +30,9 @@ $orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
 // Track original pagination request for redirects
 $requestedPage = $page;
 
-// --- DELETE/CANCEL BOOKING (POST with CSRF token) ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['csrf_token'])) {
-    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
-        header("Location: equipment_bookings.php");
-        exit();
-    }
-
-    // Only allow admin or authorized roles to delete
-    if ($_SESSION['role'] !== 'admin') {
-        $_SESSION['error'] = "You do not have permission to delete this booking.";
-        header("Location: equipment_bookings.php");
-        exit();
-    }
-
-    $delete_id = intval($_POST['delete_id']);
+// --- DELETE/CANCEL BOOKING ---
+if (isset($_GET['delete_id'])) {
+    $delete_id = intval($_GET['delete_id']);
     
     // Get booking details first
     $checkStmt = $conn->prepare("SELECT id, status, equipment_id, quantity FROM equipment_bookings WHERE id = ?");
@@ -91,30 +73,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
     
     $checkStmt->close();
 
-    $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
-    if (!in_array($redirectTab, $validTabs, true)) {
-        $redirectTab = 'pending';
-    }
-    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
-    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
     header("Location: {$redirectUrl}");
     exit();
 }
 
 // --- BULK DELETE/CANCEL BOOKINGS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
-    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
-        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
-        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
-        exit();
-    }
-    
-    if ($_SESSION['role'] !== 'admin') {
-        $_SESSION['error'] = "You do not have permission to delete bookings.";
-        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
-        exit();
-    }
-    
     $selected_ids = $_POST['selected_ids'];
     if (!is_array($selected_ids) || empty($selected_ids)) {
         $_SESSION['error'] = "No bookings selected for deletion.";
@@ -267,7 +232,7 @@ $statusCounts['rejected'] = $rejectedCountRes ? (int) ($rejectedCountRes->fetch_
 $rejectedCountStmt->close();
 
 // Count history (only completed/cancelled/rejected/admin did not approved, or approved bookings that have passed their end date)
-$historySql = "SELECT COUNT(*) AS total FROM equipment_bookings 
+$historyCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings 
                WHERE (
                  status IN ('Completed', 'Cancelled', 'Rejected', 'Admin did not Approved')
                  OR (status = 'Approved' AND (
@@ -275,8 +240,7 @@ $historySql = "SELECT COUNT(*) AS total FROM equipment_bookings
                    OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
                    OR (to_date = CURDATE() AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
                  ))
-               )";
-$historyCountStmt = $conn->prepare($historySql);
+               )");
 $historyCountStmt->execute();
 $historyCountRes = $historyCountStmt->get_result();
 $historyCount = $historyCountRes ? (int) ($historyCountRes->fetch_assoc()['total'] ?? 0) : 0;
@@ -870,36 +834,9 @@ function confirmCancel(id) {
   }).then((result) => {
     if (result.isConfirmed) {
       const body = document.body;
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = 'equipment_bookings.php';
-
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
-
-      const deleteIdInput = document.createElement('input');
-      deleteIdInput.type = 'hidden';
-      deleteIdInput.name = 'delete_id';
-      deleteIdInput.value = id;
-
-      const tabInput = document.createElement('input');
-      tabInput.type = 'hidden';
-      tabInput.name = 'current_tab';
-      tabInput.value = body.dataset.currentTab || 'pending';
-
-      const pageInput = document.createElement('input');
-      pageInput.type = 'hidden';
-      pageInput.name = 'current_page';
-      pageInput.value = body.dataset.currentPage || '1';
-
-      form.appendChild(csrfInput);
-      form.appendChild(deleteIdInput);
-      form.appendChild(tabInput);
-      form.appendChild(pageInput);
-      document.body.appendChild(form);
-      form.submit();
+      const tab = body.dataset.currentTab || 'pending';
+      const page = body.dataset.currentPage || '1';
+      window.location.href = `equipment_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
     }
   });
 }
@@ -919,36 +856,9 @@ function confirmDelete(id) {
   }).then((result) => {
     if (result.isConfirmed) {
       const body = document.body;
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = 'equipment_bookings.php';
-
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
-
-      const deleteIdInput = document.createElement('input');
-      deleteIdInput.type = 'hidden';
-      deleteIdInput.name = 'delete_id';
-      deleteIdInput.value = id;
-
-      const tabInput = document.createElement('input');
-      tabInput.type = 'hidden';
-      tabInput.name = 'current_tab';
-      tabInput.value = body.dataset.currentTab || 'pending';
-
-      const pageInput = document.createElement('input');
-      pageInput.type = 'hidden';
-      pageInput.name = 'current_page';
-      pageInput.value = body.dataset.currentPage || '1';
-
-      form.appendChild(csrfInput);
-      form.appendChild(deleteIdInput);
-      form.appendChild(tabInput);
-      form.appendChild(pageInput);
-      document.body.appendChild(form);
-      form.submit();
+      const tab = body.dataset.currentTab || 'pending';
+      const page = body.dataset.currentPage || '1';
+      window.location.href = `equipment_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
     }
   });
 }
@@ -1018,24 +928,6 @@ function bulkDelete() {
       bulkDeleteInput.name = 'bulk_delete';
       bulkDeleteInput.value = '1';
       form.appendChild(bulkDeleteInput);
-      
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
-      form.appendChild(csrfInput);
-      
-      const currentTabInput = document.createElement('input');
-      currentTabInput.type = 'hidden';
-      currentTabInput.name = 'current_tab';
-      currentTabInput.value = document.body.dataset.currentTab || 'pending';
-      form.appendChild(currentTabInput);
-      
-      const currentPageInput = document.createElement('input');
-      currentPageInput.type = 'hidden';
-      currentPageInput.name = 'current_page';
-      currentPageInput.value = document.body.dataset.currentPage || '1';
-      form.appendChild(currentPageInput);
       
       ids.forEach(id => {
         const input = document.createElement('input');

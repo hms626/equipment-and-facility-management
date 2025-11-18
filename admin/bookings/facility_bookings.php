@@ -38,22 +38,9 @@ if (!in_array($currentTab, $validTabs, true)) {
 // Order direction: history should show newest first, request lists show earliest first
 $orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
 
-// --- DELETE BOOKING (POST with CSRF token) ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['csrf_token'])) {
-    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
-        header("Location: facility_bookings.php");
-        exit();
-    }
-
-    // Only allow admin or authorized roles to delete
-    if ($_SESSION['role'] !== 'admin') {
-        $_SESSION['error'] = "You do not have permission to delete this booking.";
-        header("Location: facility_bookings.php");
-        exit();
-    }
-
-    $delete_id = intval($_POST['delete_id']);
+// --- DELETE BOOKING ---
+if (isset($_GET['delete_id'])) {
+    $delete_id = intval($_GET['delete_id']);
     
     // Get booking details first
     $checkStmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id = ?");
@@ -93,54 +80,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
     }
     
     $checkStmt->close();
-  // Determine where to redirect: use posted values but ensure the page exists after deletion
-  $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
-  if (!in_array($redirectTab, $validTabs, true)) {
-    $redirectTab = 'pending';
-  }
-  $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
 
-  // Recount rows for this tab after deletion to avoid redirecting to an empty page
-  $countWhere = '';
-  if ($redirectTab === 'history') {
-    $countWhere = "WHERE status <> 'Pending'";
-  } elseif ($redirectTab === 'pending') {
-    $countWhere = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
-  } else {
-    $label = $statusLabels[$redirectTab] ?? ucfirst($redirectTab);
-    // Safe binding via simple query since labels are controlled
-    $countWhere = "WHERE status = '" . $conn->real_escape_string($label) . "'";
-  }
-
-  $countSqlAfter = "SELECT COUNT(*) AS total FROM facility_bookings {$countWhere}";
-  $afterRes = $conn->query($countSqlAfter);
-  $afterTotal = 0;
-  if ($afterRes) {
-    $r = $afterRes->fetch_assoc();
-    $afterTotal = (int) ($r['total'] ?? 0);
-  }
-  $afterTotalPages = max(1, (int) ceil($afterTotal / $limit));
-  if ($redirectPage > $afterTotalPages) { $redirectPage = $afterTotalPages; }
-
-  $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
-  header("Location: {$redirectUrl}");
-  exit();
+    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
+    header("Location: {$redirectUrl}");
+    exit();
 }
 
 // --- BULK DELETE BOOKINGS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
-    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
-        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
-        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
-        exit();
-    }
-    
-    if ($_SESSION['role'] !== 'admin') {
-        $_SESSION['error'] = "You do not have permission to delete bookings.";
-        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
-        exit();
-    }
-    
     $selected_ids = $_POST['selected_ids'];
     if (!is_array($selected_ids) || empty($selected_ids)) {
         $_SESSION['error'] = "No bookings selected for deletion.";
@@ -215,34 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         $_SESSION['error'] = "No bookings were processed.";
     }
     
-    $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
-    if (!in_array($redirectTab, $validTabs, true)) {
-        $redirectTab = 'pending';
-    }
-    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
-    
-    // Recount rows after deletion
-    $countWhere = '';
-    if ($redirectTab === 'history') {
-        $countWhere = "WHERE status <> 'Pending'";
-    } elseif ($redirectTab === 'pending') {
-        $countWhere = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
-    } else {
-        $label = $statusLabels[$redirectTab] ?? ucfirst($redirectTab);
-        $countWhere = "WHERE status = '" . $conn->real_escape_string($label) . "'";
-    }
-    
-    $countSqlAfter = "SELECT COUNT(*) AS total FROM facility_bookings {$countWhere}";
-    $afterRes = $conn->query($countSqlAfter);
-    $afterTotal = 0;
-    if ($afterRes) {
-        $r = $afterRes->fetch_assoc();
-        $afterTotal = (int) ($r['total'] ?? 0);
-    }
-    $afterTotalPages = max(1, (int) ceil($afterTotal / $limit));
-    if ($redirectPage > $afterTotalPages) { $redirectPage = $afterTotalPages; }
-    
-    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
     header("Location: {$redirectUrl}");
     exit();
 }
@@ -1063,12 +983,6 @@ function bulkDelete() {
       bulkDeleteInput.value = '1';
       form.appendChild(bulkDeleteInput);
       
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token']) ?>';
-      form.appendChild(csrfInput);
-      
       ids.forEach(id => {
         const input = document.createElement('input');
         input.type = 'hidden';
@@ -1076,18 +990,6 @@ function bulkDelete() {
         input.value = id;
         form.appendChild(input);
       });
-      
-      const currentTabInput = document.createElement('input');
-      currentTabInput.type = 'hidden';
-      currentTabInput.name = 'current_tab';
-      currentTabInput.value = document.body.dataset.currentTab || 'pending';
-      form.appendChild(currentTabInput);
-      
-      const currentPageInput = document.createElement('input');
-      currentPageInput.type = 'hidden';
-      currentPageInput.name = 'current_page';
-      currentPageInput.value = document.body.dataset.currentPage || '1';
-      form.appendChild(currentPageInput);
       
       document.body.appendChild(form);
       form.submit();
@@ -1110,36 +1012,9 @@ function confirmCancel(id) {
   }).then((result) => {
     if (result.isConfirmed) {
       const body = document.body;
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = 'facility_bookings.php';
-
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
-
-      const deleteIdInput = document.createElement('input');
-      deleteIdInput.type = 'hidden';
-      deleteIdInput.name = 'delete_id';
-      deleteIdInput.value = id;
-
-      const tabInput = document.createElement('input');
-      tabInput.type = 'hidden';
-      tabInput.name = 'current_tab';
-      tabInput.value = body.dataset.currentTab || 'pending';
-
-      const pageInput = document.createElement('input');
-      pageInput.type = 'hidden';
-      pageInput.name = 'current_page';
-      pageInput.value = body.dataset.currentPage || '1';
-
-      form.appendChild(csrfInput);
-      form.appendChild(deleteIdInput);
-      form.appendChild(tabInput);
-      form.appendChild(pageInput);
-      document.body.appendChild(form);
-      form.submit();
+      const tab = body.dataset.currentTab || 'pending';
+      const page = body.dataset.currentPage || '1';
+      window.location.href = `facility_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
     }
   });
 }
@@ -1159,36 +1034,9 @@ function confirmDelete(id) {
   }).then((result) => {
     if (result.isConfirmed) {
       const body = document.body;
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = 'facility_bookings.php';
-
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
-
-      const deleteIdInput = document.createElement('input');
-      deleteIdInput.type = 'hidden';
-      deleteIdInput.name = 'delete_id';
-      deleteIdInput.value = id;
-
-      const tabInput = document.createElement('input');
-      tabInput.type = 'hidden';
-      tabInput.name = 'current_tab';
-      tabInput.value = body.dataset.currentTab || 'pending';
-
-      const pageInput = document.createElement('input');
-      pageInput.type = 'hidden';
-      pageInput.name = 'current_page';
-      pageInput.value = body.dataset.currentPage || '1';
-
-      form.appendChild(csrfInput);
-      form.appendChild(deleteIdInput);
-      form.appendChild(tabInput);
-      form.appendChild(pageInput);
-      document.body.appendChild(form);
-      form.submit();
+      const tab = body.dataset.currentTab || 'pending';
+      const page = body.dataset.currentPage || '1';
+      window.location.href = `facility_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
     }
   });
 }
