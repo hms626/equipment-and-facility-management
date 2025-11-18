@@ -256,21 +256,24 @@ $statusCounts = [
 $historyCount = 0;
 // Move expired pending bookings into history with explicit admin-not-approved status
 function autoMoveUnapprovedFacility($conn) {
-  // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
-  // Only move Pending bookings whose computed end datetime is strictly in the past
-  // Also handle bookings where from_date is in the past (even without end_time)
-  $conditions = "(
-    TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()
-    OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE())
-  )";
-
-  $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
+  // Comprehensive approach: move ALL expired pending bookings
+  // First, move bookings where from_date is in the past (catches September and earlier bookings)
+  $sql = "UPDATE facility_bookings 
+          SET status = 'Admin did not Approved', updated_at = NOW() 
+          WHERE (status = 'Pending' OR status = '' OR status IS NULL) 
+          AND (
+            (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE())
+            OR 
+            (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())
+          )";
   $res = $conn->query($sql);
   $moved = ($res ? $conn->affected_rows : 0);
   
   // Log the move operation for debugging
   if ($moved > 0) {
     error_log("Auto-moved $moved expired pending facility bookings to 'Admin did not Approved'");
+  } else if ($conn->error) {
+    error_log("Error moving expired bookings: " . $conn->error);
   }
   
   return $moved;
@@ -1114,7 +1117,7 @@ function confirmCancel(id) {
       const csrfInput = document.createElement('input');
       csrfInput.type = 'hidden';
       csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= $_SESSION['csrf_token'] ?>';
+      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
 
       const deleteIdInput = document.createElement('input');
       deleteIdInput.type = 'hidden';
@@ -1163,7 +1166,7 @@ function confirmDelete(id) {
       const csrfInput = document.createElement('input');
       csrfInput.type = 'hidden';
       csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= $_SESSION['csrf_token'] ?>';
+      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>';
 
       const deleteIdInput = document.createElement('input');
       deleteIdInput.type = 'hidden';
