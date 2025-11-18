@@ -449,13 +449,16 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
 
       <div>
         <label for="access_id" class="block mb-1 font-semibold text-gray-700">Access ID</label>
-        <input type="text" id="access_id" name="access_id" required
-          class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 outline-none shadow-sm transition" 
-          placeholder="e.g., R2023029811"
-          maxlength="50"
-          pattern="^[A-Z][0-9A-Za-z]+$"
-          autocomplete="username"
-          title="Use your ID only (e.g., R2023029811)">
+        <div class="flex items-stretch gap-2">
+          <input type="text" id="access_id" name="access_id" required
+            class="flex-1 px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500 outline-none shadow-sm transition" 
+            placeholder="e.g., R2023029811"
+            maxlength="50"
+            pattern="^[A-Z][0-9A-Za-z]+$"
+            autocomplete="username"
+            title="Use your ID only (e.g., R2023029811)">
+          <span class="px-3 py-3 rounded-xl bg-gray-100 border border-gray-300 text-gray-700 select-none">@feuroosevelt.edu.ph</span>
+        </div>
         <div class="error-message" id="username-error"></div>
       </div>
 
@@ -541,6 +544,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
       </button>
     </form>
 
+    <!-- Sign up removed: accounts are admin-managed -->
   </div>
 </div>
 

@@ -175,12 +175,7 @@ function getFacilityCategory($name) {
             : 'gradient-bg text-white';
         $category = getFacilityCategory($row['name']);
         $today = date('Y-m-d');
-        // Check if today's date is in the booked_dates string (exact match, not partial)
-        $isBookedToday = false;
-        if ($row['booked_dates']) {
-            $bookedDatesArray = explode(',', $row['booked_dates']);
-            $isBookedToday = in_array($today, $bookedDatesArray);
-        }
+        $isBookedToday = ($row['booked_dates'] && strpos($row['booked_dates'], $today) !== false);
     ?>
     <div class="bg-white dm-card rounded-3xl shadow-lg hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex flex-col overflow-hidden border border-gray-200" data-category="<?= htmlspecialchars($category) ?>">
       
@@ -423,6 +418,34 @@ function getFacilityCategory($name) {
   <div class="bg-white rounded-xl shadow-lg w-96 p-5">
     <h2 class="text-lg font-bold bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent mb-4">Add New Facility</h2>
     <form action="functions/add_facility.php" method="POST" enctype="multipart/form-data" class="flex flex-col gap-3">
+      <!-- Building & Facility Template -->
+      <div class="grid grid-cols-1 gap-2">
+        <select id="add_building" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="" selected>Select Building</option>
+          <option value="New Building">New Building</option>
+          <option value="Old Building">Old Building</option>
+        </select>
+        <select id="add_facility_template" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500" disabled>
+          <option value="">Select Facility/Room</option>
+        </select>
+      </div>
+
+      <!-- Rooms: Floor/Room selectors (visible when template is 'Rooms') -->
+      <div id="add_room_section" class="grid grid-cols-2 gap-2 hidden">
+        <select id="add_floor_num" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="">Select Floor #</option>
+          <option value="1">1st</option>
+          <option value="2">2nd</option>
+          <option value="3">3rd</option>
+          <option value="4">4th</option>
+          <option value="5">5th</option>
+          <option value="6">6th</option>
+        </select>
+        <select id="add_room_num" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500" disabled>
+          <option value="">Select Room</option>
+        </select>
+      </div>
+      
       <!-- Facility Name -->
       <input type="text" name="name" placeholder="Facility Name" required
              class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
@@ -456,16 +479,8 @@ function getFacilityCategory($name) {
         <option value="Advanced">Advanced</option>
       </select>
       
-      <!-- Upload Image with Preview -->
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-2">Facility Image</label>
-        <input type="file" name="image" id="add_facility_image" accept="image/*" required
-               class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500">
-        <div id="add_facility_image_preview" class="mt-3 hidden">
-          <img id="add_facility_preview_img" src="" alt="Preview" class="max-w-full h-48 object-cover rounded-lg border border-gray-300">
-          <button type="button" onclick="removeImagePreview('add_facility')" class="mt-2 text-sm text-red-600 hover:text-red-800">Remove Image</button>
-        </div>
-      </div>
+      <!-- Upload Image -->
+      <input type="file" name="image" accept="image/*" required>
       
       <!-- Buttons -->
       <div class="flex justify-end gap-2 mt-3">
@@ -484,12 +499,6 @@ function openModal() {
 function closeModal() {
   document.getElementById('addFacilityModal').classList.add('hidden');
   document.getElementById('addFacilityModal').classList.remove('flex');
-  // Reset form and preview
-  const form = document.getElementById('addFacilityModal').querySelector('form');
-  if (form) {
-    form.reset();
-    removeImagePreview('add_facility');
-  }
 }
 </script>
 
@@ -506,46 +515,6 @@ function viewAvailability(name, bookedDates) {
         alert(`${name} is fully available!`);
     }
 }
-</script>
-
-<script>
-// Image preview functionality
-function removeImagePreview(prefix) {
-  const previewDiv = document.getElementById(prefix + '_facility_image_preview');
-  const previewImg = document.getElementById(prefix + '_facility_preview_img');
-  const fileInput = document.getElementById(prefix + '_facility_image');
-  if (previewDiv) {
-    previewDiv.classList.add('hidden');
-    if (previewImg) previewImg.src = '';
-  }
-  if (fileInput) {
-    fileInput.value = '';
-  }
-}
-
-// Add image preview for add facility modal
-document.addEventListener('DOMContentLoaded', function() {
-  const addImageInput = document.getElementById('add_facility_image');
-  if (addImageInput) {
-    addImageInput.addEventListener('change', function(e) {
-      const file = e.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-          const previewDiv = document.getElementById('add_facility_image_preview');
-          const previewImg = document.getElementById('add_facility_preview_img');
-          if (previewDiv && previewImg) {
-            previewImg.src = e.target.result;
-            previewDiv.classList.remove('hidden');
-          }
-        };
-        reader.readAsDataURL(file);
-      } else {
-        removeImagePreview('add_facility');
-      }
-    });
-  }
-});
 </script>
 
 <script>
@@ -834,7 +803,7 @@ function maintenanceMode(id, name) {
   });
 }
 
-document.getElementById('searchInput').addEventListener('input', function() {
+document.getElementById('searchInput').addEventListener('keyup', function() {
     let query = this.value.trim();
 
     fetch('functions/search_facilities.php?q=' + encodeURIComponent(query))
@@ -918,7 +887,7 @@ function wireBuildingSelects(buildingId, templateId, targetNameInputSelector) {
 }
 
 // Apply wiring for Add and Edit modals
-// Removed wireBuildingSelects for add facility modal - dropdown removed
+wireBuildingSelects('add_building','add_facility_template','#addFacilityModal input[name="name"]');
 wireBuildingSelects('edit_building','edit_facility_template','#edit_name');
 
 // Rooms: dynamic floor/room wiring (Add + Edit)
@@ -1000,7 +969,8 @@ function wireRooms(modalId, templateId, floorNumId, roomNumId, nameInputSelector
   updateVisibility();
 }
 
-// Apply rooms wiring for Edit only (Add modal dropdowns removed)
+// Apply rooms wiring for Add and Edit
+wireRooms('addFacilityModal', 'add_facility_template', 'add_floor_num', 'add_room_num', 'input[name="name"]', 'select[name="floor"]');
 wireRooms('editFacilityModal', 'edit_facility_template', 'edit_floor_num', 'edit_room_num', '#edit_name', '#edit_floor');
 
 // Time Slot Modal Variables

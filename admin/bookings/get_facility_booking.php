@@ -2,8 +2,8 @@
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
-// Check if user is logged in and is admin
-if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
+// Check if user is logged in
+if (!isset($_SESSION['username'])) {
     http_response_code(401);
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();

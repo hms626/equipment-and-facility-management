@@ -38,13 +38,22 @@ if (!in_array($currentTab, $validTabs, true)) {
 // Order direction: history should show newest first, request lists show earliest first
 $orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
 
-// --- DELETE BOOKING ---
-if (isset($_GET['delete_id'])) {
-    $delete_id = intval($_GET['delete_id']);
-    
-    // Get the tab from URL to preserve current view
-    $redirectTab = isset($_GET['tab']) ? $_GET['tab'] : 'pending';
-    $redirectPage = isset($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+// --- DELETE BOOKING (POST with CSRF token) ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['csrf_token'])) {
+    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
+        header("Location: facility_bookings.php");
+        exit();
+    }
+
+    // Only allow admin or authorized roles to delete
+    if ($_SESSION['role'] !== 'admin') {
+        $_SESSION['error'] = "You do not have permission to delete this booking.";
+        header("Location: facility_bookings.php");
+        exit();
+    }
+
+    $delete_id = intval($_POST['delete_id']);
     
     // Get booking details first
     $checkStmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id = ?");
@@ -57,7 +66,7 @@ if (isset($_GET['delete_id'])) {
         $bookingStatus = strtolower($booking['status'] ?? '');
         
         // If booking is Approved, cancel it (soft delete) to return facility availability
-        // If booking is Pending or Rejected, move to history
+        // If booking is Pending or Rejected, hard delete it
         if ($bookingStatus === 'approved') {
             // Cancel approved booking - change status to 'Cancelled' (this returns facility to availability)
             $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Cancelled', updated_at = NOW() WHERE id = ?");
@@ -69,11 +78,11 @@ if (isset($_GET['delete_id'])) {
             }
             $updateStmt->close();
         } else {
-            // For pending/rejected bookings, move to history (soft delete)
-            $deleteStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Deleted', updated_at = NOW() WHERE id = ?");
+            // For pending/rejected bookings, hard delete
+            $deleteStmt = $conn->prepare("DELETE FROM facility_bookings WHERE id = ?");
             $deleteStmt->bind_param("i", $delete_id);
             if ($deleteStmt->execute()) {
-                $_SESSION['success'] = "Facility booking moved to history successfully!";
+                $_SESSION['success'] = "Facility booking deleted successfully!";
             } else {
                 $_SESSION['error'] = "Failed to delete booking: " . $conn->error;
             }
@@ -84,22 +93,58 @@ if (isset($_GET['delete_id'])) {
     }
     
     $checkStmt->close();
+  // Determine where to redirect: use posted values but ensure the page exists after deletion
+  $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
+  if (!in_array($redirectTab, $validTabs, true)) {
+    $redirectTab = 'pending';
+  }
+  $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
 
-    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
-    header("Location: {$redirectUrl}");
-    exit();
+  // Recount rows for this tab after deletion to avoid redirecting to an empty page
+  $countWhere = '';
+  if ($redirectTab === 'history') {
+    $countWhere = "WHERE status <> 'Pending'";
+  } elseif ($redirectTab === 'pending') {
+    $countWhere = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+  } else {
+    $label = $statusLabels[$redirectTab] ?? ucfirst($redirectTab);
+    // Safe binding via simple query since labels are controlled
+    $countWhere = "WHERE status = '" . $conn->real_escape_string($label) . "'";
+  }
+
+  $countSqlAfter = "SELECT COUNT(*) AS total FROM facility_bookings {$countWhere}";
+  $afterRes = $conn->query($countSqlAfter);
+  $afterTotal = 0;
+  if ($afterRes) {
+    $r = $afterRes->fetch_assoc();
+    $afterTotal = (int) ($r['total'] ?? 0);
+  }
+  $afterTotalPages = max(1, (int) ceil($afterTotal / $limit));
+  if ($redirectPage > $afterTotalPages) { $redirectPage = $afterTotalPages; }
+
+  $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+  header("Location: {$redirectUrl}");
+  exit();
 }
 
 // --- BULK DELETE BOOKINGS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
-    // Get the tab from POST to preserve current view
-    $redirectTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'pending';
-    $redirectPage = isset($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
+        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
+        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    if ($_SESSION['role'] !== 'admin') {
+        $_SESSION['error'] = "You do not have permission to delete bookings.";
+        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
     
     $selected_ids = $_POST['selected_ids'];
     if (!is_array($selected_ids) || empty($selected_ids)) {
         $_SESSION['error'] = "No bookings selected for deletion.";
-        header("Location: facility_bookings.php?tab=" . urlencode($redirectTab) . "&page=" . $redirectPage);
+        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
@@ -109,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
     
     if (empty($ids)) {
         $_SESSION['error'] = "Invalid booking IDs provided.";
-        header("Location: facility_bookings.php?tab=" . urlencode($redirectTab) . "&page=" . $redirectPage);
+        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
@@ -145,10 +190,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         $cancelStmt->close();
     }
     
-    // Move other bookings to history (soft delete)
+    // Delete other bookings
     if (!empty($otherIds)) {
         $otherPlaceholders = str_repeat('?,', count($otherIds) - 1) . '?';
-        $deleteStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Deleted', updated_at = NOW() WHERE id IN ($otherPlaceholders)");
+        $deleteStmt = $conn->prepare("DELETE FROM facility_bookings WHERE id IN ($otherPlaceholders)");
         $deleteStmt->bind_param(str_repeat('i', count($otherIds)), ...$otherIds);
         if ($deleteStmt->execute()) {
             $deletedCount = $deleteStmt->affected_rows;
@@ -170,7 +215,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         $_SESSION['error'] = "No bookings were processed.";
     }
     
-    header("Location: facility_bookings.php?tab=" . urlencode($redirectTab) . "&page=" . $redirectPage);
+    $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
+    if (!in_array($redirectTab, $validTabs, true)) {
+        $redirectTab = 'pending';
+    }
+    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+    
+    // Recount rows after deletion
+    $countWhere = '';
+    if ($redirectTab === 'history') {
+        $countWhere = "WHERE status <> 'Pending'";
+    } elseif ($redirectTab === 'pending') {
+        $countWhere = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+    } else {
+        $label = $statusLabels[$redirectTab] ?? ucfirst($redirectTab);
+        $countWhere = "WHERE status = '" . $conn->real_escape_string($label) . "'";
+    }
+    
+    $countSqlAfter = "SELECT COUNT(*) AS total FROM facility_bookings {$countWhere}";
+    $afterRes = $conn->query($countSqlAfter);
+    $afterTotal = 0;
+    if ($afterRes) {
+        $r = $afterRes->fetch_assoc();
+        $afterTotal = (int) ($r['total'] ?? 0);
+    }
+    $afterTotalPages = max(1, (int) ceil($afterTotal / $limit));
+    if ($redirectPage > $afterTotalPages) { $redirectPage = $afterTotalPages; }
+    
+    $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+    header("Location: {$redirectUrl}");
     exit();
 }
 
@@ -202,8 +275,7 @@ $totalRowsRes = $conn->query($totalSql);
 $totalRowsAll = 0;
 if ($totalRowsRes) { $tr = $totalRowsRes->fetch_assoc(); $totalRowsAll = (int) ($tr['total'] ?? 0); }
 
-// Count pending (excluding expired bookings that should have been moved)
-$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW())";
+$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
 $approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved'";
 $rejectedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')";
 
@@ -220,11 +292,7 @@ $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
 // History should be computed using the same final-status OR past-end-datetime rule used by the History tab
-$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin did not approved') OR (LOWER(TRIM(COALESCE(status,''))) = 'approved' AND (
-  (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-  OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-  OR (to_date = CURDATE() AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
-)))";
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())";
 $historyRes = $conn->query($historySql);
 $historyCount = 0;
 if ($historyRes) {
@@ -240,22 +308,16 @@ $bindValues       = [];
 
 if ($currentTab === 'history') {
   // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin did not approved')
-                         OR (LOWER(TRIM(COALESCE(fb.status,''))) = 'approved' AND (
-                           (fb.to_date IS NOT NULL AND fb.to_date <> '0000-00-00' AND fb.to_date < CURDATE())
-                           OR (fb.from_date IS NOT NULL AND fb.from_date <> '0000-00-00' AND fb.from_date < CURDATE() AND (fb.to_date IS NULL OR fb.to_date = '0000-00-00'))
-                           OR (fb.to_date = CURDATE() AND fb.end_time IS NOT NULL AND fb.end_time <> '00:00:00' AND fb.end_time < CURTIME())
-                         )))";
+  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
   $whereClause = "WHERE " . $historyCondition;
   // For the count query remove the fb. alias
   $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
 } elseif (isset($statusLabels[$currentTab])) {
   // For pending tab, treat empty/NULL status as pending (legacy rows).
   // Use normalized REGEXP comparison to avoid mismatches due to whitespace/case or stray characters.
-  // Exclude expired bookings from pending
   if ($currentTab === 'pending') {
-    $whereClause = "WHERE (LOWER(TRIM(COALESCE(fb.status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR fb.status = '' OR fb.status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) >= NOW())";
-    $whereClauseCount = "WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL) AND (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) >= NOW())";
+    $whereClause = "WHERE (LOWER(TRIM(COALESCE(fb.status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR fb.status = '' OR fb.status IS NULL)";
+    $whereClauseCount = "WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
   } else {
     // Use exact match for other statuses (approved/rejected)
     $whereClause = "WHERE fb.status = ?";
@@ -300,25 +362,12 @@ $sql = "
     LIMIT ? OFFSET ?
 ";
 $stmt = $conn->prepare($sql);
-if (!$stmt) {
-    error_log("Facility bookings prepare failed: " . $conn->error);
-    die("Database error. Please contact administrator.");
-}
 $dataBindTypes = $bindTypes . 'ii';
 $dataBindValues = array_merge($bindValues, [$limit, $offset]);
-if (!$stmt->bind_param($dataBindTypes, ...$dataBindValues)) {
-    error_log("Facility bookings bind_param failed: " . $stmt->error);
-    die("Database error. Please contact administrator.");
-}
-if (!$stmt->execute()) {
-    error_log("Facility bookings execute failed: " . $stmt->error);
-    die("Database error. Please contact administrator.");
-}
+$stmt->bind_param($dataBindTypes, ...$dataBindValues);
+$stmt->execute();
 $result = $stmt->get_result();
-if (!$result) {
-    error_log("Facility bookings get_result failed: " . $conn->error);
-    die("Database error. Please contact administrator.");
-}
+if (!$result) die("Query failed: " . $conn->error);
 
 // Fallback: if no rows returned for the selected tab, try a relaxed fetch (recent bookings)
 $usedFallback = false;
@@ -345,14 +394,9 @@ if ($result && $result->num_rows === 0) {
     if ($currentTab === 'approved') {
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE fb.status = 'Approved' ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } elseif ($currentTab === 'rejected') {
-      $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE fb.status = 'Rejected' ORDER BY fb.created_at {$orderDirection} LIMIT 50";
+      $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE LOWER(TRIM(COALESCE(fb.status,''))) IN ('rejected','declined') ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } elseif ($currentTab === 'history') {
-      $historyCond = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted','cancelled','rejected','admin did not approved')
-                         OR (LOWER(TRIM(COALESCE(fb.status,''))) = 'approved' AND (
-                           (fb.to_date IS NOT NULL AND fb.to_date <> '0000-00-00' AND fb.to_date < CURDATE())
-                           OR (fb.from_date IS NOT NULL AND fb.from_date <> '0000-00-00' AND fb.from_date < CURDATE() AND (fb.to_date IS NULL OR fb.to_date = '0000-00-00'))
-                           OR (fb.to_date = CURDATE() AND fb.end_time IS NOT NULL AND fb.end_time <> '00:00:00' AND fb.end_time < CURTIME())
-                         )))";
+      $historyCond = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id WHERE " . $historyCond . " ORDER BY fb.created_at {$orderDirection} LIMIT 50";
     } else {
       $fbSql = "SELECT fb.*, CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester, u.role, u.department, f.name AS item_name, CONCAT(fu.fname, ' ', IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname,1),'. '), ''), fu.lname) AS faculty_name FROM facility_bookings fb JOIN users u ON fb.user_id = u.id JOIN facilities f ON fb.facility_id = f.id LEFT JOIN users fu ON fb.faculty_id = fu.id ORDER BY fb.created_at {$orderDirection} LIMIT 50";
@@ -456,6 +500,24 @@ $statusClasses = [
       </div>
     </div>
   </div>
+  <!-- Quick recent bookings (last 30 minutes) so admins see newly-created student requests immediately -->
+  <?php
+  $adminRecent = [];
+  $recentSql = "SELECT fb.id, fb.user_id, fb.facility_id, fb.status, fb.faculty_approved, fb.created_at, CONCAT(u.fname,' ',u.lname) AS requester FROM facility_bookings fb JOIN users u ON fb.user_id = u.id WHERE fb.created_at >= (NOW() - INTERVAL 30 MINUTE) ORDER BY fb.created_at DESC LIMIT 20";
+  if ($rs = $conn->query($recentSql)) {
+      while ($r = $rs->fetch_assoc()) { $adminRecent[] = $r; }
+  }
+  if (!empty($adminRecent)): ?>
+  <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded mb-4">
+    <strong class="text-yellow-700">Recent bookings</strong> — bookings created in the last 30 minutes:
+    <ul class="mt-2 text-sm">
+      <?php foreach ($adminRecent as $rb): ?>
+        <li>#<?= htmlspecialchars($rb['id']) ?> — <?= htmlspecialchars($rb['requester']) ?> — <?= htmlspecialchars($rb['status'] ?: 'Pending') ?> — <?= htmlspecialchars($rb['created_at']) ?> </li>
+      <?php endforeach; ?>
+    </ul>
+  </div>
+  <?php endif; ?>
+
   <!-- Success & Error Alerts -->
   <?php if (isset($_SESSION['success'])): ?>
     <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
@@ -591,15 +653,6 @@ $statusClasses = [
                 Reject
               </button>
               <?php endif; ?>
-              <?php if ($statusLower === 'approved'): ?>
-              <button
-                onclick="confirmCancel(<?= (int)$row['id'] ?>)"
-                class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"
-                title="Cancel approved booking"
-              >
-                Cancel
-              </button>
-              <?php endif; ?>
               <button
                 onclick="confirmDelete(<?= (int)$row['id'] ?>)"
                 class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
@@ -634,19 +687,9 @@ $statusClasses = [
 lucide.createIcons();
 
 function viewFacilityBooking(id) {
-  // Validate booking ID
-  if (!id || id <= 0) {
-    Swal.fire('Error', 'Invalid booking ID', 'error');
-    return;
-  }
   // Fetch booking details via AJAX
   fetch(`get_facility_booking.php?id=${id}`)
-    .then(response => {
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      return response.json();
-    })
+    .then(response => response.json())
     .then(data => {
       if (data.success) {
         const booking = data.booking;
@@ -993,6 +1036,12 @@ function bulkDelete() {
       bulkDeleteInput.value = '1';
       form.appendChild(bulkDeleteInput);
       
+      const csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = 'csrf_token';
+      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token']) ?>';
+      form.appendChild(csrfInput);
+      
       ids.forEach(id => {
         const input = document.createElement('input');
         input.type = 'hidden';
@@ -1001,30 +1050,20 @@ function bulkDelete() {
         form.appendChild(input);
       });
       
+      const currentTabInput = document.createElement('input');
+      currentTabInput.type = 'hidden';
+      currentTabInput.name = 'current_tab';
+      currentTabInput.value = document.body.dataset.currentTab || 'pending';
+      form.appendChild(currentTabInput);
+      
+      const currentPageInput = document.createElement('input');
+      currentPageInput.type = 'hidden';
+      currentPageInput.name = 'current_page';
+      currentPageInput.value = document.body.dataset.currentPage || '1';
+      form.appendChild(currentPageInput);
+      
       document.body.appendChild(form);
       form.submit();
-    }
-  });
-}
-
-function confirmCancel(id) {
-  Swal.fire({
-    title: 'Cancel Booking',
-    text: 'Are you sure you want to cancel this approved booking? This will return the facility to availability.',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'Cancel Booking',
-    confirmButtonColor: '#f97316',
-    cancelButtonText: 'No',
-    cancelButtonColor: '#6b7280',
-    reverseButtons: true,
-    focusCancel: true
-  }).then((result) => {
-    if (result.isConfirmed) {
-      const body = document.body;
-      const tab = body.dataset.currentTab || 'pending';
-      const page = body.dataset.currentPage || '1';
-      window.location.href = `facility_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
     }
   });
 }
@@ -1044,9 +1083,36 @@ function confirmDelete(id) {
   }).then((result) => {
     if (result.isConfirmed) {
       const body = document.body;
-      const tab = body.dataset.currentTab || 'pending';
-      const page = body.dataset.currentPage || '1';
-      window.location.href = `facility_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = 'facility_bookings.php';
+
+      const csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = 'csrf_token';
+      csrfInput.value = '<?= $_SESSION['csrf_token'] ?>';
+
+      const deleteIdInput = document.createElement('input');
+      deleteIdInput.type = 'hidden';
+      deleteIdInput.name = 'delete_id';
+      deleteIdInput.value = id;
+
+      const tabInput = document.createElement('input');
+      tabInput.type = 'hidden';
+      tabInput.name = 'current_tab';
+      tabInput.value = body.dataset.currentTab || 'pending';
+
+      const pageInput = document.createElement('input');
+      pageInput.type = 'hidden';
+      pageInput.name = 'current_page';
+      pageInput.value = body.dataset.currentPage || '1';
+
+      form.appendChild(csrfInput);
+      form.appendChild(deleteIdInput);
+      form.appendChild(tabInput);
+      form.appendChild(pageInput);
+      document.body.appendChild(form);
+      form.submit();
     }
   });
 }
@@ -1087,13 +1153,6 @@ function handleFacilityAction(id, action) {
     }
   });
 }
-
-// Auto-refresh every 30 seconds
-setInterval(() => {
-  if (document.visibilityState === 'visible') {
-    location.reload();
-  }
-}, 30000);
 
 // Session toast
 <?php if(isset($_SESSION['alert'])): ?>

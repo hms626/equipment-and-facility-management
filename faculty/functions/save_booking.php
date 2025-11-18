@@ -38,16 +38,6 @@ try {
     }
 
     $user_id = intval($_SESSION['user_id']);
-    
-    // ✅ Verify user still exists in database (prevent deleted users from making bookings)
-    $checkUser = $conn->prepare("SELECT id FROM users WHERE id = ? LIMIT 1");
-    $checkUser->bind_param("i", $user_id);
-    $checkUser->execute();
-    $checkUser->store_result();
-    if ($checkUser->num_rows === 0) {
-        throw new Exception("User account not found. Please log in again.");
-    }
-    $checkUser->close();
     // Capture raw input for debugging (temporary)
     $rawInput = file_get_contents("php://input");
     @file_put_contents(__DIR__ . '/debug_save_booking_faculty.log', "[".date('c')."] INPUT: " . $rawInput . PHP_EOL, FILE_APPEND | LOCK_EX);

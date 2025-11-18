@@ -29,15 +29,16 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
       </div>
       <div class="flex items-center gap-2">
         <input id="equipmentSearch" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Search equipment by name..." />
-        <div class="flex items-center gap-2">
-          <button id="typeFilterAll" class="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800">All Types</button>
-          <button id="typeFilterBasic" class="px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300">Basic</button>
-          <button id="typeFilterAdvanced" class="px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300">Advanced</button>
-        </div>
+        <select id="typeFilter" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+          <option value="">All Types</option>
+          <option value="Basic">Basic</option>
+          <option value="Advanced">Advanced</option>
+        </select>
+        <button id="applySearch" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors">Apply</button>
       </div>
     </div>
     <div class="mt-3 flex items-center gap-2">
-      <button id="tabAll" class="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800">All</button>
+      <button id="tabAll" class="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition">All</button>
       <button id="tabOverdue" class="px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300">Overdue</button>
       <span class="text-gray-500 text-sm" title="Overdue means approved & borrowed beyond due date, not yet returned.">?</span>
     </div>
@@ -68,18 +69,6 @@ async function renderList(items){
       ${label}
       ${sortBy===key ? (sortDir==='asc'?'\u25B2':'\u25BC') : ''}
     </th>`;
-  
-  if (sItems.length === 0) {
-    c.innerHTML = `
-      <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px] flex items-center justify-center">
-        <div class="text-center text-gray-500">
-          <p class="text-lg font-semibold">No equipment found</p>
-          <p class="text-sm mt-2">${currentTab === 'overdue' ? 'No overdue items at this time.' : 'No active borrowed bookings.'}</p>
-        </div>
-      </div>`;
-    return;
-  }
-  
   c.innerHTML = `
     <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
       <table class="min-w-full border-collapse" title="Click column headers to sort">
@@ -139,46 +128,9 @@ async function renderList(items){
 }
 
 let currentTab = 'all';
-let currentType = '';
-
-function updateTabButtons(){
-  const tabAll = document.getElementById('tabAll');
-  const tabOverdue = document.getElementById('tabOverdue');
-  if(tabAll && tabOverdue){
-    if(currentTab === 'all'){
-      tabAll.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800';
-      tabOverdue.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-    } else {
-      tabAll.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-      tabOverdue.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800';
-    }
-  }
-}
-
-function updateTypeButtons(){
-  const btnAll = document.getElementById('typeFilterAll');
-  const btnBasic = document.getElementById('typeFilterBasic');
-  const btnAdvanced = document.getElementById('typeFilterAdvanced');
-  if(btnAll && btnBasic && btnAdvanced){
-    if(currentType === ''){
-      btnAll.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800';
-      btnBasic.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-      btnAdvanced.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-    } else if(currentType === 'Basic'){
-      btnAll.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-      btnBasic.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800';
-      btnAdvanced.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-    } else if(currentType === 'Advanced'){
-      btnAll.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-      btnBasic.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
-      btnAdvanced.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition hover:bg-green-800';
-    }
-  }
-}
-
 async function loadList(){
   const q = encodeURIComponent(document.getElementById('equipmentSearch').value||'');
-  const type = encodeURIComponent(currentType);
+  const type = encodeURIComponent(document.getElementById('typeFilter').value||'');
   const res = await fetch(`list_active_equipment.php?q=${q}&type=${type}&tab=${currentTab}`);
   const data = await res.json();
   if(!data.success){ Swal.fire('Error', data.message || 'Failed to load', 'error'); return; }
@@ -186,24 +138,13 @@ async function loadList(){
 }
 
 loadList();
-document.getElementById('equipmentSearch').addEventListener('input', loadList);
-document.getElementById('typeFilterAll').addEventListener('click', ()=>{ currentType=''; updateTypeButtons(); loadList(); });
-document.getElementById('typeFilterBasic').addEventListener('click', ()=>{ currentType='Basic'; updateTypeButtons(); loadList(); });
-document.getElementById('typeFilterAdvanced').addEventListener('click', ()=>{ currentType='Advanced'; updateTypeButtons(); loadList(); });
-document.getElementById('tabAll').addEventListener('click', ()=>{ currentTab='all'; updateTabButtons(); loadList(); });
-document.getElementById('tabOverdue').addEventListener('click', ()=>{ currentTab='overdue'; updateTabButtons(); loadList(); });
-updateTabButtons();
-updateTypeButtons();
+document.getElementById('applySearch').addEventListener('click', loadList);
+document.getElementById('tabAll').addEventListener('click', ()=>{ currentTab='all'; loadList(); });
+document.getElementById('tabOverdue').addEventListener('click', ()=>{ currentTab='overdue'; loadList(); });
 
 async function openManage(equipmentId, name){
-  // Validate equipment ID
-  const id = parseInt(equipmentId, 10);
-  if(!id || id <= 0){
-    Swal.fire('Error', 'Invalid equipment ID', 'error');
-    return;
-  }
   // Reuse bookings modal similar to maintenance
-  const res = await fetch(`get_active_bookings.php?equipment_id=${id}`);
+  const res = await fetch(`get_active_bookings.php?equipment_id=${equipmentId}`);
   const data = await res.json();
   if(!data.success){ Swal.fire('Error', data.message || 'Failed to load bookings', 'error'); return; }
   const rows = data.bookings || [];

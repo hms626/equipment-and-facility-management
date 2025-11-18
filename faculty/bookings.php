@@ -732,13 +732,6 @@ function switchTab(which){
     }
   }
 }
-
-// Auto-refresh every 30 seconds
-setInterval(() => {
-  if (document.visibilityState === 'visible') {
-    location.reload();
-  }
-}, 30000);
 </script>
 </body>
 </html>

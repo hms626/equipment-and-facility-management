@@ -11,17 +11,6 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = (int)$_SESSION['user_id'];
-
-// Verify user still exists in database (prevent deleted users from making bookings)
-$checkUser = $conn->prepare("SELECT id FROM users WHERE id = ? LIMIT 1");
-$checkUser->bind_param("i", $user_id);
-$checkUser->execute();
-$checkUser->store_result();
-if ($checkUser->num_rows === 0) {
-    echo json_encode(['success' => false, 'message' => 'User account not found. Please log in again.']);
-    exit;
-}
-$checkUser->close();
 $raw = file_get_contents('php://input');
 $data = json_decode($raw, true);
 if (!is_array($data)) {

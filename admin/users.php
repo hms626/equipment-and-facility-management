@@ -70,15 +70,15 @@ foreach ($roles as $role) {
                 <h1 class="text-2xl font-bold text-green-700">User Management</h1>
                 <p class="text-gray-600 text-sm mt-1">Manage user accounts, roles, and permissions</p>
             </div>
-            <div class="flex flex-wrap items-center gap-3 justify-end">
-                <button class="bg-emerald-500 text-white px-4 py-2 rounded-lg hover:bg-emerald-600 transition flex items-center gap-2" id="openImportUsers">
-                    <i data-lucide="file-spreadsheet" class="w-5 h-5"></i> Import Users
-                </button>
+            <div class="flex items-center gap-3">
                 <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                     </svg>
                     Refresh
+                </button>
+                <button class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center gap-2" id="openBulkImport">
+                    <i data-lucide="upload" class="w-5 h-5"></i> Import Users
                 </button>
                 <button class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2" id="openAddUser">
                     <i data-lucide="plus" class="w-5 h-5"></i> Add User
@@ -204,52 +204,68 @@ foreach ($roles as $role) {
   </div>
 </div>
 
-<!-- Import Users Modal -->
-<div id="importUsersModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 overflow-auto">
-  <div class="bg-white rounded-2xl w-full max-w-2xl p-0 relative mx-4 my-8 shadow-xl overflow-hidden">
-    <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-emerald-600 to-green-500 text-white">
+<!-- Bulk Import Modal -->
+<div id="bulkImportModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+  <div class="bg-white rounded-2xl w-full max-w-2xl p-0 relative mx-4 my-8 shadow-xl">
+    <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-blue-700 to-blue-600 text-white">
       <h2 class="text-xl font-semibold">Bulk Import Users</h2>
-      <button type="button" onclick="toggleImportModal(false)" class="text-white/80 hover:text-white">✕</button>
+      <button type="button" onclick="toggleBulkImport(false)" class="text-white/80 hover:text-white">✕</button>
     </div>
-    <div class="p-6 space-y-5">
-      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900">
-        <p class="font-semibold mb-2">Import guidelines:</p>
-        <ul class="list-disc pl-5 space-y-1">
-          <li>Accepted formats: Excel (.xlsx) or CSV exported from Excel.</li>
-          <li>Access ID becomes the username (AccessID@feuroosevelt.edu.ph).</li>
-          <li>If the password column is blank, the Access ID is used as the initial password.</li>
-          <li>Role must be one of: student, faculty, admin.</li>
+    <div class="p-6">
+      <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+        <h3 class="font-semibold text-blue-900 mb-2">📋 Instructions:</h3>
+        <ul class="text-sm text-blue-800 space-y-1 list-disc list-inside">
+          <li>Download the template below and fill in user details</li>
+          <li>Supported formats: Excel (.xlsx) or CSV (.csv)</li>
+          <li>Maximum 500 users per import</li>
+          <li>All fields are required except middle name and password</li>
+          <li>If password is empty, Access ID will be used as default password</li>
         </ul>
       </div>
-      <div class="flex flex-wrap gap-3">
-        <a href="templates/user_import_template.csv" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition" download>
-          <i data-lucide="download" class="w-4 h-4"></i> Download Template (.csv)
+      
+      <div class="mb-4">
+        <a href="templates/user_import_template.csv" download class="inline-flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+          Download Template
         </a>
       </div>
-      <form action="functions/import_users.php" method="POST" enctype="multipart/form-data" class="space-y-4">
-        <div>
-          <label for="user_file" class="block font-semibold text-gray-700 mb-2">Upload file</label>
-          <input type="file" id="user_file" name="user_file" accept=".xlsx,.csv" required
-                 class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none bg-white">
-          <p class="text-xs text-gray-500 mt-2">Maximum 500 rows per import. For larger batches, split the file and import in multiple passes.</p>
+      
+      <form id="bulkImportForm" action="functions/import_users.php" method="POST" enctype="multipart/form-data">
+        <div class="mb-4">
+          <label class="block font-semibold text-gray-700 mb-2">Upload File</label>
+          <input type="file" name="user_file" id="user_file" accept=".xlsx,.csv" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+          <p class="text-xs text-gray-500 mt-1">Accepted formats: .xlsx, .csv</p>
         </div>
-        <div class="flex flex-col sm:flex-row justify-end gap-2 pt-2">
-          <button type="button" onclick="toggleImportModal(false)" class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition w-full sm:w-auto">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition w-full sm:w-auto flex items-center justify-center gap-2">
-            <i data-lucide="upload" class="w-4 h-4"></i> Import Users
-          </button>
+        
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="toggleBulkImport(false)"
+            class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition">Cancel</button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">Import Users</button>
         </div>
       </form>
+      
+      <?php if (isset($_SESSION['user_import_issues']) && !empty($_SESSION['user_import_issues'])): ?>
+      <div class="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <h4 class="font-semibold text-yellow-900 mb-2">⚠️ Import Issues:</h4>
+        <ul class="text-sm text-yellow-800 space-y-1 list-disc list-inside max-h-40 overflow-y-auto">
+          <?php foreach ($_SESSION['user_import_issues'] as $issue): ?>
+            <li><?= $issue ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+      <?php unset($_SESSION['user_import_issues']); ?>
+      <?php endif; ?>
     </div>
   </div>
 </div>
 
-
 <script>
   const modal = document.getElementById('addUserModal');
   const addBtn = document.getElementById('openAddUser');
-  const importModal = document.getElementById('importUsersModal');
-  const importBtn = document.getElementById('openImportUsers');
   function toggleModal(show) {
     if (show) {
       modal.classList.remove('hidden');
@@ -261,21 +277,21 @@ foreach ($roles as $role) {
   }
 
   addBtn.addEventListener('click', () => toggleModal(true));
-  if (importBtn) {
-    importBtn.addEventListener('click', () => toggleImportModal(true));
-  }
 
-  function toggleImportModal(show) {
-    if (!importModal) return;
+  // Bulk Import Modal
+  const bulkImportModal = document.getElementById('bulkImportModal');
+  const bulkImportBtn = document.getElementById('openBulkImport');
+  function toggleBulkImport(show) {
     if (show) {
-      importModal.classList.remove('hidden');
-      importModal.classList.add('flex');
+      bulkImportModal.classList.remove('hidden');
+      bulkImportModal.classList.add('flex');
     } else {
-      importModal.classList.add('hidden');
-      importModal.classList.remove('flex');
-      const input = document.getElementById('user_file');
-      if (input) input.value = '';
+      bulkImportModal.classList.add('hidden');
+      bulkImportModal.classList.remove('flex');
     }
+  }
+  if (bulkImportBtn) {
+    bulkImportBtn.addEventListener('click', () => toggleBulkImport(true));
   }
 
   // Role/Department toggle and grade-level auto-set
@@ -368,24 +384,15 @@ foreach ($roles as $role) {
       ]);
     } else if(deptGroupVal === 'Pre-School'){
       setGradeOptions([
-        ['Pre-K','Pre-K'],['Kindergarten','Kindergarten']
+        ['Nursery','Nursery'],['Kindergarten','Kindergarten']
       ]);
     } else {
       setGradeOptions([]);
     }
 
-    // Toggle program visibility - only show for TED and SHS
+    // Toggle program visibility
     if(programGroup){
       programGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS'));
-    }
-    
-    // Show grade level group for JHS, Elementary, Pre-School when no program is selected
-    if(gradeGroup){
-      if(deptGroupVal === 'JHS' || deptGroupVal === 'Elementary' || deptGroupVal === 'Pre-School'){
-        gradeGroup.classList.remove('hidden');
-      } else if(!programVal && (deptGroupVal === 'TED' || deptGroupVal === 'SHS')){
-        gradeGroup.classList.add('hidden');
-      }
     }
 
     // Debugging log to verify program value
@@ -638,7 +645,7 @@ function showTab(tabId) {
 }
 
 // Live search for active tab only
-document.getElementById("userSearch").addEventListener("input", function () {
+document.getElementById("userSearch").addEventListener("keyup", function () {
     const searchValue = this.value.toLowerCase();
     const activeTab = document.querySelector(".tab-content:not(.hidden)");
     const rows = activeTab.querySelectorAll("tbody tr");
@@ -656,7 +663,7 @@ document.getElementById("userSearch").addEventListener("input", function () {
 
 <script>
 // Live Search Function
-  document.getElementById("userSearch").addEventListener("input", function () {
+  document.getElementById("userSearch").addEventListener("keyup", function () {
     const searchValue = this.value.toLowerCase();
     const rows = document.querySelectorAll("#userTable tbody tr");
 
@@ -754,8 +761,6 @@ $success = isset($_SESSION['user_success']) ? $_SESSION['user_success'] : '';
 unset($_SESSION['user_success']);
 $error = isset($_SESSION['user_error']) ? $_SESSION['user_error'] : '';
 unset($_SESSION['user_error']);
-$importIssues = isset($_SESSION['user_import_issues']) ? $_SESSION['user_import_issues'] : [];
-unset($_SESSION['user_import_issues']);
 ?>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <?php if ($success): ?>
@@ -782,28 +787,6 @@ Swal.fire({
   timer: 3000,
   timerProgressBar: true
 });
-</script>
-<?php endif; ?>
-<?php if (!empty($importIssues)): ?>
-<script>
-(function(){
-  const issues = <?= json_encode($importIssues) ?>;
-  if (!Array.isArray(issues) || !issues.length) return;
-  let html = '<div class="text-left text-sm">Some rows were skipped:<ul class="list-disc mt-2 pl-5">';
-  issues.slice(0,5).forEach(issue => {
-    html += '<li>' + issue + '</li>';
-  });
-  if (issues.length > 5) {
-    html += '<li>and ' + (issues.length - 5) + ' more...</li>';
-  }
-  html += '</ul><p class="mt-3 text-xs text-gray-500">Download the template, fix the highlighted rows, and re-import.</p></div>';
-  Swal.fire({
-    icon: 'info',
-    title: 'Import completed with warnings',
-    html: html,
-    confirmButtonText: 'Got it'
-  });
-})();
 </script>
 <?php endif; ?>
 
@@ -987,7 +970,6 @@ function euSyncGradeFromDept(){
       '<option value="Grade 12">Grade 12</option>';
   } else if(deptGroupVal === 'JHS'){
     if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
-    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
     euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
       '<option value="Grade 7">Grade 7</option>'+
       '<option value="Grade 8">Grade 8</option>'+
@@ -995,7 +977,6 @@ function euSyncGradeFromDept(){
       '<option value="Grade 10">Grade 10</option>';
   } else if(deptGroupVal === 'Elementary'){
     if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
-    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
     euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
       '<option value="Grade 1">Grade 1</option>'+
       '<option value="Grade 2">Grade 2</option>'+
@@ -1005,9 +986,8 @@ function euSyncGradeFromDept(){
       '<option value="Grade 6">Grade 6</option>';
   } else if(deptGroupVal === 'Pre-School'){
     if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
-    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
     euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
-      '<option value="Pre-K">Pre-K</option>'+
+      '<option value="Nursery">Nursery</option>'+
       '<option value="Kindergarten">Kindergarten</option>';
   } else {
     if(euProgramGroup){ euProgramGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }

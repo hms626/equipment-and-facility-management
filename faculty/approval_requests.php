@@ -44,11 +44,10 @@ if ($category === 'history') {
     $facilityWhere .= " AND (f.status IN ('Approved', 'Rejected', 'Cancelled', 'Completed') OR f.from_date < CURDATE())";
 } else {
     // For pending/active approvals: only show pending bookings that need approval
-    // Exclude expired bookings (where usage date has passed)
     // faculty_approved enum is ('Yes','No','','') NOT NULL, so we check for 'No' or empty string
   // Treat empty/NULL status as pending (legacy rows may have empty status)
-  $equipmentWhere .= " AND (b.status = 'Pending' OR b.status IS NULL OR b.status = '') AND (b.faculty_approved = '' OR b.faculty_approved = 'No' OR LOWER(TRIM(b.faculty_approved)) = 'no') AND (TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(NULLIF(b.end_time,'00:00:00'), '23:59:59')) >= NOW())";
-  $facilityWhere .= " AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no') AND (TIMESTAMP(COALESCE(NULLIF(f.to_date,'0000-00-00'), f.from_date), COALESCE(NULLIF(f.end_time,'00:00:00'), '23:59:59')) >= NOW())";
+  $equipmentWhere .= " AND (b.status = 'Pending' OR b.status IS NULL OR b.status = '') AND (b.faculty_approved = '' OR b.faculty_approved = 'No' OR LOWER(TRIM(b.faculty_approved)) = 'no')";
+  $facilityWhere .= " AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')";
     
     // Filter by type if not 'all'
     if ($category === 'equipment') {
@@ -61,8 +60,7 @@ if ($category === 'history') {
 /* ---------- COUNT & FETCH: split path for facilities-only (direct) vs combined (union) ---------- */
 if ($category === 'facilities') {
   // Count facility bookings for this faculty (tolerant to empty/NULL status)
-  // Exclude expired bookings
-  $countSql = "SELECT COUNT(*) AS total FROM facility_bookings f WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no') AND (TIMESTAMP(COALESCE(NULLIF(f.to_date,'0000-00-00'), f.from_date), COALESCE(NULLIF(f.end_time,'00:00:00'), '23:59:59')) >= NOW())";
+  $countSql = "SELECT COUNT(*) AS total FROM facility_bookings f WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')";
   $countStmt = $conn->prepare($countSql);
   if (!$countStmt) {
     error_log("Facility count prepare failed: " . $conn->error);
@@ -96,7 +94,7 @@ if ($category === 'facilities') {
     FROM facility_bookings f
     JOIN facilities fa ON f.facility_id = fa.id
     JOIN users u ON f.user_id = u.id
-    WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no') AND (TIMESTAMP(COALESCE(NULLIF(f.to_date,'0000-00-00'), f.from_date), COALESCE(NULLIF(f.end_time,'00:00:00'), '23:59:59')) >= NOW())
+    WHERE f.faculty_id = ? AND (f.status = 'Pending' OR f.status IS NULL OR f.status = '') AND (f.faculty_approved = '' OR f.faculty_approved = 'No' OR LOWER(TRIM(f.faculty_approved)) = 'no')
     ORDER BY f.created_at {$orderDirection}
     LIMIT ? OFFSET ?
   ";
@@ -658,13 +656,12 @@ function viewBooking(bookingId, bookingType) {
           statusBadge = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending</span>';
         }
 
-        // Faculty approval status - check both status and faculty_approved
+        // Faculty approval status
         const facultyStatusRaw = (booking.faculty_approved || '').trim().toLowerCase();
-        const bookingStatusRaw = (booking.status || '').trim().toLowerCase();
         let facultyStatusHtml = '';
         if (facultyStatusRaw === 'yes') {
           facultyStatusHtml = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">Faculty Approved</span>';
-        } else if (facultyStatusRaw === 'no' || (facultyStatusRaw === 'no' && bookingStatusRaw === 'rejected')) {
+        } else if (facultyStatusRaw === 'no') {
           facultyStatusHtml = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Faculty Rejected</span>';
         } else {
           facultyStatusHtml = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Faculty Approval</span>';

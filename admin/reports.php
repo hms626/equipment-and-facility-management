@@ -692,7 +692,7 @@ try {
                     <canvas id="facilityDonut"></canvas>
                 </div>
                 <div class="space-y-3">
-                    <?php $totalFacility = max(1, $totalFacilityBookings); ?>
+                    <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
                     <?php foreach ($topFloors as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
                         <div class="rounded-2xl border border-blue-100 bg-white p-3 shadow-sm">
@@ -774,31 +774,26 @@ try {
         }
     });
     // Equipment Donut (slice percentages)
-    <?php 
-        $equipmentStatusLabels = [];
-        $equipmentStatusValues = [];
-        $equipmentStatusColors = [];
-        $statusColors = ['pending' => '#F59E0B', 'approved' => '#10B981', 'rejected' => '#EF4444', 'ongoing' => '#3B82F6', 'completed' => '#059669', 'walkin' => '#8B5CF6'];
-        foreach ($statusSummary['equipment'] as $status => $count) {
-            if ($count > 0) {
-                $equipmentStatusLabels[] = ucfirst($status);
-                $equipmentStatusValues[] = $count;
-                $equipmentStatusColors[] = $statusColors[$status] ?? '#6B7280';
-            }
-        }
-        if (empty($equipmentStatusLabels)) {
-            $equipmentStatusLabels = ['No Data'];
-            $equipmentStatusValues = [1];
-            $equipmentStatusColors = ['#E5E7EB'];
-        }
-    ?>
     const chartEquipment = new Chart(document.getElementById('equipmentDonut').getContext('2d'), {
         type: 'doughnut',
         data: {
-            labels: <?= json_encode($equipmentStatusLabels) ?>,
+            labels: <?php 
+                $equipmentStatusLabels = [];
+                $equipmentStatusValues = [];
+                $equipmentStatusColors = [];
+                $statusColors = ['pending' => '#F59E0B', 'approved' => '#10B981', 'rejected' => '#EF4444', 'ongoing' => '#3B82F6', 'completed' => '#059669', 'walkin' => '#8B5CF6'];
+                foreach ($statusSummary['equipment'] as $status => $count) {
+                    if ($count > 0) {
+                        $equipmentStatusLabels[] = ucfirst($status);
+                        $equipmentStatusValues[] = $count;
+                        $equipmentStatusColors[] = $statusColors[$status] ?? '#6B7280';
+                    }
+                }
+                echo json_encode(empty($equipmentStatusLabels) ? ['No Data'] : $equipmentStatusLabels);
+            ?>,
             datasets: [{
-                data: <?= json_encode($equipmentStatusValues) ?>,
-                backgroundColor: <?= json_encode($equipmentStatusColors) ?>
+                data: <?= json_encode(empty($equipmentStatusValues) ? [1] : $equipmentStatusValues) ?>,
+                backgroundColor: <?= json_encode(empty($equipmentStatusColors) ? ['#E5E7EB'] : $equipmentStatusColors) ?>
             }]
         },
         options: {
@@ -821,30 +816,25 @@ try {
     });
 
     // Facility Donut (slice percentages)
-    <?php 
-        $facilityStatusLabels = [];
-        $facilityStatusValues = [];
-        $facilityStatusColors = [];
-        foreach ($statusSummary['facility'] as $status => $count) {
-            if ($count > 0) {
-                $facilityStatusLabels[] = ucfirst($status);
-                $facilityStatusValues[] = $count;
-                $facilityStatusColors[] = $statusColors[$status] ?? '#6B7280';
-            }
-        }
-        if (empty($facilityStatusLabels)) {
-            $facilityStatusLabels = ['No Data'];
-            $facilityStatusValues = [1];
-            $facilityStatusColors = ['#E5E7EB'];
-        }
-    ?>
     const chartFacility = new Chart(document.getElementById('facilityDonut').getContext('2d'), {
         type: 'doughnut',
         data: {
-            labels: <?= json_encode($facilityStatusLabels) ?>,
+            labels: <?php 
+                $facilityStatusLabels = [];
+                $facilityStatusValues = [];
+                $facilityStatusColors = [];
+                foreach ($statusSummary['facility'] as $status => $count) {
+                    if ($count > 0) {
+                        $facilityStatusLabels[] = ucfirst($status);
+                        $facilityStatusValues[] = $count;
+                        $facilityStatusColors[] = $statusColors[$status] ?? '#6B7280';
+                    }
+                }
+                echo json_encode(empty($facilityStatusLabels) ? ['No Data'] : $facilityStatusLabels);
+            ?>,
             datasets: [{
-                data: <?= json_encode($facilityStatusValues) ?>,
-                backgroundColor: <?= json_encode($facilityStatusColors) ?>
+                data: <?= json_encode(empty($facilityStatusValues) ? [1] : $facilityStatusValues) ?>,
+                backgroundColor: <?= json_encode(empty($facilityStatusColors) ? ['#E5E7EB'] : $facilityStatusColors) ?>
             }]
         },
         options: {
