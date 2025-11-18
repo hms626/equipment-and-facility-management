@@ -70,7 +70,10 @@ foreach ($roles as $role) {
                 <h1 class="text-2xl font-bold text-green-700">User Management</h1>
                 <p class="text-gray-600 text-sm mt-1">Manage user accounts, roles, and permissions</p>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3 justify-end">
+                <button class="bg-emerald-500 text-white px-4 py-2 rounded-lg hover:bg-emerald-600 transition flex items-center gap-2" id="openImportUsers">
+                    <i data-lucide="file-spreadsheet" class="w-5 h-5"></i> Import Users
+                </button>
                 <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
@@ -201,10 +204,52 @@ foreach ($roles as $role) {
   </div>
 </div>
 
+<!-- Import Users Modal -->
+<div id="importUsersModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 overflow-auto">
+  <div class="bg-white rounded-2xl w-full max-w-2xl p-0 relative mx-4 my-8 shadow-xl overflow-hidden">
+    <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-emerald-600 to-green-500 text-white">
+      <h2 class="text-xl font-semibold">Bulk Import Users</h2>
+      <button type="button" onclick="toggleImportModal(false)" class="text-white/80 hover:text-white">✕</button>
+    </div>
+    <div class="p-6 space-y-5">
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900">
+        <p class="font-semibold mb-2">Import guidelines:</p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li>Accepted formats: Excel (.xlsx) or CSV exported from Excel.</li>
+          <li>Access ID becomes the username (AccessID@feuroosevelt.edu.ph).</li>
+          <li>If the password column is blank, the Access ID is used as the initial password.</li>
+          <li>Role must be one of: student, faculty, admin.</li>
+        </ul>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <a href="templates/user_import_template.csv" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition" download>
+          <i data-lucide="download" class="w-4 h-4"></i> Download Template (.csv)
+        </a>
+      </div>
+      <form action="functions/import_users.php" method="POST" enctype="multipart/form-data" class="space-y-4">
+        <div>
+          <label for="user_file" class="block font-semibold text-gray-700 mb-2">Upload file</label>
+          <input type="file" id="user_file" name="user_file" accept=".xlsx,.csv" required
+                 class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none bg-white">
+          <p class="text-xs text-gray-500 mt-2">Maximum 500 rows per import. For larger batches, split the file and import in multiple passes.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row justify-end gap-2 pt-2">
+          <button type="button" onclick="toggleImportModal(false)" class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition w-full sm:w-auto">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition w-full sm:w-auto flex items-center justify-center gap-2">
+            <i data-lucide="upload" class="w-4 h-4"></i> Import Users
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 
 <script>
   const modal = document.getElementById('addUserModal');
   const addBtn = document.getElementById('openAddUser');
+  const importModal = document.getElementById('importUsersModal');
+  const importBtn = document.getElementById('openImportUsers');
   function toggleModal(show) {
     if (show) {
       modal.classList.remove('hidden');
@@ -216,6 +261,22 @@ foreach ($roles as $role) {
   }
 
   addBtn.addEventListener('click', () => toggleModal(true));
+  if (importBtn) {
+    importBtn.addEventListener('click', () => toggleImportModal(true));
+  }
+
+  function toggleImportModal(show) {
+    if (!importModal) return;
+    if (show) {
+      importModal.classList.remove('hidden');
+      importModal.classList.add('flex');
+    } else {
+      importModal.classList.add('hidden');
+      importModal.classList.remove('flex');
+      const input = document.getElementById('user_file');
+      if (input) input.value = '';
+    }
+  }
 
   // Role/Department toggle and grade-level auto-set
   const roleSel = document.getElementById('role');
@@ -297,13 +358,34 @@ foreach ($roles as $role) {
       setGradeOptions([
         ['Grade 11','Grade 11'],['Grade 12','Grade 12']
       ]);
+    } else if(deptGroupVal === 'JHS'){
+      setGradeOptions([
+        ['Grade 7','Grade 7'],['Grade 8','Grade 8'],['Grade 9','Grade 9'],['Grade 10','Grade 10']
+      ]);
+    } else if(deptGroupVal === 'Elementary'){
+      setGradeOptions([
+        ['Grade 1','Grade 1'],['Grade 2','Grade 2'],['Grade 3','Grade 3'],['Grade 4','Grade 4'],['Grade 5','Grade 5'],['Grade 6','Grade 6']
+      ]);
+    } else if(deptGroupVal === 'Pre-School'){
+      setGradeOptions([
+        ['Pre-K','Pre-K'],['Kindergarten','Kindergarten']
+      ]);
     } else {
       setGradeOptions([]);
     }
 
-    // Toggle program visibility
+    // Toggle program visibility - only show for TED and SHS
     if(programGroup){
       programGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS'));
+    }
+    
+    // Show grade level group for JHS, Elementary, Pre-School when no program is selected
+    if(gradeGroup){
+      if(deptGroupVal === 'JHS' || deptGroupVal === 'Elementary' || deptGroupVal === 'Pre-School'){
+        gradeGroup.classList.remove('hidden');
+      } else if(!programVal && (deptGroupVal === 'TED' || deptGroupVal === 'SHS')){
+        gradeGroup.classList.add('hidden');
+      }
     }
 
     // Debugging log to verify program value
@@ -556,7 +638,7 @@ function showTab(tabId) {
 }
 
 // Live search for active tab only
-document.getElementById("userSearch").addEventListener("keyup", function () {
+document.getElementById("userSearch").addEventListener("input", function () {
     const searchValue = this.value.toLowerCase();
     const activeTab = document.querySelector(".tab-content:not(.hidden)");
     const rows = activeTab.querySelectorAll("tbody tr");
@@ -574,7 +656,7 @@ document.getElementById("userSearch").addEventListener("keyup", function () {
 
 <script>
 // Live Search Function
-  document.getElementById("userSearch").addEventListener("keyup", function () {
+  document.getElementById("userSearch").addEventListener("input", function () {
     const searchValue = this.value.toLowerCase();
     const rows = document.querySelectorAll("#userTable tbody tr");
 
@@ -672,6 +754,8 @@ $success = isset($_SESSION['user_success']) ? $_SESSION['user_success'] : '';
 unset($_SESSION['user_success']);
 $error = isset($_SESSION['user_error']) ? $_SESSION['user_error'] : '';
 unset($_SESSION['user_error']);
+$importIssues = isset($_SESSION['user_import_issues']) ? $_SESSION['user_import_issues'] : [];
+unset($_SESSION['user_import_issues']);
 ?>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <?php if ($success): ?>
@@ -698,6 +782,28 @@ Swal.fire({
   timer: 3000,
   timerProgressBar: true
 });
+</script>
+<?php endif; ?>
+<?php if (!empty($importIssues)): ?>
+<script>
+(function(){
+  const issues = <?= json_encode($importIssues) ?>;
+  if (!Array.isArray(issues) || !issues.length) return;
+  let html = '<div class="text-left text-sm">Some rows were skipped:<ul class="list-disc mt-2 pl-5">';
+  issues.slice(0,5).forEach(issue => {
+    html += '<li>' + issue + '</li>';
+  });
+  if (issues.length > 5) {
+    html += '<li>and ' + (issues.length - 5) + ' more...</li>';
+  }
+  html += '</ul><p class="mt-3 text-xs text-gray-500">Download the template, fix the highlighted rows, and re-import.</p></div>';
+  Swal.fire({
+    icon: 'info',
+    title: 'Import completed with warnings',
+    html: html,
+    confirmButtonText: 'Got it'
+  });
+})();
 </script>
 <?php endif; ?>
 
@@ -879,6 +985,30 @@ function euSyncGradeFromDept(){
     euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
       '<option value="Grade 11">Grade 11</option>'+
       '<option value="Grade 12">Grade 12</option>';
+  } else if(deptGroupVal === 'JHS'){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 7">Grade 7</option>'+
+      '<option value="Grade 8">Grade 8</option>'+
+      '<option value="Grade 9">Grade 9</option>'+
+      '<option value="Grade 10">Grade 10</option>';
+  } else if(deptGroupVal === 'Elementary'){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 1">Grade 1</option>'+
+      '<option value="Grade 2">Grade 2</option>'+
+      '<option value="Grade 3">Grade 3</option>'+
+      '<option value="Grade 4">Grade 4</option>'+
+      '<option value="Grade 5">Grade 5</option>'+
+      '<option value="Grade 6">Grade 6</option>';
+  } else if(deptGroupVal === 'Pre-School'){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    if(euProgramGroup){ euProgramGroup.classList.add('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Pre-K">Pre-K</option>'+
+      '<option value="Kindergarten">Kindergarten</option>';
   } else {
     if(euProgramGroup){ euProgramGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }
     if(euGradeGroup){ euGradeGroup.classList.add('hidden'); }

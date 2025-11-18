@@ -141,6 +141,7 @@ $stmt->close();
 
 // Fetch borrowed equipment for Return Now tab
 // Show approved bookings where equipment can be returned (Borrowed status) OR approved bookings where the date has passed/today (ready to borrow)
+// Use user_id instead of username for consistency and to fix display bug for some accounts
 $returnStmt = $conn->prepare("
     SELECT 
         b.id AS booking_id,
@@ -158,8 +159,7 @@ $returnStmt = $conn->prepare("
         END AS return_status
     FROM equipment_bookings b
     JOIN equipment e ON b.equipment_id = e.id
-    JOIN users u ON b.user_id = u.id
-    WHERE u.username = ? 
+    WHERE b.user_id = ? 
       AND b.status = 'Approved' 
       AND (b.equipment_status = 'Borrowed' OR b.equipment_status IS NULL OR b.equipment_status = '')
       AND (b.from_date <= CURDATE())
@@ -167,7 +167,7 @@ $returnStmt = $conn->prepare("
     ORDER BY b.to_date ASC, b.from_date DESC
 ");
 if (!$returnStmt) { die("Prepare failed: " . $conn->error); }
-$returnStmt->bind_param("s", $username);
+$returnStmt->bind_param("i", $user_id);
 $returnStmt->execute();
 $returnRes = $returnStmt->get_result();
 $returnableItems = $returnRes ? $returnRes->fetch_all(MYSQLI_ASSOC) : [];
@@ -652,6 +652,13 @@ $returnStmt->close();
     }catch(err){ window.location.href = '../event_details.php?id='+id; }
   }
   function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
+
+  // Auto-refresh every 30 seconds
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      location.reload();
+    }
+  }, 30000);
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

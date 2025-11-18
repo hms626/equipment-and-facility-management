@@ -621,6 +621,13 @@ $returnStmt->close();
     }catch(err){ window.location.href = '../event_details.php?id='+id; }
   }
   function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
+
+  // Auto-refresh every 30 seconds
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      location.reload();
+    }
+  }, 30000);
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

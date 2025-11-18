@@ -922,6 +922,13 @@ function handleEquipmentAction(id, action) {
   });
 }
 
+// Auto-refresh every 30 seconds
+setInterval(() => {
+  if (document.visibilityState === 'visible') {
+    location.reload();
+  }
+}, 30000);
+
 // Session toast
 <?php if(isset($_SESSION['alert'])): ?>
 Swal.fire({

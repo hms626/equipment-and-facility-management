@@ -34,54 +34,7 @@ if (!$user) {
 
 $userId = (int) $user['id'];
 
-// Try to fetch from equipment_bookings first
-$sql = "
-    SELECT eb.*,
-           CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
-           u.role,
-           u.department,
-           u.grade_level,
-           u.email,
-           e.name AS item_name,
-           e.description AS item_description,
-           e.image AS item_image,
-           eb.faculty_id,
-           eb.faculty_approved,
-           CONCAT(
-               fu.fname,
-               ' ',
-               IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
-               fu.lname
-           ) AS faculty_name,
-           'Equipment' AS booking_type
-    FROM equipment_bookings eb
-    JOIN users u ON eb.user_id = u.id
-    JOIN equipment e ON eb.equipment_id = e.id
-    LEFT JOIN users fu ON eb.faculty_id = fu.id
-    WHERE eb.id = ? AND eb.user_id = ?
-    LIMIT 1
-";
-
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("ii", $booking_id, $userId);
-$stmt->execute();
-$result = $stmt->get_result();
-
-if ($result->num_rows > 0) {
-    $booking = $result->fetch_assoc();
-    $stmt->close();
-
-    $booking['faculty_status_label'] = buildFacultyStatusLabel($booking);
-    echo json_encode([
-        'success' => true,
-        'booking' => $booking
-    ]);
-    exit();
-}
-
-$stmt->close();
-
-// If not found in equipment_bookings, try facility_bookings
+// Try to fetch from facility_bookings first (since facility bookings are less common)
 $sql = "
     SELECT fb.*,
            CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
@@ -108,6 +61,53 @@ $sql = "
     JOIN facilities f ON fb.facility_id = f.id
     LEFT JOIN users fu ON fb.faculty_id = fu.id
     WHERE fb.id = ? AND fb.user_id = ?
+    LIMIT 1
+";
+
+$stmt = $conn->prepare($sql);
+$stmt->bind_param("ii", $booking_id, $userId);
+$stmt->execute();
+$result = $stmt->get_result();
+
+if ($result->num_rows > 0) {
+    $booking = $result->fetch_assoc();
+    $stmt->close();
+
+    $booking['faculty_status_label'] = buildFacultyStatusLabel($booking);
+    echo json_encode([
+        'success' => true,
+        'booking' => $booking
+    ]);
+    exit();
+}
+
+$stmt->close();
+
+// If not found in facility_bookings, try equipment_bookings
+$sql = "
+    SELECT eb.*,
+           CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
+           u.role,
+           u.department,
+           u.grade_level,
+           u.email,
+           e.name AS item_name,
+           e.description AS item_description,
+           e.image AS item_image,
+           eb.faculty_id,
+           eb.faculty_approved,
+           CONCAT(
+               fu.fname,
+               ' ',
+               IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+               fu.lname
+           ) AS faculty_name,
+           'Equipment' AS booking_type
+    FROM equipment_bookings eb
+    JOIN users u ON eb.user_id = u.id
+    JOIN equipment e ON eb.equipment_id = e.id
+    LEFT JOIN users fu ON eb.faculty_id = fu.id
+    WHERE eb.id = ? AND eb.user_id = ?
     LIMIT 1
 ";
 

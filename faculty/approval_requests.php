@@ -656,12 +656,13 @@ function viewBooking(bookingId, bookingType) {
           statusBadge = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending</span>';
         }
 
-        // Faculty approval status
+        // Faculty approval status - check both status and faculty_approved
         const facultyStatusRaw = (booking.faculty_approved || '').trim().toLowerCase();
+        const bookingStatusRaw = (booking.status || '').trim().toLowerCase();
         let facultyStatusHtml = '';
         if (facultyStatusRaw === 'yes') {
           facultyStatusHtml = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">Faculty Approved</span>';
-        } else if (facultyStatusRaw === 'no') {
+        } else if (facultyStatusRaw === 'no' || (facultyStatusRaw === 'no' && bookingStatusRaw === 'rejected')) {
           facultyStatusHtml = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Faculty Rejected</span>';
         } else {
           facultyStatusHtml = '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Faculty Approval</span>';

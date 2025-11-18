@@ -502,21 +502,6 @@ $statusClasses = [
   </div>
   <!-- Quick recent bookings (last 30 minutes) so admins see newly-created student requests immediately -->
   <?php
-  $adminRecent = [];
-  $recentSql = "SELECT fb.id, fb.user_id, fb.facility_id, fb.status, fb.faculty_approved, fb.created_at, CONCAT(u.fname,' ',u.lname) AS requester FROM facility_bookings fb JOIN users u ON fb.user_id = u.id WHERE fb.created_at >= (NOW() - INTERVAL 30 MINUTE) ORDER BY fb.created_at DESC LIMIT 20";
-  if ($rs = $conn->query($recentSql)) {
-      while ($r = $rs->fetch_assoc()) { $adminRecent[] = $r; }
-  }
-  if (!empty($adminRecent)): ?>
-  <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded mb-4">
-    <strong class="text-yellow-700">Recent bookings</strong> — bookings created in the last 30 minutes:
-    <ul class="mt-2 text-sm">
-      <?php foreach ($adminRecent as $rb): ?>
-        <li>#<?= htmlspecialchars($rb['id']) ?> — <?= htmlspecialchars($rb['requester']) ?> — <?= htmlspecialchars($rb['status'] ?: 'Pending') ?> — <?= htmlspecialchars($rb['created_at']) ?> </li>
-      <?php endforeach; ?>
-    </ul>
-  </div>
-  <?php endif; ?>
 
   <!-- Success & Error Alerts -->
   <?php if (isset($_SESSION['success'])): ?>
@@ -687,9 +672,19 @@ $statusClasses = [
 lucide.createIcons();
 
 function viewFacilityBooking(id) {
+  // Validate booking ID
+  if (!id || id <= 0) {
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
   // Fetch booking details via AJAX
   fetch(`get_facility_booking.php?id=${id}`)
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
       if (data.success) {
         const booking = data.booking;
@@ -1153,6 +1148,13 @@ function handleFacilityAction(id, action) {
     }
   });
 }
+
+// Auto-refresh every 30 seconds
+setInterval(() => {
+  if (document.visibilityState === 'visible') {
+    location.reload();
+  }
+}, 30000);
 
 // Session toast
 <?php if(isset($_SESSION['alert'])): ?>

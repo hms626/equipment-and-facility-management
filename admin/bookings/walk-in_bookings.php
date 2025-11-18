@@ -12,6 +12,23 @@
       exit();
   }
 
+  // --- CANCEL BOOKING (SOFT DELETE - MOVES TO HISTORY) ---
+  if (isset($_GET['cancel_id'])) {
+      $cancel_id = intval($_GET['cancel_id']);
+      $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Canceled' WHERE id = ?");
+      $updateStmt->bind_param("i", $cancel_id);
+      if ($updateStmt->execute()) {
+          $_SESSION['success'] = "Booking canceled successfully!";
+          unset($_SESSION['auto_archive_run']);
+      } else {
+          $_SESSION['error'] = "MySQL Error during cancel: " . $conn->error;
+      }
+      $updateStmt->close();
+      $currentTab = isset($_GET['tab']) ? $_GET['tab'] : 'equipment';
+      header("Location: walk-in_bookings.php?tab=" . $currentTab);
+      exit();
+  }
+
   // --- DELETE BOOKING (SOFT DELETE - MOVES TO HISTORY) ---
   if (isset($_GET['delete_id'])) {
       $delete_id = intval($_GET['delete_id']);
@@ -165,9 +182,9 @@
 
   // Define tab-specific conditions
   $tabConditions = [
-  'equipment' => "w.booking_type = 'equipment' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')",
-  'facility' => "w.booking_type = 'facility' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')",
-  'history' => "COALESCE(w.status, '') IN ('Deleted', 'Completed', 'Canceled')"
+  'equipment' => "w.booking_type = 'equipment' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled', 'Cancelled')",
+  'facility' => "w.booking_type = 'facility' AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled', 'Cancelled')",
+  'history' => "COALESCE(w.status, '') IN ('Deleted', 'Completed', 'Canceled', 'Cancelled')"
   ];
 
   // Count total rows for active tab
@@ -492,6 +509,12 @@
           View
         </button>
         <?php if ($activeTab !== 'history'): ?>
+        <button
+          onclick="confirmCancel(<?= (int)$row['id'] ?>)"
+          class="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm font-medium transition-colors"
+        >
+          Cancel
+        </button>
         <button
           onclick="confirmDelete(<?= (int)$row['id'] ?>)"
           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-medium transition-colors"
@@ -861,7 +884,7 @@
     body.append('return_time', formValues.return_time);
     body.append('admin_force', '1');
 
-    const res = await fetch('../process_return.php', { method: 'POST', body });
+    const res = await fetch('../../admin/process_return.php', { method: 'POST', body });
     const data = await res.json();
     if (data.success) {
       Swal.fire('Done', data.forced ? 'Return processed (forced)' : 'Return processed', 'success');
@@ -953,6 +976,26 @@
         
         document.body.appendChild(form);
         form.submit();
+      }
+    });
+  }
+
+  function confirmCancel(id) {
+    Swal.fire({
+      title: 'Cancel Booking',
+      text: 'Are you sure you want to cancel this booking?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Cancel',
+      confirmButtonColor: '#eab308',
+      cancelButtonText: 'No',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      focusCancel: true
+    }).then((result) => {
+      if (result.isConfirmed) {
+        const currentTab = new URLSearchParams(window.location.search).get('tab') || 'equipment';
+        window.location.href = `walk-in_bookings.php?cancel_id=${id}&tab=${currentTab}`;
       }
     });
   }

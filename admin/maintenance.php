@@ -214,9 +214,6 @@ $stats = $stats_result->fetch_assoc();
             <button onclick="resetSelectedToAvailable()" class="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition flex items-center gap-2">
                 <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Reset to Available
             </button>
-            <a href="manage_returns.php" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition flex items-center gap-2">
-                <i data-lucide="package-check" class="w-5 h-5"></i> Manage Returns
-            </a>
         </div>
     </div>
 
@@ -449,9 +446,6 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
               <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="sticky-note" class="inline w-4 h-4 mr-1"></i>Notes</label>
               <textarea id="notes" class="swal2-textarea" style="box-sizing:border-box" placeholder="Reason or notes (max 500)"></textarea>
             </div>
-            <div class="mt-2">
-              <button type=\"button\" id=\"manageReturnsBtn\" class=\"swal2-confirm swal2-styled\" style=\"background-color:#2563eb\">Manage Returns</button>
-            </div>
         `,
         showCancelButton: true,
         confirmButtonText: 'Update',
@@ -472,14 +466,29 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: `id=${id}&status=${status}&qty=${qty}&notes=${encodeURIComponent(notes)}`
-            }).then(res => res.json());
+            }).then(res => {
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                return res.json();
+            }).then(data => {
+                if (!data.success) {
+                    Swal.showValidationMessage(data.message || 'Update failed');
+                    return false;
+                }
+                return data;
+            }).catch(error => {
+                Swal.showValidationMessage('Network error: ' + error.message);
+                return false;
+            });
         }
     }).then(result => {
-        if (result.isConfirmed) {
-            Swal.fire('Updated!', '', 'success').then(() => location.reload());
+        if (result && result.isConfirmed && result.value && result.value.success) {
+            Swal.fire('Updated!', result.value.message || 'Equipment updated successfully', 'success').then(() => location.reload());
+        } else if (result && result.isConfirmed && !result.value) {
+            // Validation failed
         }
     });
-    setTimeout(() => attachReturnsHandler(id), 0);
 }
 
 function openRepairModal(id, damaged, lost){
@@ -546,41 +555,6 @@ function toggleActions(btn){
   setTimeout(()=>document.addEventListener('click', onDoc),0);
 }
 
-function attachReturnsHandler(equipmentId){
-  const btn = document.getElementById('manageReturnsBtn');
-  if(!btn) return;
-  btn.addEventListener('click', async () => {
-    const res = await fetch(`get_active_bookings.php?equipment_id=${equipmentId}`);
-    const data = await res.json();
-    if(!data.success){ Swal.fire('Error', data.message || 'Failed to load bookings', 'error'); return; }
-    const rows = data.bookings || [];
-    if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
-
-    const list = rows.map(r => `
-      <div class=\"flex items-center justify-between border-b py-2\">
-        <div>
-          <div class=\"text-sm font-semibold\">Booking #${r.id}</div>
-          <div class=\"text-xs text-gray-500\">Qty: ${r.quantity} | From: ${r.from_date}</div>
-        </div>
-        <div class=\"flex items-center gap-2\">
-          <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded p-1 text-sm\" />
-          <select id=\"rets_${r.id}\" class=\"border rounded p-1 text-sm\">
-            <option value=\"Returned\">Returned</option>
-            <option value=\"Lost\">Lost</option>
-            <option value=\"Damaged\">Damaged</option>
-          </select>
-          <button class=\"px-2 py-1 text-white bg-green-600 rounded text-sm\" onclick=\"submitReturn(${r.id})\">Apply</button>
-        </div>
-      </div>`).join('');
-
-    Swal.fire({
-      title: 'Manage Returns',
-      html: `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`,
-      showCancelButton: true,
-      showConfirmButton: false
-    });
-  });
-}
 
 async function submitReturn(bookingId){
   const qtyEl = document.getElementById(`retq_${bookingId}`);
@@ -653,14 +627,16 @@ document.getElementById('bulkUpdateForm').addEventListener('submit', function(e)
         body: formData
     })
     .then(res => {
-        if (!res.ok) throw new Error('Network response was not ok');
+        if (!res.ok) {
+            throw new Error(`HTTP error! status: ${res.status}`);
+        }
         return res.json();
     })
     .then(data => {
         if (data.success) {
-            Swal.fire('Updated!', '', 'success').then(() => location.reload());
+            Swal.fire('Updated!', data.message || 'Equipment updated successfully', 'success').then(() => location.reload());
         } else {
-            Swal.fire('Error', data.message, 'error');
+            Swal.fire('Error', data.message || 'Update failed', 'error');
         }
     })
     .catch(error => {

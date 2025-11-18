@@ -1000,7 +1000,7 @@ function applyFilters() {
     });
 }
 
-document.getElementById('searchInput').addEventListener('keyup', applyFilters);
+document.getElementById('searchInput').addEventListener('input', applyFilters);
 
 function setActiveButton(activeId) {
     const ids = ['filterAll', 'filterBasic', 'filterAdvanced'];
