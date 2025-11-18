@@ -176,31 +176,17 @@ $statusCounts = [
 $historyCount = 0;
 // Move expired pending bookings into history with explicit admin-not-approved status
 function autoMoveUnapprovedFacility($conn) {
-  // Comprehensive approach: move ALL expired pending bookings
-  // First, move bookings where from_date is in the past (catches September and earlier bookings)
-  $sql = "UPDATE facility_bookings 
-          SET status = 'Admin did not Approved', updated_at = NOW() 
-          WHERE (status = 'Pending' OR status = '' OR status IS NULL) 
-          AND (
-            (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE())
-            OR 
-            (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())
-          )";
+  // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
+  // Only move Pending bookings whose computed end datetime is strictly in the past
+  $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
+
+  $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
   $res = $conn->query($sql);
-  $moved = ($res ? $conn->affected_rows : 0);
-  
-  // Log the move operation for debugging
-  if ($moved > 0) {
-    error_log("Auto-moved $moved expired pending facility bookings to 'Admin did not Approved'");
-  } else if ($conn->error) {
-    error_log("Error moving expired bookings: " . $conn->error);
-  }
-  
-  return $moved;
+  return ($res ? $conn->affected_rows : 0);
 }
 
 // run mover early so counts reflect moved rows
-$movedCount = autoMoveUnapprovedFacility($conn);
+@autoMoveUnapprovedFacility($conn);
 
 // Compute normalized counts explicitly to avoid GROUP BY anomalies and ensure badge counts
 // use LOWER(TRIM(COALESCE(status,''))) to normalize whitespace/case issues
@@ -209,9 +195,9 @@ $totalRowsRes = $conn->query($totalSql);
 $totalRowsAll = 0;
 if ($totalRowsRes) { $tr = $totalRowsRes->fetch_assoc(); $totalRowsAll = (int) ($tr['total'] ?? 0); }
 
-$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
-$approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE status = 'Approved'";
-$rejectedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE status = 'Rejected'";
+$pendingCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
+$approvedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved'";
+$rejectedCountSql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')";
 
 $pendingRes = $conn->query($pendingCountSql);
 $approvedRes = $conn->query($approvedCountSql);
@@ -226,7 +212,7 @@ $statusCounts['approved'] = $approvedCount;
 $statusCounts['rejected'] = $rejectedCount;
 
 // History should be computed using the same final-status OR past-end-datetime rule used by the History tab
-$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (status IN ('Cancelled', 'Rejected', 'Admin did not Approved') OR (status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()))";
+$historySql = "SELECT COUNT(*) AS total FROM facility_bookings WHERE (LOWER(TRIM(COALESCE(status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW())";
 $historyRes = $conn->query($historySql);
 $historyCount = 0;
 if ($historyRes) {
@@ -242,15 +228,16 @@ $bindValues       = [];
 
 if ($currentTab === 'history') {
   // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-  $historyCondition = "(fb.status IN ('Cancelled', 'Rejected', 'Admin did not Approved') OR (fb.status = 'Approved' AND TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW()))";
+  $historyCondition = "(LOWER(TRIM(COALESCE(fb.status,''))) IN ('completed','returned','deleted') OR TIMESTAMP(COALESCE(NULLIF(fb.to_date,'0000-00-00'), fb.from_date), COALESCE(NULLIF(fb.end_time,'00:00:00'), '23:59:59')) < NOW())";
   $whereClause = "WHERE " . $historyCondition;
   // For the count query remove the fb. alias
   $whereClauseCount = "WHERE " . str_replace('fb.', '', $historyCondition);
 } elseif (isset($statusLabels[$currentTab])) {
-  // For pending tab, treat empty/NULL status as pending (legacy rows)
+  // For pending tab, treat empty/NULL status as pending (legacy rows).
+  // Use normalized REGEXP comparison to avoid mismatches due to whitespace/case or stray characters.
   if ($currentTab === 'pending') {
-    $whereClause = "WHERE (fb.status = 'Pending' OR fb.status = '' OR fb.status IS NULL)";
-    $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+    $whereClause = "WHERE (LOWER(TRIM(COALESCE(fb.status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR fb.status = '' OR fb.status IS NULL)";
+    $whereClauseCount = "WHERE (LOWER(TRIM(COALESCE(status,''))) REGEXP '(^|[^a-z0-9])pending([^a-z0-9]|$)' OR status = '' OR status IS NULL)";
   } else {
     // Use exact match for other statuses (approved/rejected)
     $whereClause = "WHERE fb.status = ?";

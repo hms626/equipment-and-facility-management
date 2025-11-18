@@ -686,7 +686,7 @@ function viewBooking(id) {
                       booking.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' :
                       booking.status === 'Rejected' ? 'bg-red-100 text-red-700' :
                       'bg-gray-100 text-gray-700'
-                    }">${booking.status || 'Not specified'}</span>
+                    }">${booking.status === 'Approved' ? 'Booking - Booked' : (booking.status === 'Pending' ? 'Booking - Pending' : (booking.status || 'Not specified'))}</span>
                   </div>
                   ${facultyStatusHtml}
                 </div>

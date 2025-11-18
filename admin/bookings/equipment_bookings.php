@@ -184,14 +184,12 @@ function autoArchiveExpiredBookings($conn) {
 
   // Pending bookings that have already passed their scheduled date/time should be moved to History
   // and labeled as 'Admin did not Approved' (exclude walk-in bookings - equipment_bookings are regular bookings)
-  $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE status = 'Pending' AND " . $conditions;
+  $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
   $pres = $conn->query($pendingQuery);
   $pendingMoved = ($pres ? $conn->affected_rows : 0);
 
   // Return total changed rows for logging
   return $count + $pendingMoved;
-
-    return $count;
 }
 
 // Run auto-archive on every page load to ensure real-time updates
@@ -210,41 +208,19 @@ $statusCounts = [
 ];
 $historyCount = 0;
 
-// Count pending (including empty/NULL statuses to match fetch logic)
-$pendingCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE status = 'Pending' OR status = '' OR status IS NULL");
-$pendingCountStmt->execute();
-$pendingCountRes = $pendingCountStmt->get_result();
-$statusCounts['pending'] = $pendingCountRes ? (int) ($pendingCountRes->fetch_assoc()['total'] ?? 0) : 0;
-$pendingCountStmt->close();
-
-// Count approved
-$approvedCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE status = 'Approved'");
-$approvedCountStmt->execute();
-$approvedCountRes = $approvedCountStmt->get_result();
-$statusCounts['approved'] = $approvedCountRes ? (int) ($approvedCountRes->fetch_assoc()['total'] ?? 0) : 0;
-$approvedCountStmt->close();
-
-// Count rejected
-$rejectedCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')");
-$rejectedCountStmt->execute();
-$rejectedCountRes = $rejectedCountStmt->get_result();
-$statusCounts['rejected'] = $rejectedCountRes ? (int) ($rejectedCountRes->fetch_assoc()['total'] ?? 0) : 0;
-$rejectedCountStmt->close();
-
-// Count history (only completed/cancelled/rejected/admin did not approved, or approved bookings that have passed their end date)
-$historyCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings 
-               WHERE (
-                 status IN ('Completed', 'Cancelled', 'Rejected', 'Admin did not Approved')
-                 OR (status = 'Approved' AND (
-                   (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-                   OR (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-                   OR (to_date = CURDATE() AND end_time IS NOT NULL AND end_time <> '00:00:00' AND end_time < CURTIME())
-                 ))
-               )");
-$historyCountStmt->execute();
-$historyCountRes = $historyCountStmt->get_result();
-$historyCount = $historyCountRes ? (int) ($historyCountRes->fetch_assoc()['total'] ?? 0) : 0;
-$historyCountStmt->close();
+$countsQuery = "SELECT status, COUNT(*) AS total FROM equipment_bookings GROUP BY status";
+if ($countsResult = $conn->query($countsQuery)) {
+    while ($countRow = $countsResult->fetch_assoc()) {
+        $statusKey = strtolower($countRow['status'] ?? '');
+        $countValue = (int) $countRow['total'];
+        if (isset($statusCounts[$statusKey])) {
+            $statusCounts[$statusKey] = $countValue;
+        }
+        if (strtolower($countRow['status']) !== 'pending') {
+            $historyCount += $countValue;
+        }
+    }
+}
 
 // --- FILTERED FETCH ---
 $whereClause      = '';
@@ -253,27 +229,13 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-    // History should only include bookings that are already finished (final statuses) OR whose computed end datetime is in the past
-    $historyCondition = "(eb.status IN ('Completed', 'Cancelled', 'Rejected', 'Admin did not Approved')
-                         OR (eb.status = 'Approved' AND (
-                           (eb.to_date IS NOT NULL AND eb.to_date <> '0000-00-00' AND eb.to_date < CURDATE())
-                           OR (eb.from_date IS NOT NULL AND eb.from_date <> '0000-00-00' AND eb.from_date < CURDATE() AND (eb.to_date IS NULL OR eb.to_date = '0000-00-00'))
-                           OR (eb.to_date = CURDATE() AND eb.end_time IS NOT NULL AND eb.end_time <> '00:00:00' AND eb.end_time < CURTIME())
-                         )))";
-    $whereClause = "WHERE " . $historyCondition;
-    // For the count query remove the eb. alias
-    $whereClauseCount = "WHERE " . str_replace('eb.', '', $historyCondition);
+    $whereClause = "WHERE eb.status <> 'Pending'";
+    $whereClauseCount = "WHERE status <> 'Pending'";
 } elseif (isset($statusLabels[$currentTab])) {
-    // For pending, include empty/NULL statuses to match count logic
-    if ($currentTab === 'pending') {
-        $whereClause = "WHERE (eb.status = 'Pending' OR eb.status = '' OR eb.status IS NULL)";
-        $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
-    } else {
-        $whereClause = "WHERE eb.status = ?";
-        $whereClauseCount = "WHERE status = ?";
-        $bindTypes .= 's';
-        $bindValues[] = $statusLabels[$currentTab];
-    }
+    $whereClause = "WHERE eb.status = ?";
+    $whereClauseCount = "WHERE status = ?";
+    $bindTypes .= 's';
+    $bindValues[] = $statusLabels[$currentTab];
 }
 
 // Count total rows for current filter
