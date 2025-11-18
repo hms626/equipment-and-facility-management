@@ -209,19 +209,34 @@ $statusCounts = [
     'rejected' => 0,
 ];
 $historyCount = 0;
-$countsQuery = "SELECT status, COUNT(*) AS total FROM equipment_bookings GROUP BY status";
-if ($countsResult = $conn->query($countsQuery)) {
-    while ($countRow = $countsResult->fetch_assoc()) {
-        $statusKey = strtolower($countRow['status'] ?? '');
-        $countValue = (int) $countRow['total'];
-        if (isset($statusCounts[$statusKey])) {
-            $statusCounts[$statusKey] = $countValue;
-        }
-        if (strtolower($countRow['status']) !== 'pending') {
-            $historyCount += $countValue;
-        }
-    }
-}
+
+// Count pending (including empty/NULL statuses to match fetch logic)
+$pendingCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE status = 'Pending' OR status = '' OR status IS NULL");
+$pendingCountStmt->execute();
+$pendingCountRes = $pendingCountStmt->get_result();
+$statusCounts['pending'] = $pendingCountRes ? (int) ($pendingCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$pendingCountStmt->close();
+
+// Count approved
+$approvedCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE status = 'Approved'");
+$approvedCountStmt->execute();
+$approvedCountRes = $approvedCountStmt->get_result();
+$statusCounts['approved'] = $approvedCountRes ? (int) ($approvedCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$approvedCountStmt->close();
+
+// Count rejected
+$rejectedCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE LOWER(TRIM(COALESCE(status,''))) IN ('rejected','declined')");
+$rejectedCountStmt->execute();
+$rejectedCountRes = $rejectedCountStmt->get_result();
+$statusCounts['rejected'] = $rejectedCountRes ? (int) ($rejectedCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$rejectedCountStmt->close();
+
+// Count history (all non-pending)
+$historyCountStmt = $conn->prepare("SELECT COUNT(*) AS total FROM equipment_bookings WHERE status <> 'Pending' AND (status <> '' OR status IS NOT NULL)");
+$historyCountStmt->execute();
+$historyCountRes = $historyCountStmt->get_result();
+$historyCount = $historyCountRes ? (int) ($historyCountRes->fetch_assoc()['total'] ?? 0) : 0;
+$historyCountStmt->close();
 
 // --- FILTERED FETCH ---
 $whereClause      = '';
@@ -230,13 +245,19 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-    $whereClause = "WHERE eb.status <> 'Pending'";
-    $whereClauseCount = "WHERE status <> 'Pending'";
+    $whereClause = "WHERE eb.status <> 'Pending' AND (eb.status <> '' OR eb.status IS NOT NULL)";
+    $whereClauseCount = "WHERE status <> 'Pending' AND (status <> '' OR status IS NOT NULL)";
 } elseif (isset($statusLabels[$currentTab])) {
-    $whereClause = "WHERE eb.status = ?";
-    $whereClauseCount = "WHERE status = ?";
-    $bindTypes .= 's';
-    $bindValues[] = $statusLabels[$currentTab];
+    // For pending, include empty/NULL statuses to match count logic
+    if ($currentTab === 'pending') {
+        $whereClause = "WHERE (eb.status = 'Pending' OR eb.status = '' OR eb.status IS NULL)";
+        $whereClauseCount = "WHERE (status = 'Pending' OR status = '' OR status IS NULL)";
+    } else {
+        $whereClause = "WHERE eb.status = ?";
+        $whereClauseCount = "WHERE status = ?";
+        $bindTypes .= 's';
+        $bindValues[] = $statusLabels[$currentTab];
+    }
 }
 
 // Count total rows for current filter
@@ -525,6 +546,15 @@ $tabsConfig = [
         Reject
       </button>
       <?php endif; ?>
+      <?php if ($statusLower === 'approved'): ?>
+      <button
+        onclick="confirmCancel(<?= (int)$row['id'] ?>)"
+        class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"
+        title="Cancel approved booking"
+      >
+        Cancel
+      </button>
+      <?php endif; ?>
       <button
         onclick="confirmDelete(<?= (int)$row['id'] ?>)"
         class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
@@ -771,6 +801,28 @@ async function openReturnDialog(booking) {
   const data = await res.json();
   if (data.success) { Swal.fire('Done', data.forced ? 'Return processed (forced)' : 'Return processed', 'success'); location.reload(); }
   else { Swal.fire('Error', data.message || 'Failed to process return', 'error'); }
+}
+
+function confirmCancel(id) {
+  Swal.fire({
+    title: 'Cancel Booking',
+    text: 'Are you sure you want to cancel this approved booking? This will return the equipment to availability.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Cancel Booking',
+    confirmButtonColor: '#f97316',
+    cancelButtonText: 'No',
+    cancelButtonColor: '#6b7280',
+    reverseButtons: true,
+    focusCancel: true
+  }).then((result) => {
+    if (result.isConfirmed) {
+      const body = document.body;
+      const tab = body.dataset.currentTab || 'pending';
+      const page = body.dataset.currentPage || '1';
+      window.location.href = `equipment_bookings.php?delete_id=${id}&tab=${encodeURIComponent(tab)}&page=${encodeURIComponent(page)}`;
+    }
+  });
 }
 
 function confirmDelete(id) {

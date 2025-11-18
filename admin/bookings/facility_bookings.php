@@ -362,12 +362,25 @@ $sql = "
     LIMIT ? OFFSET ?
 ";
 $stmt = $conn->prepare($sql);
+if (!$stmt) {
+    error_log("Facility bookings prepare failed: " . $conn->error);
+    die("Database error. Please contact administrator.");
+}
 $dataBindTypes = $bindTypes . 'ii';
 $dataBindValues = array_merge($bindValues, [$limit, $offset]);
-$stmt->bind_param($dataBindTypes, ...$dataBindValues);
-$stmt->execute();
+if (!$stmt->bind_param($dataBindTypes, ...$dataBindValues)) {
+    error_log("Facility bookings bind_param failed: " . $stmt->error);
+    die("Database error. Please contact administrator.");
+}
+if (!$stmt->execute()) {
+    error_log("Facility bookings execute failed: " . $stmt->error);
+    die("Database error. Please contact administrator.");
+}
 $result = $stmt->get_result();
-if (!$result) die("Query failed: " . $conn->error);
+if (!$result) {
+    error_log("Facility bookings get_result failed: " . $conn->error);
+    die("Database error. Please contact administrator.");
+}
 
 // Fallback: if no rows returned for the selected tab, try a relaxed fetch (recent bookings)
 $usedFallback = false;
@@ -636,6 +649,15 @@ $statusClasses = [
                 class="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm"
               >
                 Reject
+              </button>
+              <?php endif; ?>
+              <?php if ($statusLower === 'approved'): ?>
+              <button
+                onclick="confirmCancel(<?= (int)$row['id'] ?>)"
+                class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"
+                title="Cancel approved booking"
+              >
+                Cancel
               </button>
               <?php endif; ?>
               <button
@@ -1057,6 +1079,55 @@ function bulkDelete() {
       currentPageInput.value = document.body.dataset.currentPage || '1';
       form.appendChild(currentPageInput);
       
+      document.body.appendChild(form);
+      form.submit();
+    }
+  });
+}
+
+function confirmCancel(id) {
+  Swal.fire({
+    title: 'Cancel Booking',
+    text: 'Are you sure you want to cancel this approved booking? This will return the facility to availability.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Cancel Booking',
+    confirmButtonColor: '#f97316',
+    cancelButtonText: 'No',
+    cancelButtonColor: '#6b7280',
+    reverseButtons: true,
+    focusCancel: true
+  }).then((result) => {
+    if (result.isConfirmed) {
+      const body = document.body;
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = 'facility_bookings.php';
+
+      const csrfInput = document.createElement('input');
+      csrfInput.type = 'hidden';
+      csrfInput.name = 'csrf_token';
+      csrfInput.value = '<?= $_SESSION['csrf_token'] ?>';
+
+      const deleteIdInput = document.createElement('input');
+      deleteIdInput.type = 'hidden';
+      deleteIdInput.name = 'delete_id';
+      deleteIdInput.value = id;
+
+      const tabInput = document.createElement('input');
+      tabInput.type = 'hidden';
+      tabInput.name = 'current_tab';
+      tabInput.value = body.dataset.currentTab || 'pending';
+
+      const pageInput = document.createElement('input');
+      pageInput.type = 'hidden';
+      pageInput.name = 'current_page';
+      pageInput.value = body.dataset.currentPage || '1';
+
+      form.appendChild(csrfInput);
+      form.appendChild(deleteIdInput);
+      form.appendChild(tabInput);
+      form.appendChild(pageInput);
       document.body.appendChild(form);
       form.submit();
     }

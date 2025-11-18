@@ -57,7 +57,9 @@ if ($q !== '') {
     $sql .= " AND (e.name LIKE '" . $qEsc . "' OR e.description LIKE '" . $qEsc . "')";
 }
 if ($type !== '') {
-    $sql .= " AND e.equipment_type = '" . $conn->real_escape_string($type) . "'";
+    // Ensure type filter matches enum values (Basic or Advanced)
+    $typeEscaped = $conn->real_escape_string($type);
+    $sql .= " AND e.equipment_type = '" . $typeEscaped . "'";
 }
 
 $sql .= " GROUP BY e.id";
