@@ -1638,42 +1638,19 @@ function openBookingDetailModal(slotTime, itemId) {
     // Reset filter state
     bookingModalState.currentFilter = 'all';
     
-    // Fetch bookings from API for the specific slot
+    // Fetch bookings from API for the specific slot ONLY - don't fetch all bookings if slot is empty
     fetch(`functions/get_slot_bookings.php?date=${encodeURIComponent(selectedDateStr)}&item_id=${itemId}&type=equipment&slot_time=${encodeURIComponent(normalizedSlot)}`)
         .then(res => res.json())
         .then(data => {
             const slotBookings = data.bookings || [];
             
-            // If no bookings for this slot, fetch all bookings for the day
-            if (slotBookings.length === 0) {
-                fetch(`functions/get_slot_bookings.php?date=${encodeURIComponent(selectedDateStr)}&item_id=${itemId}&type=equipment&get_all=1`)
-                    .then(res => res.json())
-                    .then(allData => {
-                        const allBookings = allData.bookings || [];
-                        bookingModalState.slotTime = slotTime;
-                        bookingModalState.date = selectedDateStr;
-                        bookingModalState.itemId = itemId;
-                        bookingModalState.allBookings = allBookings;
-                        bookingModalState.isShowingAll = true;
-                        renderBookingDetailModal(slotTime, selectedDateStr, allBookings, itemId, allData.debug, normalizedSlot, true);
-                    })
-                    .catch(err => {
-                        console.error('Error fetching all bookings:', err);
-                        bookingModalState.slotTime = slotTime;
-                        bookingModalState.date = selectedDateStr;
-                        bookingModalState.itemId = itemId;
-                        bookingModalState.allBookings = [];
-                        bookingModalState.isShowingAll = true;
-                        renderBookingDetailModal(slotTime, selectedDateStr, [], itemId, null, normalizedSlot, true);
-                    });
-            } else {
-                bookingModalState.slotTime = slotTime;
-                bookingModalState.date = selectedDateStr;
-                bookingModalState.itemId = itemId;
-                bookingModalState.allBookings = slotBookings;
-                bookingModalState.isShowingAll = false;
-                renderBookingDetailModal(slotTime, selectedDateStr, slotBookings, itemId, data.debug, normalizedSlot, false);
-            }
+            // Always show only bookings for the selected slot, even if empty
+            bookingModalState.slotTime = slotTime;
+            bookingModalState.date = selectedDateStr;
+            bookingModalState.itemId = itemId;
+            bookingModalState.allBookings = slotBookings;
+            bookingModalState.isShowingAll = false;
+            renderBookingDetailModal(slotTime, selectedDateStr, slotBookings, itemId, data.debug, normalizedSlot, false);
         })
         .catch(err => {
             console.error('Error fetching slot bookings:', err);

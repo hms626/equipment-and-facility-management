@@ -715,7 +715,8 @@ function viewFacilityBooking(id) {
         const isHistory = historyStatuses.includes(statusNorm);
 
         // For facilities, we show condition (use returned_at) and return time when present
-        let condition = booking.status || '';
+        // Use the status directly from the booking object - ensure it's the actual status from database
+        let condition = (booking.status || '').toString().trim();
         let returnTimeDisplay = 'N/A';
         let parsedReturnTime = null;
         const rawReturn = (booking.return_time || booking.returned_at || '').toString().trim();
@@ -804,11 +805,11 @@ function viewFacilityBooking(id) {
                   <div class="flex justify-between">
                     <span class="font-medium text-gray-600">Status:</span>
                     <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${
-                      booking.status === 'Approved' ? 'bg-green-100 text-green-700' :
-                      booking.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' :
-                      booking.status === 'Rejected' ? 'bg-red-100 text-red-700' :
+                      (booking.status || '').toString().trim().toLowerCase() === 'approved' ? 'bg-green-100 text-green-700' :
+                      (booking.status || '').toString().trim().toLowerCase() === 'pending' ? 'bg-yellow-100 text-yellow-700' :
+                      (booking.status || '').toString().trim().toLowerCase() === 'rejected' ? 'bg-red-100 text-red-700' :
                       'bg-blue-100 text-blue-700'
-                    }">${booking.status || 'Not specified'}</span>
+                    }">${(booking.status || 'Not specified').toString().trim()}</span>
                   </div>
                 </div>
               </div>
