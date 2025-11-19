@@ -66,32 +66,47 @@ if (isset($_GET['delete_id'])) {
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
-    error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
-    
     $selected_ids = $_POST['selected_ids'];
-    $bulk_action = $_POST['bulk_action'] ?? '';
+    $bulk_action = trim($_POST['bulk_action'] ?? '');
     
-    if (!is_array($selected_ids) || empty($selected_ids)) {
-        $_SESSION['error'] = "No bookings selected.";
+    error_log("Bulk action POST received: action=" . $bulk_action . ", ids=" . json_encode($selected_ids ?? []));
+    
+    // Validate selected_ids is an array
+    if (!is_array($selected_ids)) {
+        $_SESSION['error'] = "Invalid request: selected_ids must be an array.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
-    if (!in_array($bulk_action, ['approve', 'reject', 'cancel'])) {
-        $_SESSION['error'] = "Invalid action specified.";
+    // Filter out empty values and validate
+    $selected_ids = array_filter($selected_ids, function($id) {
+        return !empty($id) && is_numeric($id);
+    });
+    
+    if (empty($selected_ids)) {
+        $_SESSION['error'] = "No valid bookings selected.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
-    // Sanitize all IDs
+    if (!in_array($bulk_action, ['approve', 'reject', 'cancel'], true)) {
+        $_SESSION['error'] = "Invalid action specified: " . htmlspecialchars($bulk_action);
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    // Sanitize all IDs - convert to integers and filter out invalid ones
     $ids = array_map('intval', $selected_ids);
     $ids = array_filter($ids, function($id) { return $id > 0; });
+    $ids = array_values($ids); // Re-index array
     
     if (empty($ids)) {
-        $_SESSION['error'] = "Invalid booking IDs provided.";
+        $_SESSION['error'] = "No valid booking IDs provided.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
+    
+    error_log("Processing bulk action: {$bulk_action} for " . count($ids) . " booking(s): " . implode(', ', $ids));
     
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
     $updatedCount = 0;
@@ -182,7 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     } elseif ($bulk_action === 'cancel') {
         $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
         // Cancel pending or approved bookings - they will appear in history
-        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'approved') OR status IN ('Pending', 'Approved'))");
+        // Use case-insensitive comparison for status
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'approved') OR status = '' OR status IS NULL)");
         if (!$updateStmt) {
             $errorMsg = "Prepare failed: " . $conn->error;
             error_log("Equipment cancel prepare error: " . $errorMsg);
@@ -441,13 +457,13 @@ $tabsConfig = [
   <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
     <div class="flex items-center gap-4">
       <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-      <button type="button" id="bulkApproveBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+      <button type="button" id="bulkApproveBtn" onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
         Approve Selected
       </button>
-      <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+      <button type="button" id="bulkRejectBtn" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
         Reject Selected
       </button>
-      <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+      <button type="button" id="bulkCancelBtn" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
         Cancel Selected
       </button>
     </div>
@@ -937,15 +953,32 @@ function clearSelection() {
 
 function bulkAction(action) {
   try {
+    // Get all checked checkboxes
     const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    
     if (checkboxes.length === 0) {
-      Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
+      Swal.fire({
+        title: 'No Selection',
+        text: 'Please select at least one booking.',
+        icon: 'warning',
+        confirmButtonText: 'OK'
+      });
       return;
     }
     
-    const ids = Array.from(checkboxes).map(cb => cb.value).filter(id => id && id > 0);
+    // Extract booking IDs
+    const ids = Array.from(checkboxes).map(cb => {
+      const val = parseInt(cb.value, 10);
+      return isNaN(val) || val <= 0 ? null : val;
+    }).filter(id => id !== null);
+    
     if (ids.length === 0) {
-      Swal.fire('Error', 'No valid booking IDs found.', 'error');
+      Swal.fire({
+        title: 'Error',
+        text: 'No valid booking IDs found.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
       return;
     }
     
@@ -979,7 +1012,10 @@ function bulkAction(action) {
     };
     
     const config = actionConfig[action];
-    if (!config) return;
+    if (!config) {
+      console.error('Invalid action:', action);
+      return;
+    }
     
     const swalConfig = {
       title: config.title,
@@ -991,7 +1027,9 @@ function bulkAction(action) {
       cancelButtonText: 'Cancel',
       cancelButtonColor: '#6b7280',
       reverseButtons: true,
-      focusCancel: true
+      focusCancel: true,
+      allowOutsideClick: false,
+      allowEscapeKey: true
     };
     
     if (config.input) {
@@ -1002,16 +1040,31 @@ function bulkAction(action) {
     
     Swal.fire(swalConfig).then((result) => {
       if (result.isConfirmed) {
+        // Show loading indicator
+        Swal.fire({
+          title: 'Processing...',
+          text: 'Please wait while we process your request.',
+          allowOutsideClick: false,
+          allowEscapeKey: false,
+          didOpen: () => {
+            Swal.showLoading();
+          }
+        });
+        
+        // Create and submit form
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = 'equipment_bookings.php';
+        form.style.display = 'none';
         
+        // Add bulk action
         const bulkActionInput = document.createElement('input');
         bulkActionInput.type = 'hidden';
         bulkActionInput.name = 'bulk_action';
         bulkActionInput.value = action;
         form.appendChild(bulkActionInput);
         
+        // Add selected IDs
         ids.forEach(id => {
           const input = document.createElement('input');
           input.type = 'hidden';
@@ -1020,15 +1073,16 @@ function bulkAction(action) {
           form.appendChild(input);
         });
         
-        if (config.input && result.value) {
+        // Add reason if provided
+        if (config.input && result.value && result.value.trim()) {
           const reasonInput = document.createElement('input');
           reasonInput.type = 'hidden';
           reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
-          reasonInput.value = result.value;
+          reasonInput.value = result.value.trim();
           form.appendChild(reasonInput);
         }
         
-        // Add current tab and page to maintain state
+        // Add current tab and page
         const currentTabInput = document.createElement('input');
         currentTabInput.type = 'hidden';
         currentTabInput.name = 'current_tab';
@@ -1041,60 +1095,37 @@ function bulkAction(action) {
         currentPageInput.value = document.body.dataset.currentPage || '1';
         form.appendChild(currentPageInput);
         
+        // Append to body and submit
         document.body.appendChild(form);
         form.submit();
       }
     }).catch((error) => {
       console.error('SweetAlert error:', error);
-      Swal.fire('Error', 'An error occurred while processing the request.', 'error');
+      Swal.fire({
+        title: 'Error',
+        text: 'An error occurred while processing the request.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
     });
   } catch (error) {
     console.error('Bulk action error:', error);
-    Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
+    Swal.fire({
+      title: 'Error',
+      text: 'An error occurred: ' + (error.message || 'Unknown error'),
+      icon: 'error',
+      confirmButtonText: 'OK'
+    });
   }
 }
 
 // Make function globally accessible
 window.bulkAction = bulkAction;
 
-// Attach event listeners to bulk action buttons after function is defined
+// Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
   // Initialize bulk actions bar visibility
   updateBulkActions();
-  
-  const bulkApproveBtn = document.getElementById('bulkApproveBtn');
-  const bulkRejectBtn = document.getElementById('bulkRejectBtn');
-  const bulkCancelBtn = document.getElementById('bulkCancelBtn');
-  
-  if (bulkApproveBtn) {
-    bulkApproveBtn.addEventListener('click', function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof window.bulkAction === 'function') {
-        window.bulkAction('approve');
-      }
-    });
-  }
-  
-  if (bulkRejectBtn) {
-    bulkRejectBtn.addEventListener('click', function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof window.bulkAction === 'function') {
-        window.bulkAction('reject');
-      }
-    });
-  }
-  
-  if (bulkCancelBtn) {
-    bulkCancelBtn.addEventListener('click', function(e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof window.bulkAction === 'function') {
-        window.bulkAction('cancel');
-      }
-    });
-  }
 });
 
 function handleEquipmentAction(id, action) {
