@@ -1107,6 +1107,7 @@ async function fetchBookedSlotsForDate(date, itemId, itemType) {
 function loadBookedSlots() {
     const tableBody = document.getElementById('bookedSlotsTable');
     const eventBody = document.getElementById('eventSlotsTable');
+    const datePicker = document.getElementById('slotDatePicker');
     if (!tableBody) {
         console.error('bookedSlotsTable element not found');
         return;
@@ -1124,6 +1125,19 @@ function loadBookedSlots() {
             `;
             tableBody.appendChild(row);
             return;
+        }
+        
+        // If bookings found, use the first booking's date to set the date picker
+        if (bookedSlots.length > 0 && bookedSlots[0].date) {
+            // Extract date from slot.date (could be "2025-11-19" or "2025-11-19 to 2025-11-20")
+            const bookingDate = bookedSlots[0].date.split(' to ')[0].trim();
+            if (datePicker && bookingDate) {
+                // Convert date format if needed (YYYY-MM-DD)
+                const dateMatch = bookingDate.match(/(\d{4})-(\d{2})-(\d{2})/);
+                if (dateMatch) {
+                    datePicker.value = bookingDate;
+                }
+            }
         }
         
         bookedSlots.forEach(slot => {

@@ -1644,6 +1644,17 @@ function openBookingDetailModal(slotTime, itemId) {
         .then(data => {
             const slotBookings = data.bookings || [];
             
+            // If bookings found, use the first booking's date to set the date picker
+            if (slotBookings.length > 0 && slotBookings[0].d1) {
+                const bookingDate = slotBookings[0].d1;
+                const datePicker = document.getElementById('slotDatePicker');
+                if (datePicker) {
+                    datePicker.value = bookingDate;
+                    // Update the selected date for the modal
+                    selectedDateStr = bookingDate;
+                }
+            }
+            
             // Always show only bookings for the selected slot, even if empty
             bookingModalState.slotTime = slotTime;
             bookingModalState.date = selectedDateStr;

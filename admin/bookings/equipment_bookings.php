@@ -66,6 +66,8 @@ if (isset($_GET['delete_id'])) {
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+    error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
+    
     $selected_ids = $_POST['selected_ids'];
     $bulk_action = $_POST['bulk_action'] ?? '';
     
@@ -93,37 +95,89 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
     $updatedCount = 0;
+    $errorMsg = '';
     
     if ($bulk_action === 'approve') {
-        // Only approve bookings that are pending
-        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
-        $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
+        // Check current statuses first for debugging
+        $checkStmt = $conn->prepare("SELECT id, status FROM equipment_bookings WHERE id IN ($placeholders)");
+        $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $checkStmt->execute();
+        $checkResult = $checkStmt->get_result();
+        $currentStatuses = [];
+        while ($row = $checkResult->fetch_assoc()) {
+            $currentStatuses[$row['id']] = $row['status'];
         }
-        $updateStmt->close();
-        $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+        $checkStmt->close();
+        error_log("Current statuses before approve: " . json_encode($currentStatuses));
+        
+        // Only approve bookings that are pending - use case-insensitive comparison
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment approve prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment approve: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment approve execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
+        }
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status. Current statuses: " . json_encode($currentStatuses);
+        }
     } elseif ($bulk_action === 'reject') {
         $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
         $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Returned', 'Deleted')");
-        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment reject prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment reject: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment reject execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
         }
-        $updateStmt->close();
-        $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+        }
     } elseif ($bulk_action === 'cancel') {
         $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
         $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status IN ('Pending', 'Approved')");
-        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment cancel prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment cancel: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment cancel execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
         }
-        $updateStmt->close();
-        $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+        }
     }
     
-    if ($updatedCount === 0) {
+    if ($updatedCount === 0 && empty($errorMsg)) {
         $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
     }
     

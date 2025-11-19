@@ -156,14 +156,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     $updatedCount = 0;
     
     if ($bulk_action === 'approve') {
-        // Only approve bookings that are pending
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
-        $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
+        // Check current statuses first for debugging
+        $checkStmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id IN ($placeholders)");
+        $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $checkStmt->execute();
+        $checkResult = $checkStmt->get_result();
+        $currentStatuses = [];
+        while ($row = $checkResult->fetch_assoc()) {
+            $currentStatuses[$row['id']] = $row['status'];
         }
-        $updateStmt->close();
-        $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+        $checkStmt->close();
+        error_log("Facility current statuses before approve: " . json_encode($currentStatuses));
+        
+        // Only approve bookings that are pending - use case-insensitive comparison
+        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Facility approve prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Facility approve: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Facility approve execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
+        }
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status. Current statuses: " . json_encode($currentStatuses);
+        }
     } elseif ($bulk_action === 'reject') {
         $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
         $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Deleted')");
