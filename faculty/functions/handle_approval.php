@@ -25,11 +25,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $table = ($bookingType === "facility") ? "facility_bookings" : "equipment_bookings";
 
     if ($action === "approve") {
-        $stmt = $conn->prepare("
-            UPDATE $table
-            SET faculty_approved = 'yes', status = 'Pending', rejection_reason = NULL
+        // Check if booking is overdue before approving
+        // If overdue, don't reset to Pending - keep current status or set to appropriate history status
+        $checkOverdue = $conn->prepare("
+            SELECT 
+                id,
+                status,
+                from_date,
+                to_date,
+                end_time,
+                TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW() AS is_overdue
+            FROM $table
             WHERE id = ?
         ");
+        $checkOverdue->bind_param("i", $bookingId);
+        $checkOverdue->execute();
+        $overdueResult = $checkOverdue->get_result();
+        $bookingData = $overdueResult->fetch_assoc();
+        $checkOverdue->close();
+        
+        if ($bookingData && $bookingData['is_overdue']) {
+            // Booking is overdue - don't reset to Pending, just update faculty_approved
+            $stmt = $conn->prepare("
+                UPDATE $table
+                SET faculty_approved = 'yes', rejection_reason = NULL
+                WHERE id = ?
+            ");
+        } else {
+            // Booking is not overdue - can safely set to Pending
+            $stmt = $conn->prepare("
+                UPDATE $table
+                SET faculty_approved = 'yes', status = 'Pending', rejection_reason = NULL
+                WHERE id = ?
+            ");
+        }
         $stmt->bind_param("i", $bookingId);
         $success = $stmt->execute();
         $stmt->close();
