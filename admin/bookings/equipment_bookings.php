@@ -64,11 +64,19 @@ if (isset($_GET['delete_id'])) {
     exit();
 }
 
-// --- BULK DELETE/CANCEL BOOKINGS ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
+// --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
     $selected_ids = $_POST['selected_ids'];
+    $bulk_action = $_POST['bulk_action'] ?? '';
+    
     if (!is_array($selected_ids) || empty($selected_ids)) {
-        $_SESSION['error'] = "No bookings selected for deletion.";
+        $_SESSION['error'] = "No bookings selected.";
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    if (!in_array($bulk_action, ['approve', 'reject', 'cancel'])) {
+        $_SESSION['error'] = "Invalid action specified.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
@@ -83,21 +91,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
         exit();
     }
     
-    // Soft delete all selected bookings by moving them to history with 'Deleted' status
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
-    $deleteStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Deleted', updated_at = NOW() WHERE id IN ($placeholders)");
-    $deleteStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+    $updatedCount = 0;
     
-    $deletedCount = 0;
-    if ($deleteStmt->execute()) {
-        $deletedCount = $deleteStmt->affected_rows;
+    if ($bulk_action === 'approve') {
+        // Only approve bookings that are pending
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
+        $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+        }
+        $updateStmt->close();
+        $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+    } elseif ($bulk_action === 'reject') {
+        $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Returned', 'Deleted')");
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+        }
+        $updateStmt->close();
+        $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
+    } elseif ($bulk_action === 'cancel') {
+        $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status IN ('Pending', 'Approved')");
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+        }
+        $updateStmt->close();
+        $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
     }
-    $deleteStmt->close();
     
-    if ($deletedCount > 0) {
-        $_SESSION['success'] = "Moved {$deletedCount} booking(s) to history with 'Deleted' status.";
-    } else {
-        $_SESSION['error'] = "No bookings were processed.";
+    if ($updatedCount === 0) {
+        $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
     }
     
     $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
@@ -319,8 +346,14 @@ $tabsConfig = [
   <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
     <div class="flex items-center gap-4">
       <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-      <button onclick="bulkDelete()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-        Delete Selected
+      <button onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+        Approve Selected
+      </button>
+      <button onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+        Reject Selected
+      </button>
+      <button onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+        Cancel Selected
       </button>
     </div>
     <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
@@ -791,37 +824,76 @@ function clearSelection() {
   updateBulkActions();
 }
 
-function bulkDelete() {
+function bulkAction(action) {
   const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
   if (checkboxes.length === 0) {
-    Swal.fire('No Selection', 'Please select at least one booking to delete.', 'warning');
+    Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
     return;
   }
   
   const ids = Array.from(checkboxes).map(cb => cb.value);
+  const actionConfig = {
+    approve: {
+      title: 'Approve Selected Bookings',
+      html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
+      icon: 'question',
+      confirmText: 'Approve',
+      confirmColor: '#16a34a',
+      input: false
+    },
+    reject: {
+      title: 'Reject Selected Bookings',
+      html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+      icon: 'warning',
+      confirmText: 'Reject',
+      confirmColor: '#dc2626',
+      input: 'text',
+      inputPlaceholder: 'Rejection reason (optional)'
+    },
+    cancel: {
+      title: 'Cancel Selected Bookings',
+      html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
+      icon: 'warning',
+      confirmText: 'Cancel',
+      confirmColor: '#ea580c',
+      input: 'text',
+      inputPlaceholder: 'Cancellation reason (optional)'
+    }
+  };
   
-  Swal.fire({
-    title: 'Delete Selected Bookings',
-    html: `Are you sure you want to delete <strong>${ids.length}</strong> booking(s)?<br>This action cannot be undone.`,
-    icon: 'warning',
+  const config = actionConfig[action];
+  if (!config) return;
+  
+  const swalConfig = {
+    title: config.title,
+    html: config.html,
+    icon: config.icon,
     showCancelButton: true,
-    confirmButtonText: 'Delete',
-    confirmButtonColor: '#dc2626',
+    confirmButtonText: config.confirmText,
+    confirmButtonColor: config.confirmColor,
     cancelButtonText: 'Cancel',
     cancelButtonColor: '#6b7280',
     reverseButtons: true,
     focusCancel: true
-  }).then((result) => {
+  };
+  
+  if (config.input) {
+    swalConfig.input = config.input;
+    swalConfig.inputPlaceholder = config.inputPlaceholder;
+    swalConfig.inputValue = '';
+  }
+  
+  Swal.fire(swalConfig).then((result) => {
     if (result.isConfirmed) {
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = 'equipment_bookings.php';
       
-      const bulkDeleteInput = document.createElement('input');
-      bulkDeleteInput.type = 'hidden';
-      bulkDeleteInput.name = 'bulk_delete';
-      bulkDeleteInput.value = '1';
-      form.appendChild(bulkDeleteInput);
+      const bulkActionInput = document.createElement('input');
+      bulkActionInput.type = 'hidden';
+      bulkActionInput.name = 'bulk_action';
+      bulkActionInput.value = action;
+      form.appendChild(bulkActionInput);
       
       ids.forEach(id => {
         const input = document.createElement('input');
@@ -830,6 +902,14 @@ function bulkDelete() {
         input.value = id;
         form.appendChild(input);
       });
+      
+      if (config.input && result.value) {
+        const reasonInput = document.createElement('input');
+        reasonInput.type = 'hidden';
+        reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
+        reasonInput.value = result.value;
+        form.appendChild(reasonInput);
+      }
       
       document.body.appendChild(form);
       form.submit();

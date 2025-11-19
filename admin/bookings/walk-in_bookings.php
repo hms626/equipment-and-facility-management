@@ -63,11 +63,20 @@
       exit();
   }
 
-  // --- BULK DELETE BOOKINGS (SOFT DELETE - MOVES TO HISTORY) ---
-  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && isset($_POST['selected_ids'])) {
+  // --- BULK STATUS UPDATE (CANCEL/REJECT) ---
+  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
       $selected_ids = $_POST['selected_ids'];
+      $bulk_action = $_POST['bulk_action'] ?? '';
+      
       if (!is_array($selected_ids) || empty($selected_ids)) {
-          $_SESSION['error'] = "No bookings selected for deletion.";
+          $_SESSION['error'] = "No bookings selected.";
+          $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+          header("Location: walk-in_bookings.php?tab=" . $currentTab);
+          exit();
+      }
+      
+      if (!in_array($bulk_action, ['cancel', 'reject'])) {
+          $_SESSION['error'] = "Invalid action specified.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . $currentTab);
           exit();
@@ -84,18 +93,33 @@
           exit();
       }
       
-      // Create placeholders for IN clause
       $placeholders = str_repeat('?,', count($ids) - 1) . '?';
-      $stmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders)");
-      $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+      $updatedCount = 0;
       
-      if ($stmt->execute()) {
-          $deletedCount = $stmt->affected_rows;
-          $_SESSION['success'] = "Successfully deleted {$deletedCount} booking(s)!";
-      } else {
-          $_SESSION['error'] = "Failed to delete bookings: " . $stmt->error;
+      if ($bulk_action === 'cancel') {
+          // Note: walkin_bookings table doesn't have cancellation_reason column, only status
+          $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Canceled' WHERE id IN ($placeholders) AND status = 'Walk-in'");
+          $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+          if ($updateStmt->execute()) {
+              $updatedCount = $updateStmt->affected_rows;
+          }
+          $updateStmt->close();
+          $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+      } elseif ($bulk_action === 'reject') {
+          // Note: walkin_bookings table doesn't have rejection_reason column, only status
+          // Using 'Deleted' status for rejected walk-in bookings as the table doesn't have 'Rejected' in enum
+          $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders) AND status = 'Walk-in'");
+          $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+          if ($updateStmt->execute()) {
+              $updatedCount = $updateStmt->affected_rows;
+          }
+          $updateStmt->close();
+          $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
       }
-      $stmt->close();
+      
+      if ($updatedCount === 0) {
+          $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
+      }
       
       $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
       header("Location: walk-in_bookings.php?tab=" . $currentTab);
@@ -348,8 +372,11 @@
       <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
         <div class="flex items-center gap-4">
           <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-          <button onclick="bulkDelete()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-            Delete Selected
+          <button onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+            Cancel Selected
+          </button>
+          <button onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+            Reject Selected
           </button>
         </div>
         <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
@@ -908,37 +935,66 @@
     updateBulkActions();
   }
 
-  function bulkDelete() {
+  function bulkAction(action) {
     const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
     if (checkboxes.length === 0) {
-      Swal.fire('No Selection', 'Please select at least one booking to delete.', 'warning');
+      Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
       return;
     }
     
     const ids = Array.from(checkboxes).map(cb => cb.value);
+    const actionConfig = {
+      cancel: {
+        title: 'Cancel Selected Bookings',
+        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Cancel',
+        confirmColor: '#ea580c',
+        input: false
+      },
+      reject: {
+        title: 'Reject Selected Bookings',
+        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Reject',
+        confirmColor: '#dc2626',
+        input: false
+      }
+    };
     
-    Swal.fire({
-      title: 'Delete Selected Bookings',
-      html: `Are you sure you want to delete <strong>${ids.length}</strong> booking(s)?<br>This action cannot be undone.`,
-      icon: 'warning',
+    const config = actionConfig[action];
+    if (!config) return;
+    
+    const swalConfig = {
+      title: config.title,
+      html: config.html,
+      icon: config.icon,
       showCancelButton: true,
-      confirmButtonText: 'Delete',
-      confirmButtonColor: '#dc2626',
+      confirmButtonText: config.confirmText,
+      confirmButtonColor: config.confirmColor,
       cancelButtonText: 'Cancel',
       cancelButtonColor: '#6b7280',
       reverseButtons: true,
       focusCancel: true
-    }).then((result) => {
+    };
+    
+    if (config.input) {
+      swalConfig.input = config.input;
+      swalConfig.inputPlaceholder = config.inputPlaceholder;
+      swalConfig.inputValue = '';
+    }
+    
+    Swal.fire(swalConfig).then((result) => {
       if (result.isConfirmed) {
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = 'walk-in_bookings.php';
         
-        const bulkDeleteInput = document.createElement('input');
-        bulkDeleteInput.type = 'hidden';
-        bulkDeleteInput.name = 'bulk_delete';
-        bulkDeleteInput.value = '1';
-        form.appendChild(bulkDeleteInput);
+        const bulkActionInput = document.createElement('input');
+        bulkActionInput.type = 'hidden';
+        bulkActionInput.name = 'bulk_action';
+        bulkActionInput.value = action;
+        form.appendChild(bulkActionInput);
         
         ids.forEach(id => {
           const input = document.createElement('input');
@@ -947,6 +1003,8 @@
           input.value = id;
           form.appendChild(input);
         });
+        
+        // Note: walkin_bookings table doesn't store rejection/cancellation reasons
         
         const currentTabInput = document.createElement('input');
         currentTabInput.type = 'hidden';
