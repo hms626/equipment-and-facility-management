@@ -372,10 +372,10 @@
       <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
         <div class="flex items-center gap-4">
           <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-          <button type="button" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+          <button type="button" onclick="console.log('Cancel button clicked'); bulkAction('cancel'); return false;" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
             Cancel Selected
           </button>
-          <button type="button" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+          <button type="button" onclick="console.log('Reject button clicked'); bulkAction('reject'); return false;" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
             Reject Selected
           </button>
         </div>
@@ -936,8 +936,10 @@
   }
 
   function bulkAction(action) {
+    console.log('bulkAction called with:', action);
     try {
       const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+      console.log('Found checkboxes:', checkboxes.length);
       if (checkboxes.length === 0) {
         Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
         return;
@@ -990,8 +992,11 @@
         swalConfig.inputValue = '';
       }
       
+      console.log('Showing SweetAlert with config:', swalConfig);
       Swal.fire(swalConfig).then((result) => {
+        console.log('SweetAlert result:', result);
         if (result.isConfirmed) {
+          console.log('User confirmed, creating form...');
           const form = document.createElement('form');
           form.method = 'POST';
           form.action = 'walk-in_bookings.php';
@@ -1019,14 +1024,22 @@
           form.appendChild(currentTabInput);
           
           document.body.appendChild(form);
+          console.log('Form created, submitting...', form);
           form.submit();
+        } else {
+          console.log('User cancelled the action');
         }
+      }).catch((error) => {
+        console.error('SweetAlert error:', error);
       });
     } catch (error) {
       console.error('Bulk action error:', error);
       Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
     }
   }
+  
+  // Make function globally accessible
+  window.bulkAction = bulkAction;
 
   function cancelWalkinBooking(id, bookingType) {
     Swal.fire({
