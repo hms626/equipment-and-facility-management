@@ -246,20 +246,23 @@ $stats = $stats_result->fetch_assoc();
     </div>
 <!-- Filter -->
     <div class="p-5 bg-white rounded-lg shadow mb-5 flex flex-wrap items-center gap-4">
-    <a href="maintenance.php?status=Available" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Available' ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Available</a>
+    <button onclick="applyFilter('Available')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Available' ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Available</button>
     
-    <a href="maintenance.php?status=Damaged" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Damaged' ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Damaged</a>
+    <button onclick="applyFilter('Damaged')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Damaged' ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Damaged</button>
     
-    <a href="maintenance.php?status=Lost" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Lost' ? 'bg-orange-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Lost</a>
+    <button onclick="applyFilter('Lost')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Lost' ? 'bg-orange-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Lost</button>
     
-    <a href="maintenance.php?status=Overdue" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Overdue' ? 'bg-yellow-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Overdue</a>
+    <button onclick="applyFilter('Overdue')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Overdue' ? 'bg-yellow-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Overdue</button>
     
-    <a href="maintenance.php?status=Returned" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Returned' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Returned</a>
+    <button onclick="applyFilter('Returned')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === 'Returned' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Returned</button>
+    
+    <button onclick="applyFilter('')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
+        <?= $status_filter === '' ? 'bg-gray-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">All</button>
     
     <form method="GET" class="flex items-center gap-2">
         <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="Search equipment..." class="border border-gray-300 rounded p-2 text-sm">
@@ -327,9 +330,7 @@ $stats = $stats_result->fetch_assoc();
                         <td class="px-4 py-2"><?= date('Y-m-d', strtotime($row['updated_at'])) ?></td>
                         <td class="px-4 py-2"><?= date('Y-m-d H:i', strtotime($row['updated_at'])) ?></td>
                         <td class="px-4 py-2">
-                            <div class="relative inline-block">
-                                <button class="manage-trigger px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs" data-manage='{"id":<?= (int)$row['id'] ?>,"name":"<?= addslashes($row['name']) ?>","qty":<?= (int)$row['quantity'] ?>,"damaged":<?= (int)$row['damaged_count'] ?>,"lost":<?= (int)$row['lost_count'] ?>,"booked":<?= (int)$row['active_bookings'] + (int)$row['active_walkins'] ?>,"available":<?= (int)$row['available_total'] ?>}'>Manage ▾</button>
-                            </div>
+                            <button onclick="openUpdateModal(<?= (int)$row['id'] ?>, '<?= addslashes($row['name']) ?>', <?= (int)$row['quantity'] ?>, <?= (int)$row['damaged_count'] ?>, <?= (int)$row['lost_count'] ?>, <?= (int)$row['active_bookings'] + (int)$row['active_walkins'] ?>, <?= (int)$row['available_total'] ?>)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs hover:bg-gray-700 transition-colors">Manage</button>
                         </td>
                     </tr>
                     <?php endwhile; ?>
@@ -366,38 +367,21 @@ $stats = $stats_result->fetch_assoc();
 <script>
 lucide.createIcons();
 
-// Floating menu actions (reuse equipment popover behavior)
-// Dropdown toggle behavior: single open at a time, toggle close on click again
-let openPopover = null;
-document.addEventListener('click', (e)=>{
-  const btn = e.target.closest('.manage-trigger');
-  if(!btn){
-    if(openPopover && !e.target.closest('.floating-popover')){ openPopover.remove(); openPopover=null; }
-    return;
+// Filter function
+function applyFilter(status) {
+  const url = new URL(window.location.href);
+  if (status) {
+    url.searchParams.set('status', status);
+  } else {
+    url.searchParams.delete('status');
   }
-  e.preventDefault();
-  // Toggle if same button
-  if(openPopover && openPopover.__owner === btn){ openPopover.remove(); openPopover=null; return; }
-  if(openPopover){ openPopover.remove(); openPopover=null; }
-  // Build Manage menu with single entry to open modal
-  const payload = (()=>{ try { return JSON.parse(btn.getAttribute('data-manage')); } catch(_) { return {}; } })();
-  const wrap = document.createElement('div');
-  wrap.className='floating-popover';
-  wrap.__owner = btn;
-  Object.assign(wrap.style,{position:'fixed',zIndex:9999,background:'#fff',border:'1px solid #e5e7eb',borderRadius:'8px',boxShadow:'0 4px 6px rgba(0,0,0,.1)',minWidth:'180px'});
-  const item = document.createElement('button');
-  item.type='button'; item.style.cssText='display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 12px;background:#fff;cursor:pointer;border:0;font-size:12px';
-  const i=document.createElement('i'); i.setAttribute('data-lucide','settings'); i.className='w-4 h-4'; item.appendChild(i);
-  const s=document.createElement('span'); s.textContent='Manage'; item.appendChild(s);
-  item.addEventListener('click',()=>{ if(openPopover){ openPopover.remove(); openPopover=null; } openUpdateModal(payload.id, payload.name, payload.qty, payload.damaged, payload.lost, payload.booked, payload.available); });
-  wrap.appendChild(item);
-  document.body.appendChild(wrap);
-  if(window.lucide&&window.lucide.createIcons) window.lucide.createIcons();
-  const r=btn.getBoundingClientRect();
-  wrap.style.top = `${Math.round(r.bottom+6)}px`;
-  wrap.style.left = `${Math.round(r.right-200)}px`;
-  openPopover = wrap;
-});
+  // Preserve search parameter if exists
+  const search = url.searchParams.get('search');
+  if (search) {
+    url.searchParams.set('search', search);
+  }
+  window.location.href = url.toString();
+}
 
 function fetchMark(id,status){
   const body=new URLSearchParams(); body.append('id',id); body.append('status',status); body.append('qty','1');

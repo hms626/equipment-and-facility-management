@@ -119,10 +119,17 @@ async function renderList(items){
 
   // wire manage buttons (avoid inline string issues)
   c.querySelectorAll('[data-manage-id]').forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      const id = btn.getAttribute('data-manage-id');
-      const nm = btn.getAttribute('data-manage-name');
-      openManage(id, nm);
+    // Remove any existing listeners by cloning
+    const newBtn = btn.cloneNode(true);
+    btn.parentNode.replaceChild(newBtn, btn);
+    newBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      const id = this.getAttribute('data-manage-id');
+      const nm = this.getAttribute('data-manage-name');
+      if (id && nm) {
+        openManage(id, nm);
+      }
     });
   });
 }
@@ -137,10 +144,23 @@ async function loadList(){
   renderList(data.items||[]);
 }
 
-loadList();
-document.getElementById('applySearch').addEventListener('click', loadList);
-document.getElementById('tabAll').addEventListener('click', ()=>{ currentTab='all'; loadList(); });
-document.getElementById('tabOverdue').addEventListener('click', ()=>{ currentTab='overdue'; loadList(); });
+// Ensure DOM is ready before attaching listeners
+document.addEventListener('DOMContentLoaded', function() {
+  loadList();
+  const applySearchBtn = document.getElementById('applySearch');
+  const tabAllBtn = document.getElementById('tabAll');
+  const tabOverdueBtn = document.getElementById('tabOverdue');
+  
+  if (applySearchBtn) {
+    applySearchBtn.addEventListener('click', loadList);
+  }
+  if (tabAllBtn) {
+    tabAllBtn.addEventListener('click', ()=>{ currentTab='all'; loadList(); });
+  }
+  if (tabOverdueBtn) {
+    tabOverdueBtn.addEventListener('click', ()=>{ currentTab='overdue'; loadList(); });
+  }
+});
 
 async function openManage(equipmentId, name){
   // Reuse bookings modal similar to maintenance

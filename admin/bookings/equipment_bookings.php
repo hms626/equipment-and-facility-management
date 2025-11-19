@@ -262,10 +262,34 @@ $tabsConfig = [
     </div>
   <?php endif; ?>
 
+  <!-- Bulk Actions Bar -->
+  <?php if ($currentTab === 'pending'): ?>
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-4 flex items-center gap-3">
+    <input type="checkbox" id="selectAllBookings" class="w-4 h-4 text-green-600 rounded">
+    <label for="selectAllBookings" class="text-sm font-medium text-gray-700">Select All</label>
+    <div class="ml-auto flex items-center gap-2">
+      <button onclick="bulkAction('approve')" id="bulkApproveBtn" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+        Approve Selected
+      </button>
+      <button onclick="bulkAction('reject')" id="bulkRejectBtn" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+        Reject Selected
+      </button>
+      <button onclick="bulkAction('cancel')" id="bulkCancelBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+        Cancel Selected
+      </button>
+    </div>
+  </div>
+  <?php endif; ?>
+
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
+          <?php if ($currentTab === 'pending'): ?>
+          <th class="p-3 text-left w-12">
+            <input type="checkbox" id="selectAllHeader" class="w-4 h-4 text-green-600 rounded">
+          </th>
+          <?php endif; ?>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
           <th class="p-3 text-left">Item</th>
@@ -353,6 +377,11 @@ $tabsConfig = [
             $approveDisabledAttr = $canAdminApprove ? '' : 'disabled title="Awaiting faculty approval"';
         ?>
 <tr class="hover:bg-gray-50">
+  <?php if ($currentTab === 'pending'): ?>
+  <td class="p-3">
+    <input type="checkbox" class="booking-checkbox" value="<?= (int)$row['id'] ?>" data-status="<?= htmlspecialchars($status) ?>" data-can-approve="<?= $canAdminApprove ? '1' : '0' ?>">
+  </td>
+  <?php endif; ?>
   <td class="p-3 font-medium"><?= $counter ?></td>
   <td class="p-3" title="<?= $requester ?>"><?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?></td>
   <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
@@ -712,6 +741,143 @@ function handleEquipmentAction(id, action) {
     }
   });
 }
+
+// Bulk action handlers
+function updateBulkButtons() {
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const count = checkboxes.length;
+  const canApproveCount = Array.from(checkboxes).filter(cb => cb.getAttribute('data-can-approve') === '1').length;
+  
+  document.getElementById('bulkApproveBtn').disabled = count === 0 || canApproveCount === 0;
+  document.getElementById('bulkRejectBtn').disabled = count === 0;
+  document.getElementById('bulkCancelBtn').disabled = count === 0;
+}
+
+function bulkAction(action) {
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const selectedIds = Array.from(checkboxes).map(cb => cb.value);
+  
+  if (selectedIds.length === 0) {
+    Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
+    return;
+  }
+
+  const actionConfig = {
+    approve: {
+      title: 'Approve Selected Bookings',
+      text: `Are you sure you want to approve ${selectedIds.length} booking(s)?`,
+      confirmText: 'Approve',
+      confirmColor: '#16a34a'
+    },
+    reject: {
+      title: 'Reject Selected Bookings',
+      text: `Are you sure you want to reject ${selectedIds.length} booking(s)? This action cannot be undone.`,
+      confirmText: 'Reject',
+      confirmColor: '#f59e0b'
+    },
+    cancel: {
+      title: 'Cancel Selected Bookings',
+      text: `Are you sure you want to cancel ${selectedIds.length} booking(s)? This action cannot be undone.`,
+      confirmText: 'Cancel',
+      confirmColor: '#dc2626'
+    }
+  };
+
+  const config = actionConfig[action];
+  if (!config) return;
+
+  // For approve action, check if all selected can be approved
+  if (action === 'approve') {
+    const canApproveIds = Array.from(checkboxes)
+      .filter(cb => cb.getAttribute('data-can-approve') === '1')
+      .map(cb => cb.value);
+    
+    if (canApproveIds.length !== selectedIds.length) {
+      Swal.fire('Cannot Approve', 'Some selected bookings are awaiting faculty approval and cannot be approved yet.', 'warning');
+      return;
+    }
+  }
+
+  Swal.fire({
+    title: config.title,
+    text: config.text,
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonText: config.confirmText,
+    confirmButtonColor: config.confirmColor,
+    cancelButtonText: 'Cancel',
+    cancelButtonColor: '#6b7280'
+  }).then(result => {
+    if (result.isConfirmed) {
+      // Process bulk action via AJAX
+      const body = new URLSearchParams();
+      body.append('ids', selectedIds.join(','));
+      body.append('action', action);
+      
+      fetch('../functions/bulk_equipment_booking_action.php', {
+        method: 'POST',
+        body: body
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire('Success', data.message || `${action} completed successfully.`, 'success').then(() => {
+            const currentTab = document.body.dataset.currentTab || 'pending';
+            let nextTab = currentTab;
+            if (action === 'reject') nextTab = 'rejected';
+            else if (action === 'cancel') nextTab = 'history';
+            else if (action === 'approve') nextTab = 'approved';
+            window.location.href = `equipment_bookings.php?tab=${encodeURIComponent(nextTab)}`;
+          });
+        } else {
+          Swal.fire('Error', data.message || `Failed to ${action} bookings.`, 'error');
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        Swal.fire('Error', 'An error occurred while processing the request.', 'error');
+      });
+    }
+  });
+}
+
+// Select all functionality
+document.addEventListener('DOMContentLoaded', function() {
+  const selectAllHeader = document.getElementById('selectAllHeader');
+  const selectAllBookings = document.getElementById('selectAllBookings');
+  const bookingCheckboxes = document.querySelectorAll('.booking-checkbox');
+  
+  if (selectAllHeader) {
+    selectAllHeader.addEventListener('change', function(e) {
+      bookingCheckboxes.forEach(cb => {
+        cb.checked = e.target.checked;
+      });
+      if (selectAllBookings) selectAllBookings.checked = e.target.checked;
+      updateBulkButtons();
+    });
+  }
+  
+  if (selectAllBookings) {
+    selectAllBookings.addEventListener('change', function(e) {
+      bookingCheckboxes.forEach(cb => {
+        cb.checked = e.target.checked;
+      });
+      if (selectAllHeader) selectAllHeader.checked = e.target.checked;
+      updateBulkButtons();
+    });
+  }
+  
+  bookingCheckboxes.forEach(cb => {
+    cb.addEventListener('change', function() {
+      const allChecked = Array.from(bookingCheckboxes).every(c => c.checked);
+      if (selectAllHeader) selectAllHeader.checked = allChecked;
+      if (selectAllBookings) selectAllBookings.checked = allChecked;
+      updateBulkButtons();
+    });
+  });
+  
+  updateBulkButtons();
+});
 
 // Session toast
 <?php if(isset($_SESSION['alert'])): ?>
