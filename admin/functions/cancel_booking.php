@@ -33,8 +33,8 @@ if($bookingType === 'equipment' || $bookingType === 'Equipment'){
     exit();
 }
 
-// Admin can cancel any pending booking, no user_id check needed
-$stmt = $conn->prepare("UPDATE $table SET status='Cancelled', cancellation_reason=? WHERE id=? AND status='Pending'");
+// Admin can cancel any pending or approved booking, no user_id check needed
+$stmt = $conn->prepare("UPDATE $table SET status='Cancelled', cancellation_reason=? WHERE id=? AND status IN ('Pending', 'Approved')");
 
 if(!$stmt){
     echo json_encode(['success'=>false,'message'=>'Prepare failed: '.$conn->error]);

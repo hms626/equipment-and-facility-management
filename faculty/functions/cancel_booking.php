@@ -53,7 +53,8 @@ if(!$userRow){
 
 $userId = (int) $userRow['id'];
 
-$stmt = $conn->prepare("UPDATE $table SET status='Cancelled', cancellation_reason=? WHERE id=? AND user_id=? AND status='Pending'");
+// Allow canceling both Pending and Approved bookings
+$stmt = $conn->prepare("UPDATE $table SET status='Cancelled', cancellation_reason=? WHERE id=? AND user_id=? AND status IN ('Pending', 'Approved')");
 
 if(!$stmt){
     echo json_encode(['success'=>false,'message'=>'Prepare failed: '.$conn->error]);

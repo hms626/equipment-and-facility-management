@@ -334,7 +334,10 @@ if (!function_exists('getFacultyStatusBadge')) {
                         class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                   View
                 </button>
-                <?php if ($r['status'] === 'Pending'): ?>
+                <?php 
+                  // Show cancel button for both pending and approved bookings
+                  if (in_array($status_lower, ['pending', 'approved'])): 
+                ?>
                   <button type="button"
                           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
                           onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, '<?= strtolower($booking_type) ?>')">
@@ -403,7 +406,11 @@ if (!function_exists('getFacultyStatusBadge')) {
                         class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                   View
                 </button>
-                <?php if ($r['status'] === 'Pending'): ?>
+                <?php 
+                  $bookingStatusLower = strtolower(trim($r['status'] ?? ''));
+                  // Show cancel button for both pending and approved bookings
+                  if (in_array($bookingStatusLower, ['pending', 'approved'])): 
+                ?>
                   <button type="button"
                           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
                           onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, 'equipment')">
@@ -473,7 +480,11 @@ if (!function_exists('getFacultyStatusBadge')) {
                         class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                   View
                 </button>
-                <?php if ($r['status'] === 'Pending'): ?>
+                <?php 
+                  $bookingStatusLower = strtolower(trim($r['status'] ?? ''));
+                  // Show cancel button for both pending and approved bookings
+                  if (in_array($bookingStatusLower, ['pending', 'approved'])): 
+                ?>
                   <button type="button"
                           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
                           onclick="cancelBooking(<?= (int)$r['booking_id'] ?>, 'facility')">

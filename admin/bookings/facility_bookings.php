@@ -518,9 +518,10 @@ $statusClasses = [
         <?php
         else:
         while ($row = $result->fetch_assoc()):
-            $statusLower = strtolower($row['status']);
+            $statusLower = strtolower(trim($row['status'] ?? ''));
             $statusClass = $statusClasses[$statusLower] ?? 'bg-gray-100 text-gray-700';
-            $isPending   = $statusLower === 'pending';
+            // Check if status is pending (handles complex statuses like "Faculty approval required (Pending)")
+            $isPending   = ($statusLower === 'pending' || preg_match('/(^|[^a-z0-9])pending([^a-z0-9]|$)/', $statusLower) || empty($statusLower));
             $facultyStatusRaw = strtolower(trim($row['faculty_approved'] ?? ''));
             $facultyStatus = $facultyStatusRaw;
             if ($statusLower === 'pending' && $facultyStatusRaw === 'no') {
@@ -601,6 +602,12 @@ $statusClasses = [
               >
                 Reject
               </button>
+              <?php endif; ?>
+              <?php 
+                // Show cancel button for both pending and approved bookings
+                $canCancelFacility = ($isPending || $statusLower === 'approved');
+                if ($canCancelFacility): 
+              ?>
               <button
                 onclick="cancelFacilityBooking(<?= (int)$row['id'] ?>)"
                 class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"

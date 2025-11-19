@@ -373,13 +373,13 @@ $tabsConfig = [
             $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
             $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
             // Map status to badge color
-            $statusLower  = strtolower($status);
+            $statusLower  = strtolower(trim($status ?? ''));
             $statusClass  = 'bg-gray-100 text-gray-700';
             if ($statusLower === 'walk-in') {
                 $statusClass = 'bg-blue-100 text-blue-700';
             } elseif ($statusLower === 'approved') {
                 $statusClass = 'bg-green-100 text-green-700';
-            } elseif ($statusLower === 'pending') {
+            } elseif ($statusLower === 'pending' || preg_match('/(^|[^a-z0-9])pending([^a-z0-9]|$)/', $statusLower) || empty($statusLower)) {
                 $statusClass = 'bg-yellow-100 text-yellow-800';
             } elseif (in_array($statusLower, ['rejected','cancelled','canceled','declined'])) {
                 $statusClass = 'bg-red-100 text-red-700';
@@ -459,7 +459,11 @@ $tabsConfig = [
       >
         View
       </button>
-      <?php if ($statusLower === 'pending'): ?>
+      <?php 
+        // Check if status is pending (handles complex statuses and empty/null)
+        $isPendingEquipment = ($statusLower === 'pending' || preg_match('/(^|[^a-z0-9])pending([^a-z0-9]|$)/', $statusLower) || empty($statusLower));
+        if ($isPendingEquipment): 
+      ?>
       <button
         onclick="handleEquipmentAction(<?= (int)$row['id'] ?>, 'approve')"
         <?= $approveDisabledAttr ?>
@@ -473,6 +477,12 @@ $tabsConfig = [
       >
         Reject
       </button>
+      <?php endif; ?>
+      <?php 
+        // Show cancel button for both pending and approved bookings
+        $canCancelEquipment = ($isPendingEquipment || $statusLower === 'approved');
+        if ($canCancelEquipment): 
+      ?>
       <button
         onclick="cancelEquipmentBooking(<?= (int)$row['id'] ?>)"
         class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"
