@@ -25,14 +25,15 @@ if($bookingId <= 0){
 }
 
 // Admin can cancel any walk-in booking with status 'Walk-in'
-$stmt = $conn->prepare("UPDATE walkin_bookings SET status='Cancelled', cancellation_reason=? WHERE id=? AND status='Walk-in'");
+// Note: walkin_bookings table doesn't have cancellation_reason column
+$stmt = $conn->prepare("UPDATE walkin_bookings SET status='Canceled' WHERE id=? AND status='Walk-in'");
 
 if(!$stmt){
     echo json_encode(['success'=>false,'message'=>'Prepare failed: '.$conn->error]);
     exit();
 }
 
-$stmt->bind_param("si", $reason, $bookingId);
+$stmt->bind_param("i", $bookingId);
 
 if($stmt->execute() && $stmt->affected_rows > 0){
     echo json_encode(['success'=>true,'message'=>'Walk-in booking has been cancelled.']);

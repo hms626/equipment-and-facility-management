@@ -65,20 +65,22 @@
 
   // --- BULK STATUS UPDATE (CANCEL/REJECT) ---
   if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+      error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
+      
       $selected_ids = $_POST['selected_ids'];
       $bulk_action = $_POST['bulk_action'] ?? '';
       
       if (!is_array($selected_ids) || empty($selected_ids)) {
           $_SESSION['error'] = "No bookings selected.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
-          header("Location: walk-in_bookings.php?tab=" . $currentTab);
+          header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
           exit();
       }
       
       if (!in_array($bulk_action, ['cancel', 'reject'])) {
           $_SESSION['error'] = "Invalid action specified.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
-          header("Location: walk-in_bookings.php?tab=" . $currentTab);
+          header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
           exit();
       }
       
@@ -89,40 +91,63 @@
       if (empty($ids)) {
           $_SESSION['error'] = "Invalid booking IDs provided.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
-          header("Location: walk-in_bookings.php?tab=" . $currentTab);
+          header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
           exit();
       }
       
       $placeholders = str_repeat('?,', count($ids) - 1) . '?';
       $updatedCount = 0;
+      $errorMsg = '';
       
       if ($bulk_action === 'cancel') {
           // Note: walkin_bookings table doesn't have cancellation_reason column, only status
           $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Canceled' WHERE id IN ($placeholders) AND status = 'Walk-in'");
-          $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
-          if ($updateStmt->execute()) {
-              $updatedCount = $updateStmt->affected_rows;
+          if (!$updateStmt) {
+              $errorMsg = "Prepare failed: " . $conn->error;
+              error_log("Walk-in cancel prepare error: " . $errorMsg);
+          } else {
+              $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+              if ($updateStmt->execute()) {
+                  $updatedCount = $updateStmt->affected_rows;
+                  error_log("Walk-in cancel: Updated {$updatedCount} booking(s)");
+              } else {
+                  $errorMsg = "Execute failed: " . $updateStmt->error;
+                  error_log("Walk-in cancel execute error: " . $errorMsg);
+              }
+              $updateStmt->close();
           }
-          $updateStmt->close();
-          $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+          if ($updatedCount > 0) {
+              $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+          } else {
+              $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+          }
       } elseif ($bulk_action === 'reject') {
           // Note: walkin_bookings table doesn't have rejection_reason column, only status
           // Using 'Deleted' status for rejected walk-in bookings as the table doesn't have 'Rejected' in enum
           $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders) AND status = 'Walk-in'");
-          $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
-          if ($updateStmt->execute()) {
-              $updatedCount = $updateStmt->affected_rows;
+          if (!$updateStmt) {
+              $errorMsg = "Prepare failed: " . $conn->error;
+              error_log("Walk-in reject prepare error: " . $errorMsg);
+          } else {
+              $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+              if ($updateStmt->execute()) {
+                  $updatedCount = $updateStmt->affected_rows;
+                  error_log("Walk-in reject: Updated {$updatedCount} booking(s)");
+              } else {
+                  $errorMsg = "Execute failed: " . $updateStmt->error;
+                  error_log("Walk-in reject execute error: " . $errorMsg);
+              }
+              $updateStmt->close();
           }
-          $updateStmt->close();
-          $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
-      }
-      
-      if ($updatedCount === 0) {
-          $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
+          if ($updatedCount > 0) {
+              $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
+          } else {
+              $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+          }
       }
       
       $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
-      header("Location: walk-in_bookings.php?tab=" . $currentTab);
+      header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
       exit();
   }
 
@@ -1022,6 +1047,13 @@
           currentTabInput.name = 'current_tab';
           currentTabInput.value = new URLSearchParams(window.location.search).get('tab') || 'equipment';
           form.appendChild(currentTabInput);
+          
+          // Log form data before submission
+          const formData = new FormData(form);
+          console.log('Form data to submit:');
+          for (let [key, value] of formData.entries()) {
+            console.log(key + ': ' + value);
+          }
           
           document.body.appendChild(form);
           console.log('Form created, submitting...', form);
