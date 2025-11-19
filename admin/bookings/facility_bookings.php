@@ -499,13 +499,13 @@ $statusClasses = [
     <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
       <div class="flex items-center gap-4">
         <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-        <button onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+        <button type="button" onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
           Approve Selected
         </button>
-        <button onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+        <button type="button" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
           Reject Selected
         </button>
-        <button onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+        <button type="button" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
           Cancel Selected
         </button>
       </div>
@@ -1000,114 +1000,124 @@ function clearSelection() {
 }
 
 function bulkAction(action) {
-  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-  if (checkboxes.length === 0) {
-    Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
-    return;
-  }
-  
-  const ids = Array.from(checkboxes).map(cb => cb.value);
-  const actionConfig = {
-    approve: {
-      title: 'Approve Selected Bookings',
-      html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
-      icon: 'question',
-      confirmText: 'Approve',
-      confirmColor: '#16a34a',
-      input: false
-    },
-    reject: {
-      title: 'Reject Selected Bookings',
-      html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
-      icon: 'warning',
-      confirmText: 'Reject',
-      confirmColor: '#dc2626',
-      input: 'text',
-      inputPlaceholder: 'Rejection reason (optional)'
-    },
-    cancel: {
-      title: 'Cancel Selected Bookings',
-      html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
-      icon: 'warning',
-      confirmText: 'Cancel',
-      confirmColor: '#ea580c',
-      input: 'text',
-      inputPlaceholder: 'Cancellation reason (optional)'
+  try {
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    if (checkboxes.length === 0) {
+      Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
+      return;
     }
-  };
-  
-  const config = actionConfig[action];
-  if (!config) return;
-  
-  const swalConfig = {
-    title: config.title,
-    html: config.html,
-    icon: config.icon,
-    showCancelButton: true,
-    confirmButtonText: config.confirmText,
-    confirmButtonColor: config.confirmColor,
-    cancelButtonText: 'Cancel',
-    cancelButtonColor: '#6b7280',
-    reverseButtons: true,
-    focusCancel: true
-  };
-  
-  if (config.input) {
-    swalConfig.input = config.input;
-    swalConfig.inputPlaceholder = config.inputPlaceholder;
-    swalConfig.inputValue = '';
-  }
-  
-  Swal.fire(swalConfig).then((result) => {
-    if (result.isConfirmed) {
-      const form = document.createElement('form');
-      form.method = 'POST';
-      form.action = 'facility_bookings.php';
-      
-      const bulkActionInput = document.createElement('input');
-      bulkActionInput.type = 'hidden';
-      bulkActionInput.name = 'bulk_action';
-      bulkActionInput.value = action;
-      form.appendChild(bulkActionInput);
-      
-      const csrfInput = document.createElement('input');
-      csrfInput.type = 'hidden';
-      csrfInput.name = 'csrf_token';
-      csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token']) ?>';
-      form.appendChild(csrfInput);
-      
-      ids.forEach(id => {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = 'selected_ids[]';
-        input.value = id;
-        form.appendChild(input);
-      });
-      
-      if (config.input && result.value) {
-        const reasonInput = document.createElement('input');
-        reasonInput.type = 'hidden';
-        reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
-        reasonInput.value = result.value;
-        form.appendChild(reasonInput);
+    
+    const ids = Array.from(checkboxes).map(cb => cb.value).filter(id => id && id > 0);
+    if (ids.length === 0) {
+      Swal.fire('Error', 'No valid booking IDs found.', 'error');
+      return;
+    }
+    
+    const actionConfig = {
+      approve: {
+        title: 'Approve Selected Bookings',
+        html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'question',
+        confirmText: 'Approve',
+        confirmColor: '#16a34a',
+        input: false
+      },
+      reject: {
+        title: 'Reject Selected Bookings',
+        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Reject',
+        confirmColor: '#dc2626',
+        input: 'text',
+        inputPlaceholder: 'Rejection reason (optional)'
+      },
+      cancel: {
+        title: 'Cancel Selected Bookings',
+        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Cancel',
+        confirmColor: '#ea580c',
+        input: 'text',
+        inputPlaceholder: 'Cancellation reason (optional)'
       }
-      
-      const currentTabInput = document.createElement('input');
-      currentTabInput.type = 'hidden';
-      currentTabInput.name = 'current_tab';
-      currentTabInput.value = document.body.dataset.currentTab || 'pending';
-      form.appendChild(currentTabInput);
-      
-      const currentPageInput = document.createElement('input');
-      currentPageInput.type = 'hidden';
-      currentPageInput.name = 'current_page';
-      currentPageInput.value = document.body.dataset.currentPage || '1';
-      form.appendChild(currentPageInput);
-      
-      document.body.appendChild(form);
-      form.submit();
+    };
+    
+    const config = actionConfig[action];
+    if (!config) return;
+    
+    const swalConfig = {
+      title: config.title,
+      html: config.html,
+      icon: config.icon,
+      showCancelButton: true,
+      confirmButtonText: config.confirmText,
+      confirmButtonColor: config.confirmColor,
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      focusCancel: true
+    };
+    
+    if (config.input) {
+      swalConfig.input = config.input;
+      swalConfig.inputPlaceholder = config.inputPlaceholder;
+      swalConfig.inputValue = '';
     }
-  });
+    
+    Swal.fire(swalConfig).then((result) => {
+      if (result.isConfirmed) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'facility_bookings.php';
+        
+        const bulkActionInput = document.createElement('input');
+        bulkActionInput.type = 'hidden';
+        bulkActionInput.name = 'bulk_action';
+        bulkActionInput.value = action;
+        form.appendChild(bulkActionInput);
+        
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrf_token';
+        csrfInput.value = '<?= htmlspecialchars($_SESSION['csrf_token']) ?>';
+        form.appendChild(csrfInput);
+        
+        ids.forEach(id => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'selected_ids[]';
+          input.value = id;
+          form.appendChild(input);
+        });
+        
+        if (config.input && result.value) {
+          const reasonInput = document.createElement('input');
+          reasonInput.type = 'hidden';
+          reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
+          reasonInput.value = result.value;
+          form.appendChild(reasonInput);
+        }
+        
+        const currentTabInput = document.createElement('input');
+        currentTabInput.type = 'hidden';
+        currentTabInput.name = 'current_tab';
+        currentTabInput.value = document.body.dataset.currentTab || 'pending';
+        form.appendChild(currentTabInput);
+        
+        const currentPageInput = document.createElement('input');
+        currentPageInput.type = 'hidden';
+        currentPageInput.name = 'current_page';
+        currentPageInput.value = document.body.dataset.currentPage || '1';
+        form.appendChild(currentPageInput);
+        
+        document.body.appendChild(form);
+        form.submit();
+      }
+    });
+  } catch (error) {
+    console.error('Bulk action error:', error);
+    Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
+  }
 }
 
 function confirmDelete(id) {

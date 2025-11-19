@@ -372,10 +372,10 @@
       <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
         <div class="flex items-center gap-4">
           <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-          <button onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+          <button type="button" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
             Cancel Selected
           </button>
-          <button onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+          <button type="button" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
             Reject Selected
           </button>
         </div>
@@ -936,86 +936,96 @@
   }
 
   function bulkAction(action) {
-    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-    if (checkboxes.length === 0) {
-      Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
-      return;
-    }
-    
-    const ids = Array.from(checkboxes).map(cb => cb.value);
-    const actionConfig = {
-      cancel: {
-        title: 'Cancel Selected Bookings',
-        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'warning',
-        confirmText: 'Cancel',
-        confirmColor: '#ea580c',
-        input: false
-      },
-      reject: {
-        title: 'Reject Selected Bookings',
-        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'warning',
-        confirmText: 'Reject',
-        confirmColor: '#dc2626',
-        input: false
+    try {
+      const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+      if (checkboxes.length === 0) {
+        Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
+        return;
       }
-    };
-    
-    const config = actionConfig[action];
-    if (!config) return;
-    
-    const swalConfig = {
-      title: config.title,
-      html: config.html,
-      icon: config.icon,
-      showCancelButton: true,
-      confirmButtonText: config.confirmText,
-      confirmButtonColor: config.confirmColor,
-      cancelButtonText: 'Cancel',
-      cancelButtonColor: '#6b7280',
-      reverseButtons: true,
-      focusCancel: true
-    };
-    
-    if (config.input) {
-      swalConfig.input = config.input;
-      swalConfig.inputPlaceholder = config.inputPlaceholder;
-      swalConfig.inputValue = '';
-    }
-    
-    Swal.fire(swalConfig).then((result) => {
-      if (result.isConfirmed) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = 'walk-in_bookings.php';
-        
-        const bulkActionInput = document.createElement('input');
-        bulkActionInput.type = 'hidden';
-        bulkActionInput.name = 'bulk_action';
-        bulkActionInput.value = action;
-        form.appendChild(bulkActionInput);
-        
-        ids.forEach(id => {
-          const input = document.createElement('input');
-          input.type = 'hidden';
-          input.name = 'selected_ids[]';
-          input.value = id;
-          form.appendChild(input);
-        });
-        
-        // Note: walkin_bookings table doesn't store rejection/cancellation reasons
-        
-        const currentTabInput = document.createElement('input');
-        currentTabInput.type = 'hidden';
-        currentTabInput.name = 'current_tab';
-        currentTabInput.value = new URLSearchParams(window.location.search).get('tab') || 'equipment';
-        form.appendChild(currentTabInput);
-        
-        document.body.appendChild(form);
-        form.submit();
+      
+      const ids = Array.from(checkboxes).map(cb => cb.value).filter(id => id && id > 0);
+      if (ids.length === 0) {
+        Swal.fire('Error', 'No valid booking IDs found.', 'error');
+        return;
       }
-    });
+      
+      const actionConfig = {
+        cancel: {
+          title: 'Cancel Selected Bookings',
+          html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
+          icon: 'warning',
+          confirmText: 'Cancel',
+          confirmColor: '#ea580c',
+          input: false
+        },
+        reject: {
+          title: 'Reject Selected Bookings',
+          html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+          icon: 'warning',
+          confirmText: 'Reject',
+          confirmColor: '#dc2626',
+          input: false
+        }
+      };
+      
+      const config = actionConfig[action];
+      if (!config) return;
+      
+      const swalConfig = {
+        title: config.title,
+        html: config.html,
+        icon: config.icon,
+        showCancelButton: true,
+        confirmButtonText: config.confirmText,
+        confirmButtonColor: config.confirmColor,
+        cancelButtonText: 'Cancel',
+        cancelButtonColor: '#6b7280',
+        reverseButtons: true,
+        focusCancel: true
+      };
+      
+      if (config.input) {
+        swalConfig.input = config.input;
+        swalConfig.inputPlaceholder = config.inputPlaceholder;
+        swalConfig.inputValue = '';
+      }
+      
+      Swal.fire(swalConfig).then((result) => {
+        if (result.isConfirmed) {
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = 'walk-in_bookings.php';
+          
+          const bulkActionInput = document.createElement('input');
+          bulkActionInput.type = 'hidden';
+          bulkActionInput.name = 'bulk_action';
+          bulkActionInput.value = action;
+          form.appendChild(bulkActionInput);
+          
+          ids.forEach(id => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'selected_ids[]';
+            input.value = id;
+            form.appendChild(input);
+          });
+          
+          // Note: walkin_bookings table doesn't store rejection/cancellation reasons
+          
+          const currentTabInput = document.createElement('input');
+          currentTabInput.type = 'hidden';
+          currentTabInput.name = 'current_tab';
+          currentTabInput.value = new URLSearchParams(window.location.search).get('tab') || 'equipment';
+          form.appendChild(currentTabInput);
+          
+          document.body.appendChild(form);
+          form.submit();
+        }
+      });
+    } catch (error) {
+      console.error('Bulk action error:', error);
+      Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
+    }
   }
 
   function cancelWalkinBooking(id, bookingType) {
