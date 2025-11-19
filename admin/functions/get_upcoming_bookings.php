@@ -119,8 +119,16 @@ try {
     $result = $stmt->get_result();
     
     while ($row = $result->fetch_assoc()) {
-        // For walk-in bookings, check if it's a date range
-        $date_display = date('Y-m-d', strtotime($row['booking_date']));
+        // Use the booking_date directly from database - it's already in YYYY-MM-DD format
+        // Only format if it's not already in the correct format
+        $booking_date_raw = $row['booking_date'];
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $booking_date_raw)) {
+            // Already in YYYY-MM-DD format, use directly
+            $date_display = $booking_date_raw;
+        } else {
+            // Try to parse and format
+            $date_display = date('Y-m-d', strtotime($booking_date_raw));
+        }
         
         // If this is a walk-in booking, we need to get the date range
         if ($row['status'] === 'Walk-in') {
@@ -138,8 +146,22 @@ try {
                 $from_date = $walkin_row['from_date'];
                 $to_date = $walkin_row['to_date'];
                 
+                // Use dates directly if already in YYYY-MM-DD format
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from_date)) {
+                    $from_formatted = $from_date;
+                } else {
+                    $from_formatted = date('Y-m-d', strtotime($from_date));
+                }
+                
                 if ($from_date !== $to_date) {
-                    $date_display = date('Y-m-d', strtotime($from_date)) . ' to ' . date('Y-m-d', strtotime($to_date));
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to_date)) {
+                        $to_formatted = $to_date;
+                    } else {
+                        $to_formatted = date('Y-m-d', strtotime($to_date));
+                    }
+                    $date_display = $from_formatted . ' to ' . $to_formatted;
+                } else {
+                    $date_display = $from_formatted;
                 }
             }
             $walkin_stmt->close();

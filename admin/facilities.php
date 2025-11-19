@@ -1066,9 +1066,11 @@ function generateTimeSlots() {
         '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
     ];
     
-    const selectedDate = document.getElementById('slotDatePicker')?.value || getTodayLocalISO();
+    // Get selected date from picker, but if bookings exist, use the booking date instead
+    let selectedDate = document.getElementById('slotDatePicker')?.value || getTodayLocalISO();
     const now = new Date();
     
+    // First, fetch booked slots to see if we need to update the date picker
     fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(data => {
         const slots = Array.isArray(data.slots) ? data.slots : [];
         const stockFallback = typeof data.stock === 'number' ? data.stock : 1;
@@ -1130,12 +1132,28 @@ function loadBookedSlots() {
         // If bookings found, use the first booking's date to set the date picker
         if (bookedSlots.length > 0 && bookedSlots[0].date) {
             // Extract date from slot.date (could be "2025-11-19" or "2025-11-19 to 2025-11-20")
-            const bookingDate = bookedSlots[0].date.split(' to ')[0].trim();
-            if (datePicker && bookingDate) {
-                // Convert date format if needed (YYYY-MM-DD)
+            let bookingDate = bookedSlots[0].date.split(' to ')[0].trim();
+            
+            // Ensure the date is in YYYY-MM-DD format
+            if (bookingDate && datePicker) {
+                // Check if it's already in YYYY-MM-DD format
                 const dateMatch = bookingDate.match(/(\d{4})-(\d{2})-(\d{2})/);
                 if (dateMatch) {
+                    // Already in correct format, use directly
                     datePicker.value = bookingDate;
+                    // Also update the time slots grid to show slots for this date
+                    generateTimeSlots();
+                } else {
+                    // Try to parse other formats
+                    const parsedDate = new Date(bookingDate);
+                    if (!isNaN(parsedDate.getTime())) {
+                        const year = parsedDate.getFullYear();
+                        const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+                        const day = String(parsedDate.getDate()).padStart(2, '0');
+                        const formattedDate = `${year}-${month}-${day}`;
+                        datePicker.value = formattedDate;
+                        generateTimeSlots();
+                    }
                 }
             }
         }
