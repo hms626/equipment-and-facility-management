@@ -200,21 +200,29 @@ $statusCounts = [
     'rejected' => 0,
 ];
 $historyCount = 0;
-// Move expired pending bookings into history with explicit admin-not-approved status
+// Move expired bookings into history
 function autoMoveUnapprovedFacility($conn) {
   // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
-  // Only move Pending bookings whose computed end datetime is strictly in the past
+  // Only move bookings whose computed end datetime is strictly in the past
   $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
-  $sql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
-  $res = $conn->query($sql);
-  return ($res ? $conn->affected_rows : 0);
+  // Move Pending bookings to 'Admin did not Approved'
+  $pendingSql = "UPDATE facility_bookings SET status = 'Admin did not Approved', updated_at = NOW() WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
+  $pendingRes = $conn->query($pendingSql);
+  $pendingMoved = ($pendingRes ? $conn->affected_rows : 0);
+
+  // Move Approved bookings to 'Completed' when overdue
+  $approvedSql = "UPDATE facility_bookings SET status = 'Completed', updated_at = NOW() WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved' AND " . $conditions;
+  $approvedRes = $conn->query($approvedSql);
+  $approvedMoved = ($approvedRes ? $conn->affected_rows : 0);
+
+  return $pendingMoved + $approvedMoved;
 }
 
 // run mover early so counts reflect moved rows
 $movedCount = autoMoveUnapprovedFacility($conn);
 if ($movedCount > 0) {
-    error_log("Moved $movedCount overdue pending facility bookings to history");
+    error_log("Moved $movedCount overdue facility bookings to history (pending and approved)");
 }
 
 // Compute normalized counts explicitly to avoid GROUP BY anomalies and ensure badge counts
@@ -615,12 +623,17 @@ $statusClasses = [
                 Cancel
               </button>
               <?php endif; ?>
+              <?php 
+                // Only show delete button in rejected tab
+                if ($currentTab === 'rejected'): 
+              ?>
               <button
                 onclick="confirmDelete(<?= (int)$row['id'] ?>)"
                 class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
               >
                 Delete
               </button>
+              <?php endif; ?>
             </div>
           </td>
         </tr>

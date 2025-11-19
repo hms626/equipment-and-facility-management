@@ -116,28 +116,16 @@
   // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
   // This function automatically moves expired bookings to history
   function autoArchiveExpiredBookings($conn) {
-  // Mark facility bookings as 'Completed' and equipment bookings as 'Completed' if they have passed their end date/time
-  $conditions = "(
-        -- Past date bookings
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
-        OR 
-        (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-        OR
-        -- Same day bookings with end_time passed
-        (
-          (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
-          AND end_time IS NOT NULL 
-          AND end_time <> '00:00:00' 
-          AND end_time < CURTIME()
-        )
-      )";
+    // Use TIMESTAMP comparison for consistency with other booking types
+    // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
+    $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
-    // Facilities -> mark as Done
-  $facQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'facility' AND status = 'Walk-in' AND " . $conditions;
+    // Facilities -> mark as Completed
+    $facQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'facility' AND status = 'Walk-in' AND " . $conditions;
     $res1 = $conn->query($facQuery);
     $count1 = ($res1 ? $conn->affected_rows : 0);
 
-    // Equipment -> mark as Completed (preserve old behavior)
+    // Equipment -> mark as Completed
     $eqQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'equipment' AND status = 'Walk-in' AND " . $conditions;
     $res2 = $conn->query($eqQuery);
     $count2 = ($res2 ? $conn->affected_rows : 0);
@@ -491,7 +479,22 @@
         >
           View
         </button>
-        <?php if ($activeTab !== 'history'): ?>
+        <?php 
+          // Show cancel button for active walk-in bookings (not in history)
+          $walkinStatus = strtolower(trim($row['status'] ?? ''));
+          if ($activeTab !== 'history' && $walkinStatus === 'walk-in'): 
+        ?>
+        <button
+          onclick="cancelWalkinBooking(<?= (int)$row['id'] ?>, '<?= htmlspecialchars($row['booking_type']) ?>')"
+          class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-medium transition-colors"
+        >
+          Cancel
+        </button>
+        <?php endif; ?>
+        <?php 
+          // Only show delete button in history tab for walk-in bookings
+          if ($activeTab === 'history'): 
+        ?>
         <button
           onclick="confirmDelete(<?= (int)$row['id'] ?>)"
           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-medium transition-colors"
@@ -954,6 +957,47 @@
         document.body.appendChild(form);
         form.submit();
       }
+    });
+  }
+
+  function cancelWalkinBooking(id, bookingType) {
+    Swal.fire({
+      title: 'Cancel Booking',
+      text: 'Are you sure you want to cancel this walk-in booking?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#d33',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Yes, cancel it',
+      cancelButtonText: 'Keep booking'
+    }).then(result => {
+      if (!result.isConfirmed) {
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('id', id);
+      formData.append('booking_type', bookingType);
+      formData.append('reason', 'Cancelled by admin');
+
+      fetch('../functions/cancel_walkin_booking.php', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire('Cancelled!', data.message, 'success').then(() => {
+            location.reload();
+          });
+        } else {
+          Swal.fire('Error', data.message, 'error');
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        Swal.fire('Error', 'Failed to cancel booking', 'error');
+      });
     });
   }
 

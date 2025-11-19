@@ -107,37 +107,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_delete']) && iss
 
 // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
 function autoArchiveExpiredBookings($conn) {
-    // Mark equipment bookings as 'Completed' if they have passed their end date/time
-    $conditions = "(
-        -- Past date bookings
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
-        OR 
-        (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-        OR
-        -- Same day bookings with end_time passed
-        (
-          (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
-          AND end_time IS NOT NULL 
-          AND end_time <> '00:00:00' 
-          AND end_time < CURTIME()
-        )
-      )";
+    // Use TIMESTAMP comparison for consistency with facility bookings
+    // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
+    $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
     // Equipment bookings -> mark as Completed if they have passed their end time
-    $eqQuery = "UPDATE equipment_bookings SET status = 'Completed' WHERE status = 'Approved' AND " . $conditions;
+    $eqQuery = "UPDATE equipment_bookings SET status = 'Completed' WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved' AND " . $conditions;
     $res = $conn->query($eqQuery);
     $count = ($res ? $conn->affected_rows : 0);
 
-  // Pending bookings that have already passed their scheduled date/time should be moved to History
-  // and labeled as 'Admin did not Approved' (exclude walk-in bookings - equipment_bookings are regular bookings)
-  $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE status = 'Pending' AND " . $conditions;
-  $pres = $conn->query($pendingQuery);
-  $pendingMoved = ($pres ? $conn->affected_rows : 0);
+    // Pending bookings that have already passed their scheduled date/time should be moved to History
+    // and labeled as 'Admin did not Approved' (exclude walk-in bookings - equipment_bookings are regular bookings)
+    $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
+    $pres = $conn->query($pendingQuery);
+    $pendingMoved = ($pres ? $conn->affected_rows : 0);
 
-  // Return total changed rows for logging
-  return $count + $pendingMoved;
-
-    return $count;
+    // Return total changed rows for logging
+    return $count + $pendingMoved;
 }
 
 // Run auto-archive on every page load to ensure real-time updates
@@ -182,10 +168,16 @@ if ($currentTab === 'history') {
     $whereClause = "WHERE (TRIM(LOWER(eb.status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(eb.status)) NOT IN ('pending', 'approved', '')))";
     $whereClauseCount = "WHERE (TRIM(LOWER(status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(status)) NOT IN ('pending', 'approved', '')))";
 } elseif (isset($statusLabels[$currentTab])) {
-    $whereClause = "WHERE TRIM(LOWER(eb.status)) = LOWER(?)";
-    $whereClauseCount = "WHERE TRIM(LOWER(status)) = LOWER(?)";
-    $bindTypes .= 's';
-    $bindValues[] = $statusLabels[$currentTab];
+    if ($currentTab === 'pending') {
+        // Include NULL/empty status as pending
+        $whereClause = "WHERE (TRIM(LOWER(COALESCE(eb.status,''))) = 'pending' OR eb.status = '' OR eb.status IS NULL)";
+        $whereClauseCount = "WHERE (TRIM(LOWER(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)";
+    } else {
+        $whereClause = "WHERE TRIM(LOWER(eb.status)) = LOWER(?)";
+        $whereClauseCount = "WHERE TRIM(LOWER(status)) = LOWER(?)";
+        $bindTypes .= 's';
+        $bindValues[] = $statusLabels[$currentTab];
+    }
 }
 
 // Count total rows for current filter
@@ -490,12 +482,17 @@ $tabsConfig = [
         Cancel
       </button>
       <?php endif; ?>
+      <?php 
+        // Only show delete button in rejected tab
+        if ($currentTab === 'rejected'): 
+      ?>
       <button
         onclick="confirmDelete(<?= (int)$row['id'] ?>)"
         class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
       >
         Delete
       </button>
+      <?php endif; ?>
     </div>
   </td>
 </tr>
