@@ -29,15 +29,16 @@ try {
     
     if ($type === 'equipment') {
         // Query upcoming equipment bookings including walk-in bookings and events
+        // Use from_date (scheduled date) instead of booking_date (creation timestamp)
         $sql = "SELECT booking_date, start_time, end_time, status, requester, to_date, event_status FROM (
-                    SELECT eb.booking_date, eb.start_time, eb.end_time, eb.status,
+                    SELECT eb.from_date as booking_date, eb.start_time, eb.end_time, eb.status,
                            CONCAT(u.fname, ' ', u.lname) as requester,
-                           NULL as to_date,
+                           eb.to_date as to_date,
                            NULL as event_status
                     FROM equipment_bookings eb
                     JOIN users u ON eb.user_id = u.id
                     WHERE eb.equipment_id = ? 
-                    AND (eb.booking_date > ? OR (eb.booking_date = ? AND COALESCE(eb.end_time, '23:59:59') > ?))
+                    AND (eb.from_date > ? OR (eb.from_date = ? AND COALESCE(eb.end_time, '23:59:59') > ?))
                     AND eb.status IN ('Approved', 'Pending', 'Ongoing')
                     
                     UNION ALL

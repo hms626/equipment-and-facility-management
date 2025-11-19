@@ -214,8 +214,18 @@ try {
     $result = $stmt->get_result();
     
     while ($row = $result->fetch_assoc()) {
+        // Use dates directly from database - they're already in YYYY-MM-DD format
         $fromDate = $row['from_date'];
-        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $fromDate;
+        $toDate = ($row['to_date'] && $row['to_date'] !== '0000-00-00' && $row['to_date'] !== $fromDate) ? $row['to_date'] : $fromDate;
+        
+        // Ensure dates are in YYYY-MM-DD format (they should be from DATE columns)
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            // If not in correct format, try to parse
+            $fromDate = date('Y-m-d', strtotime($fromDate));
+        }
+        if ($toDate !== $fromDate && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $toDate = date('Y-m-d', strtotime($toDate));
+        }
         
         $dateRange = $fromDate;
         if ($toDate !== $fromDate) {

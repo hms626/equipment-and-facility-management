@@ -997,6 +997,7 @@ function openTimeSlotModal(itemId, itemName, itemType) {
     
     if (modalItemName) modalItemName.textContent = itemName;
     if (slotDatePicker) {
+        // Always use real-time today's date
         const todayStr = getTodayLocalISO();
         slotDatePicker.value = todayStr;
         slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
@@ -1129,34 +1130,8 @@ function loadBookedSlots() {
             return;
         }
         
-        // If bookings found, use the first booking's date to set the date picker
-        if (bookedSlots.length > 0 && bookedSlots[0].date) {
-            // Extract date from slot.date (could be "2025-11-19" or "2025-11-19 to 2025-11-20")
-            let bookingDate = bookedSlots[0].date.split(' to ')[0].trim();
-            
-            // Ensure the date is in YYYY-MM-DD format
-            if (bookingDate && datePicker) {
-                // Check if it's already in YYYY-MM-DD format
-                const dateMatch = bookingDate.match(/(\d{4})-(\d{2})-(\d{2})/);
-                if (dateMatch) {
-                    // Already in correct format, use directly
-                    datePicker.value = bookingDate;
-                    // Also update the time slots grid to show slots for this date
-                    generateTimeSlots();
-                } else {
-                    // Try to parse other formats
-                    const parsedDate = new Date(bookingDate);
-                    if (!isNaN(parsedDate.getTime())) {
-                        const year = parsedDate.getFullYear();
-                        const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
-                        const day = String(parsedDate.getDate()).padStart(2, '0');
-                        const formattedDate = `${year}-${month}-${day}`;
-                        datePicker.value = formattedDate;
-                        generateTimeSlots();
-                    }
-                }
-            }
-        }
+        // Don't change the date picker - keep it at today's date (real-time)
+        // The bookings table will show bookings for any date, but the date picker stays at today
         
         bookedSlots.forEach(slot => {
             const row = document.createElement('tr');
@@ -1199,6 +1174,11 @@ async function fetchUpcomingBookedSlots(itemId, itemType) {
 document.addEventListener('DOMContentLoaded', function() {
     const datePicker = document.getElementById('slotDatePicker');
     if (datePicker) {
+        // Ensure date picker always starts with today's date (real-time) when page loads
+        const todayStr = getTodayLocalISO();
+        datePicker.value = todayStr;
+        datePicker.setAttribute('min', todayStr);
+        
         datePicker.addEventListener('change', function() {
             generateTimeSlots();
             loadBookedSlots();

@@ -1374,10 +1374,12 @@ function openTimeSlotModal(itemId, itemName, itemType, trueAvailableQty = null) 
     
     const modalNameEl = document.getElementById('modalItemName');
     const datePicker = document.getElementById('slotDatePicker');
+    // Always use real-time today's date
     const todayIso = getTodayLocalISO();
 
     if (modalNameEl) modalNameEl.textContent = itemName;
     if (datePicker) {
+        // Always set to today's date (real-time)
         datePicker.value = todayIso;
         datePicker.min = todayIso;
     }
@@ -1644,16 +1646,8 @@ function openBookingDetailModal(slotTime, itemId) {
         .then(data => {
             const slotBookings = data.bookings || [];
             
-            // If bookings found, use the first booking's date to set the date picker
-            if (slotBookings.length > 0 && slotBookings[0].d1) {
-                const bookingDate = slotBookings[0].d1;
-                const datePicker = document.getElementById('slotDatePicker');
-                if (datePicker) {
-                    datePicker.value = bookingDate;
-                    // Update the selected date for the modal
-                    selectedDateStr = bookingDate;
-                }
-            }
+            // Don't change the date picker - keep it at today's date (real-time)
+            // The bookings table will show bookings with their actual dates (d1/d2), but the date picker stays at today
             
             // Always show only bookings for the selected slot, even if empty
             bookingModalState.slotTime = slotTime;
@@ -1919,9 +1913,14 @@ async function fetchUpcomingBookedSlots(itemId, itemType) {
 document.addEventListener('DOMContentLoaded', function() {
     const datePicker = document.getElementById('slotDatePicker');
     if (datePicker) {
+        // Ensure date picker always starts with today's date (real-time) when page loads
+        const todayStr = getTodayLocalISO();
+        datePicker.value = todayStr;
+        datePicker.setAttribute('min', todayStr);
+        
         datePicker.addEventListener('change', function() {
             generateTimeSlots();
-            loadBookedSlots();
+            // Note: equipment doesn't have loadBookedSlots, but if it did, call it here
         });
     }
 });
