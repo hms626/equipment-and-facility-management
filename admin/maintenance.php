@@ -214,9 +214,6 @@ $stats = $stats_result->fetch_assoc();
             <button onclick="resetSelectedToAvailable()" class="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition flex items-center gap-2">
                 <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Reset to Available
             </button>
-            <a href="manage_returns.php" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition flex items-center gap-2">
-                <i data-lucide="package-check" class="w-5 h-5"></i> Manage Returns
-            </a>
         </div>
     </div>
 

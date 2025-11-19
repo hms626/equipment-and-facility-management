@@ -77,6 +77,9 @@ foreach ($roles as $role) {
                     </svg>
                     Refresh
                 </button>
+                <button class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center gap-2" id="openBulkImport">
+                    <i data-lucide="upload" class="w-5 h-5"></i> Import Users
+                </button>
                 <button class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2" id="openAddUser">
                     <i data-lucide="plus" class="w-5 h-5"></i> Add User
                 </button>
@@ -95,17 +98,19 @@ foreach ($roles as $role) {
     
     <form id="addUserForm" action="functions/add_user.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[70vh] overflow-y-auto pr-2">
       
-        <!-- Username / Access ID (ID only + static domain) -->
+        <!-- Username / Access ID (ID only) -->
         <div class="md:col-span-2">
           <label for="access_id" class="block font-semibold text-gray-700 mb-1">Access ID</label>
-          <div class="flex items-center">
-            <input type="text" id="access_id" name="access_id" placeholder="R2023029811" required
-              class="flex-1 px-4 py-2 border border-gray-300 rounded-l-lg focus:ring-2 focus:ring-green-500 outline-none border-r-0"
-              pattern="^[A-Z][0-9A-Za-z]+$">
-            <div class="px-4 py-2 rounded-r-lg bg-gray-100 border border-gray-300 text-gray-700 text-sm whitespace-nowrap flex items-center">
-              @feuroosevelt.edu.ph
-            </div>
-          </div>
+          <input type="text" id="access_id" name="access_id" placeholder="R2023029811" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none"
+            pattern="^[A-Z][0-9A-Za-z]+$">
+        </div>
+        
+        <!-- Email -->
+        <div class="md:col-span-2">
+          <label for="email" class="block font-semibold text-gray-700 mb-1">Email</label>
+          <input type="email" id="email" name="email" placeholder="user@example.com" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
         </div>
         
         <!-- Password -->
@@ -199,6 +204,64 @@ foreach ($roles as $role) {
   </div>
 </div>
 
+<!-- Bulk Import Modal -->
+<div id="bulkImportModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+  <div class="bg-white rounded-2xl w-full max-w-2xl p-0 relative mx-4 my-8 shadow-xl">
+    <div class="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-blue-700 to-blue-600 text-white">
+      <h2 class="text-xl font-semibold">Bulk Import Users</h2>
+      <button type="button" onclick="toggleBulkImport(false)" class="text-white/80 hover:text-white">✕</button>
+    </div>
+    <div class="p-6">
+      <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+        <h3 class="font-semibold text-blue-900 mb-2">📋 Instructions:</h3>
+        <ul class="text-sm text-blue-800 space-y-1 list-disc list-inside">
+          <li>Download the template below and fill in user details</li>
+          <li>Supported formats: Excel (.xlsx) or CSV (.csv)</li>
+          <li>Maximum 500 users per import</li>
+          <li>All fields are required except middle name and password</li>
+          <li>If password is empty, Access ID will be used as default password</li>
+        </ul>
+      </div>
+      
+      <div class="mb-4">
+        <a href="templates/user_import_template.csv" download class="inline-flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+          Download Template
+        </a>
+      </div>
+      
+      <form id="bulkImportForm" action="functions/import_users.php" method="POST" enctype="multipart/form-data">
+        <div class="mb-4">
+          <label class="block font-semibold text-gray-700 mb-2">Upload File</label>
+          <input type="file" name="user_file" id="user_file" accept=".xlsx,.csv" required
+            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+          <p class="text-xs text-gray-500 mt-1">Accepted formats: .xlsx, .csv</p>
+        </div>
+        
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="toggleBulkImport(false)"
+            class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition">Cancel</button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">Import Users</button>
+        </div>
+      </form>
+      
+      <?php if (isset($_SESSION['user_import_issues']) && !empty($_SESSION['user_import_issues'])): ?>
+      <div class="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+        <h4 class="font-semibold text-yellow-900 mb-2">⚠️ Import Issues:</h4>
+        <ul class="text-sm text-yellow-800 space-y-1 list-disc list-inside max-h-40 overflow-y-auto">
+          <?php foreach ($_SESSION['user_import_issues'] as $issue): ?>
+            <li><?= $issue ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+      <?php unset($_SESSION['user_import_issues']); ?>
+      <?php endif; ?>
+    </div>
+  </div>
+</div>
 
 <script>
   const modal = document.getElementById('addUserModal');
@@ -214,6 +277,22 @@ foreach ($roles as $role) {
   }
 
   addBtn.addEventListener('click', () => toggleModal(true));
+
+  // Bulk Import Modal
+  const bulkImportModal = document.getElementById('bulkImportModal');
+  const bulkImportBtn = document.getElementById('openBulkImport');
+  function toggleBulkImport(show) {
+    if (show) {
+      bulkImportModal.classList.remove('hidden');
+      bulkImportModal.classList.add('flex');
+    } else {
+      bulkImportModal.classList.add('hidden');
+      bulkImportModal.classList.remove('flex');
+    }
+  }
+  if (bulkImportBtn) {
+    bulkImportBtn.addEventListener('click', () => toggleBulkImport(true));
+  }
 
   // Role/Department toggle and grade-level auto-set
   const roleSel = document.getElementById('role');
@@ -294,6 +373,18 @@ foreach ($roles as $role) {
     } else if(['STEM','ABM','HUMSS','ICT','GAS'].includes(programVal)){
       setGradeOptions([
         ['Grade 11','Grade 11'],['Grade 12','Grade 12']
+      ]);
+    } else if(deptGroupVal === 'JHS'){
+      setGradeOptions([
+        ['Grade 7','Grade 7'],['Grade 8','Grade 8'],['Grade 9','Grade 9'],['Grade 10','Grade 10']
+      ]);
+    } else if(deptGroupVal === 'Elementary'){
+      setGradeOptions([
+        ['Grade 1','Grade 1'],['Grade 2','Grade 2'],['Grade 3','Grade 3'],['Grade 4','Grade 4'],['Grade 5','Grade 5'],['Grade 6','Grade 6']
+      ]);
+    } else if(deptGroupVal === 'Pre-School'){
+      setGradeOptions([
+        ['Nursery','Nursery'],['Kindergarten','Kindergarten']
       ]);
     } else {
       setGradeOptions([]);
@@ -378,7 +469,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT * FROM users WHERE role='admin' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, email, role, account_status FROM users WHERE role='admin' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -394,8 +485,9 @@ foreach ($roles as $role) {
                         data-mname="<?= htmlspecialchars($user['mname']) ?>" 
                         data-lname="<?= htmlspecialchars($user['lname']) ?>" 
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
+                        data-email="<?= htmlspecialchars($user['email'] ?? '') ?>" 
                         data-role="<?= $user['role'] ?>" 
-                        data-department="<?= htmlspecialchars($user['department']) ?>" 
+                        data-department="<?= htmlspecialchars($user['department'] ?? '') ?>"
                         data-program="<?= htmlspecialchars($user['program'] ?? '') ?>"
                         data-grade-level="<?= htmlspecialchars($user['grade_level'] ?? '') ?>">
                         Edit
@@ -433,7 +525,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT id, fname, mname, lname, username, department, program, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, email, department, program, COALESCE(grade_level,'') AS grade_level, role, account_status FROM users WHERE role='student' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -456,6 +548,7 @@ foreach ($roles as $role) {
                         data-mname="<?= htmlspecialchars($user['mname']) ?>"
                         data-lname="<?= htmlspecialchars($user['lname']) ?>"
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
+                        data-email="<?= htmlspecialchars($user['email'] ?? '') ?>" 
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
                         data-department="<?= htmlspecialchars($user['department']) ?>"
@@ -495,7 +588,7 @@ foreach ($roles as $role) {
         </thead>
         <tbody>
             <?php
-            $result = $conn->query("SELECT id, fname, mname, lname, username, department, program, role, account_status FROM users WHERE role='faculty' ORDER BY lname ASC, fname ASC");
+            $result = $conn->query("SELECT id, fname, mname, lname, username, email, department, program, role, account_status FROM users WHERE role='faculty' ORDER BY lname ASC, fname ASC");
             if ($result->num_rows > 0):
                 while ($user = $result->fetch_assoc()):
                     $fullname = htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']);
@@ -517,6 +610,7 @@ foreach ($roles as $role) {
                         data-mname="<?= htmlspecialchars($user['mname']) ?>"
                         data-lname="<?= htmlspecialchars($user['lname']) ?>"
                         data-username="<?= htmlspecialchars($user['username']) ?>" 
+                        data-email="<?= htmlspecialchars($user['email'] ?? '') ?>" 
                         data-role="<?= $user['role'] ?>"
                         data-status="<?= $user['account_status'] ?>"
                         data-department="<?= htmlspecialchars($user['department']) ?>"
@@ -719,8 +813,12 @@ Swal.fire({
           <input type="text" id="eu-lname" class="w-full px-4 py-2 border rounded-lg"/>
         </div>
         <div>
-          <label class="block font-semibold text-gray-700">Username</label>
-          <input type="text" id="eu-username" class="w-full px-4 py-2 border rounded-lg"/>
+          <label class="block font-semibold text-gray-700">Access ID</label>
+          <input type="text" id="eu-username" class="w-full px-4 py-2 border rounded-lg" pattern="^[A-Z][0-9A-Za-z]+$"/>
+        </div>
+        <div>
+          <label class="block font-semibold text-gray-700">Email</label>
+          <input type="email" id="eu-email" class="w-full px-4 py-2 border rounded-lg"/>
         </div>
         <!-- Department (Student and Faculty) -->
         <div id="eu-studentDeptGroup" class="hidden md:col-span-2">
@@ -870,6 +968,27 @@ function euSyncGradeFromDept(){
     euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
       '<option value="Grade 11">Grade 11</option>'+
       '<option value="Grade 12">Grade 12</option>';
+  } else if(deptGroupVal === 'JHS'){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 7">Grade 7</option>'+
+      '<option value="Grade 8">Grade 8</option>'+
+      '<option value="Grade 9">Grade 9</option>'+
+      '<option value="Grade 10">Grade 10</option>';
+  } else if(deptGroupVal === 'Elementary'){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Grade 1">Grade 1</option>'+
+      '<option value="Grade 2">Grade 2</option>'+
+      '<option value="Grade 3">Grade 3</option>'+
+      '<option value="Grade 4">Grade 4</option>'+
+      '<option value="Grade 5">Grade 5</option>'+
+      '<option value="Grade 6">Grade 6</option>';
+  } else if(deptGroupVal === 'Pre-School'){
+    if(euGradeGroup){ euGradeGroup.classList.remove('hidden'); }
+    euGrade.innerHTML = '<option value="">Select Grade Level</option>'+
+      '<option value="Nursery">Nursery</option>'+
+      '<option value="Kindergarten">Kindergarten</option>';
   } else {
     if(euProgramGroup){ euProgramGroup.classList.toggle('hidden', !(deptGroupVal==='TED' || deptGroupVal==='SHS')); }
     if(euGradeGroup){ euGradeGroup.classList.add('hidden'); }
@@ -886,12 +1005,17 @@ document.querySelectorAll('.edit-btn').forEach(btn => {
     const userDept = btn.dataset.department || '';
     const userProgram = btn.dataset.program || ''; // Added program dataset
     const userGrade = btn.dataset.gradeLevel || '';
+    const fullUsername = btn.dataset.username || '';
+    
+    // Extract access ID from username (remove @feuroosevelt.edu.ph)
+    const accessId = fullUsername.includes('@') ? fullUsername.split('@')[0] : fullUsername;
 
     document.getElementById('eu-id').value = btn.dataset.id || '';
     document.getElementById('eu-fname').value = btn.dataset.fname || '';
     document.getElementById('eu-mname').value = btn.dataset.mname || '';
     document.getElementById('eu-lname').value = btn.dataset.lname || '';
-    document.getElementById('eu-username').value = btn.dataset.username || '';
+    document.getElementById('eu-username').value = accessId;
+    document.getElementById('eu-email').value = btn.dataset.email || '';
     document.getElementById('eu-role').value = userRole;
     document.getElementById('eu-status').value = btn.dataset.status || 'active';
 
@@ -920,6 +1044,7 @@ document.getElementById('eu-save').addEventListener('click', function(){
     mname: document.getElementById('eu-mname').value.trim(),
     lname: document.getElementById('eu-lname').value.trim(),
     username: document.getElementById('eu-username').value.trim(),
+    email: document.getElementById('eu-email').value.trim(),
     department: document.getElementById('eu-department').value.trim(),
     program: document.getElementById('eu-program').value.trim(),
     role: document.getElementById('eu-role').value,

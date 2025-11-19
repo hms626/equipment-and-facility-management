@@ -997,6 +997,7 @@ function openTimeSlotModal(itemId, itemName, itemType) {
     
     if (modalItemName) modalItemName.textContent = itemName;
     if (slotDatePicker) {
+        // Always use real-time today's date
         const todayStr = getTodayLocalISO();
         slotDatePicker.value = todayStr;
         slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
@@ -1066,9 +1067,11 @@ function generateTimeSlots() {
         '12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '2:00 PM', '2:30 PM', '3:00 PM', '3:30 PM', '4:00 PM', '4:30 PM', '5:00 PM', '5:30 PM'
     ];
     
-    const selectedDate = document.getElementById('slotDatePicker')?.value || getTodayLocalISO();
+    // Get selected date from picker, but if bookings exist, use the booking date instead
+    let selectedDate = document.getElementById('slotDatePicker')?.value || getTodayLocalISO();
     const now = new Date();
     
+    // First, fetch booked slots to see if we need to update the date picker
     fetchBookedSlotsForDate(selectedDate, currentItemId, currentItemType).then(data => {
         const slots = Array.isArray(data.slots) ? data.slots : [];
         const stockFallback = typeof data.stock === 'number' ? data.stock : 1;
@@ -1107,6 +1110,7 @@ async function fetchBookedSlotsForDate(date, itemId, itemType) {
 function loadBookedSlots() {
     const tableBody = document.getElementById('bookedSlotsTable');
     const eventBody = document.getElementById('eventSlotsTable');
+    const datePicker = document.getElementById('slotDatePicker');
     if (!tableBody) {
         console.error('bookedSlotsTable element not found');
         return;
@@ -1125,6 +1129,9 @@ function loadBookedSlots() {
             tableBody.appendChild(row);
             return;
         }
+        
+        // Don't change the date picker - keep it at today's date (real-time)
+        // The bookings table will show bookings for any date, but the date picker stays at today
         
         bookedSlots.forEach(slot => {
             const row = document.createElement('tr');
@@ -1167,6 +1174,11 @@ async function fetchUpcomingBookedSlots(itemId, itemType) {
 document.addEventListener('DOMContentLoaded', function() {
     const datePicker = document.getElementById('slotDatePicker');
     if (datePicker) {
+        // Ensure date picker always starts with today's date (real-time) when page loads
+        const todayStr = getTodayLocalISO();
+        datePicker.value = todayStr;
+        datePicker.setAttribute('min', todayStr);
+        
         datePicker.addEventListener('change', function() {
             generateTimeSlots();
             loadBookedSlots();

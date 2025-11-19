@@ -81,4 +81,4 @@ $redirect = 'home.php';
 </script>
 
 </body>
-</html>
+</html>"<!-- Auto deployment test -->" 

@@ -29,15 +29,16 @@ try {
     
     if ($type === 'equipment') {
         // Query upcoming equipment bookings including walk-in bookings and events
+        // Use from_date (scheduled date) instead of booking_date (creation timestamp)
         $sql = "SELECT booking_date, start_time, end_time, status, requester, to_date, event_status FROM (
-                    SELECT eb.booking_date, eb.start_time, eb.end_time, eb.status,
+                    SELECT eb.from_date as booking_date, eb.start_time, eb.end_time, eb.status,
                            CONCAT(u.fname, ' ', u.lname) as requester,
-                           NULL as to_date,
+                           eb.to_date as to_date,
                            NULL as event_status
                     FROM equipment_bookings eb
                     JOIN users u ON eb.user_id = u.id
                     WHERE eb.equipment_id = ? 
-                    AND (eb.booking_date > ? OR (eb.booking_date = ? AND COALESCE(eb.end_time, '23:59:59') > ?))
+                    AND (eb.from_date > ? OR (eb.from_date = ? AND COALESCE(eb.end_time, '23:59:59') > ?))
                     AND eb.status IN ('Approved', 'Pending', 'Ongoing')
                     
                     UNION ALL
@@ -119,8 +120,16 @@ try {
     $result = $stmt->get_result();
     
     while ($row = $result->fetch_assoc()) {
-        // For walk-in bookings, check if it's a date range
-        $date_display = date('Y-m-d', strtotime($row['booking_date']));
+        // Use the booking_date directly from database - it's already in YYYY-MM-DD format
+        // Only format if it's not already in the correct format
+        $booking_date_raw = $row['booking_date'];
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $booking_date_raw)) {
+            // Already in YYYY-MM-DD format, use directly
+            $date_display = $booking_date_raw;
+        } else {
+            // Try to parse and format
+            $date_display = date('Y-m-d', strtotime($booking_date_raw));
+        }
         
         // If this is a walk-in booking, we need to get the date range
         if ($row['status'] === 'Walk-in') {
@@ -138,8 +147,22 @@ try {
                 $from_date = $walkin_row['from_date'];
                 $to_date = $walkin_row['to_date'];
                 
+                // Use dates directly if already in YYYY-MM-DD format
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from_date)) {
+                    $from_formatted = $from_date;
+                } else {
+                    $from_formatted = date('Y-m-d', strtotime($from_date));
+                }
+                
                 if ($from_date !== $to_date) {
-                    $date_display = date('Y-m-d', strtotime($from_date)) . ' to ' . date('Y-m-d', strtotime($to_date));
+                    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to_date)) {
+                        $to_formatted = $to_date;
+                    } else {
+                        $to_formatted = date('Y-m-d', strtotime($to_date));
+                    }
+                    $date_display = $from_formatted . ' to ' . $to_formatted;
+                } else {
+                    $date_display = $from_formatted;
                 }
             }
             $walkin_stmt->close();

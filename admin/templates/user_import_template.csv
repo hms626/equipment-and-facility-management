@@ -1,0 +1,5 @@
+Access ID,Email,First Name,Middle Name,Last Name,Role,Department,Program,Grade Level,Password
+R20240001,student1@example.com,Juan,,Dela Cruz,student,SHS,STEM,Grade 11,TempPass123!
+R20240002,faculty1@example.com,Maria,L.,Santos,faculty,TED,BSIT,,FacultyPass!
+R20240003,admin1@example.com,Carlos,,Reyes,admin,,,,""
+

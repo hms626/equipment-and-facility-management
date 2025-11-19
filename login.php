@@ -544,11 +544,7 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
       </button>
     </form>
 
-    <div class="text-center mt-4 fade-in">
-      <p class="text-sm text-gray-600">Don't have an account? 
-        <!-- Sign up removed: accounts are admin-managed -->
-      </p>
-    </div>
+    <!-- Sign up removed: accounts are admin-managed -->
   </div>
 </div>
 

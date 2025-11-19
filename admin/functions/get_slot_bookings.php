@@ -139,7 +139,18 @@ try {
                       AND ? >= wb.from_date 
                       AND ? <= COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date)
                       AND TIME(?) < TIME(COALESCE(NULLIF(wb.end_time, ''), ADDTIME(wb.start_time, '01:00:00')))
-                      AND TIME(?) > TIME(wb.start_time))";
+                      AND TIME(?) > TIME(wb.start_time)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM equipment_bookings eb
+                          JOIN users u ON eb.user_id = u.id
+                          WHERE eb.equipment_id = wb.item_id
+                          AND eb.from_date = wb.from_date
+                          AND COALESCE(NULLIF(eb.to_date, '0000-00-00'), eb.from_date) = COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date)
+                          AND eb.start_time = wb.start_time
+                          AND eb.end_time = COALESCE(NULLIF(wb.end_time, ''), ADDTIME(wb.start_time, '01:00:00'))
+                          AND CONCAT(u.fname, ' ', u.lname) = CONCAT(wb.fname, ' ', wb.lname)
+                          AND eb.status IN ('Approved', 'Pending', 'Ongoing')
+                      ))";
             
             $stmt = $conn->prepare($sql);
             $stmt->bind_param('isssssssss', 
@@ -175,7 +186,18 @@ try {
                       AND wb.item_id = ?
                       AND COALESCE(wb.status, '') IN ('Walk-in', 'Borrowed')
                       AND ? >= wb.from_date 
-                      AND ? <= COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date))";
+                      AND ? <= COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM equipment_bookings eb
+                          JOIN users u ON eb.user_id = u.id
+                          WHERE eb.equipment_id = wb.item_id
+                          AND eb.from_date = wb.from_date
+                          AND COALESCE(NULLIF(eb.to_date, '0000-00-00'), eb.from_date) = COALESCE(NULLIF(wb.to_date, '0000-00-00'), wb.from_date)
+                          AND eb.start_time = wb.start_time
+                          AND eb.end_time = COALESCE(NULLIF(wb.end_time, ''), ADDTIME(wb.start_time, '01:00:00'))
+                          AND CONCAT(u.fname, ' ', u.lname) = CONCAT(wb.fname, ' ', wb.lname)
+                          AND eb.status IN ('Approved', 'Pending', 'Ongoing')
+                      ))";
             
             $stmt = $conn->prepare($sql);
             $stmt->bind_param('isssss', 
@@ -192,8 +214,18 @@ try {
     $result = $stmt->get_result();
     
     while ($row = $result->fetch_assoc()) {
+        // Use dates directly from database - they're already in YYYY-MM-DD format
         $fromDate = $row['from_date'];
-        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $fromDate;
+        $toDate = ($row['to_date'] && $row['to_date'] !== '0000-00-00' && $row['to_date'] !== $fromDate) ? $row['to_date'] : $fromDate;
+        
+        // Ensure dates are in YYYY-MM-DD format (they should be from DATE columns)
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate)) {
+            // If not in correct format, try to parse
+            $fromDate = date('Y-m-d', strtotime($fromDate));
+        }
+        if ($toDate !== $fromDate && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+            $toDate = date('Y-m-d', strtotime($toDate));
+        }
         
         $dateRange = $fromDate;
         if ($toDate !== $fromDate) {

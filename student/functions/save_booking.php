@@ -180,7 +180,8 @@ try {
                         SELECT COALESCE(SUM(b.quantity),0) AS total
                         FROM equipment_bookings b
                         WHERE b.equipment_id=?
-                            AND b.status IN ('Approved','Pending')
+                            AND b.status = 'Approved'
+                            AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
                             AND NOT (
                                 TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ?
                                 OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?
@@ -298,7 +299,8 @@ try {
                         SELECT COALESCE(SUM(b.quantity),0) AS total
                         FROM equipment_bookings b
                         WHERE b.equipment_id=?
-                            AND b.status IN ('Approved','Pending')
+                            AND b.status = 'Approved'
+                            AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
                             AND NOT (
                                 TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ?
                                 OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?

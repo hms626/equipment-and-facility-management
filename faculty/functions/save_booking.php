@@ -161,7 +161,13 @@ try {
                 // treat existing bookings as datetime ranges for accurate overlap across multiple days
                 $slot_start = $date_from . ' ' . $time_start;
                 $slot_end   = $date_to   . ' ' . $time_end;
-                $lockBk = $conn->prepare("SELECT id FROM equipment_bookings WHERE equipment_id=? AND status IN ('Approved','Pending') AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) FOR UPDATE");
+                // Lock only 'Approved' bookings (Pending bookings don't reduce availability yet)
+                // Also exclude event-related bookings
+                $lockBk = $conn->prepare("SELECT id FROM equipment_bookings 
+                    WHERE equipment_id=? 
+                    AND status = 'Approved' 
+                    AND (purpose IS NULL OR purpose NOT LIKE 'Event:%')
+                    AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) FOR UPDATE");
                 $lockBk->bind_param('iss', $equipment_id, $slot_start, $slot_end);
                 $lockBk->execute();
                 $lockBk->store_result();
@@ -200,7 +206,8 @@ try {
                                                 SELECT COALESCE(SUM(b.quantity),0) AS total
                                                 FROM equipment_bookings b
                                                 WHERE b.equipment_id=?
-                                                    AND b.status IN ('Approved','Pending')
+                                                    AND b.status = 'Approved'
+                                                    AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
                                                     AND NOT (
                                                         TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ?
                                                         OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?

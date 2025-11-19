@@ -25,13 +25,13 @@ SELECT
     e.sub_category AS sub_category,
     COALESCE(e.damaged_count, 0) AS damaged_count,
     COALESCE(e.lost_count, 0)     AS lost_count,
-    /* Active bookings: Approved or Pending with end_date >= today */
+    /* Active bookings: Only Approved with end_date >= today (Pending should not reduce availability) */
     (
         COALESCE((
             SELECT SUM(b.quantity)
             FROM equipment_bookings b
             WHERE b.equipment_id = e.id
-              AND b.status IN ('Approved', 'Pending')
+              AND b.status = 'Approved'
               AND COALESCE(NULLIF(b.to_date, '0000-00-00'), b.from_date) >= CURDATE()
         ),0) +
         COALESCE((
@@ -55,7 +55,7 @@ SELECT
         e.quantity 
         - COALESCE(e.damaged_count,0)
         - COALESCE(e.lost_count,0)
-        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status IN ('Approved', 'Pending') AND COALESCE(NULLIF(b2.to_date, '0000-00-00'), b2.from_date) >= CURDATE())
+        - (SELECT COALESCE(SUM(b2.quantity),0) FROM equipment_bookings b2 WHERE b2.equipment_id = e.id AND b2.status = 'Approved' AND COALESCE(NULLIF(b2.to_date, '0000-00-00'), b2.from_date) >= CURDATE())
         - (SELECT COALESCE(SUM(COALESCE(w2.quantity,1)),0) FROM walkin_bookings w2 WHERE w2.item_id = e.id AND w2.booking_type='equipment' AND (w2.status='Walk-in' OR (w2.status IN ('Borrowed') AND w2.equipment_status='Borrowed')) AND COALESCE(NULLIF(w2.to_date, '0000-00-00'), w2.from_date) >= CURDATE() AND COALESCE(w2.quantity,1) > 0)
         - (SELECT COALESCE(SUM(ee2.quantity),0) FROM event_equipment ee2 JOIN event ev2 ON ev2.id=ee2.event_id WHERE ee2.equipment_id = e.id AND ev2.status IN ('Upcoming','Ongoing')),
         0
@@ -1374,10 +1374,12 @@ function openTimeSlotModal(itemId, itemName, itemType, trueAvailableQty = null) 
     
     const modalNameEl = document.getElementById('modalItemName');
     const datePicker = document.getElementById('slotDatePicker');
+    // Always use real-time today's date
     const todayIso = getTodayLocalISO();
 
     if (modalNameEl) modalNameEl.textContent = itemName;
     if (datePicker) {
+        // Always set to today's date (real-time)
         datePicker.value = todayIso;
         datePicker.min = todayIso;
     }
@@ -1638,42 +1640,22 @@ function openBookingDetailModal(slotTime, itemId) {
     // Reset filter state
     bookingModalState.currentFilter = 'all';
     
-    // Fetch bookings from API for the specific slot
+    // Fetch bookings from API for the specific slot ONLY - don't fetch all bookings if slot is empty
     fetch(`functions/get_slot_bookings.php?date=${encodeURIComponent(selectedDateStr)}&item_id=${itemId}&type=equipment&slot_time=${encodeURIComponent(normalizedSlot)}`)
         .then(res => res.json())
         .then(data => {
             const slotBookings = data.bookings || [];
             
-            // If no bookings for this slot, fetch all bookings for the day
-            if (slotBookings.length === 0) {
-                fetch(`functions/get_slot_bookings.php?date=${encodeURIComponent(selectedDateStr)}&item_id=${itemId}&type=equipment&get_all=1`)
-                    .then(res => res.json())
-                    .then(allData => {
-                        const allBookings = allData.bookings || [];
-                        bookingModalState.slotTime = slotTime;
-                        bookingModalState.date = selectedDateStr;
-                        bookingModalState.itemId = itemId;
-                        bookingModalState.allBookings = allBookings;
-                        bookingModalState.isShowingAll = true;
-                        renderBookingDetailModal(slotTime, selectedDateStr, allBookings, itemId, allData.debug, normalizedSlot, true);
-                    })
-                    .catch(err => {
-                        console.error('Error fetching all bookings:', err);
-                        bookingModalState.slotTime = slotTime;
-                        bookingModalState.date = selectedDateStr;
-                        bookingModalState.itemId = itemId;
-                        bookingModalState.allBookings = [];
-                        bookingModalState.isShowingAll = true;
-                        renderBookingDetailModal(slotTime, selectedDateStr, [], itemId, null, normalizedSlot, true);
-                    });
-            } else {
-                bookingModalState.slotTime = slotTime;
-                bookingModalState.date = selectedDateStr;
-                bookingModalState.itemId = itemId;
-                bookingModalState.allBookings = slotBookings;
-                bookingModalState.isShowingAll = false;
-                renderBookingDetailModal(slotTime, selectedDateStr, slotBookings, itemId, data.debug, normalizedSlot, false);
-            }
+            // Don't change the date picker - keep it at today's date (real-time)
+            // The bookings table will show bookings with their actual dates (d1/d2), but the date picker stays at today
+            
+            // Always show only bookings for the selected slot, even if empty
+            bookingModalState.slotTime = slotTime;
+            bookingModalState.date = selectedDateStr;
+            bookingModalState.itemId = itemId;
+            bookingModalState.allBookings = slotBookings;
+            bookingModalState.isShowingAll = false;
+            renderBookingDetailModal(slotTime, selectedDateStr, slotBookings, itemId, data.debug, normalizedSlot, false);
         })
         .catch(err => {
             console.error('Error fetching slot bookings:', err);
@@ -1931,9 +1913,14 @@ async function fetchUpcomingBookedSlots(itemId, itemType) {
 document.addEventListener('DOMContentLoaded', function() {
     const datePicker = document.getElementById('slotDatePicker');
     if (datePicker) {
+        // Ensure date picker always starts with today's date (real-time) when page loads
+        const todayStr = getTodayLocalISO();
+        datePicker.value = todayStr;
+        datePicker.setAttribute('min', todayStr);
+        
         datePicker.addEventListener('change', function() {
             generateTimeSlots();
-            loadBookedSlots();
+            // Note: equipment doesn't have loadBookedSlots, but if it did, call it here
         });
     }
 });

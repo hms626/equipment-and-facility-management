@@ -37,7 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $errors = [];
 
-  $quantity = isset($_POST['quantity']) ? intval($_POST['quantity']) : 1;
+  // For facilities, quantity is always 1. For equipment, use provided quantity or default to 1
+  $quantity = ($type === 'Facility') ? 1 : (isset($_POST['quantity']) ? intval($_POST['quantity']) : 1);
     
     // Validate purpose field
     if (empty($purpose) || $purpose === '0') {
@@ -68,8 +69,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $userCheck->close();
     }
     
-    // Time validation (7:30 AM - 5:30 PM)
-  if ($start_time && $end_time) {
+    // Date validation - ensure dates are provided
+    if (empty($start_date)) {
+        $errors[] = "Start date is required.";
+    }
+    if (empty($end_date)) {
+        $errors[] = "End date is required.";
+    }
+    
+    // Time validation - ensure times are provided
+    if (empty($start_time) || empty($end_time)) {
+        $errors[] = "Start time and end time are required.";
+    } else if (!empty($start_date) && !empty($end_date)) {
     // Parse start/end datetimes flexibly (accept 'Y-m-d H:i', 'd/m/Y H:i', or 'g:i A' combos)
     // Use strtotime for flexible parsing across formats
     $startTS = @strtotime(trim($start_date . ' ' . $start_time));
@@ -104,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Booking time must be between 7:30 AM and 5:30 PM.";
       }
     }
-  }
+    }
     
     // Advance booking validation (within the day only - no advance booking needed for same day)
     if ($start_date && $start_time) {
@@ -191,10 +202,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $se = $conn->prepare($sqlEvents); $se->bind_param('issss',$item_id,$date_from,$date_to,$time_start,$time_end); $se->execute();
                 $re = $se->get_result(); if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; $se->close();
 
-                // bookings
+                // bookings - ONLY count 'Approved' bookings (Pending bookings haven't been approved yet)
+                // Also exclude event-related bookings (they're counted via event_equipment)
                 $bookSum = 0;
-                $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending')
-                          AND NOT (COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ? OR b.from_date > ?) AND NOT (b.end_time<=? OR b.start_time>=?)";
+                $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b 
+                          WHERE b.equipment_id=? 
+                          AND b.status = 'Approved' 
+                          AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
+                          AND NOT (COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ? OR b.from_date > ?) 
+                          AND NOT (b.end_time<=? OR b.start_time>=?)";
                 $sb = $conn->prepare($sqlBk); $sb->bind_param('issss',$item_id,$date_from,$date_to,$time_start,$time_end); $sb->execute();
                 $rb = $sb->get_result(); if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; $sb->close();
 
@@ -273,44 +289,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stmt->execute()) {
           $walkin_booking_id = $conn->insert_id;
           
-          // If this is a booking for a registered user, also create entry in the appropriate bookings table
-          if ($user_id > 0) {
-            $faculty_id_default = 0; // Walk-ins don't require faculty approval
-            
-            if ($booking_type_db === 'facility') {
-              // Insert into facility_bookings so it appears in user's booking list (students and faculty)
-              $to_date_value = $end_date ?: $start_date;
-              $facilityBookingStmt = $conn->prepare("INSERT INTO facility_bookings 
-                (user_id, facility_id, from_date, to_date, end_date, start_time, end_time, purpose, status, faculty_id, faculty_approved, booking_date) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', ?, 'Yes', NOW())");
-              $facilityBookingStmt->bind_param(
-                "iissssssi",
-                $user_id, $item_id, $start_date, $to_date_value, $to_date_value, $start_time, $end_time, $purpose, $faculty_id_default
-              );
-              
-              if (!$facilityBookingStmt->execute()) {
-                // Log error but don't fail the walk-in booking
-                error_log("Failed to create facility_bookings entry for walk-in booking {$walkin_booking_id}: " . $facilityBookingStmt->error);
-              }
-              $facilityBookingStmt->close();
-            } elseif ($booking_type_db === 'equipment') {
-              // Insert into equipment_bookings so it appears in user's booking list (students and faculty)
-              $to_date_value = $end_date ?: $start_date;
-              $equipmentBookingStmt = $conn->prepare("INSERT INTO equipment_bookings 
-                (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved, equipment_status) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Approved', ?, 'Yes', 'Borrowed')");
-              $equipmentBookingStmt->bind_param(
-                "iissssisi",
-                $item_id, $user_id, $start_date, $to_date_value, $start_time, $end_time, $quantity, $purpose, $faculty_id_default
-              );
-              
-              if (!$equipmentBookingStmt->execute()) {
-                // Log error but don't fail the walk-in booking
-                error_log("Failed to create equipment_bookings entry for walk-in booking {$walkin_booking_id}: " . $equipmentBookingStmt->error);
-              }
-              $equipmentBookingStmt->close();
-            }
-          }
+          // Walk-in bookings should ONLY be stored in walkin_bookings table
+          // They should NOT appear in equipment_bookings or facility_bookings tables
+          // This prevents duplication in the equipment/facility booking dashboards
           
           // commit transaction after successful insert
           $conn->commit();
@@ -512,9 +493,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
   $se = $conn->prepare($sqlEvents); $se->bind_param('iss',$item,$slot_start,$slot_end); $se->execute();
   $re = $se->get_result(); if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; $se->close();
 
-  // bookings
+  // bookings - ONLY count 'Approved' bookings (Pending bookings haven't been approved yet)
+  // Also exclude event-related bookings (they're counted via event_equipment)
   $bookSum = 0;
-  $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b WHERE b.equipment_id=? AND b.status IN ('Approved','Pending')
+  $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b 
+    WHERE b.equipment_id=? 
+    AND b.status = 'Approved' 
+    AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
     AND NOT (TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ? OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?)";
   $sb = $conn->prepare($sqlBk); $sb->bind_param('iss',$item,$slot_start,$slot_end); $sb->execute();
   $rb = $sb->get_result(); if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; $sb->close();
@@ -615,7 +600,8 @@ body{font-family:'Poppins',sans-serif;}
     <!-- Role -->
     <div>
       <label class="block font-semibold mb-1">Role</label>
-      <select name="role" id="role" class="w-full border rounded-lg p-3 bg-gray-50">
+      <select name="role" id="role" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <option value="">Select Role</option>
         <option value="student">Student</option>
         <option value="faculty">Faculty</option>
       </select>
@@ -637,7 +623,8 @@ body{font-family:'Poppins',sans-serif;}
     <!-- Type -->
     <div>
       <label class="font-semibold">Type</label>
-      <select name="type" id="type" class="w-full border rounded-lg p-3 bg-gray-50">
+      <select name="type" id="type" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <option value="">Select Type</option>
         <option value="Equipment">Equipment</option>
         <option value="Facility">Facility</option>
       </select>
@@ -646,7 +633,8 @@ body{font-family:'Poppins',sans-serif;}
     <!-- Duration -->
     <div>
       <label class="font-semibold">Duration</label>
-      <select name="duration" id="duration" class="w-full border rounded-lg p-3 bg-gray-50">
+      <select name="duration" id="duration" class="w-full border rounded-lg p-3 bg-gray-50" required>
+        <option value="">Select Duration</option>
         <option value="one">Within the Day</option>
         <option value="multiple">Multiple Days</option>
       </select>
@@ -655,7 +643,7 @@ body{font-family:'Poppins',sans-serif;}
     <!-- Item -->
     <div>
       <label id="item-label" class="font-semibold mt-3">Equipment</label>
-      <select name="item" id="item" class="w-full border rounded-lg p-3 bg-gray-50"></select>
+      <select name="item" id="item" class="w-full border rounded-lg p-3 bg-gray-50" required></select>
     </div>
 
     <textarea name="purpose" placeholder="Purpose" class="w-full border rounded-lg p-3 bg-gray-50" required></textarea>
@@ -667,21 +655,105 @@ body{font-family:'Poppins',sans-serif;}
 </main>
 
 <script>
-// Add form submission validation to prevent expired bookings
+// Add comprehensive form submission validation
 document.querySelector('form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  
+  // Get all form fields
+  const role = document.getElementById('role')?.value;
+  const userId = document.getElementById('user_id')?.value;
+  const type = document.getElementById('type')?.value;
+  const duration = document.getElementById('duration')?.value;
+  const item = document.getElementById('item')?.value;
+  const purpose = document.querySelector('textarea[name="purpose"]')?.value?.trim();
   const startDate = document.getElementById('start_date_hidden')?.value;
-  const endDate = document.getElementById('end_date_hidden')?.value || startDate;
+  const endDate = document.getElementById('end_date_hidden')?.value;
   const startTime = document.getElementById('start_time_hidden')?.value;
   const endTime = document.getElementById('end_time_hidden')?.value;
+  // Get quantity only for equipment (field doesn't exist for facilities)
+  const quantityInput = document.getElementById('quantity_input');
+  const quantity = quantityInput ? quantityInput.value : null;
   
+  // Validate all required fields
+  const errors = [];
+  
+  if (!role) {
+    errors.push('Please select a role.');
+  }
+  
+  if (!userId || userId === '') {
+    errors.push('Please select a user.');
+  }
+  
+  if (!type) {
+    errors.push('Please select a booking type (Equipment or Facility).');
+  }
+  
+  if (!duration) {
+    errors.push('Please select a duration.');
+  }
+  
+  if (!item || item === '') {
+    errors.push('Please select an item.');
+  }
+  
+  if (!purpose || purpose === '' || purpose === '0') {
+    errors.push('Please provide a purpose for the booking.');
+  }
+  
+  if (!startDate) {
+    errors.push('Please select a start date.');
+  }
+  
+  if (!endDate) {
+    errors.push('Please select an end date.');
+  }
+  
+  if (!startTime) {
+    errors.push('Please select a start time.');
+  }
+  
+  if (!endTime) {
+    errors.push('Please select an end time.');
+  }
+  
+  // Quantity validation only for equipment, not facilities
+  if (type === 'Equipment') {
+    if (!quantityInput || !quantity || parseInt(quantity) < 1) {
+      errors.push('Please enter a valid quantity (minimum 1).');
+    }
+  }
+  
+  // If there are validation errors, show them and stop submission
+  if (errors.length > 0) {
+    Swal.fire({
+      icon: 'error',
+      title: 'Validation Error',
+      html: errors.join('<br>'),
+      confirmButtonText: 'OK'
+    });
+    return false;
+  }
+  
+  // Validate time logic
   if (startDate && endDate && startTime && endTime) {
     const now = new Date();
     const bookingStart = new Date(`${startDate}T${startTime}:00`);
     const bookingEnd = new Date(`${endDate}T${endTime}:00`);
     
+    // Check if end time is before or equal to start time
+    if (bookingEnd <= bookingStart) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Invalid Time Range',
+        text: 'End time must be after start time.',
+        confirmButtonText: 'OK'
+      });
+      return false;
+    }
+    
     // Check if start time is in the past
     if (bookingStart <= now) {
-      e.preventDefault();
       Swal.fire({
         icon: 'error',
         title: 'Expired Time Slot',
@@ -693,7 +765,6 @@ document.querySelector('form').addEventListener('submit', function(e) {
     
     // Check if end time is in the past
     if (bookingEnd <= now) {
-      e.preventDefault();
       Swal.fire({
         icon: 'error',
         title: 'Expired Time Slot',
@@ -703,6 +774,9 @@ document.querySelector('form').addEventListener('submit', function(e) {
       return false;
     }
   }
+  
+  // If all validations pass, submit the form
+  this.submit();
 });
 </script>
 
@@ -861,18 +935,66 @@ function loadUsers() {
   userSelect.innerHTML = '<option value="">Select User</option>';
   departmentField.value = '';
   
-  fetch(`get_users_by_role.php?role=${role}`)
-    .then(response => response.json())
-    .then(users => {
-      users.forEach(user => {
-        const option = document.createElement('option');
-        option.value = user.id;
-        option.textContent = `${user.fname} ${user.lname} (${user.username})`;
-        option.dataset.department = user.department;
-        userSelect.appendChild(option);
-      });
+  if (!role) {
+    return;
+  }
+  
+  // Build path that works with URL rewriting
+  // Get the current directory path and ensure we use .php extension for API
+  const currentPath = window.location.pathname;
+  // Remove trailing slash if present, and remove any .php extension that might have been rewritten
+  let basePath = currentPath.replace(/\/$/, '').replace(/\.php$/, '');
+  basePath = basePath.substring(0, basePath.lastIndexOf('/'));
+  
+  // Use explicit .php extension for API endpoints (they need the extension)
+  const apiUrl = `${basePath}/get_users_by_role.php?role=${encodeURIComponent(role)}`;
+  
+  console.log('Loading users from:', apiUrl);
+  
+  fetch(apiUrl, {
+    method: 'GET',
+    headers: {
+      'Accept': 'application/json',
+    },
+    cache: 'no-cache'
+  })
+    .then(response => {
+      console.log('Response status:', response.status, response.statusText);
+      if (!response.ok) {
+        return response.text().then(text => {
+          console.error('Error response:', text);
+          throw new Error(`HTTP error! status: ${response.status}, body: ${text.substring(0, 100)}`);
+        });
+      }
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        return response.text().then(text => {
+          console.error('Non-JSON response:', text.substring(0, 200));
+          throw new Error('Response is not JSON');
+        });
+      }
+      return response.json();
     })
-    .catch(error => console.error('Error loading users:', error));
+    .then(users => {
+      console.log('Users received:', users);
+      if (Array.isArray(users) && users.length > 0) {
+        users.forEach(user => {
+          const option = document.createElement('option');
+          option.value = user.id;
+          option.textContent = `${user.fname} ${user.lname} (${user.username})`;
+          option.dataset.department = user.department || '';
+          userSelect.appendChild(option);
+        });
+        console.log(`Loaded ${users.length} users for role: ${role}`);
+      } else {
+        console.warn('No users found for role:', role);
+        userSelect.innerHTML = '<option value="">No users found</option>';
+      }
+    })
+    .catch(error => {
+      console.error('Error loading users:', error);
+      userSelect.innerHTML = '<option value="">Error loading users - check console</option>';
+    });
 }
 
 function updateDepartment() {
@@ -933,7 +1055,7 @@ function updateFormFields() {
             <label class="font-semibold">Start Time</label>
             <div class="relative">
               <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
-              <input type="hidden" name="start_time" id="start_time_hidden">
+              <input type="hidden" name="start_time" id="start_time_hidden" required>
               <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
           </div>
@@ -941,7 +1063,7 @@ function updateFormFields() {
             <label class="font-semibold">End Time</label>
             <div class="relative">
               <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
-              <input type="hidden" name="end_time" id="end_time_hidden">
+              <input type="hidden" name="end_time" id="end_time_hidden" required>
               <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
           </div>
@@ -971,7 +1093,7 @@ function updateFormFields() {
             <label class="font-semibold">Start Time</label>
             <div class="relative">
               <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
-              <input type="hidden" name="start_time" id="start_time_hidden">
+              <input type="hidden" name="start_time" id="start_time_hidden" required>
               <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
           </div>
@@ -979,7 +1101,7 @@ function updateFormFields() {
             <label class="font-semibold">End Time</label>
             <div class="relative">
               <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
-              <input type="hidden" name="end_time" id="end_time_hidden">
+              <input type="hidden" name="end_time" id="end_time_hidden" required>
               <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
           </div>
@@ -1011,7 +1133,7 @@ function updateFormFields() {
             <label class="font-semibold">Start Time</label>
             <div class="relative">
               <input type="text" id="start_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('start')">
-              <input type="hidden" name="start_time" id="start_time_hidden">
+              <input type="hidden" name="start_time" id="start_time_hidden" required>
               <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
           </div>
@@ -1019,7 +1141,7 @@ function updateFormFields() {
             <label class="font-semibold">End Time</label>
             <div class="relative">
               <input type="text" id="end_time_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="--:-- --" readonly onclick="openTimeRangePicker('end')">
-              <input type="hidden" name="end_time" id="end_time_hidden">
+              <input type="hidden" name="end_time" id="end_time_hidden" required>
               <i data-lucide="clock" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
             </div>
           </div>
@@ -1029,7 +1151,7 @@ function updateFormFields() {
       <div class="mt-2">
         <label class="font-semibold">Quantity</label>
         <div class="flex items-center gap-3">
-          <input type="number" min="1" id="quantity_input" name="quantity" value="1" class="w-32 border rounded-lg p-3 bg-gray-50">
+          <input type="number" min="1" id="quantity_input" name="quantity" value="1" class="w-32 border rounded-lg p-3 bg-gray-50" required>
           <div id="availability_text" class="text-sm text-gray-600">Available: -</div>
         </div>
       </div>`;
@@ -1042,7 +1164,7 @@ function updateFormFields() {
               <label class="font-semibold">Start Date</label>
               <div class="relative">
                 <input type="text" id="start_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="03/10/2025" readonly onclick="openDateRangePicker('start_date')">
-                <input type="hidden" name="start_date" id="start_date_hidden">
+                <input type="hidden" name="start_date" id="start_date_hidden" required>
                 <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
               </div>
             </div>
@@ -1050,7 +1172,7 @@ function updateFormFields() {
               <label class="font-semibold">End Date</label>
               <div class="relative">
                 <input type="text" id="end_date_display" class="w-full border rounded-lg p-3 bg-gray-50 cursor-pointer" placeholder="06/10/2025" readonly onclick="openDateRangePicker('end_date')">
-                <input type="hidden" name="end_date" id="end_date_hidden">
+                <input type="hidden" name="end_date" id="end_date_hidden" required>
                 <i data-lucide="calendar" class="absolute right-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
               </div>
             </div>
@@ -1078,7 +1200,7 @@ function updateFormFields() {
         <div class="mt-2">
           <label class="font-semibold">Quantity</label>
           <div class="flex items-center gap-3">
-            <input type="number" min="1" id="quantity_input" name="quantity" value="1" class="w-32 border rounded-lg p-3 bg-gray-50">
+            <input type="number" min="1" id="quantity_input" name="quantity" value="1" class="w-32 border rounded-lg p-3 bg-gray-50" required>
             <div id="availability_text" class="text-sm text-gray-600">Available: -</div>
           </div>
         </div>`;
@@ -1186,20 +1308,46 @@ function fetchAvailability(){
   const st = startTime.value || '09:00';
   const et = endTime.value || '17:00';
   if (!item || !from) return;
-  // build an absolute endpoint URL to avoid relative-path resolution issues when this form
-  // is opened from different directories (eg. ../bookings/*). Use origin+pathname to
-  // ensure we call the same script file that served this page.
-  // call the dedicated availability endpoint (same directory but a single-purpose file)
-  const endpoint = window.location.origin + window.location.pathname.replace(/add-booking\.php$/, 'availability.php');
+  
+  // Build path that works with URL rewriting
+  // Get current path and replace add-booking (with or without .php) with availability.php
+  const currentPath = window.location.pathname;
+  // Remove .php if present (due to URL rewriting), then replace add-booking with availability.php
+  let basePath = currentPath.replace(/\/$/, '').replace(/add-booking(\.php)?$/, '');
+  // Ensure we use .php extension explicitly for API endpoints
+  const endpoint = window.location.origin + basePath + 'availability.php';
+  
   // show a quick loading hint while waiting for response
   availText.textContent = 'Available: loading...';
   // construct full URL for debugging
   const fullUrl = `${endpoint}?action=availability&item=${encodeURIComponent(item)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&start_time=${encodeURIComponent(st)}&end_time=${encodeURIComponent(et)}`;
   // debug: log the URL and current hidden field values
   console.debug('fetchAvailability ->', { fullUrl, item, from, to, start_time: st, end_time: et, start_hidden: startDate.value, start_time_hidden: startTime.value, end_time_hidden: endTime.value });
-  fetch(fullUrl)
-    .then(r=>r.json())
+  fetch(fullUrl, {
+    method: 'GET',
+    headers: {
+      'Accept': 'application/json',
+    },
+    cache: 'no-cache'
+  })
+    .then(response => {
+      if (!response.ok) {
+        return response.text().then(text => {
+          console.error('Availability HTTP error:', response.status, text.substring(0, 200));
+          throw new Error(`HTTP ${response.status}: ${text.substring(0, 100)}`);
+        });
+      }
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        return response.text().then(text => {
+          console.error('Availability non-JSON response:', text.substring(0, 200));
+          throw new Error('Response is not JSON');
+        });
+      }
+      return response.json();
+    })
     .then(data=>{
+      console.log('Availability data received:', data);
       if (!data || !data.success) {
         console.warn('Availability endpoint returned no data or error', data && data.message);
         // show error + endpoint for quick debugging (client-side only)
@@ -1226,7 +1374,11 @@ function fetchAvailability(){
         submitBtn.classList.toggle('opacity-50', data.max_allowed <= 0);
       }
     })
-  .catch(err=>{ console.error('Failed to fetch availability:', err); availText.textContent = 'Available: -'; window._lastMaxAllowed = 0; });
+  .catch(err=>{ 
+    console.error('Failed to fetch availability:', err); 
+    availText.textContent = 'Available: -'; 
+    window._lastMaxAllowed = 0; 
+  });
 }
 
 // Ensure listeners are attached whenever updateFormFields re-renders inputs

@@ -21,6 +21,14 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
         exit();
     }
     $username = $accessId . '@feuroosevelt.edu.ph';
+    $email = trim($data['email'] ?? '');
+    
+    // Validate email
+    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        echo json_encode(['success'=>false,'message'=>'Invalid email address']);
+        exit();
+    }
+    
     $department = trim($data['department'] ?? '');
     $program = trim($data['program'] ?? '');
     $grade_level = trim($data['grade_level'] ?? '');
@@ -43,8 +51,8 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
     }
 
     // Update user (ensure fields are updated in their correct columns)
-    $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, department=?, program=?, grade_level=?, role=?, account_status=? WHERE id=?");
-    $stmt->bind_param("sssssssssi", $fname, $mname, $lname, $username, $department, $program, $grade_level, $role, $account_status, $id);
+    $stmt = $conn->prepare("UPDATE users SET fname=?, mname=?, lname=?, username=?, email=?, department=?, program=?, grade_level=?, role=?, account_status=? WHERE id=?");
+    $stmt->bind_param("ssssssssssi", $fname, $mname, $lname, $username, $email, $department, $program, $grade_level, $role, $account_status, $id);
 
     if(!$stmt){
         echo json_encode(['success'=>false,'message'=>$conn->error]);

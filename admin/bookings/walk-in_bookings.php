@@ -63,6 +63,94 @@
       exit();
   }
 
+  // --- BULK STATUS UPDATE (CANCEL/REJECT) ---
+  if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+      error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
+      
+      $selected_ids = $_POST['selected_ids'];
+      $bulk_action = $_POST['bulk_action'] ?? '';
+      
+      if (!is_array($selected_ids) || empty($selected_ids)) {
+          $_SESSION['error'] = "No bookings selected.";
+          $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+          header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
+          exit();
+      }
+      
+      if (!in_array($bulk_action, ['cancel', 'reject'])) {
+          $_SESSION['error'] = "Invalid action specified.";
+          $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+          header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
+          exit();
+      }
+      
+      // Sanitize all IDs
+      $ids = array_map('intval', $selected_ids);
+      $ids = array_filter($ids, function($id) { return $id > 0; });
+      
+      if (empty($ids)) {
+          $_SESSION['error'] = "Invalid booking IDs provided.";
+          $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+          header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
+          exit();
+      }
+      
+      $placeholders = str_repeat('?,', count($ids) - 1) . '?';
+      $updatedCount = 0;
+      $errorMsg = '';
+      
+      if ($bulk_action === 'cancel') {
+          // Note: walkin_bookings table doesn't have cancellation_reason column, only status
+          $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Canceled' WHERE id IN ($placeholders) AND status = 'Walk-in'");
+          if (!$updateStmt) {
+              $errorMsg = "Prepare failed: " . $conn->error;
+              error_log("Walk-in cancel prepare error: " . $errorMsg);
+          } else {
+              $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+              if ($updateStmt->execute()) {
+                  $updatedCount = $updateStmt->affected_rows;
+                  error_log("Walk-in cancel: Updated {$updatedCount} booking(s)");
+              } else {
+                  $errorMsg = "Execute failed: " . $updateStmt->error;
+                  error_log("Walk-in cancel execute error: " . $errorMsg);
+              }
+              $updateStmt->close();
+          }
+          if ($updatedCount > 0) {
+              $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+          } else {
+              $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+          }
+      } elseif ($bulk_action === 'reject') {
+          // Note: walkin_bookings table doesn't have rejection_reason column, only status
+          // Using 'Deleted' status for rejected walk-in bookings as the table doesn't have 'Rejected' in enum
+          $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders) AND status = 'Walk-in'");
+          if (!$updateStmt) {
+              $errorMsg = "Prepare failed: " . $conn->error;
+              error_log("Walk-in reject prepare error: " . $errorMsg);
+          } else {
+              $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+              if ($updateStmt->execute()) {
+                  $updatedCount = $updateStmt->affected_rows;
+                  error_log("Walk-in reject: Updated {$updatedCount} booking(s)");
+              } else {
+                  $errorMsg = "Execute failed: " . $updateStmt->error;
+                  error_log("Walk-in reject execute error: " . $errorMsg);
+              }
+              $updateStmt->close();
+          }
+          if ($updatedCount > 0) {
+              $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
+          } else {
+              $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+          }
+      }
+      
+      $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
+      header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
+      exit();
+  }
+
   // --- ENHANCED DATA FILTERING FOR THREE TABS ---
   $limit  = 10;
   $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? intval($_GET['page']) : 1;
@@ -77,28 +165,16 @@
   // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
   // This function automatically moves expired bookings to history
   function autoArchiveExpiredBookings($conn) {
-  // Mark facility bookings as 'Completed' and equipment bookings as 'Completed' if they have passed their end date/time
-  $conditions = "(
-        -- Past date bookings
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
-        OR 
-        (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-        OR
-        -- Same day bookings with end_time passed
-        (
-          (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
-          AND end_time IS NOT NULL 
-          AND end_time <> '00:00:00' 
-          AND end_time < CURTIME()
-        )
-      )";
+    // Use TIMESTAMP comparison for consistency with other booking types
+    // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
+    $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
-    // Facilities -> mark as Done
-  $facQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'facility' AND status = 'Walk-in' AND " . $conditions;
+    // Facilities -> mark as Completed
+    $facQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'facility' AND status = 'Walk-in' AND " . $conditions;
     $res1 = $conn->query($facQuery);
     $count1 = ($res1 ? $conn->affected_rows : 0);
 
-    // Equipment -> mark as Completed (preserve old behavior)
+    // Equipment -> mark as Completed
     $eqQuery = "UPDATE walkin_bookings SET status = 'Completed' WHERE booking_type = 'equipment' AND status = 'Walk-in' AND " . $conditions;
     $res2 = $conn->query($eqQuery);
     $count2 = ($res2 ? $conn->affected_rows : 0);
@@ -317,11 +393,28 @@
         </a>
       </div>
 
+      <!-- Bulk Actions Bar -->
+      <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
+        <div class="flex items-center gap-4">
+          <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
+          <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+            Cancel Selected
+          </button>
+          <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+            Reject Selected
+          </button>
+        </div>
+        <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
+      </div>
+
       <!-- Table Container -->
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
       <table class="w-full border-collapse text-sm">
         <thead class="bg-green-700 text-white sticky top-0">
           <tr>
+            <th class="p-3 text-left font-semibold w-12">
+              <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
+            </th>
             <th class="p-3 text-left font-semibold">#</th>
             <th class="p-3 text-left font-semibold">Booking ID</th>
             <?php if ($activeTab === 'equipment'): ?>
@@ -340,6 +433,13 @@
         <tbody class="divide-y divide-gray-200">
           <?php
           $counter = 1;
+          if ($result->num_rows === 0):
+          ?>
+          <tr>
+            <td colspan="8" class="p-6 text-center text-gray-500">No bookings found.</td>
+          </tr>
+          <?php
+          else:
           while ($row = $result->fetch_assoc()):
               $requester    = !empty($row['requester']) ? htmlspecialchars($row['requester']) : '-';
               $role         = !empty($row['role']) ? htmlspecialchars($row['role']) : '-';
@@ -400,6 +500,9 @@
               }
           ?>
   <tr class="hover:bg-gray-50">
+    <td class="p-3">
+      <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+    </td>
     <td class="p-3 font-medium text-gray-900"><?= $counter ?></td>
     <td class="p-3">
       <span class="font-medium text-green-600">#<?= str_pad($row['id'], 6, '0', STR_PAD_LEFT) ?></span>
@@ -428,7 +531,22 @@
         >
           View
         </button>
-        <?php if ($activeTab !== 'history'): ?>
+        <?php 
+          // Show cancel button for active walk-in bookings (not in history)
+          $walkinStatus = strtolower(trim($row['status'] ?? ''));
+          if ($activeTab !== 'history' && $walkinStatus === 'walk-in'): 
+        ?>
+        <button
+          onclick="cancelWalkinBooking(<?= (int)$row['id'] ?>, '<?= htmlspecialchars($row['booking_type']) ?>')"
+          class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-medium transition-colors"
+        >
+          Cancel
+        </button>
+        <?php endif; ?>
+        <?php 
+          // Only show delete button in history tab for walk-in bookings
+          if ($activeTab === 'history'): 
+        ?>
         <button
           onclick="confirmDelete(<?= (int)$row['id'] ?>)"
           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-medium transition-colors"
@@ -442,6 +560,7 @@
           <?php
           $counter++;
           endwhile;
+          endif;
           ?>
         </tbody>
       </table>
@@ -485,6 +604,8 @@
 
   <script>
   lucide.createIcons();
+
+  // Attach event listeners to bulk action buttons - moved after function definition
 
   function viewWalkinBooking(id) {
     // Fetch booking details via AJAX
@@ -807,6 +928,235 @@
     }
   }
 
+  // Bulk delete functions
+  function toggleSelectAll(checkbox) {
+    const checkboxes = document.querySelectorAll('.booking-checkbox');
+    checkboxes.forEach(cb => cb.checked = checkbox.checked);
+    updateBulkActions();
+  }
+
+  function updateBulkActions() {
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    const count = checkboxes.length;
+    const bulkBar = document.getElementById('bulkActionsBar');
+    const selectedCount = document.getElementById('selectedCount');
+    const selectAll = document.getElementById('selectAll');
+    
+    if (count > 0) {
+      bulkBar.classList.remove('hidden');
+      selectedCount.textContent = `${count} selected`;
+    } else {
+      bulkBar.classList.add('hidden');
+    }
+    
+    // Update select all checkbox state
+    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+    selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+    selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+  }
+
+  function clearSelection() {
+    const checkboxes = document.querySelectorAll('.booking-checkbox');
+    checkboxes.forEach(cb => cb.checked = false);
+    document.getElementById('selectAll').checked = false;
+    updateBulkActions();
+  }
+
+  function bulkAction(action) {
+    console.log('bulkAction called with:', action);
+    try {
+      const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+      console.log('Found checkboxes:', checkboxes.length);
+      if (checkboxes.length === 0) {
+        Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
+        return;
+      }
+      
+      const ids = Array.from(checkboxes).map(cb => cb.value).filter(id => id && id > 0);
+      if (ids.length === 0) {
+        Swal.fire('Error', 'No valid booking IDs found.', 'error');
+        return;
+      }
+      
+      const actionConfig = {
+        cancel: {
+          title: 'Cancel Selected Bookings',
+          html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
+          icon: 'warning',
+          confirmText: 'Cancel',
+          confirmColor: '#ea580c',
+          input: false
+        },
+        reject: {
+          title: 'Reject Selected Bookings',
+          html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+          icon: 'warning',
+          confirmText: 'Reject',
+          confirmColor: '#dc2626',
+          input: false
+        }
+      };
+      
+      const config = actionConfig[action];
+      if (!config) return;
+      
+      const swalConfig = {
+        title: config.title,
+        html: config.html,
+        icon: config.icon,
+        showCancelButton: true,
+        confirmButtonText: config.confirmText,
+        confirmButtonColor: config.confirmColor,
+        cancelButtonText: 'Cancel',
+        cancelButtonColor: '#6b7280',
+        reverseButtons: true,
+        focusCancel: true
+      };
+      
+      if (config.input) {
+        swalConfig.input = config.input;
+        swalConfig.inputPlaceholder = config.inputPlaceholder;
+        swalConfig.inputValue = '';
+      }
+      
+      console.log('Showing SweetAlert with config:', swalConfig);
+      Swal.fire(swalConfig).then((result) => {
+        console.log('SweetAlert result:', result);
+        if (result.isConfirmed) {
+          console.log('User confirmed, creating form...');
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = 'walk-in_bookings.php';
+          
+          const bulkActionInput = document.createElement('input');
+          bulkActionInput.type = 'hidden';
+          bulkActionInput.name = 'bulk_action';
+          bulkActionInput.value = action;
+          form.appendChild(bulkActionInput);
+          
+          ids.forEach(id => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'selected_ids[]';
+            input.value = id;
+            form.appendChild(input);
+          });
+          
+          // Note: walkin_bookings table doesn't store rejection/cancellation reasons
+          
+          const currentTabInput = document.createElement('input');
+          currentTabInput.type = 'hidden';
+          currentTabInput.name = 'current_tab';
+          currentTabInput.value = new URLSearchParams(window.location.search).get('tab') || 'equipment';
+          form.appendChild(currentTabInput);
+          
+          // Log form data before submission
+          const formData = new FormData(form);
+          console.log('Form data to submit:');
+          for (let [key, value] of formData.entries()) {
+            console.log(key + ': ' + value);
+          }
+          
+          document.body.appendChild(form);
+          console.log('Form created, submitting...', form);
+          form.submit();
+        } else {
+          console.log('User cancelled the action');
+        }
+      }).catch((error) => {
+        console.error('SweetAlert error:', error);
+      });
+    } catch (error) {
+      console.error('Bulk action error:', error);
+      Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
+    }
+  }
+  
+  // Make function globally accessible
+  window.bulkAction = bulkAction;
+
+  // Attach event listeners to bulk action buttons after function is defined
+  document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM loaded, attaching bulk action listeners...');
+    
+    const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+    const bulkRejectBtn = document.getElementById('bulkRejectBtn');
+    
+    console.log('Bulk action buttons found:', {bulkCancelBtn, bulkRejectBtn});
+    console.log('bulkAction function available:', typeof window.bulkAction);
+    
+    if (bulkCancelBtn) {
+      bulkCancelBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('Cancel button clicked via event listener');
+        if (typeof window.bulkAction === 'function') {
+          window.bulkAction('cancel');
+        } else {
+          console.error('bulkAction function not available!');
+        }
+      });
+    } else {
+      console.warn('bulkCancelBtn not found');
+    }
+    
+    if (bulkRejectBtn) {
+      bulkRejectBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('Reject button clicked via event listener');
+        if (typeof window.bulkAction === 'function') {
+          window.bulkAction('reject');
+        } else {
+          console.error('bulkAction function not available!');
+        }
+      });
+    } else {
+      console.warn('bulkRejectBtn not found');
+    }
+  });
+
+  function cancelWalkinBooking(id, bookingType) {
+    Swal.fire({
+      title: 'Cancel Booking',
+      text: 'Are you sure you want to cancel this walk-in booking?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#d33',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Yes, cancel it',
+      cancelButtonText: 'Keep booking'
+    }).then(result => {
+      if (!result.isConfirmed) {
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('id', id);
+      formData.append('booking_type', bookingType);
+      formData.append('reason', 'Cancelled by admin');
+
+      fetch('../functions/cancel_walkin_booking.php', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire('Cancelled!', data.message, 'success').then(() => {
+            location.reload();
+          });
+        } else {
+          Swal.fire('Error', data.message, 'error');
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        Swal.fire('Error', 'Failed to cancel booking', 'error');
+      });
+    });
+  }
+
   function confirmDelete(id) {
     Swal.fire({
       title: 'Delete Booking',
@@ -821,7 +1171,8 @@
       focusCancel: true
     }).then((result) => {
       if (result.isConfirmed) {
-        window.location.href = "walk-in_bookings.php?delete_id=" + id;
+        const currentTab = new URLSearchParams(window.location.search).get('tab') || 'equipment';
+        window.location.href = `walk-in_bookings.php?delete_id=${id}&tab=${currentTab}`;
       }
     });
   }

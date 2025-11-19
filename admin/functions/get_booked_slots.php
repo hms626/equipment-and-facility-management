@@ -64,7 +64,7 @@ try {
         // Use from_date/to_date windows consistently and include a quantity=1 column
         $sql = "(SELECT id, from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status, 'booking' AS src 
                 FROM facility_bookings 
-                WHERE facility_id = ? AND status IN ('Approved', 'Pending', 'Ongoing'))
+                WHERE facility_id = ? AND status IN ('Approved', 'Ongoing'))
                 UNION ALL
                 (SELECT id, from_date AS d1, COALESCE(NULLIF(to_date,'0000-00-00'), from_date) AS d2, start_time, end_time, 1 AS quantity, status, 'walkin' AS src 
                 FROM walkin_bookings 

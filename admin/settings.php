@@ -93,11 +93,10 @@ $stmt->close();
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
-<body class="bg-gray-50">
-    <div class="flex">
+<body class="bg-gray-50 flex min-h-screen">
         <?php include 'sidebar.php'; ?>
         
-        <div class="flex-1 p-6">
+        <main class="flex-1 bg-gray-100 min-h-screen p-6">
             <div class="max-w-4xl mx-auto">
                 <!-- Header Bar -->
                 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
@@ -203,8 +202,7 @@ $stmt->close();
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
+        </main>
 
     <script>
         lucide.createIcons();

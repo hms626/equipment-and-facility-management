@@ -30,56 +30,188 @@ $orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
 // Track original pagination request for redirects
 $requestedPage = $page;
 
-// --- DELETE BOOKING ---
+// --- DELETE/CANCEL BOOKING ---
 if (isset($_GET['delete_id'])) {
     $delete_id = intval($_GET['delete_id']);
-    $stmt = $conn->prepare("DELETE FROM equipment_bookings WHERE id = ?");
-    $stmt->bind_param("i", $delete_id);
-    if ($stmt->execute()) {
-        $_SESSION['success'] = "Equipment booking deleted successfully!";
+    
+    // Get booking details first
+    $checkStmt = $conn->prepare("SELECT id, status, equipment_id, quantity FROM equipment_bookings WHERE id = ?");
+    $checkStmt->bind_param("i", $delete_id);
+    $checkStmt->execute();
+    $result = $checkStmt->get_result();
+    
+    if ($result->num_rows > 0) {
+        $booking = $result->fetch_assoc();
+        $bookingStatus = strtolower(trim($booking['status'] ?? ''));
+        
+        // Soft delete: Move to history with 'Deleted' status instead of hard delete
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Deleted', updated_at = NOW() WHERE id = ?");
+        $updateStmt->bind_param("i", $delete_id);
+        if ($updateStmt->execute()) {
+            $_SESSION['success'] = "Booking moved to history with 'Deleted' status.";
+        } else {
+            $_SESSION['error'] = "Failed to delete booking: " . $conn->error;
+        }
+        $updateStmt->close();
     } else {
-        $_SESSION['error'] = "Failed to delete equipment booking.";
+        $_SESSION['error'] = "Booking not found.";
     }
-    $stmt->close();
+    
+    $checkStmt->close();
 
     $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($currentTab) . '&page=' . max(1, $requestedPage);
     header("Location: {$redirectUrl}");
     exit();
 }
 
+// --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+    error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
+    
+    $selected_ids = $_POST['selected_ids'];
+    $bulk_action = $_POST['bulk_action'] ?? '';
+    
+    if (!is_array($selected_ids) || empty($selected_ids)) {
+        $_SESSION['error'] = "No bookings selected.";
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    if (!in_array($bulk_action, ['approve', 'reject', 'cancel'])) {
+        $_SESSION['error'] = "Invalid action specified.";
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    // Sanitize all IDs
+    $ids = array_map('intval', $selected_ids);
+    $ids = array_filter($ids, function($id) { return $id > 0; });
+    
+    if (empty($ids)) {
+        $_SESSION['error'] = "Invalid booking IDs provided.";
+        header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    $placeholders = str_repeat('?,', count($ids) - 1) . '?';
+    $updatedCount = 0;
+    $errorMsg = '';
+    
+    if ($bulk_action === 'approve') {
+        // Check current statuses first for debugging
+        $checkStmt = $conn->prepare("SELECT id, status FROM equipment_bookings WHERE id IN ($placeholders)");
+        $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        $checkStmt->execute();
+        $checkResult = $checkStmt->get_result();
+        $currentStatuses = [];
+        while ($row = $checkResult->fetch_assoc()) {
+            $currentStatuses[$row['id']] = $row['status'];
+        }
+        $checkStmt->close();
+        error_log("Current statuses before approve: " . json_encode($currentStatuses));
+        
+        // Only approve bookings that are pending - use case-insensitive comparison
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment approve prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment approve: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment approve execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
+        }
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status. Current statuses: " . json_encode($currentStatuses);
+        }
+    } elseif ($bulk_action === 'reject') {
+        $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Returned', 'Deleted')");
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment reject prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment reject: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment reject execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
+        }
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+        }
+    } elseif ($bulk_action === 'cancel') {
+        $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
+        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status IN ('Pending', 'Approved')");
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment cancel prepare error: " . $errorMsg);
+        } else {
+            $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment cancel: Updated {$updatedCount} booking(s)");
+            } else {
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment cancel execute error: " . $errorMsg);
+            }
+            $updateStmt->close();
+        }
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+        }
+    }
+    
+    if ($updatedCount === 0 && empty($errorMsg)) {
+        $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
+    }
+    
+    // Get redirect tab and page from POST or use defaults
+    $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
+    if (!in_array($redirectTab, $validTabs, true)) {
+        $redirectTab = 'pending';
+    }
+    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : max(1, $requestedPage);
+    
+    $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
+    header("Location: {$redirectUrl}");
+    exit();
+}
+
 // --- AUTO-ARCHIVE EXPIRED BOOKINGS ---
 function autoArchiveExpiredBookings($conn) {
-    // Mark equipment bookings as 'Completed' if they have passed their end date/time
-    $conditions = "(
-        -- Past date bookings
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE()) 
-        OR 
-        (from_date IS NOT NULL AND from_date <> '0000-00-00' AND from_date < CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00'))
-        OR
-        -- Same day bookings with end_time passed
-        (
-          (to_date = CURDATE() OR (from_date = CURDATE() AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date = from_date)))
-          AND end_time IS NOT NULL 
-          AND end_time <> '00:00:00' 
-          AND end_time < CURTIME()
-        )
-      )";
+    // Use TIMESTAMP comparison for consistency with facility bookings
+    // Compute the booking end datetime (use to_date if present, otherwise from_date) and end_time (or 23:59:59 if missing)
+    $conditions = "TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(NULLIF(end_time,'00:00:00'), '23:59:59')) < NOW()";
 
     // Equipment bookings -> mark as Completed if they have passed their end time
-    $eqQuery = "UPDATE equipment_bookings SET status = 'Completed' WHERE status = 'Approved' AND " . $conditions;
+    $eqQuery = "UPDATE equipment_bookings SET status = 'Completed' WHERE LOWER(TRIM(COALESCE(status,''))) = 'approved' AND " . $conditions;
     $res = $conn->query($eqQuery);
     $count = ($res ? $conn->affected_rows : 0);
 
-  // Pending bookings that have already passed their scheduled date/time should be moved to History
-  // and labeled as 'Admin did not Approved' (exclude walk-in bookings - equipment_bookings are regular bookings)
-  $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE status = 'Pending' AND " . $conditions;
-  $pres = $conn->query($pendingQuery);
-  $pendingMoved = ($pres ? $conn->affected_rows : 0);
+    // Pending bookings that have already passed their scheduled date/time should be moved to History
+    // and labeled as 'Admin did not Approved' (exclude walk-in bookings - equipment_bookings are regular bookings)
+    $pendingQuery = "UPDATE equipment_bookings SET status = 'Admin did not Approved' WHERE (status = 'Pending' OR status = '' OR status IS NULL) AND " . $conditions;
+    $pres = $conn->query($pendingQuery);
+    $pendingMoved = ($pres ? $conn->affected_rows : 0);
 
-  // Return total changed rows for logging
-  return $count + $pendingMoved;
-
-    return $count;
+    // Return total changed rows for logging
+    return $count + $pendingMoved;
 }
 
 // Run auto-archive on every page load to ensure real-time updates
@@ -97,19 +229,22 @@ $statusCounts = [
     'rejected' => 0,
 ];
 $historyCount = 0;
-$countsQuery = "SELECT status, COUNT(*) AS total FROM equipment_bookings GROUP BY status";
-if ($countsResult = $conn->query($countsQuery)) {
-    while ($countRow = $countsResult->fetch_assoc()) {
-        $statusKey = strtolower($countRow['status'] ?? '');
-        $countValue = (int) $countRow['total'];
-        if (isset($statusCounts[$statusKey])) {
-            $statusCounts[$statusKey] = $countValue;
-        }
-        if (strtolower($countRow['status']) !== 'pending') {
-            $historyCount += $countValue;
-        }
-    }
-}
+
+// Use case-insensitive counts to avoid mismatch issues
+$pendingCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'pending'";
+$approvedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'approved'";
+$rejectedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) = 'rejected'";
+$historyCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings WHERE TRIM(LOWER(status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(status)) NOT IN ('pending', 'approved', ''))";
+
+$pendingRes = $conn->query($pendingCountSql);
+$approvedRes = $conn->query($approvedCountSql);
+$rejectedRes = $conn->query($rejectedCountSql);
+$historyRes = $conn->query($historyCountSql);
+
+$statusCounts['pending'] = ($pendingRes ? (int)($pendingRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['approved'] = ($approvedRes ? (int)($approvedRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['rejected'] = ($rejectedRes ? (int)($rejectedRes->fetch_assoc()['total'] ?? 0) : 0);
+$historyCount = ($historyRes ? (int)($historyRes->fetch_assoc()['total'] ?? 0) : 0);
 
 // --- FILTERED FETCH ---
 $whereClause      = '';
@@ -118,13 +253,19 @@ $bindTypes        = '';
 $bindValues       = [];
 
 if ($currentTab === 'history') {
-    $whereClause = "WHERE eb.status <> 'Pending'";
-    $whereClauseCount = "WHERE status <> 'Pending'";
+    $whereClause = "WHERE (TRIM(LOWER(eb.status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(eb.status)) NOT IN ('pending', 'approved', '')))";
+    $whereClauseCount = "WHERE (TRIM(LOWER(status)) IN ('completed','returned','deleted','cancelled','rejected','admin cleared','admin did not approved','lost','damaged') OR (TRIM(LOWER(status)) NOT IN ('pending', 'approved', '')))";
 } elseif (isset($statusLabels[$currentTab])) {
-    $whereClause = "WHERE eb.status = ?";
-    $whereClauseCount = "WHERE status = ?";
-    $bindTypes .= 's';
-    $bindValues[] = $statusLabels[$currentTab];
+    if ($currentTab === 'pending') {
+        // Include NULL/empty status as pending
+        $whereClause = "WHERE (TRIM(LOWER(COALESCE(eb.status,''))) = 'pending' OR eb.status = '' OR eb.status IS NULL)";
+        $whereClauseCount = "WHERE (TRIM(LOWER(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)";
+    } else {
+        $whereClause = "WHERE TRIM(LOWER(eb.status)) = LOWER(?)";
+        $whereClauseCount = "WHERE TRIM(LOWER(status)) = LOWER(?)";
+        $bindTypes .= 's';
+        $bindValues[] = $statusLabels[$currentTab];
+    }
 }
 
 // Count total rows for current filter
@@ -263,6 +404,7 @@ $tabsConfig = [
   <?php endif; ?>
 
   <!-- Bulk Actions Bar -->
+<<<<<<< HEAD
   <?php if ($currentTab === 'pending'): ?>
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-4 flex items-center gap-3">
     <input type="checkbox" id="selectAllBookings" class="w-4 h-4 text-green-600 rounded">
@@ -280,16 +422,39 @@ $tabsConfig = [
     </div>
   </div>
   <?php endif; ?>
+=======
+  <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
+      <button type="button" id="bulkApproveBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+        Approve Selected
+      </button>
+      <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+        Reject Selected
+      </button>
+      <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+        Cancel Selected
+      </button>
+    </div>
+    <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
+  </div>
+>>>>>>> f1a432e616dda834fc3452aca14a8b39eb3b1ebd
 
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
+<<<<<<< HEAD
           <?php if ($currentTab === 'pending'): ?>
           <th class="p-3 text-left w-12">
             <input type="checkbox" id="selectAllHeader" class="w-4 h-4 text-green-600 rounded">
           </th>
           <?php endif; ?>
+=======
+          <th class="p-3 text-left w-12">
+            <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
+          </th>
+>>>>>>> f1a432e616dda834fc3452aca14a8b39eb3b1ebd
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
           <th class="p-3 text-left">Item</th>
@@ -305,7 +470,7 @@ $tabsConfig = [
         if ($result->num_rows === 0):
         ?>
           <tr>
-            <td colspan="12" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+            <td colspan="8" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
           </tr>
         <?php
         else:
@@ -322,13 +487,13 @@ $tabsConfig = [
             $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
             $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
             // Map status to badge color
-            $statusLower  = strtolower($status);
+            $statusLower  = strtolower(trim($status ?? ''));
             $statusClass  = 'bg-gray-100 text-gray-700';
             if ($statusLower === 'walk-in') {
                 $statusClass = 'bg-blue-100 text-blue-700';
             } elseif ($statusLower === 'approved') {
                 $statusClass = 'bg-green-100 text-green-700';
-            } elseif ($statusLower === 'pending') {
+            } elseif ($statusLower === 'pending' || preg_match('/(^|[^a-z0-9])pending([^a-z0-9]|$)/', $statusLower) || empty($statusLower)) {
                 $statusClass = 'bg-yellow-100 text-yellow-800';
             } elseif (in_array($statusLower, ['rejected','cancelled','canceled','declined'])) {
                 $statusClass = 'bg-red-100 text-red-700';
@@ -377,11 +542,17 @@ $tabsConfig = [
             $approveDisabledAttr = $canAdminApprove ? '' : 'disabled title="Awaiting faculty approval"';
         ?>
 <tr class="hover:bg-gray-50">
+<<<<<<< HEAD
   <?php if ($currentTab === 'pending'): ?>
   <td class="p-3">
     <input type="checkbox" class="booking-checkbox" value="<?= (int)$row['id'] ?>" data-status="<?= htmlspecialchars($status) ?>" data-can-approve="<?= $canAdminApprove ? '1' : '0' ?>">
   </td>
   <?php endif; ?>
+=======
+  <td class="p-3">
+    <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+  </td>
+>>>>>>> f1a432e616dda834fc3452aca14a8b39eb3b1ebd
   <td class="p-3 font-medium"><?= $counter ?></td>
   <td class="p-3" title="<?= $requester ?>"><?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?></td>
   <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
@@ -410,7 +581,11 @@ $tabsConfig = [
       >
         View
       </button>
-      <?php if ($statusLower === 'pending'): ?>
+      <?php 
+        // Check if status is pending (handles complex statuses and empty/null)
+        $isPendingEquipment = ($statusLower === 'pending' || preg_match('/(^|[^a-z0-9])pending([^a-z0-9]|$)/', $statusLower) || empty($statusLower));
+        if ($isPendingEquipment): 
+      ?>
       <button
         onclick="handleEquipmentAction(<?= (int)$row['id'] ?>, 'approve')"
         <?= $approveDisabledAttr ?>
@@ -425,12 +600,29 @@ $tabsConfig = [
         Reject
       </button>
       <?php endif; ?>
+      <?php 
+        // Show cancel button for both pending and approved bookings
+        $canCancelEquipment = ($isPendingEquipment || $statusLower === 'approved');
+        if ($canCancelEquipment): 
+      ?>
+      <button
+        onclick="cancelEquipmentBooking(<?= (int)$row['id'] ?>)"
+        class="px-3 py-1 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm"
+      >
+        Cancel
+      </button>
+      <?php endif; ?>
+      <?php 
+        // Only show delete button in rejected tab
+        if ($currentTab === 'rejected'): 
+      ?>
       <button
         onclick="confirmDelete(<?= (int)$row['id'] ?>)"
         class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
       >
         Delete
       </button>
+      <?php endif; ?>
     </div>
   </td>
 </tr>
@@ -457,6 +649,8 @@ $tabsConfig = [
 
 <script>
 lucide.createIcons();
+
+// Attach event listeners to bulk action buttons - moved after function definition
 
 function viewEquipmentBooking(id) {
   // Use the same behavior as walk-in booking details (includes inline Return/Finish options)
@@ -695,6 +889,226 @@ function confirmDelete(id) {
   });
 }
 
+// Bulk delete functions
+function toggleSelectAll(checkbox) {
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = checkbox.checked);
+  updateBulkActions();
+}
+
+function updateBulkActions() {
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const count = checkboxes.length;
+  const bulkBar = document.getElementById('bulkActionsBar');
+  const selectedCount = document.getElementById('selectedCount');
+  const selectAll = document.getElementById('selectAll');
+  
+  if (count > 0) {
+    bulkBar.classList.remove('hidden');
+    selectedCount.textContent = `${count} selected`;
+  } else {
+    bulkBar.classList.add('hidden');
+  }
+  
+  // Update select all checkbox state
+  const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+  selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+  selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+}
+
+function clearSelection() {
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = false);
+  document.getElementById('selectAll').checked = false;
+  updateBulkActions();
+}
+
+function bulkAction(action) {
+  console.log('bulkAction called with:', action);
+  try {
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    console.log('Found checkboxes:', checkboxes.length);
+    if (checkboxes.length === 0) {
+      Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
+      return;
+    }
+    
+    const ids = Array.from(checkboxes).map(cb => cb.value).filter(id => id && id > 0);
+    if (ids.length === 0) {
+      Swal.fire('Error', 'No valid booking IDs found.', 'error');
+      return;
+    }
+    
+    const actionConfig = {
+      approve: {
+        title: 'Approve Selected Bookings',
+        html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'question',
+        confirmText: 'Approve',
+        confirmColor: '#16a34a',
+        input: false
+      },
+      reject: {
+        title: 'Reject Selected Bookings',
+        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Reject',
+        confirmColor: '#dc2626',
+        input: 'text',
+        inputPlaceholder: 'Rejection reason (optional)'
+      },
+      cancel: {
+        title: 'Cancel Selected Bookings',
+        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Cancel',
+        confirmColor: '#ea580c',
+        input: 'text',
+        inputPlaceholder: 'Cancellation reason (optional)'
+      }
+    };
+    
+    const config = actionConfig[action];
+    if (!config) return;
+    
+    const swalConfig = {
+      title: config.title,
+      html: config.html,
+      icon: config.icon,
+      showCancelButton: true,
+      confirmButtonText: config.confirmText,
+      confirmButtonColor: config.confirmColor,
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      focusCancel: true
+    };
+    
+    if (config.input) {
+      swalConfig.input = config.input;
+      swalConfig.inputPlaceholder = config.inputPlaceholder;
+      swalConfig.inputValue = '';
+    }
+    
+    console.log('Showing SweetAlert with config:', swalConfig);
+    Swal.fire(swalConfig).then((result) => {
+      console.log('SweetAlert result:', result);
+      if (result.isConfirmed) {
+        console.log('User confirmed, creating form...');
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'equipment_bookings.php';
+        
+        const bulkActionInput = document.createElement('input');
+        bulkActionInput.type = 'hidden';
+        bulkActionInput.name = 'bulk_action';
+        bulkActionInput.value = action;
+        form.appendChild(bulkActionInput);
+        
+        ids.forEach(id => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'selected_ids[]';
+          input.value = id;
+          form.appendChild(input);
+        });
+        
+        if (config.input && result.value) {
+          const reasonInput = document.createElement('input');
+          reasonInput.type = 'hidden';
+          reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
+          reasonInput.value = result.value;
+          form.appendChild(reasonInput);
+        }
+        
+        // Add current tab and page to maintain state
+        const currentTabInput = document.createElement('input');
+        currentTabInput.type = 'hidden';
+        currentTabInput.name = 'current_tab';
+        currentTabInput.value = document.body.dataset.currentTab || 'pending';
+        form.appendChild(currentTabInput);
+        
+        const currentPageInput = document.createElement('input');
+        currentPageInput.type = 'hidden';
+        currentPageInput.name = 'current_page';
+        currentPageInput.value = document.body.dataset.currentPage || '1';
+        form.appendChild(currentPageInput);
+        
+      document.body.appendChild(form);
+      console.log('Form created, submitting...', form);
+      form.submit();
+    } else {
+      console.log('User cancelled the action');
+    }
+  }).catch((error) => {
+    console.error('SweetAlert error:', error);
+  });
+  } catch (error) {
+    console.error('Bulk action error:', error);
+    Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
+  }
+}
+
+// Make function globally accessible
+window.bulkAction = bulkAction;
+
+// Attach event listeners to bulk action buttons after function is defined
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('DOM loaded, attaching bulk action listeners...');
+  
+  const bulkApproveBtn = document.getElementById('bulkApproveBtn');
+  const bulkRejectBtn = document.getElementById('bulkRejectBtn');
+  const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+  
+  console.log('Bulk action buttons found:', {bulkApproveBtn, bulkRejectBtn, bulkCancelBtn});
+  console.log('bulkAction function available:', typeof window.bulkAction);
+  
+  if (bulkApproveBtn) {
+    bulkApproveBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Approve button clicked via event listener');
+      if (typeof window.bulkAction === 'function') {
+        window.bulkAction('approve');
+      } else {
+        console.error('bulkAction function not available!');
+      }
+    });
+  } else {
+    console.warn('bulkApproveBtn not found');
+  }
+  
+  if (bulkRejectBtn) {
+    bulkRejectBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Reject button clicked via event listener');
+      if (typeof window.bulkAction === 'function') {
+        window.bulkAction('reject');
+      } else {
+        console.error('bulkAction function not available!');
+      }
+    });
+  } else {
+    console.warn('bulkRejectBtn not found');
+  }
+  
+  if (bulkCancelBtn) {
+    bulkCancelBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Cancel button clicked via event listener');
+      if (typeof window.bulkAction === 'function') {
+        window.bulkAction('cancel');
+      } else {
+        console.error('bulkAction function not available!');
+      }
+    });
+  } else {
+    console.warn('bulkCancelBtn not found');
+  }
+});
+
 function handleEquipmentAction(id, action) {
   const actionConfig = {
     approve: {
@@ -742,6 +1156,7 @@ function handleEquipmentAction(id, action) {
   });
 }
 
+<<<<<<< HEAD
 // Bulk action handlers
 function updateBulkButtons() {
   const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
@@ -879,6 +1294,49 @@ document.addEventListener('DOMContentLoaded', function() {
   updateBulkButtons();
 });
 
+=======
+function cancelEquipmentBooking(id) {
+  Swal.fire({
+    title: 'Cancel Booking',
+    text: 'Are you sure you want to cancel this booking?',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    cancelButtonColor: '#6b7280',
+    confirmButtonText: 'Yes, cancel it',
+    cancelButtonText: 'Keep booking'
+  }).then(result => {
+    if (!result.isConfirmed) {
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('id', id);
+    formData.append('booking_type', 'equipment');
+    formData.append('reason', 'Cancelled by admin');
+
+    fetch('../functions/cancel_booking.php', {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        Swal.fire('Cancelled!', data.message, 'success').then(() => {
+          location.reload();
+        });
+      } else {
+        Swal.fire('Error', data.message, 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      Swal.fire('Error', 'Failed to cancel booking', 'error');
+    });
+  });
+}
+
+>>>>>>> f1a432e616dda834fc3452aca14a8b39eb3b1ebd
 // Session toast
 <?php if(isset($_SESSION['alert'])): ?>
 Swal.fire({
