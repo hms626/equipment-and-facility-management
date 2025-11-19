@@ -499,13 +499,13 @@ $statusClasses = [
     <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
       <div class="flex items-center gap-4">
         <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-        <button type="button" onclick="console.log('Approve button clicked'); bulkAction('approve'); return false;" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+        <button type="button" id="bulkApproveBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
           Approve Selected
         </button>
-        <button type="button" onclick="console.log('Reject button clicked'); bulkAction('reject'); return false;" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+        <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
           Reject Selected
         </button>
-        <button type="button" onclick="console.log('Cancel button clicked'); bulkAction('cancel'); return false;" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+        <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
           Cancel Selected
         </button>
       </div>
@@ -672,6 +672,8 @@ $statusClasses = [
 
 <script>
 lucide.createIcons();
+
+// Attach event listeners to bulk action buttons - moved after function definition
 
 function viewFacilityBooking(id) {
   // Fetch booking details via AJAX
@@ -1132,6 +1134,63 @@ function bulkAction(action) {
 
 // Make function globally accessible
 window.bulkAction = bulkAction;
+
+// Attach event listeners to bulk action buttons after function is defined
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('DOM loaded, attaching bulk action listeners...');
+  
+  const bulkApproveBtn = document.getElementById('bulkApproveBtn');
+  const bulkRejectBtn = document.getElementById('bulkRejectBtn');
+  const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+  
+  console.log('Bulk action buttons found:', {bulkApproveBtn, bulkRejectBtn, bulkCancelBtn});
+  console.log('bulkAction function available:', typeof window.bulkAction);
+  
+  if (bulkApproveBtn) {
+    bulkApproveBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Approve button clicked via event listener');
+      if (typeof window.bulkAction === 'function') {
+        window.bulkAction('approve');
+      } else {
+        console.error('bulkAction function not available!');
+      }
+    });
+  } else {
+    console.warn('bulkApproveBtn not found');
+  }
+  
+  if (bulkRejectBtn) {
+    bulkRejectBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Reject button clicked via event listener');
+      if (typeof window.bulkAction === 'function') {
+        window.bulkAction('reject');
+      } else {
+        console.error('bulkAction function not available!');
+      }
+    });
+  } else {
+    console.warn('bulkRejectBtn not found');
+  }
+  
+  if (bulkCancelBtn) {
+    bulkCancelBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      console.log('Cancel button clicked via event listener');
+      if (typeof window.bulkAction === 'function') {
+        window.bulkAction('cancel');
+      } else {
+        console.error('bulkAction function not available!');
+      }
+    });
+  } else {
+    console.warn('bulkCancelBtn not found');
+  }
+});
 
 function confirmDelete(id) {
   Swal.fire({

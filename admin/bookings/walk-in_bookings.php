@@ -397,10 +397,10 @@
       <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
         <div class="flex items-center gap-4">
           <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-          <button type="button" onclick="console.log('Cancel button clicked'); bulkAction('cancel'); return false;" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+          <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
             Cancel Selected
           </button>
-          <button type="button" onclick="console.log('Reject button clicked'); bulkAction('reject'); return false;" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+          <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
             Reject Selected
           </button>
         </div>
@@ -604,6 +604,8 @@
 
   <script>
   lucide.createIcons();
+
+  // Attach event listeners to bulk action buttons - moved after function definition
 
   function viewWalkinBooking(id) {
     // Fetch booking details via AJAX
@@ -1072,6 +1074,47 @@
   
   // Make function globally accessible
   window.bulkAction = bulkAction;
+
+  // Attach event listeners to bulk action buttons after function is defined
+  document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM loaded, attaching bulk action listeners...');
+    
+    const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+    const bulkRejectBtn = document.getElementById('bulkRejectBtn');
+    
+    console.log('Bulk action buttons found:', {bulkCancelBtn, bulkRejectBtn});
+    console.log('bulkAction function available:', typeof window.bulkAction);
+    
+    if (bulkCancelBtn) {
+      bulkCancelBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('Cancel button clicked via event listener');
+        if (typeof window.bulkAction === 'function') {
+          window.bulkAction('cancel');
+        } else {
+          console.error('bulkAction function not available!');
+        }
+      });
+    } else {
+      console.warn('bulkCancelBtn not found');
+    }
+    
+    if (bulkRejectBtn) {
+      bulkRejectBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('Reject button clicked via event listener');
+        if (typeof window.bulkAction === 'function') {
+          window.bulkAction('reject');
+        } else {
+          console.error('bulkAction function not available!');
+        }
+      });
+    } else {
+      console.warn('bulkRejectBtn not found');
+    }
+  });
 
   function cancelWalkinBooking(id, bookingType) {
     Swal.fire({
