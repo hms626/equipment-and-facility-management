@@ -235,7 +235,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         $redirectTab = 'history'; // Cancelled bookings go to history
     }
     
+    // Validate redirect tab
+    if (!in_array($redirectTab, $validTabs, true)) {
+        $redirectTab = 'pending';
+    }
+    
     $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+    
+    error_log("Bulk action completed. Redirecting to tab: {$redirectTab}, page: {$redirectPage}");
     
     $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
     header("Location: {$redirectUrl}");
@@ -669,7 +676,208 @@ $tabsConfig = [
 <script>
 lucide.createIcons();
 
-// Attach event listeners to bulk action buttons - moved after function definition
+// Define bulkAction function immediately to ensure it's available for onclick handlers
+function bulkAction(action) {
+  console.log('bulkAction called with action:', action);
+  
+  // Verify SweetAlert2 is available
+  if (typeof Swal === 'undefined') {
+    alert('Error: SweetAlert2 is not loaded. Please refresh the page.');
+    console.error('SweetAlert2 is not available');
+    return;
+  }
+  
+  try {
+    // Get all checked checkboxes
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    console.log('Found checked checkboxes:', checkboxes.length);
+    
+    if (checkboxes.length === 0) {
+      Swal.fire({
+        title: 'No Selection',
+        text: 'Please select at least one booking.',
+        icon: 'warning',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+    
+    // Extract booking IDs
+    const ids = Array.from(checkboxes).map(cb => {
+      const val = parseInt(cb.value, 10);
+      return isNaN(val) || val <= 0 ? null : val;
+    }).filter(id => id !== null);
+    
+    console.log('Extracted IDs:', ids);
+    
+    if (ids.length === 0) {
+      Swal.fire({
+        title: 'Error',
+        text: 'No valid booking IDs found.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+    
+    const actionConfig = {
+      approve: {
+        title: 'Approve Selected Bookings',
+        html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'question',
+        confirmText: 'Approve',
+        confirmColor: '#16a34a',
+        input: false
+      },
+      reject: {
+        title: 'Reject Selected Bookings',
+        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+        icon: 'warning',
+        confirmText: 'Reject',
+        confirmColor: '#dc2626',
+        input: 'text',
+        inputPlaceholder: 'Rejection reason (optional)'
+      },
+      cancel: {
+        title: 'Cancel Selected Bookings',
+        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)? They will be moved to History.`,
+        icon: 'warning',
+        confirmText: 'Cancel',
+        confirmColor: '#ea580c',
+        input: 'text',
+        inputPlaceholder: 'Cancellation reason (optional)'
+      }
+    };
+    
+    const config = actionConfig[action];
+    if (!config) {
+      console.error('Invalid action:', action);
+      return;
+    }
+    
+    const swalConfig = {
+      title: config.title,
+      html: config.html,
+      icon: config.icon,
+      showCancelButton: true,
+      confirmButtonText: config.confirmText,
+      confirmButtonColor: config.confirmColor,
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      focusCancel: true,
+      allowOutsideClick: false,
+      allowEscapeKey: true
+    };
+    
+    if (config.input) {
+      swalConfig.input = config.input;
+      swalConfig.inputPlaceholder = config.inputPlaceholder;
+      swalConfig.inputValue = '';
+    }
+    
+    Swal.fire(swalConfig).then((result) => {
+      if (result.isConfirmed) {
+        console.log('User confirmed bulk action:', action, 'for IDs:', ids);
+        
+        // Create and submit form immediately
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'equipment_bookings.php'; // Use relative path to current page
+        form.style.display = 'none';
+        
+        // Add bulk action
+        const bulkActionInput = document.createElement('input');
+        bulkActionInput.type = 'hidden';
+        bulkActionInput.name = 'bulk_action';
+        bulkActionInput.value = action;
+        form.appendChild(bulkActionInput);
+        
+        // Add selected IDs
+        ids.forEach(id => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'selected_ids[]';
+          input.value = id;
+          form.appendChild(input);
+        });
+        
+        // Add reason if provided
+        if (config.input && result.value && result.value.trim()) {
+          const reasonInput = document.createElement('input');
+          reasonInput.type = 'hidden';
+          reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
+          reasonInput.value = result.value.trim();
+          form.appendChild(reasonInput);
+        }
+        
+        // Add current tab and page
+        const currentTabInput = document.createElement('input');
+        currentTabInput.type = 'hidden';
+        currentTabInput.name = 'current_tab';
+        currentTabInput.value = document.body.dataset.currentTab || 'pending';
+        form.appendChild(currentTabInput);
+        
+        const currentPageInput = document.createElement('input');
+        currentPageInput.type = 'hidden';
+        currentPageInput.name = 'current_page';
+        currentPageInput.value = document.body.dataset.currentPage || '1';
+        form.appendChild(currentPageInput);
+        
+        console.log('Form created, submitting with:', {
+          action: action,
+          ids: ids,
+          tab: currentTabInput.value,
+          page: currentPageInput.value
+        });
+        
+        // Append to body and submit
+        document.body.appendChild(form);
+        
+        // Submit form
+        try {
+          form.submit();
+        } catch (submitError) {
+          console.error('Form submit error:', submitError);
+          Swal.fire({
+            title: 'Error',
+            text: 'Failed to submit form. Please try again.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+        }
+      } else {
+        console.log('User cancelled bulk action');
+      }
+    }).catch((error) => {
+      console.error('SweetAlert error:', error);
+      Swal.fire({
+        title: 'Error',
+        text: 'An error occurred while processing the request.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
+    });
+  } catch (error) {
+    console.error('Bulk action error:', error);
+    Swal.fire({
+      title: 'Error',
+      text: 'An error occurred: ' + (error.message || 'Unknown error'),
+      icon: 'error',
+      confirmButtonText: 'OK'
+    });
+  }
+}
+
+// Make function globally accessible immediately
+window.bulkAction = bulkAction;
+
+// Verify function is available
+if (typeof window.bulkAction !== 'function') {
+  console.error('CRITICAL: bulkAction function is not available on window object!');
+} else {
+  console.log('bulkAction function is available and ready');
+}
 
 function viewEquipmentBooking(id) {
   // Use the same behavior as walk-in booking details (includes inline Return/Finish options)
@@ -951,181 +1159,25 @@ function clearSelection() {
   updateBulkActions();
 }
 
-function bulkAction(action) {
-  try {
-    // Get all checked checkboxes
-    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-    
-    if (checkboxes.length === 0) {
-      Swal.fire({
-        title: 'No Selection',
-        text: 'Please select at least one booking.',
-        icon: 'warning',
-        confirmButtonText: 'OK'
-      });
-      return;
-    }
-    
-    // Extract booking IDs
-    const ids = Array.from(checkboxes).map(cb => {
-      const val = parseInt(cb.value, 10);
-      return isNaN(val) || val <= 0 ? null : val;
-    }).filter(id => id !== null);
-    
-    if (ids.length === 0) {
-      Swal.fire({
-        title: 'Error',
-        text: 'No valid booking IDs found.',
-        icon: 'error',
-        confirmButtonText: 'OK'
-      });
-      return;
-    }
-    
-    const actionConfig = {
-      approve: {
-        title: 'Approve Selected Bookings',
-        html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'question',
-        confirmText: 'Approve',
-        confirmColor: '#16a34a',
-        input: false
-      },
-      reject: {
-        title: 'Reject Selected Bookings',
-        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'warning',
-        confirmText: 'Reject',
-        confirmColor: '#dc2626',
-        input: 'text',
-        inputPlaceholder: 'Rejection reason (optional)'
-      },
-      cancel: {
-        title: 'Cancel Selected Bookings',
-        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)? They will be moved to History.`,
-        icon: 'warning',
-        confirmText: 'Cancel',
-        confirmColor: '#ea580c',
-        input: 'text',
-        inputPlaceholder: 'Cancellation reason (optional)'
-      }
-    };
-    
-    const config = actionConfig[action];
-    if (!config) {
-      console.error('Invalid action:', action);
-      return;
-    }
-    
-    const swalConfig = {
-      title: config.title,
-      html: config.html,
-      icon: config.icon,
-      showCancelButton: true,
-      confirmButtonText: config.confirmText,
-      confirmButtonColor: config.confirmColor,
-      cancelButtonText: 'Cancel',
-      cancelButtonColor: '#6b7280',
-      reverseButtons: true,
-      focusCancel: true,
-      allowOutsideClick: false,
-      allowEscapeKey: true
-    };
-    
-    if (config.input) {
-      swalConfig.input = config.input;
-      swalConfig.inputPlaceholder = config.inputPlaceholder;
-      swalConfig.inputValue = '';
-    }
-    
-    Swal.fire(swalConfig).then((result) => {
-      if (result.isConfirmed) {
-        // Show loading indicator
-        Swal.fire({
-          title: 'Processing...',
-          text: 'Please wait while we process your request.',
-          allowOutsideClick: false,
-          allowEscapeKey: false,
-          didOpen: () => {
-            Swal.showLoading();
-          }
-        });
-        
-        // Create and submit form
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = 'equipment_bookings.php';
-        form.style.display = 'none';
-        
-        // Add bulk action
-        const bulkActionInput = document.createElement('input');
-        bulkActionInput.type = 'hidden';
-        bulkActionInput.name = 'bulk_action';
-        bulkActionInput.value = action;
-        form.appendChild(bulkActionInput);
-        
-        // Add selected IDs
-        ids.forEach(id => {
-          const input = document.createElement('input');
-          input.type = 'hidden';
-          input.name = 'selected_ids[]';
-          input.value = id;
-          form.appendChild(input);
-        });
-        
-        // Add reason if provided
-        if (config.input && result.value && result.value.trim()) {
-          const reasonInput = document.createElement('input');
-          reasonInput.type = 'hidden';
-          reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
-          reasonInput.value = result.value.trim();
-          form.appendChild(reasonInput);
-        }
-        
-        // Add current tab and page
-        const currentTabInput = document.createElement('input');
-        currentTabInput.type = 'hidden';
-        currentTabInput.name = 'current_tab';
-        currentTabInput.value = document.body.dataset.currentTab || 'pending';
-        form.appendChild(currentTabInput);
-        
-        const currentPageInput = document.createElement('input');
-        currentPageInput.type = 'hidden';
-        currentPageInput.name = 'current_page';
-        currentPageInput.value = document.body.dataset.currentPage || '1';
-        form.appendChild(currentPageInput);
-        
-        // Append to body and submit
-        document.body.appendChild(form);
-        form.submit();
-      }
-    }).catch((error) => {
-      console.error('SweetAlert error:', error);
-      Swal.fire({
-        title: 'Error',
-        text: 'An error occurred while processing the request.',
-        icon: 'error',
-        confirmButtonText: 'OK'
-      });
-    });
-  } catch (error) {
-    console.error('Bulk action error:', error);
-    Swal.fire({
-      title: 'Error',
-      text: 'An error occurred: ' + (error.message || 'Unknown error'),
-      icon: 'error',
-      confirmButtonText: 'OK'
-    });
-  }
-}
-
-// Make function globally accessible
-window.bulkAction = bulkAction;
-
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
   // Initialize bulk actions bar visibility
   updateBulkActions();
+  
+  // Verify buttons exist and have onclick handlers
+  const bulkApproveBtn = document.getElementById('bulkApproveBtn');
+  const bulkRejectBtn = document.getElementById('bulkRejectBtn');
+  const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+  
+  if (bulkApproveBtn) {
+    console.log('bulkApproveBtn found, onclick:', bulkApproveBtn.getAttribute('onclick'));
+  }
+  if (bulkRejectBtn) {
+    console.log('bulkRejectBtn found, onclick:', bulkRejectBtn.getAttribute('onclick'));
+  }
+  if (bulkCancelBtn) {
+    console.log('bulkCancelBtn found, onclick:', bulkCancelBtn.getAttribute('onclick'));
+  }
 });
 
 function handleEquipmentAction(id, action) {
