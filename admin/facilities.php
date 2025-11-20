@@ -44,17 +44,21 @@ $result = $conn->query($sql);
 if (!$result) {
     die("Query failed: " . $conn->error);
 }
-// Helper: categorize facilities into Indoor, Outdoor, or Special Rooms
+// Helper: categorize facilities into New Building, Old Building, or Outdoor Facilities
 function getFacilityCategory($name) {
     $n = strtolower($name);
-    // Outdoor keywords (include Campus Gymnasium as requested)
+    
+    // Explicit mapping for "Old Building" rooms
+    if (strpos($n, 'old building') !== false) return 'Old Building';
+    if (strpos($n, 'music room') !== false) return 'Old Building';
+    if (strpos($n, 'dance room') !== false) return 'Old Building';
+    if (strpos($n, 'drawing room') !== false) return 'Old Building';
+    
     $outdoor = ['quadrangle', 'field', 'bleachers', 'campus gymnasium', 'gymnasium'];
     foreach ($outdoor as $k) { if (strpos($n, $k) !== false) return 'Outdoor Facilities'; }
-    // Special Rooms keywords
-    $special = ['assembly hall', 'dance room', 'music room'];
-    foreach ($special as $k) { if (strpos($n, $k) !== false) return 'Special Rooms'; }
-    // Default indoor for the rest (rooms, labs, library, consultation, drawing, lobby, etc.)
-    return 'Indoor Facilities';
+    
+    // Default others to New Building
+    return 'New Building';
 }
 ?>
 
@@ -154,9 +158,9 @@ function getFacilityCategory($name) {
 <div class="px-6 -mt-2 mb-2">
   <div class="inline-flex gap-2 gradient-card p-3 rounded-2xl border border-gray-200">
     <button id="filterAll" class="filter-button active px-4 py-2 rounded-xl text-sm font-semibold">All</button>
-    <button id="filterIndoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">New Building</button>
-    <button id="filterOutdoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Old Building</button>
-    <button id="filterSpecial" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Quadrangle</button>
+    <button id="filterNew" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">New Building</button>
+    <button id="filterOld" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Old Building</button>
+    <button id="filterOutdoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Outdoor Facilities</button>
   </div>
   <p class="text-xs text-gray-500 mt-2">Use filters to quickly find facilities. You can also search by name or description.</p>
   
@@ -216,7 +220,6 @@ function getFacilityCategory($name) {
                     data-menu='{"items":[
                       {"label":"View Details","icon":"info","action":"view_fac","args":["<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>",<?= (int)$row['capacity'] ?>,"<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>"]},
                       {"label":"Edit","icon":"edit-3","action":"edit_fac","args":[<?= $row['id'] ?>,"<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['description'], ENT_QUOTES) ?>",<?= $row['capacity'] ?>,"<?= htmlspecialchars($row['image'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['floor'], ENT_QUOTES) ?>","<?= htmlspecialchars($row['facility_type'], ENT_QUOTES) ?>"]},
-                      {"label":"Maintenance Mode","icon":"wrench","action":"maint","args":[<?= $row['id'] ?>,"<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>"]},
                       {"label":"Delete","icon":"trash-2","action":"del_fac","args":[<?= $row['id'] ?>],"danger":true}
                     ]}'>
               <i data-lucide="settings" class="w-4 h-4"></i> Manage ▼
@@ -756,7 +759,6 @@ function confirmDelete(id) {
     switch(it.action){
       case 'view_fac': return viewDetails(a,b,c,d,e);
       case 'edit_fac': return openEditModal(a,b,c,d,e,f,g);
-      case 'maint': return maintenanceMode(a,b);
       case 'del_fac': return confirmDelete(a);
     }
   }
@@ -789,19 +791,6 @@ function viewDetails(name, description, capacity, floor, type) {
   });
 }
 
-function maintenanceMode(id, name) {
-  Swal.fire({
-    title: 'Maintenance Mode',
-    text: `Set "${name}" to maintenance? Bookings may be restricted.`,
-    icon: 'question',
-    showCancelButton: true,
-    confirmButtonText: 'Yes',
-  }).then((res)=>{
-    if(res.isConfirmed){
-      Swal.fire('Updated', 'Maintenance flag saved (stub).', 'success');
-    }
-  });
-}
 
 document.getElementById('searchInput').addEventListener('keyup', function() {
     let query = this.value.trim();
@@ -816,36 +805,43 @@ document.getElementById('searchInput').addEventListener('keyup', function() {
 
 // Theme button removed per new design
 
-// Category Filters (All / Indoor / Outdoor / Special Rooms)
+// Category Filters (All / New Building / Old Building / Outdoor Facilities)
 let selectedCategory = 'All';
 
-function setActiveFilter(activeId) {
-  const ids = ['filterAll','filterIndoor','filterOutdoor','filterSpecial'];
-  ids.forEach(id => {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-    if (id === activeId) btn.classList.add('active');
-    else btn.classList.remove('active');
-  });
+
+// Filter Logic
+const buttons = {
+    all: document.getElementById('filterAll'),
+    new: document.getElementById('filterNew'),
+    old: document.getElementById('filterOld'),
+    out: document.getElementById('filterOutdoor')
+};
+
+function filter(category, btnId) {
+    document.querySelectorAll('.facility-card').forEach(el => {
+        const cat = el.getAttribute('data-category');
+        if (category === 'All' || cat === category) el.style.display = 'flex';
+        else el.style.display = 'none';
+    });
+    
+    // Reset buttons
+    Object.values(buttons).forEach(b => {
+        if (b) {
+            b.classList.remove('bg-green-600', 'text-white');
+            b.classList.add('bg-gray-100', 'text-gray-600');
+        }
+    });
+    // Set active
+    if(buttons[btnId]) {
+        buttons[btnId].classList.remove('bg-gray-100', 'text-gray-600');
+        buttons[btnId].classList.add('bg-green-600', 'text-white');
+    }
 }
 
-function applyCategoryFilters() {
-  const text = document.getElementById('searchInput').value.toLowerCase();
-  const cards = document.querySelectorAll('#facilitiesContainer > div[data-category]');
-  cards.forEach(card => {
-    const name = card.querySelector('h2')?.textContent.toLowerCase() || '';
-    const desc = card.querySelector('p')?.textContent.toLowerCase() || '';
-    const cat = (card.getAttribute('data-category') || '').toLowerCase();
-    const matchesText = !text || name.includes(text) || desc.includes(text);
-    const matchesCat = selectedCategory === 'All' || cat === selectedCategory.toLowerCase();
-    card.style.display = (matchesText && matchesCat) ? 'flex' : 'none';
-  });
-}
-
-document.getElementById('filterAll')?.addEventListener('click', () => { selectedCategory = 'All'; setActiveFilter('filterAll'); applyCategoryFilters(); });
-document.getElementById('filterIndoor')?.addEventListener('click', () => { selectedCategory = 'Indoor Facilities'; setActiveFilter('filterIndoor'); applyCategoryFilters(); });
-document.getElementById('filterOutdoor')?.addEventListener('click', () => { selectedCategory = 'Outdoor Facilities'; setActiveFilter('filterOutdoor'); applyCategoryFilters(); });
-document.getElementById('filterSpecial')?.addEventListener('click', () => { selectedCategory = 'Special Rooms'; setActiveFilter('filterSpecial'); applyCategoryFilters(); });
+if (buttons.all) buttons.all.addEventListener('click', () => filter('All', 'all'));
+if (buttons.new) buttons.new.addEventListener('click', () => filter('New Building', 'new'));
+if (buttons.old) buttons.old.addEventListener('click', () => filter('Old Building', 'old'));
+if (buttons.out) buttons.out.addEventListener('click', () => filter('Outdoor Facilities', 'out'));
 
 // Building/Facility template dropdowns (Add + Edit)
 const buildingOptions = {

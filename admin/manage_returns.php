@@ -62,7 +62,7 @@ function sortItems(items){
   });
 }
 
-async function renderList(items){
+function renderList(items){
   const c = document.getElementById('list');
   const sItems = sortItems(items);
   const headerCell = (key, label) => `
@@ -103,10 +103,7 @@ async function renderList(items){
               <td class="px-4 py-3">
                 <button
                   class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors manage-btn"
-                  title="Manage returns"
-                  data-manage-id="${it.id}"
-                  data-equipment-id="${it.id}"
-                  data-name="${it.name}"
+                  onclick="openManage(${it.id}, '${it.name.replace(/'/g, "\\'")}')"
                 >
                   Manage
                 </button>
@@ -123,26 +120,6 @@ async function renderList(items){
       const key = th.getAttribute('data-key');
       if (sortBy === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; } else { sortBy = key; sortDir = 'asc'; }
       renderList(items);
-    });
-  });
-
-  // wire manage buttons (avoid inline string issues)
-  c.querySelectorAll('.manage-btn').forEach(btn=>{
-    // Remove any existing listeners by cloning
-    const newBtn = btn.cloneNode(true);
-    btn.parentNode.replaceChild(newBtn, btn);
-    newBtn.addEventListener('click', function(e){
-      e.preventDefault();
-      e.stopPropagation();
-      const rawId = this.getAttribute('data-equipment-id') || this.getAttribute('data-manage-id');
-      const nm = this.getAttribute('data-name') || this.getAttribute('data-manage-name') || 'Equipment';
-      const id = parseInt((rawId || '').trim(), 10);
-      if (!Number.isFinite(id) || id <= 0) {
-        console.error('Manage button missing equipment id', { rawId, element: this });
-        Swal.fire('Error', 'Unable to open returns manager because this equipment ID is invalid.', 'error');
-        return;
-      }
-      openManage(id, nm);
     });
   });
 }

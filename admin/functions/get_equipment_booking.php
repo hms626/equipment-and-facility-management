@@ -1,4 +1,7 @@
 <?php
+// FIX: Clear any previous output/whitespace to guarantee valid JSON
+if (ob_get_level()) ob_clean();
+
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
@@ -52,9 +55,10 @@ if ($result->num_rows === 0) {
 $booking = $result->fetch_assoc();
 $stmt->close();
 
-// Return the booking data
+// Ensure clean JSON output
 echo json_encode([
     'success' => true,
     'booking' => $booking
 ]);
+exit();
 ?>

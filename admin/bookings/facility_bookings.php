@@ -891,13 +891,11 @@ lucide.createIcons();
 // Attach event listeners to bulk action buttons - moved after function definition
 
 function viewFacilityBooking(id) {
-  // Fetch booking details via AJAX
-  fetch(`get_facility_booking.php?id=${id}`)
-    .then(response => {
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      return response.json();
+  // Correct path to the API (same directory)
+  fetch(`get_facility_booking.php?id=${id}`) 
+    .then(res => {
+        if (!res.ok) throw new Error('Network response was not ok');
+        return res.json();
     })
     .then(data => {
       if (!data.success) {

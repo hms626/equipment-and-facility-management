@@ -370,19 +370,16 @@ if (!$result) {
                         View Booking
                     </button>
                 </div>
-                <div class="flex gap-2">
-                    <div class="flex-1" style="position: relative;">
-                        <button class="w-full text-white px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 manage-trigger"
-                                style="background-color:#E65100;"
-                                data-menu='{"items":[
-                                    {"label":"View Details","icon":"info","action":"view","args":["<?= addslashes($row['name']) ?>","<?= addslashes($row['description']) ?>",<?= (int)$row['quantity'] ?>,<?= (int)$available ?>,"<?= htmlspecialchars($row['type'], ENT_QUOTES) ?>"]},
-                                    {"label":"Edit","icon":"edit-3","action":"edit","args":[<?= $row['id'] ?>,"<?= addslashes($row['name']) ?>","<?= addslashes($row['description']) ?>",<?= $row['quantity'] ?>,"<?= addslashes($row['type']) ?>"]},
-                                    {"label":"Delete","icon":"trash-2","action":"delete","args":[<?= $row['id'] ?>],"danger":true}
-                                ]}'>
-                            <i data-lucide="settings" class="w-4 h-4"></i>
-                            Manage ▼
-                        </button>
-                    </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button class="bg-yellow-500 text-white px-3 py-2 rounded-xl text-sm font-semibold hover:bg-yellow-600 transition flex items-center justify-center gap-1"
+                            onclick="editEquipment(<?= $row['id'] ?>, '<?= addslashes($row['name']) ?>', '<?= addslashes($row['description']) ?>', <?= $row['quantity'] ?>, '<?= $row['type'] ?>')">
+                        <i data-lucide="edit-3" class="w-4 h-4"></i> Edit
+                    </button>
+                    
+                    <button class="bg-red-600 text-white px-3 py-2 rounded-xl text-sm font-semibold hover:bg-red-700 transition flex items-center justify-center gap-1"
+                            onclick="deleteEquipment(<?= $row['id'] ?>)">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Delete
+                    </button>
                 </div>
             </div>
         </div>
@@ -1170,138 +1167,7 @@ function deleteEquipment(id) {
     });
 }
 
-// Floating popover for Manage actions
-(function(){
-    const POPOVER_Z = 9999;
-    const BACKDROP_Z = 9998;
-    const ANIM_MS = 150;
-
-    function createBackdrop() {
-        const el = document.createElement('div');
-        el.style.position = 'fixed';
-        el.style.inset = '0';
-        el.style.background = 'transparent';
-        el.style.zIndex = String(BACKDROP_Z);
-        el.addEventListener('click', closeAll);
-        return el;
-    }
-
-    function closeAll() {
-        document.querySelectorAll('.floating-popover').forEach(n => n.remove());
-        document.querySelectorAll('.floating-backdrop').forEach(n => n.remove());
-    }
-
-    function positionAt(trigger, menuEl) {
-        const rect = trigger.getBoundingClientRect();
-        const menuRect = menuEl.getBoundingClientRect();
-        let top = rect.bottom + 8;
-        let left = rect.right - menuRect.width;
-
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-
-        if (left < 8) left = 8;
-        if (left + menuRect.width > vw - 8) left = vw - menuRect.width - 8;
-        if (top + menuRect.height > vh - 8) top = rect.top - menuRect.height - 8;
-        if (top < 8) top = 8;
-
-        menuEl.style.top = `${Math.round(top)}px`;
-        menuEl.style.left = `${Math.round(left)}px`;
-    }
-
-    function buildMenu(items) {
-        const menu = document.createElement('div');
-        menu.className = 'floating-popover';
-        menu.style.position = 'fixed';
-        menu.style.width = '200px';
-        menu.style.background = 'white';
-        menu.style.border = '1px solid #e5e7eb';
-        menu.style.borderRadius = '8px';
-        menu.style.boxShadow = '0 4px 6px rgba(0,0,0,0.1)';
-        menu.style.zIndex = String(POPOVER_Z);
-        menu.style.opacity = '0';
-        menu.style.transform = 'scale(0.98)';
-        menu.style.transition = `opacity ${ANIM_MS}ms ease, transform ${ANIM_MS}ms ease`;
-
-        items.forEach((it, idx) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.style.width = '100%';
-            btn.style.textAlign = 'left';
-            btn.style.display = 'flex';
-            btn.style.alignItems = 'center';
-            btn.style.gap = '8px';
-            btn.style.padding = '8px 12px';
-            btn.style.fontSize = '14px';
-            btn.style.background = 'white';
-            btn.style.border = 'none';
-            btn.style.cursor = 'pointer';
-            btn.addEventListener('mouseenter', () => btn.style.background = '#f9fafb');
-            btn.addEventListener('mouseleave', () => btn.style.background = 'white');
-
-            if (idx < items.length - 1) {
-                btn.style.borderBottom = '1px solid #f3f4f6';
-            }
-
-            const icon = document.createElement('i');
-            icon.setAttribute('data-lucide', it.icon || 'circle');
-            icon.className = 'w-4 h-4';
-            btn.appendChild(icon);
-
-            const span = document.createElement('span');
-            span.textContent = it.label;
-            if (it.danger) span.style.color = '#B71C1C';
-            btn.appendChild(span);
-
-            btn.addEventListener('click', () => {
-                closeAll();
-                handleAction(it);
-            });
-
-            menu.appendChild(btn);
-        });
-
-        document.body.appendChild(menu);
-        if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
-        requestAnimationFrame(() => {
-            menu.style.opacity = '1';
-            menu.style.transform = 'scale(1)';
-        });
-        return menu;
-    }
-
-    function handleAction(item) {
-        const [a,b,c,d,e] = item.args || [];
-        switch(item.action){
-            case 'view':
-                return viewEquipmentDetails(a,b,c,d,e);
-            case 'edit':
-                return editEquipment(a,b,c,d,e);
-            case 'delete':
-                return deleteEquipment(a);
-        }
-    }
-
-    document.addEventListener('click', (e) => {
-        const trigger = e.target.closest('.manage-trigger');
-        if (!trigger) return;
-        e.preventDefault();
-        closeAll();
-
-        const config = trigger.getAttribute('data-menu');
-        let items = [];
-        try { items = JSON.parse(config).items || []; } catch (_) {}
-
-        const menu = buildMenu(items);
-        const backdrop = createBackdrop();
-        backdrop.className = 'floating-backdrop';
-        document.body.appendChild(backdrop);
-        positionAt(trigger, menu);
-        window.addEventListener('resize', () => positionAt(trigger, menu), { once: true });
-        window.addEventListener('scroll', () => closeAll(), { once: true, passive: true });
-    });
-})();
-
+// View details function (direct modal)
 function viewEquipmentDetails(name, description, qty, available, type){
     Swal.fire({
         title: name,

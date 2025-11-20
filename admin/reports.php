@@ -259,6 +259,17 @@ try {
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
+    /* FIX: Enforce chart container sizing */
+    .chart-wrapper {
+        position: relative;
+        height: 300px; /* Fixed height to prevent overlap */
+        width: 100%;
+        margin-bottom: 1rem;
+    }
+    /* Prevent canvas from growing infinitely */
+    canvas {
+        max-height: 300px !important;
+    }
     /* Prevent chart overlap on zoom by reserving space */
     .analytics-card canvas{
         max-width:100% !important;
@@ -645,7 +656,7 @@ try {
             </div>
 
             <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-56 w-56">
+                <div class="chart-wrapper">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
                 <div class="space-y-3">
@@ -688,7 +699,7 @@ try {
             </div>
 
             <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-56 w-56">
+                <div class="chart-wrapper">
                     <canvas id="facilityDonut"></canvas>
                 </div>
                 <div class="space-y-3">
@@ -798,7 +809,7 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false, // Important for layout
             animation: { animateRotate: true, animateScale: true },
             plugins: {
                 legend: { position: 'bottom' },
@@ -839,7 +850,7 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false, // Important for layout
             animation: { animateRotate: true, animateScale: true },
             plugins: {
                 legend: { position: 'bottom' },
