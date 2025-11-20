@@ -953,7 +953,7 @@ function bulkAction(action) {
           console.log('Submitting bulk form with IDs:', ids);
           form.submit();
         } catch (submitError) {
-          console.error('Form submit error:', submitError);
+          console.error('Bulk form submission failed:', submitError);
           Swal.fire({
             title: 'Error',
             text: 'Failed to submit form. Please try again.',
