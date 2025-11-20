@@ -555,7 +555,7 @@ $tabsConfig = [
     </div>
   <?php endif; ?>
 
-  <?php if ($currentTab === 'pending'): ?>
+  <?php if ($currentTab !== 'history'): ?>
   <!-- Bulk Actions Bar -->
   <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
     <div class="flex items-center gap-4">
