@@ -1289,9 +1289,9 @@ function viewEquipmentBooking(id) {
                 <input type="datetime-local" id="inline-return-time-${booking.id}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" value="${(new Date()).toISOString().slice(0,16)}" />
               </div>
               <div class="flex items-end">
-                    <button type="button" onclick="submitInlineReturn(${booking.id})" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors w-full">
-                      Apply Return
-                    </button>
+                <button type="button" id="inline-return-submit-${booking.id}" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors w-full">
+                  Apply Return
+                </button>
               </div>
             </div>
             <p class="mt-2 text-xs text-gray-500">Mark items as returned, damaged, or lost directly from this booking.</p>
@@ -1359,7 +1359,12 @@ function viewEquipmentBooking(id) {
                 const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
                 if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
               }
-              // Button already has onclick handler, no need to add event listener
+              if (isReturnEligible) {
+                const btn = document.getElementById(`inline-return-submit-${booking.id}`);
+                if (btn) {
+                  btn.addEventListener('click', () => submitInlineReturn(booking.id));
+                }
+              }
             } catch(e) { }
           }
         });
@@ -1436,22 +1441,27 @@ async function openReturnDialog(booking) {
   else { Swal.fire('Error', data.message || 'Failed to process return', 'error'); }
 }
 
-// --- GLOBAL FUNCTION for Inline Return (Fix) ---
-async function submitInlineReturn(bookingId) {
+function submitInlineReturn(bookingId) {
   const qtyInput = document.getElementById(`inline-return-qty-${bookingId}`);
   const statusSelect = document.getElementById(`inline-return-status-${bookingId}`);
   const timeInput = document.getElementById(`inline-return-time-${bookingId}`);
 
   if (!qtyInput || !statusSelect) {
-    Swal.fire('Error', 'Return controls are not available.', 'error');
+    Swal.fire('Error', 'Return controls are not available for this booking.', 'error');
     return;
   }
 
   const qty = parseInt(qtyInput.value || '0', 10);
   const maxQty = parseInt(qtyInput.getAttribute('max') || '0', 10);
 
-  if (!qty || qty < 1) { Swal.fire('Invalid', 'Enter valid quantity.', 'warning'); return; }
-  if (qty > maxQty) { Swal.fire('Invalid', `Max quantity is ${maxQty}.`, 'warning'); return; }
+  if (!qty || qty < 1) {
+    Swal.fire('Invalid Quantity', 'Please enter a valid quantity to return.', 'warning');
+    return;
+  }
+  if (qty > maxQty) {
+    Swal.fire('Quantity Too High', `You can return at most ${maxQty} item(s).`, 'warning');
+    return;
+  }
 
   const status = statusSelect.value || 'Returned';
   const body = new URLSearchParams();
@@ -1459,24 +1469,24 @@ async function submitInlineReturn(bookingId) {
   body.append('return_qty', qty);
   body.append('mark_status', status);
   body.append('booking_source', 'regular');
-  if (timeInput && timeInput.value) body.append('return_time', timeInput.value);
-  body.append('admin_force', '1'); // Force return
-
-  try {
-      const res = await fetch('../process_return.php', { method: 'POST', body });
-      const data = await res.json();
-      if (data.success) {
-        Swal.fire('Success', 'Return processed.', 'success').then(() => location.reload());
-      } else {
-        Swal.fire('Error', data.message || 'Failed.', 'error');
-      }
-  } catch (e) {
-      Swal.fire('Error', 'Network error.', 'error');
+  if (timeInput && timeInput.value) {
+    body.append('return_time', timeInput.value);
   }
-}
 
-// Make function globally accessible
-window.submitInlineReturn = submitInlineReturn;
+  fetch('../process_return.php', { method: 'POST', body })
+    .then(res => res.json())
+    .then(data => {
+      if (data && data.success) {
+        Swal.fire('Done', 'Return processed successfully.', 'success').then(() => location.reload());
+      } else {
+        Swal.fire('Error', (data && data.message) || 'Failed to process return.', 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Inline return error:', error);
+      Swal.fire('Error', 'Failed to process return.', 'error');
+    });
+}
 
 function confirmDelete(id) {
   Swal.fire({

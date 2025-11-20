@@ -361,14 +361,22 @@ body { font-family: 'Poppins', sans-serif; }
 
     <!-- Pending Bookings -->
     <div class="fade-in">
-      <h2 class="text-2xl font-semibold text-gray-800 mb-6 flex items-center">
-        New Bookings
-        <?php if($newBookingCount > 0): ?>
-          <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
-            <?= $newBookingCount ?>
-          </span>
-        <?php endif; ?>
-      </h2>
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
+          New Bookings
+          <?php if($newBookingCount > 0): ?>
+            <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
+              <?= $newBookingCount ?>
+            </span>
+          <?php endif; ?>
+        </h2>
+        <a href="manage_returns.php" class="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors flex items-center gap-2 text-sm font-semibold">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          Manage Returns
+        </a>
+      </div>
       <?php if(!empty($pendingBookings)): ?>
       <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
         <?php foreach($pendingBookings as $booking):
