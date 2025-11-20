@@ -61,9 +61,13 @@ if ($result->num_rows === 0) {
 $booking = $result->fetch_assoc();
 $stmt->close();
 
+// Set proper JSON header
+header('Content-Type: application/json');
+
 // Return the booking data
 echo json_encode([
     'success' => true,
     'booking' => $booking
-]);
+], JSON_PRETTY_PRINT);
+exit();
 ?>
