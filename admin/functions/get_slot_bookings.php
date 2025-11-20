@@ -263,17 +263,29 @@ try {
     // This prevents double display of walk-in and approved bookings for the same time slot
     // Applies to all equipment types and IDs
     if (!empty($slot_time) && !$get_all && !empty($normalizedSlotTime)) {
-        // First, filter bookings that match the specific slot time and date range
+        // First, filter bookings that overlap with the specific slot time and date range
         // Exclude "Returned" bookings as they are no longer active
         $slotBookings = array_filter($bookings, function($b) use ($normalizedSlotTime, $date) {
-            // Normalize booking start time for comparison
+            // Normalize booking start and end times for comparison
             $bookingStartTime = normalizeTime($b['start_time']);
-            
-            // Check if booking matches the slot time and date range, and is not returned
-            return $bookingStartTime === $normalizedSlotTime &&
-                   $b['d1'] <= $date &&
-                   $b['d2'] >= $date &&
-                   $b['status'] !== 'Returned';
+            $bookingEndTime = isset($b['end_time']) ? normalizeTime($b['end_time']) : '';
+
+            // Convert to timestamps for the provided date so we can test overlap
+            $slotTs = strtotime($date . ' ' . $normalizedSlotTime);
+            $bStartTs = strtotime($date . ' ' . $bookingStartTime);
+            if ($bStartTs === false) return false;
+
+            if (empty($bookingEndTime)) {
+                $bEndTs = $bStartTs + 3600; // assume 1 hour default if no end_time
+            } else {
+                $bEndTs = strtotime($date . ' ' . $bookingEndTime);
+                if ($bEndTs === false) $bEndTs = $bStartTs + 3600;
+            }
+
+            // Slot overlaps booking if slot start is >= booking start and < booking end
+            $overlaps = ($slotTs >= $bStartTs && $slotTs < $bEndTs);
+
+            return $overlaps && $b['d1'] <= $date && $b['d2'] >= $date && $b['status'] !== 'Returned';
         });
         
         // Check if walk-in bookings exist in the filtered slot bookings
