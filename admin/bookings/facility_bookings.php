@@ -905,7 +905,8 @@ function viewFacilityBooking(id) {
     return;
   }
   
-  const url = `get_facility_booking.php?id=${bookingId}`;
+  // Use the same path structure as equipment bookings
+  const url = `../functions/get_facility_booking.php?id=${bookingId}`;
   console.log('Fetching facility booking:', url, 'ID:', bookingId);
   
   fetch(url, {
