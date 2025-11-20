@@ -100,7 +100,15 @@ async function renderList(items){
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>
               <td class="px-4 py-3">
-                <button class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors" title="Manage returns" data-manage-id="${it.id}" data-manage-name="${it.name}">Manage</button>
+                <button
+                  class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors manage-btn"
+                  title="Manage returns"
+                  data-manage-id="${it.id}"
+                  data-equipment-id="${it.id}"
+                  data-name="${it.name}"
+                >
+                  Manage
+                </button>
               </td>
             </tr>
           `).join('')}
@@ -118,18 +126,22 @@ async function renderList(items){
   });
 
   // wire manage buttons (avoid inline string issues)
-  c.querySelectorAll('[data-manage-id]').forEach(btn=>{
+  c.querySelectorAll('.manage-btn').forEach(btn=>{
     // Remove any existing listeners by cloning
     const newBtn = btn.cloneNode(true);
     btn.parentNode.replaceChild(newBtn, btn);
     newBtn.addEventListener('click', function(e){
       e.preventDefault();
       e.stopPropagation();
-      const id = this.getAttribute('data-manage-id');
-      const nm = this.getAttribute('data-manage-name');
-      if (id && nm) {
-        openManage(id, nm);
+      const rawId = this.getAttribute('data-equipment-id') || this.getAttribute('data-manage-id');
+      const nm = this.getAttribute('data-name') || this.getAttribute('data-manage-name') || 'Equipment';
+      const id = parseInt((rawId || '').trim(), 10);
+      if (!Number.isFinite(id) || id <= 0) {
+        console.error('Manage button missing equipment id', { rawId, element: this });
+        Swal.fire('Error', 'Unable to open returns manager because this equipment ID is invalid.', 'error');
+        return;
       }
+      openManage(id, nm);
     });
   });
 }
@@ -163,10 +175,22 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 async function openManage(equipmentId, name){
+  const safeId = parseInt(equipmentId, 10);
+  if (!Number.isFinite(safeId) || safeId <= 0) {
+    console.error('openManage called with invalid equipmentId', equipmentId);
+    Swal.fire('Invalid Equipment', 'This equipment cannot be managed because its ID is missing or invalid.', 'error');
+    return;
+  }
   // Reuse bookings modal similar to maintenance
-  const res = await fetch(`get_active_bookings.php?equipment_id=${equipmentId}`);
+  const res = await fetch(`get_active_bookings.php?equipment_id=${encodeURIComponent(safeId)}`);
   const data = await res.json();
-  if(!data.success){ Swal.fire('Error', data.message || 'Failed to load bookings', 'error'); return; }
+  if(!data.success){
+    const friendlyMsg = /invalid/i.test(data.message || '')
+      ? 'This equipment cannot be managed right now. Please refresh the list and try again.'
+      : (data.message || 'Failed to load bookings');
+    Swal.fire('Error', friendlyMsg, 'error');
+    return;
+  }
   const rows = data.bookings || [];
   if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
   const list = rows.map(r => `
