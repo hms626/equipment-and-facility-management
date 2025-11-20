@@ -193,13 +193,26 @@ async function openManage(equipmentId, name){
     return;
   }
   try {
-    const res = await fetch(`get_active_bookings.php?equipment_id=${encodeURIComponent(safeId)}`);
-    const data = await res.json();
+    const url = `get_active_bookings.php?equipment_id=${encodeURIComponent(safeId)}`;
+    console.log('openManage fetching', url);
+    const res = await fetch(url);
+    let data;
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      const txt = await res.text();
+      console.error('Failed to parse JSON from get_active_bookings.php', { status: res.status, text: txt });
+      Swal.fire('Error', 'Failed to load bookings: invalid server response. See console for details.', 'error');
+      return;
+    }
+    console.log('get_active_bookings response', data);
     if(!data.success){
       const friendlyMsg = /invalid/i.test(data.message || '')
         ? 'This equipment cannot be managed right now. Please refresh the list and try again.'
         : (data.message || 'Failed to load bookings');
-      Swal.fire('Error', friendlyMsg, 'error');
+      // Log server-provided message for debugging
+      console.error('get_active_bookings returned success=false', data.message || data);
+      Swal.fire('Error', friendlyMsg + (data.message ? '\n\nServer: ' + data.message : ''), 'error');
       return;
     }
     const rows = data.bookings || [];
