@@ -1347,7 +1347,13 @@ function viewEquipmentBooking(id) {
 
         const borrowedQty = parseInt(booking.quantity ?? '0', 10) || 0;
         const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
-        const isReturnEligible = borrowedQty > 0 && statusNorm === 'approved' && equipmentStatusNorm === 'borrowed';
+        // Only show return option for approved bookings that are actually borrowed
+        // Pending and rejected bookings should NOT have return option (pending = not booked yet, rejected = auto-returned)
+        const isReturnEligible = borrowedQty > 0 && 
+                                 statusNorm === 'approved' && 
+                                 equipmentStatusNorm === 'borrowed' &&
+                                 statusNorm !== 'pending' &&
+                                 statusNorm !== 'rejected';
 
         const inlineReturnSection = isReturnEligible ? `
           <div class="bg-white rounded-lg border border-gray-200 p-4">

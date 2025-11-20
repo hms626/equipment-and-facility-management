@@ -15,10 +15,15 @@ $type_filter   = $_GET['type'] ?? '';
 $search        = $_GET['search'] ?? '';
 
 // Build query and ensure overdue auto-mark: if there are borrowed bookings past end boundary, set statusOverdue
-// Check both regular bookings and walk-in bookings
+// Check both regular bookings and walk-in bookings - use same logic as manage_returns
 $conn->query("UPDATE equipment e SET e.status='Overdue', e.updated_at = NOW() WHERE 
-    EXISTS (SELECT 1 FROM equipment_bookings b WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed' AND ( (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE()) OR ( (b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND b.end_time < TIME(NOW()) ) ) )
-    OR EXISTS (SELECT 1 FROM walkin_bookings w WHERE w.item_id=e.id AND w.booking_type='equipment' AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed')) AND ( (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE()) OR ( (w.to_date IS NULL OR w.to_date='0000-00-00') AND w.from_date < CURDATE() AND w.end_time < TIME(NOW()) ) ) )");
+    EXISTS (SELECT 1 FROM equipment_bookings b WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity>0 AND ( (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE()) OR ( (b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND b.end_time < TIME(NOW()) ) ) )
+    OR EXISTS (SELECT 1 FROM walkin_bookings w WHERE w.item_id=e.id AND w.booking_type='equipment' AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed')) AND COALESCE(w.quantity, 1) > 0 AND ( (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE()) OR ( (w.to_date IS NULL OR w.to_date='0000-00-00') AND w.from_date < CURDATE() AND w.end_time < TIME(NOW()) ) ) )");
+// Clear overdue status when no overdue bookings exist (use same logic as manage_returns)
+$conn->query("UPDATE equipment e SET e.status='', e.updated_at = NOW() WHERE e.status='Overdue' AND NOT (
+    EXISTS (SELECT 1 FROM equipment_bookings b WHERE b.equipment_id=e.id AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity>0 AND ( (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE()) OR ( (b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND b.end_time < TIME(NOW()) ) ) )
+    OR EXISTS (SELECT 1 FROM walkin_bookings w WHERE w.item_id=e.id AND w.booking_type='equipment' AND (w.status='Walk-in' OR (w.status IN ('Borrowed') AND w.equipment_status='Borrowed')) AND COALESCE(w.quantity, 1) > 0 AND ( (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE()) OR ( (w.to_date IS NULL OR w.to_date='0000-00-00') AND w.from_date < CURDATE() AND w.end_time < TIME(NOW()) ) ) )
+)");
 // Auto-mark Available when no active borrowed and no damaged/lost and not overdue
 $conn->query("UPDATE equipment e 
 LEFT JOIN (SELECT equipment_id, COALESCE(SUM(CASE WHEN status='Approved' AND equipment_status='Borrowed' AND quantity>0 THEN quantity ELSE 0 END),0) AS active_bookings FROM equipment_bookings GROUP BY equipment_id) x ON x.equipment_id=e.id

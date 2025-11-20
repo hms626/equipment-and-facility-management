@@ -168,10 +168,20 @@ document.addEventListener('DOMContentLoaded', function() {
     applySearchBtn.addEventListener('click', loadList);
   }
   if (tabAllBtn) {
-    tabAllBtn.addEventListener('click', ()=>{ currentTab='all'; loadList(); });
+    tabAllBtn.addEventListener('click', ()=>{
+      currentTab='all';
+      tabAllBtn.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition';
+      tabOverdueBtn.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
+      loadList();
+    });
   }
   if (tabOverdueBtn) {
-    tabOverdueBtn.addEventListener('click', ()=>{ currentTab='overdue'; loadList(); });
+    tabOverdueBtn.addEventListener('click', ()=>{
+      currentTab='overdue';
+      tabOverdueBtn.className = 'px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition';
+      tabAllBtn.className = 'px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300';
+      loadList();
+    });
   }
 });
 

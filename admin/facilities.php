@@ -49,18 +49,40 @@ function getFacilityCategory($name, $floor = '') {
     $n = strtolower($name);
     $f = strtolower($floor);
     
-    // Check for Old Building in floor field first
-    if (strpos($f, 'old building') !== false) {
+    // Check for Old Building in floor field first (case-insensitive, check both name and floor)
+    if (strpos($f, 'old building') !== false || strpos($n, 'old building') !== false) {
         return 'Old Building';
+    }
+    
+    // Check for New Building indicators (if floor contains specific patterns, or if it's clearly not old building)
+    // Facilities in floors that don't say "old building" and are indoor are typically "New Building"
+    // But we'll check floor patterns first
+    if (strpos($f, 'new building') !== false || strpos($n, 'new building') !== false) {
+        return 'Indoor Facilities'; // New Building maps to Indoor Facilities
     }
     
     // Outdoor keywords (include Campus Gymnasium as requested)
     $outdoor = ['quadrangle', 'field', 'bleachers', 'campus gymnasium', 'gymnasium'];
-    foreach ($outdoor as $k) { if (strpos($n, $k) !== false) return 'Outdoor Facilities'; }
-    // Special Rooms keywords
+    foreach ($outdoor as $k) { 
+        if (strpos($n, $k) !== false || strpos($f, $k) !== false) {
+            return 'Outdoor Facilities'; 
+        }
+    }
+    
+    // Special Rooms keywords - these might be in either building
     $special = ['assembly hall', 'dance room', 'music room'];
-    foreach ($special as $k) { if (strpos($n, $k) !== false) return 'Special Rooms'; }
+    foreach ($special as $k) { 
+        if (strpos($n, $k) !== false) {
+            // Check if it's in old building by floor
+            if (strpos($f, 'old building') !== false) {
+                return 'Old Building';
+            }
+            return 'Indoor Facilities'; // Default to Indoor/New Building for special rooms
+        }
+    }
+    
     // Default indoor for the rest (rooms, labs, library, consultation, drawing, lobby, etc.)
+    // If floor doesn't specify old building, assume it's in new building (Indoor Facilities)
     return 'Indoor Facilities';
 }
 ?>
@@ -854,15 +876,29 @@ function applyCategoryFilters() {
     const desc = card.querySelector('p')?.textContent.toLowerCase() || '';
     const cat = (card.getAttribute('data-category') || '').toLowerCase();
     const matchesText = !text || name.includes(text) || desc.includes(text);
-    const matchesCat = selectedCategory === 'All' || cat === selectedCategory.toLowerCase();
+    // Case-insensitive category matching
+    const selectedCatLower = (selectedCategory || '').toLowerCase();
+    const matchesCat = selectedCategory === 'All' || cat === selectedCatLower;
     card.style.display = (matchesText && matchesCat) ? 'flex' : 'none';
   });
 }
 
 document.getElementById('filterAll')?.addEventListener('click', () => { selectedCategory = 'All'; setActiveFilter('filterAll'); applyCategoryFilters(); });
-document.getElementById('filterIndoor')?.addEventListener('click', () => { selectedCategory = 'Indoor Facilities'; setActiveFilter('filterIndoor'); applyCategoryFilters(); });
-document.getElementById('filterOldBuilding')?.addEventListener('click', () => { selectedCategory = 'Old Building'; setActiveFilter('filterOldBuilding'); applyCategoryFilters(); });
-document.getElementById('filterOutdoor')?.addEventListener('click', () => { selectedCategory = 'Outdoor Facilities'; setActiveFilter('filterOutdoor'); applyCategoryFilters(); });
+document.getElementById('filterIndoor')?.addEventListener('click', () => { 
+  selectedCategory = 'Indoor Facilities'; 
+  setActiveFilter('filterIndoor'); 
+  applyCategoryFilters(); 
+});
+document.getElementById('filterOldBuilding')?.addEventListener('click', () => { 
+  selectedCategory = 'Old Building'; 
+  setActiveFilter('filterOldBuilding'); 
+  applyCategoryFilters(); 
+});
+document.getElementById('filterOutdoor')?.addEventListener('click', () => { 
+  selectedCategory = 'Outdoor Facilities'; 
+  setActiveFilter('filterOutdoor'); 
+  applyCategoryFilters(); 
+});
 
 // Building/Facility template dropdowns (Add + Edit)
 const buildingOptions = {

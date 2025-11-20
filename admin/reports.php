@@ -589,7 +589,7 @@ try {
             </div>
 
             <div class="mt-6 flex flex-col items-center space-y-6">
-                <div class="relative h-40 w-40">
+                <div class="relative h-48 w-48 flex-shrink-0">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -774,12 +774,26 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
-            cutout: '70%',
+            maintainAspectRatio: false,
+            aspectRatio: 1,
+            cutout: '65%',
+            layout: {
+                padding: {
+                    top: 10,
+                    bottom: 10,
+                    left: 10,
+                    right: 10
+                }
+            },
             plugins: {
                 legend: { 
                     position: 'bottom',
-                    display: totalBookings > 0
+                    display: totalBookings > 0,
+                    labels: {
+                        padding: 15,
+                        boxWidth: 12,
+                        boxHeight: 12
+                    }
                 },
                 tooltip: {
                     enabled: totalBookings > 0,
