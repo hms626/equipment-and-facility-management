@@ -13,11 +13,18 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 
 $equipment_id = intval($_GET['equipment_id'] ?? 0);
 if ($equipment_id <= 0) {
-    // Debug log for invalid equipment_id cases
+    // Debug: return detailed information in the JSON response for troubleshooting
+    $debugInfo = [
+        'query_string' => $_SERVER['QUERY_STRING'] ?? '',
+        'equipment_id_raw' => $_GET['equipment_id'] ?? null,
+        'get' => $_GET,
+        'session_user' => $_SESSION['username'] ?? null,
+    ];
+    // Also write to debug log for completeness
     $debugLog = __DIR__ . '/get_active_bookings_debug.log';
-    $entry = "[".date('Y-m-d H:i:s')."] Invalid equipment_id detected. QUERY_STRING=" . ($_SERVER['QUERY_STRING'] ?? '') . " GET_equipment_id_raw=" . var_export($_GET['equipment_id'] ?? null, true) . " GET_all=" . var_export($_GET, true) . " SESSION_user=" . ($_SESSION['username'] ?? 'N/A') . "\n";
+    $entry = "[".date('Y-m-d H:i:s')."] Invalid equipment_id detected. QUERY_STRING=" . ($debugInfo['query_string']) . " GET_equipment_id_raw=" . var_export($debugInfo['equipment_id_raw'], true) . " SESSION_user=" . ($debugInfo['session_user'] ?? 'N/A') . "\n";
     @file_put_contents($debugLog, $entry, FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => 'Invalid equipment id']);
+    echo json_encode(['success' => false, 'message' => 'Invalid equipment id', 'debug' => $debugInfo]);
     exit();
 }
 
