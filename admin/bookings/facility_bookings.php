@@ -133,7 +133,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     $logMessage = function($message) use ($logFile) {
         $timestamp = date('Y-m-d H:i:s');
         $logEntry = "[{$timestamp}] {$message}" . PHP_EOL;
-        @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+        $result = @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+        if ($result === false) {
+            // If file write fails, log the error
+            $error = error_get_last();
+            error_log("FACILITY BULK UPDATE LOG ERROR: Cannot write to {$logFile}. Error: " . ($error['message'] ?? 'Unknown error'));
+        }
         error_log($message); // Also log to default error log
     };
     
