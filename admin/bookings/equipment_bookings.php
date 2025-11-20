@@ -106,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         exit();
     }
     
-    if (!in_array($bulk_action, ['approve', 'reject', 'cancel'])) {
+    if (!in_array($bulk_action, ['approve', 'reject', 'cancel', 'delete'])) {
         $_SESSION['error'] = "Invalid action specified.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
@@ -296,6 +296,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             $errorMsg = "Database error: " . $updateStmt->error;
             $_SESSION['error'] = $errorMsg;
             $logMessage("CANCEL DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
+    }
+    
+    // === DELETE ACTION (for rejected tab) ===
+    elseif ($bulk_action === 'delete') {
+        $logMessage("Processing DELETE action");
+        
+        // Move rejected bookings to history by changing status to 'Deleted'
+        $updateSql = "UPDATE equipment_bookings 
+                     SET status = 'Deleted', 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) = 'rejected'";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("DELETE SUCCESS: Moved $updatedCount booking(s) to history");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Deleted $updatedCount rejected booking(s). They have been moved to History.";
+            } else {
+                $_SESSION['error'] = "No bookings were deleted. They must be Rejected to delete.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("DELETE DB ERROR: " . $errorMsg);
         }
         $updateStmt->close();
     }
@@ -529,15 +560,27 @@ $tabsConfig = [
   <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
     <div class="flex items-center gap-4">
       <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-      <button type="button" id="bulkApproveBtn" onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
-        Approve Selected
-      </button>
-      <button type="button" id="bulkRejectBtn" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-        Reject Selected
-      </button>
-      <button type="button" id="bulkCancelBtn" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
-        Cancel Selected
-      </button>
+      <!-- Pending tab: Approve and Reject only -->
+      <div id="bulkActionsPending" class="hidden flex items-center gap-4">
+        <button type="button" id="bulkApproveBtn" onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+          Approve Selected
+        </button>
+        <button type="button" id="bulkRejectBtn" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+          Reject Selected
+        </button>
+      </div>
+      <!-- Approved tab: Cancel only -->
+      <div id="bulkActionsApproved" class="hidden flex items-center gap-4">
+        <button type="button" id="bulkCancelBtn" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+          Cancel Selected
+        </button>
+      </div>
+      <!-- Rejected tab: Delete only -->
+      <div id="bulkActionsRejected" class="hidden flex items-center gap-4">
+        <button type="button" id="bulkDeleteBtn" onclick="bulkAction('delete')" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-semibold">
+          Delete Selected
+        </button>
+      </div>
     </div>
     <button type="button" onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
   </div>
@@ -851,6 +894,14 @@ function bulkAction(action) {
           return;
         }
         ids.push(id);
+      } else if (action === 'delete') {
+        // Delete only rejected bookings
+        const s = (status || '').toLowerCase().trim();
+        if (s !== 'rejected') {
+          skippedForStatus.push(id);
+          return;
+        }
+        ids.push(id);
       } else {
         // Unknown action – let existing validation handle it later
         ids.push(id);
@@ -925,6 +976,14 @@ function bulkAction(action) {
         confirmColor: '#ea580c',
         input: 'text',
         inputPlaceholder: 'Cancellation reason (optional)'
+      },
+      delete: {
+        title: 'Delete Selected Bookings',
+        html: baseHtml + '<br><br>These rejected bookings will be moved to History.',
+        icon: 'warning',
+        confirmText: 'Delete',
+        confirmColor: '#6b7280',
+        input: false
       }
     };
     
@@ -1371,9 +1430,30 @@ function updateBulkActions() {
   const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
   const count = checkboxes.length;
   
+  // Get current tab from body dataset
+  const currentTab = document.body.dataset.currentTab || 'pending';
+  
+  // Hide all button groups first
+  const pendingActions = document.getElementById('bulkActionsPending');
+  const approvedActions = document.getElementById('bulkActionsApproved');
+  const rejectedActions = document.getElementById('bulkActionsRejected');
+  
+  if (pendingActions) pendingActions.classList.add('hidden');
+  if (approvedActions) approvedActions.classList.add('hidden');
+  if (rejectedActions) rejectedActions.classList.add('hidden');
+  
+  // Show appropriate button group based on current tab
   if (count > 0) {
     bulkBar.classList.remove('hidden');
     selectedCount.textContent = `${count} selected`;
+    
+    if (currentTab === 'pending' && pendingActions) {
+      pendingActions.classList.remove('hidden');
+    } else if (currentTab === 'approved' && approvedActions) {
+      approvedActions.classList.remove('hidden');
+    } else if (currentTab === 'rejected' && rejectedActions) {
+      rejectedActions.classList.remove('hidden');
+    }
   } else {
     bulkBar.classList.add('hidden');
   }

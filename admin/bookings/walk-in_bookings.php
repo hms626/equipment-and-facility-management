@@ -437,9 +437,6 @@
           <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
             Cancel Selected
           </button>
-          <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-            Reject Selected
-          </button>
         </div>
         <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
       </div>
@@ -1023,14 +1020,6 @@
           confirmText: 'Cancel',
           confirmColor: '#ea580c',
           input: false
-        },
-        reject: {
-          title: 'Reject Selected Bookings',
-          html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
-          icon: 'warning',
-          confirmText: 'Reject',
-          confirmColor: '#dc2626',
-          input: false
         }
       };
       
@@ -1152,9 +1141,8 @@
     console.log('DOM loaded, attaching bulk action listeners...');
     
     const bulkCancelBtn = document.getElementById('bulkCancelBtn');
-    const bulkRejectBtn = document.getElementById('bulkRejectBtn');
     
-    console.log('Bulk action buttons found:', {bulkCancelBtn, bulkRejectBtn});
+    console.log('Bulk action buttons found:', {bulkCancelBtn});
     console.log('bulkAction function available:', typeof window.bulkAction);
     
     if (bulkCancelBtn) {
@@ -1170,21 +1158,6 @@
       });
     } else {
       console.warn('bulkCancelBtn not found');
-    }
-    
-    if (bulkRejectBtn) {
-      bulkRejectBtn.addEventListener('click', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        console.log('Reject button clicked via event listener');
-        if (typeof window.bulkAction === 'function') {
-          window.bulkAction('reject');
-        } else {
-          console.error('bulkAction function not available!');
-        }
-      });
-    } else {
-      console.warn('bulkRejectBtn not found');
     }
   });
 
