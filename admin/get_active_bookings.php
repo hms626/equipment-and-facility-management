@@ -12,7 +12,28 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 }
 
 // Permissive parsing of equipment_id to handle arrays or non-numeric input from clients
+// Start with the normal GET param
 $rawEquipmentId = $_GET['equipment_id'] ?? null;
+// If PHP didn't populate GET (some server configs/proxies) try other sources
+if (is_null($rawEquipmentId) || $rawEquipmentId === '') {
+    if (isset($_REQUEST['equipment_id'])) {
+        $rawEquipmentId = $_REQUEST['equipment_id'];
+    } else {
+        // attempt to parse from the REQUEST_URI query string
+        $uri = $_SERVER['REQUEST_URI'] ?? '';
+        $qs = $uri ? parse_url($uri, PHP_URL_QUERY) : '';
+        if ($qs) {
+            parse_str($qs, $qsArr);
+            if (isset($qsArr['equipment_id'])) $rawEquipmentId = $qsArr['equipment_id'];
+        }
+        // final fallback: regex-extract digits directly from the URI
+        if ((is_null($rawEquipmentId) || $rawEquipmentId === '') && !empty($uri)) {
+            if (preg_match('/equipment_id=([0-9]+)/', $uri, $m)) {
+                $rawEquipmentId = $m[1];
+            }
+        }
+    }
+}
 if (is_array($rawEquipmentId)) {
     // Take the first element if an array is provided (e.g., equipment_id[]=19)
     $rawEquipmentId = reset($rawEquipmentId);
