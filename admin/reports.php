@@ -274,58 +274,17 @@ try {
         position: relative;
         z-index: 1;
     }
-    /* Donut sizing helper: keeps all donuts aligned and responsive */
-    .analytics-card {
-        --donut-size: 180px; /* default smaller size */
-    }
-    .donut-wrap {
-        width: var(--donut-size);
-        height: var(--donut-size);
-        display: flex;
-        align-items: center;
-        justify-content: flex-start; /* align left so lists sit cleanly to the right */
-        overflow: hidden; /* prevent the donut from visually spilling into the right column */
-    }
-    @media (min-width: 768px) {
-        .analytics-card { --donut-size: 200px; }
-    }
-    @media (min-width: 1280px) {
-        .analytics-card { --donut-size: 220px; }
-    }
-    /* Make chart canvas fill the donut container */
-    .donut-wrap canvas { width: 100% !important; height: 100% !important; display: block; }
-
-    /* Ensure lists sit above donuts if there's any overlap */
-    .analytics-card .space-y-4,
-    .analytics-card .space-y-3 {
-        position: relative;
-        z-index: 2;
-    }
-    /* Limit width of right-side lists so they can't overlap the donut on large screens */
-    .analytics-card .list-column {
-        max-width: calc(100% - var(--donut-size) - 1.5rem);
-    }
-    @media (max-width: 1024px) {
-        .analytics-card .list-column { max-width: none; }
-    }
-    /* Ensure left column matches donut size on large screens so lists align */
-    @media (min-width: 1024px) {
-        .analytics-card .mt-6.grid {
-            grid-template-columns: minmax(0, var(--donut-size)) 1fr !important;
-            align-items: start;
-        }
-    }
     .analytics-card .relative{
-        min-height:280px;
+        min-height:240px;
         position: relative;
         overflow: visible;
     }
     @media (min-width:1024px){
-        .analytics-card .relative{min-height:320px;}
+        .analytics-card .relative{min-height:260px;}
     }
-    /* Fix overlapping content: increase spacing between cards */
-    .grid.grid-cols-1.lg\:grid-cols-3 {
-        gap: 2rem;
+    /* Fix overlapping content */
+    .grid.grid-cols-1.lg\\:grid-cols-3 {
+        gap: 1.5rem;
     }
     .analytics-card h2,
     .analytics-card p {
@@ -442,7 +401,7 @@ try {
 
     /* Responsive improvements */
     @media (min-width: 1280px) {
-        .analytics-card .relative { min-height: 360px; }
+        .analytics-card .relative { min-height: 300px; }
     }
 
     @media (max-width: 768px) {
@@ -612,10 +571,10 @@ try {
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         <!-- Booking Distribution Donut -->
-        <div class="analytics-card relative border-l-4 border-emerald-100">
+        <div class="analytics-card relative">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                     <h2 class="font-bold text-xl text-gray-800">Booking Distribution</h2>
@@ -629,8 +588,8 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="donut-wrap relative">
+            <div class="mt-6 flex flex-col items-center space-y-6">
+                <div class="relative h-48 w-48 flex-shrink-0">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -647,7 +606,7 @@ try {
                         <?php endif; ?>
                     </div>
                 </div>
-                <div class="w-full space-y-4 list-column">
+                <div class="w-full space-y-3">
                     <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
@@ -693,7 +652,7 @@ try {
 
         <!-- Equipment Donut (Basic + Advanced) -->
         <?php $topEquipment = array_slice(array_merge($basicTop, $advancedTop), 0, 5); ?>
-        <div class="analytics-card border-l-4 border-emerald-100">
+        <div class="analytics-card">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                     <h2 class="font-bold text-xl text-gray-800">Equipment Bookings</h2>
@@ -707,11 +666,11 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-8 items-start lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="donut-wrap relative">
+            <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="relative mx-auto h-56 w-56">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
-                <div class="space-y-4 list-column">
+                <div class="space-y-3">
                     <?php $totalEquipment = max(1, $totalEquipmentBookings); ?>
                     <?php foreach ($topEquipment as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalEquipment) * 100, 1); ?>
@@ -736,7 +695,7 @@ try {
         </div>
 
         <?php $topFloors = array_slice($floorTop, 0, 5); ?>
-        <div class="analytics-card border-l-4 border-blue-100">
+        <div class="analytics-card">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                     <h2 class="font-bold text-xl text-gray-800">Facility Utilization</h2>
@@ -750,11 +709,11 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-8 items-start lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="donut-wrap relative">
+            <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="relative mx-auto h-56 w-56">
                     <canvas id="facilityDonut"></canvas>
                 </div>
-                <div class="space-y-4 list-column">
+                <div class="space-y-3">
                     <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
                     <?php foreach ($topFloors as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
@@ -875,9 +834,7 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: false,
-            aspectRatio: 1,
-            cutout: '65%',
+            maintainAspectRatio: true,
             animation: { animateRotate: true, animateScale: true },
             plugins: {
                 legend: { position: 'bottom' },
@@ -918,9 +875,7 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: false,
-            aspectRatio: 1,
-            cutout: '65%',
+            maintainAspectRatio: true,
             animation: { animateRotate: true, animateScale: true },
             plugins: {
                 legend: { position: 'bottom' },
