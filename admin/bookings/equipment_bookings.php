@@ -771,12 +771,15 @@ function bulkAction(action) {
       skippedForStatus
     });
 
+    const hasFacultySkips = action === 'approve' && skippedForFaculty.length > 0;
+    const allFacultySkipped = hasFacultySkips && ids.length === 0;
+    const partialFacultySkipped = hasFacultySkips && ids.length > 0;
+
     // If approving and everything selected requires faculty approval -> show a clear popup and abort
-    if (action === 'approve' && ids.length === 0 && skippedForFaculty.length > 0) {
+    if (allFacultySkipped) {
       Swal.fire({
         title: 'Faculty Approval Required',
-        html: `All selected bookings require faculty approval first and cannot be approved yet.<br><br>
-               <span class="font-semibold">Booking IDs:</span> ${skippedForFaculty.join(', ')}`,
+        html: 'None of the selected bookings can be approved yet. Faculty approval is still pending.',
         icon: 'warning',
         confirmButtonText: 'OK'
       });
@@ -797,7 +800,7 @@ function bulkAction(action) {
     let baseHtml = `You selected <strong>${selected.length}</strong> booking(s).<br>` +
                    `<strong>${ids.length}</strong> will be processed.`;
 
-    if (skippedForFaculty.length > 0 && action === 'approve') {
+    if (hasFacultySkips) {
       baseHtml += `<br><br><span class="text-sm text-yellow-700">` +
                   `${skippedForFaculty.length} booking(s) require faculty approval first and will be skipped.</span>`;
     }
@@ -808,10 +811,14 @@ function bulkAction(action) {
 
     const actionConfig = {
       approve: {
-        title: 'Approve Selected Bookings',
-        html: baseHtml,
-        icon: 'question',
-        confirmText: 'Approve',
+        title: partialFacultySkipped ? 'Partial Approval' : 'Approve Selected Bookings',
+        html: partialFacultySkipped
+          ? `You selected ${selected.length} booking(s).<br>
+              ${ids.length} will be approved.<br>
+              ${skippedForFaculty.length} require faculty approval and will be skipped.`
+          : baseHtml,
+        icon: partialFacultySkipped ? 'info' : 'question',
+        confirmText: partialFacultySkipped ? 'Continue' : 'Approve',
         confirmColor: '#16a34a',
         input: false
       },
