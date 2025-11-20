@@ -275,16 +275,16 @@ try {
         z-index: 1;
     }
     .analytics-card .relative{
-        min-height:240px;
+        min-height:280px;
         position: relative;
         overflow: visible;
     }
     @media (min-width:1024px){
-        .analytics-card .relative{min-height:260px;}
+        .analytics-card .relative{min-height:320px;}
     }
-    /* Fix overlapping content */
-    .grid.grid-cols-1.lg\\:grid-cols-3 {
-        gap: 1.5rem;
+    /* Fix overlapping content: increase spacing between cards */
+    .grid.grid-cols-1.lg\:grid-cols-3 {
+        gap: 2rem;
     }
     .analytics-card h2,
     .analytics-card p {
@@ -401,7 +401,7 @@ try {
 
     /* Responsive improvements */
     @media (min-width: 1280px) {
-        .analytics-card .relative { min-height: 300px; }
+        .analytics-card .relative { min-height: 360px; }
     }
 
     @media (max-width: 768px) {
@@ -571,10 +571,10 @@ try {
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         <!-- Booking Distribution Donut -->
-        <div class="analytics-card relative">
+        <div class="analytics-card relative border-l-4 border-emerald-100">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                     <h2 class="font-bold text-xl text-gray-800">Booking Distribution</h2>
@@ -589,7 +589,7 @@ try {
             </div>
 
             <div class="mt-6 flex flex-col items-center space-y-6">
-                <div class="relative h-48 w-48 flex-shrink-0">
+                <div class="relative h-44 w-44 sm:h-48 sm:w-48 md:h-56 md:w-56 flex-shrink-0 mx-auto">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -652,7 +652,7 @@ try {
 
         <!-- Equipment Donut (Basic + Advanced) -->
         <?php $topEquipment = array_slice(array_merge($basicTop, $advancedTop), 0, 5); ?>
-        <div class="analytics-card">
+        <div class="analytics-card border-l-4 border-emerald-100">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                     <h2 class="font-bold text-xl text-gray-800">Equipment Bookings</h2>
@@ -666,8 +666,8 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-56 w-56">
+            <div class="mt-6 grid gap-8 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="relative mx-auto h-44 w-44 sm:h-52 sm:w-52 md:h-56 md:w-56">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
                 <div class="space-y-3">
@@ -695,7 +695,7 @@ try {
         </div>
 
         <?php $topFloors = array_slice($floorTop, 0, 5); ?>
-        <div class="analytics-card">
+        <div class="analytics-card border-l-4 border-blue-100">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
                     <h2 class="font-bold text-xl text-gray-800">Facility Utilization</h2>
@@ -709,8 +709,8 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-56 w-56">
+            <div class="mt-6 grid gap-8 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="relative mx-auto h-44 w-44 sm:h-52 sm:w-52 md:h-56 md:w-56">
                     <canvas id="facilityDonut"></canvas>
                 </div>
                 <div class="space-y-3">
