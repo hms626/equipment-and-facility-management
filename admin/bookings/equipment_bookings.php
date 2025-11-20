@@ -66,8 +66,17 @@ if (isset($_GET['delete_id'])) {
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
-    error_log("=== BULK ACTION STARTED ===");
-    error_log("POST data: " . json_encode($_POST));
+    // Custom log file for bulk updates
+    $logFile = __DIR__ . '/bulk_update_equipment.log';
+    $logMessage = function($message) use ($logFile) {
+        $timestamp = date('Y-m-d H:i:s');
+        $logEntry = "[{$timestamp}] {$message}" . PHP_EOL;
+        @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+        error_log($message); // Also log to default error log
+    };
+    
+    $logMessage("=== BULK ACTION STARTED ===");
+    $logMessage("POST data: " . json_encode($_POST));
     
     $selected_ids = $_POST['selected_ids'];
     $bulk_action = $_POST['bulk_action'] ?? '';
@@ -95,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         exit();
     }
     
-    error_log("Sanitized IDs: " . json_encode($ids));
+    $logMessage("Sanitized IDs: " . json_encode($ids));
     
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
     $updatedCount = 0;
@@ -103,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     
     // === APPROVE ACTION ===
     if ($bulk_action === 'approve') {
-        error_log("Processing APPROVE action");
+        $logMessage("Processing APPROVE action");
         
         // Get current booking details including faculty approval status
         $checkSql = "SELECT eb.id, eb.status, eb.faculty_id, eb.faculty_approved,
@@ -141,23 +150,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             
             if (!$isPending) {
                 $skippedForStatus[] = $bookingId;
-                error_log("ID $bookingId skipped: status='$statusNorm' (not pending)");
+                $logMessage("ID $bookingId skipped: status='$statusNorm' (not pending)");
                 continue;
             }
             
             // Check faculty approval if required
             if ($requiresFaculty && $facultyStatus !== 'yes') {
                 $skippedForFaculty[] = $bookingId;
-                error_log("ID $bookingId skipped: requires faculty approval (status='$facultyStatus')");
+                $logMessage("ID $bookingId skipped: requires faculty approval (status='$facultyStatus')");
                 continue;
             }
             
             $eligibleIds[] = $bookingId;
-            error_log("ID $bookingId eligible for approval");
+            $logMessage("ID $bookingId eligible for approval");
         }
         $checkStmt->close();
         
-        error_log("Approval summary - Total: " . count($ids) . 
+        $logMessage("Approval summary - Total: " . count($ids) . 
                  ", Eligible: " . count($eligibleIds) . 
                  ", Skipped (status): " . count($skippedForStatus) . 
                  ", Skipped (faculty): " . count($skippedForFaculty));
@@ -171,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
                 $msg .= count($skippedForFaculty) . " are awaiting faculty approval.";
             }
             $_SESSION['error'] = $msg;
-            error_log("APPROVE FAILED: " . $msg);
+            $logMessage("APPROVE FAILED: " . $msg);
         } else {
             // Update eligible bookings - SIMPLIFIED QUERY
             $eligiblePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
@@ -186,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             
             if ($updateStmt->execute()) {
                 $updatedCount = $updateStmt->affected_rows;
-                error_log("APPROVE SUCCESS: Updated $updatedCount booking(s)");
+                $logMessage("APPROVE SUCCESS: Updated $updatedCount booking(s)");
                 
                 $successMsg = "Successfully approved $updatedCount booking(s).";
                 if (!empty($skippedForStatus)) {
@@ -199,7 +208,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             } else {
                 $errorMsg = "Database error: " . $updateStmt->error;
                 $_SESSION['error'] = $errorMsg;
-                error_log("APPROVE DB ERROR: " . $errorMsg);
+                $logMessage("APPROVE DB ERROR: " . $errorMsg);
             }
             $updateStmt->close();
         }
@@ -207,7 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     
     // === REJECT ACTION ===
     elseif ($bulk_action === 'reject') {
-        error_log("Processing REJECT action");
+        $logMessage("Processing REJECT action");
         
         $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
         
@@ -224,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         
         if ($updateStmt->execute()) {
             $updatedCount = $updateStmt->affected_rows;
-            error_log("REJECT SUCCESS: Updated $updatedCount booking(s)");
+            $logMessage("REJECT SUCCESS: Updated $updatedCount booking(s)");
             
             if ($updatedCount > 0) {
                 $_SESSION['success'] = "Rejected $updatedCount booking(s).";
@@ -234,14 +243,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         } else {
             $errorMsg = "Database error: " . $updateStmt->error;
             $_SESSION['error'] = $errorMsg;
-            error_log("REJECT DB ERROR: " . $errorMsg);
+            $logMessage("REJECT DB ERROR: " . $errorMsg);
         }
         $updateStmt->close();
     }
     
     // === CANCEL ACTION ===
     elseif ($bulk_action === 'cancel') {
-        error_log("Processing CANCEL action");
+        $logMessage("Processing CANCEL action");
         
         $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
         
@@ -258,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         
         if ($updateStmt->execute()) {
             $updatedCount = $updateStmt->affected_rows;
-            error_log("CANCEL SUCCESS: Updated $updatedCount booking(s)");
+            $logMessage("CANCEL SUCCESS: Updated $updatedCount booking(s)");
             
             if ($updatedCount > 0) {
                 $_SESSION['success'] = "Cancelled $updatedCount booking(s).";
@@ -268,12 +277,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         } else {
             $errorMsg = "Database error: " . $updateStmt->error;
             $_SESSION['error'] = $errorMsg;
-            error_log("CANCEL DB ERROR: " . $errorMsg);
+            $logMessage("CANCEL DB ERROR: " . $errorMsg);
         }
         $updateStmt->close();
     }
     
-    error_log("=== BULK ACTION COMPLETED ===");
+    $logMessage("=== BULK ACTION COMPLETED ===");
     
     // Redirect back to current tab/page
     $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
