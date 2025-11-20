@@ -301,6 +301,13 @@ try {
         position: relative;
         z-index: 2;
     }
+    /* Limit width of right-side lists so they can't overlap the donut on large screens */
+    .analytics-card .list-column {
+        max-width: calc(100% - var(--donut-size) - 1.5rem);
+    }
+    @media (max-width: 1024px) {
+        .analytics-card .list-column { max-width: none; }
+    }
     /* Ensure left column matches donut size on large screens so lists align */
     @media (min-width: 1024px) {
         .analytics-card .mt-6.grid {
@@ -640,7 +647,7 @@ try {
                         <?php endif; ?>
                     </div>
                 </div>
-                <div class="w-full space-y-4">
+                <div class="w-full space-y-4 list-column">
                     <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
@@ -704,7 +711,7 @@ try {
                 <div class="donut-wrap relative">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
-                <div class="space-y-4">
+                <div class="space-y-4 list-column">
                     <?php $totalEquipment = max(1, $totalEquipmentBookings); ?>
                     <?php foreach ($topEquipment as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalEquipment) * 100, 1); ?>
@@ -747,7 +754,7 @@ try {
                 <div class="donut-wrap relative">
                     <canvas id="facilityDonut"></canvas>
                 </div>
-                <div class="space-y-4">
+                <div class="space-y-4 list-column">
                     <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
                     <?php foreach ($topFloors as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
