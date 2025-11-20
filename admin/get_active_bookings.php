@@ -11,18 +11,30 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
-$equipment_id = intval($_GET['equipment_id'] ?? 0);
+// Permissive parsing of equipment_id to handle arrays or non-numeric input from clients
+$rawEquipmentId = $_GET['equipment_id'] ?? null;
+if (is_array($rawEquipmentId)) {
+    // Take the first element if an array is provided (e.g., equipment_id[]=19)
+    $rawEquipmentId = reset($rawEquipmentId);
+}
+$rawEquipmentId = is_null($rawEquipmentId) ? '' : trim((string)$rawEquipmentId);
+// Strip non-digit characters to tolerate values like '19 ' or '19\n' or accidental strings
+$digitsOnly = preg_replace('/[^0-9]/', '', $rawEquipmentId);
+$equipment_id = $digitsOnly === '' ? 0 : intval($digitsOnly);
+
 if ($equipment_id <= 0) {
     // Debug: return detailed information in the JSON response for troubleshooting
     $debugInfo = [
         'query_string' => $_SERVER['QUERY_STRING'] ?? '',
         'equipment_id_raw' => $_GET['equipment_id'] ?? null,
+        'parsed_raw' => $rawEquipmentId,
+        'digits_only' => $digitsOnly,
         'get' => $_GET,
         'session_user' => $_SESSION['username'] ?? null,
     ];
     // Also write to debug log for completeness
     $debugLog = __DIR__ . '/get_active_bookings_debug.log';
-    $entry = "[".date('Y-m-d H:i:s')."] Invalid equipment_id detected. QUERY_STRING=" . ($debugInfo['query_string']) . " GET_equipment_id_raw=" . var_export($debugInfo['equipment_id_raw'], true) . " SESSION_user=" . ($debugInfo['session_user'] ?? 'N/A') . "\n";
+    $entry = "[".date('Y-m-d H:i:s')."] Invalid equipment_id detected. QUERY_STRING=" . ($debugInfo['query_string']) . " GET_equipment_id_raw=" . var_export($debugInfo['equipment_id_raw'], true) . " parsed_raw=" . var_export($debugInfo['parsed_raw'], true) . " digits_only=" . var_export($debugInfo['digits_only'], true) . " SESSION_user=" . ($debugInfo['session_user'] ?? 'N/A') . "\n";
     @file_put_contents($debugLog, $entry, FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => false, 'message' => 'Invalid equipment id', 'debug' => $debugInfo]);
     exit();
