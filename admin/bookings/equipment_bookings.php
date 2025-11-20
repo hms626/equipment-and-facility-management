@@ -1347,15 +1347,13 @@ function viewEquipmentBooking(id) {
 
         const borrowedQty = parseInt(booking.quantity ?? '0', 10) || 0;
         const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
-        // Only show return option for approved bookings that are actually borrowed
-        // Pending and rejected bookings should NOT have return option (pending = not booked yet, rejected = auto-returned)
-        const isReturnEligible = borrowedQty > 0 && 
-                                 statusNorm === 'approved' && 
-                                 equipmentStatusNorm === 'borrowed' &&
-                                 statusNorm !== 'pending' &&
-                                 statusNorm !== 'rejected';
+        // Decide when to show Return controls:
+        // - showReturnButton: controls the modal's top-level 'Return' confirm button — show only when status is exactly 'approved'
+        // - showInlineReturn: controls the inline 'Apply Return' form inside the modal — only for approved bookings that are currently borrowed
+        const showReturnButton = statusNorm === 'approved';
+        const showInlineReturn = borrowedQty > 0 && statusNorm === 'approved' && equipmentStatusNorm === 'borrowed';
 
-        const inlineReturnSection = isReturnEligible ? `
+        const inlineReturnSection = showInlineReturn ? `
           <div class="bg-white rounded-lg border border-gray-200 p-4">
             <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Return Items</h4>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
@@ -1437,15 +1435,15 @@ function viewEquipmentBooking(id) {
           html: content,
           width: '1000px',
           showCloseButton: true,
-          // Show the Return/Apply Return confirm button only when the booking is eligible for return
-          showConfirmButton: !isHistory && isReturnEligible,
+          // Show the Return confirm button only when booking status is exactly 'Approved'
+          showConfirmButton: !isHistory && showReturnButton,
           confirmButtonText: 'Return',
           customClass: { popup: 'text-left' },
           preConfirm: () => { openReturnDialog(booking); return false; },
           didOpen: () => {
             try {
-              // If inline return section is present (isReturnEligible), wire its Apply Return button
-              if (isReturnEligible) {
+              // Wire inline Apply Return button only if the inline return section is present
+              if (showInlineReturn) {
                 const btn = document.getElementById(`inline-return-submit-${booking.id}`);
                 if (btn) {
                   btn.addEventListener('click', () => submitInlineReturn(booking.id));
