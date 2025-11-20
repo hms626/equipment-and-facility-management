@@ -726,9 +726,11 @@ $statusClasses = [
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
+          <?php if ($currentTab !== 'history'): ?>
           <th class="p-3 text-left w-12">
             <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
           </th>
+          <?php endif; ?>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
           <th class="p-3 text-left">Item</th>
@@ -744,7 +746,7 @@ $statusClasses = [
         if ($result->num_rows === 0):
         ?>
         <tr>
-          <td colspan="8" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+          <td colspan="<?= $currentTab === 'history' ? 7 : 8 ?>" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
         </tr>
         <?php
         else:
@@ -783,9 +785,11 @@ $statusClasses = [
             $canAdminApprove = $isPending && (!$requiresFaculty || $facultyStatus === 'yes');
         ?>
         <tr class="hover:bg-gray-50">
+          <?php if ($currentTab !== 'history'): ?>
           <td class="p-3">
             <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
           </td>
+          <?php endif; ?>
           <td class="p-3 font-medium"><?= $counter ?></td>
           <td class="p-3" title="<?= htmlspecialchars($row['requester']) ?>"><?= strlen($row['requester']) > 12 ? htmlspecialchars(substr($row['requester'],0,10).'…') : htmlspecialchars($row['requester']) ?></td>
           <td class="p-3" title="<?= htmlspecialchars($row['item_name']) ?>"><?= strlen($row['item_name']) > 18 ? htmlspecialchars(substr($row['item_name'],0,16).'…') : htmlspecialchars($row['item_name']) ?></td>
@@ -1223,14 +1227,20 @@ function updateBulkActions() {
   
   // Update select all checkbox state
   const allCheckboxes = document.querySelectorAll('.booking-checkbox');
-  selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
-  selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+  if (selectAll) {
+    selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+    selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+  }
 }
 
 function clearSelection() {
   const checkboxes = document.querySelectorAll('.booking-checkbox');
   checkboxes.forEach(cb => cb.checked = false);
-  document.getElementById('selectAll').checked = false;
+  const selectAll = document.getElementById('selectAll');
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
   updateBulkActions();
 }
 

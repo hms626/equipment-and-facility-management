@@ -590,7 +590,7 @@ $tabsConfig = [
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
-          <?php if ($currentTab === 'pending'): ?>
+          <?php if ($currentTab !== 'history'): ?>
           <th class="p-3 text-left w-12">
             <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
           </th>
@@ -610,7 +610,7 @@ $tabsConfig = [
         if ($result->num_rows === 0):
         ?>
           <tr>
-            <td colspan="<?= $currentTab === 'pending' ? 8 : 7 ?>" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+            <td colspan="<?= $currentTab === 'history' ? 7 : 8 ?>" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
           </tr>
         <?php
         else:
@@ -682,7 +682,7 @@ $tabsConfig = [
             $approveDisabledAttr = $canAdminApprove ? '' : 'disabled title="Awaiting faculty approval"';
         ?>
 <tr class="hover:bg-gray-50">
-  <?php if ($currentTab === 'pending'): ?>
+  <?php if ($currentTab !== 'history'): ?>
   <td class="p-3">
     <input
       type="checkbox"
