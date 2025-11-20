@@ -115,6 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+    // CSRF validation
     if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
         $_SESSION['error'] = "Invalid request. CSRF validation failed.";
         header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
@@ -126,6 +127,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
+    
+    error_log("=== FACILITY BULK ACTION STARTED ===");
+    error_log("POST data: " . json_encode($_POST));
     
     $selected_ids = $_POST['selected_ids'];
     $bulk_action = $_POST['bulk_action'] ?? '';
@@ -152,72 +156,181 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         exit();
     }
     
+    error_log("Sanitized IDs: " . json_encode($ids));
+    
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
     $updatedCount = 0;
+    $errorMsg = '';
     
+    // === APPROVE ACTION ===
     if ($bulk_action === 'approve') {
-        // Check current statuses first for debugging
-        $checkStmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id IN ($placeholders)");
+        error_log("Processing APPROVE action for facilities");
+        
+        // Get current booking details including faculty approval
+        $checkSql = "SELECT fb.id, fb.status, fb.faculty_id, fb.faculty_approved,
+                     LOWER(TRIM(COALESCE(fb.status,''))) as status_normalized,
+                     LOWER(TRIM(COALESCE(fb.faculty_approved,''))) as faculty_status
+              FROM facility_bookings fb 
+              WHERE fb.id IN ($placeholders)";
+        
+        $checkStmt = $conn->prepare($checkSql);
         $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
         $checkStmt->execute();
         $checkResult = $checkStmt->get_result();
-        $currentStatuses = [];
+        
+        $eligibleIds = [];
+        $skippedForStatus = [];
+        $skippedForFaculty = [];
+        
         while ($row = $checkResult->fetch_assoc()) {
-            $currentStatuses[$row['id']] = $row['status'];
+            $bookingId = $row['id'];
+            $statusNorm = $row['status_normalized'];
+            $facultyStatus = $row['faculty_status'];
+            $requiresFaculty = !empty($row['faculty_id']);
+            
+            // Check if pending
+            $isPending = (empty($statusNorm) || 
+                         $statusNorm === 'pending' || 
+                         strpos($statusNorm, 'pending') !== false);
+            
+            if (!$isPending) {
+                $skippedForStatus[] = $bookingId;
+                error_log("Facility ID $bookingId skipped: status='$statusNorm' (not pending)");
+                continue;
+            }
+            
+            // Check faculty approval if required
+            if ($requiresFaculty && $facultyStatus !== 'yes') {
+                $skippedForFaculty[] = $bookingId;
+                error_log("Facility ID $bookingId skipped: awaiting faculty approval");
+                continue;
+            }
+            
+            $eligibleIds[] = $bookingId;
+            error_log("Facility ID $bookingId eligible for approval");
         }
         $checkStmt->close();
-        error_log("Facility current statuses before approve: " . json_encode($currentStatuses));
         
-        // Only approve bookings that are pending - use case-insensitive comparison
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
-        if (!$updateStmt) {
-            $errorMsg = "Prepare failed: " . $conn->error;
-            error_log("Facility approve prepare error: " . $errorMsg);
+        error_log("Facility approval - Total: " . count($ids) . 
+                 ", Eligible: " . count($eligibleIds) . 
+                 ", Skipped (status): " . count($skippedForStatus) . 
+                 ", Skipped (faculty): " . count($skippedForFaculty));
+        
+        if (empty($eligibleIds)) {
+            $msg = "No facility bookings could be approved. ";
+            if (!empty($skippedForStatus)) {
+                $msg .= count($skippedForStatus) . " already have a final status. ";
+            }
+            if (!empty($skippedForFaculty)) {
+                $msg .= count($skippedForFaculty) . " are awaiting faculty approval.";
+            }
+            $_SESSION['error'] = $msg;
+            error_log("FACILITY APPROVE FAILED: " . $msg);
         } else {
-            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            $eligiblePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
+            $updateSql = "UPDATE facility_bookings 
+                         SET status = 'Approved', 
+                             approved_at = NOW(), 
+                             updated_at = NOW() 
+                         WHERE id IN ($eligiblePlaceholders)";
+            
+            $updateStmt = $conn->prepare($updateSql);
+            $updateStmt->bind_param(str_repeat('i', count($eligibleIds)), ...$eligibleIds);
+            
             if ($updateStmt->execute()) {
                 $updatedCount = $updateStmt->affected_rows;
-                error_log("Facility approve: Updated {$updatedCount} booking(s)");
+                error_log("FACILITY APPROVE SUCCESS: Updated $updatedCount booking(s)");
+                
+                $successMsg = "Successfully approved $updatedCount facility booking(s).";
+                if (!empty($skippedForStatus)) {
+                    $successMsg .= " " . count($skippedForStatus) . " skipped (already processed).";
+                }
+                if (!empty($skippedForFaculty)) {
+                    $successMsg .= " " . count($skippedForFaculty) . " skipped (awaiting faculty approval).";
+                }
+                $_SESSION['success'] = $successMsg;
             } else {
-                $errorMsg = "Execute failed: " . $updateStmt->error;
-                error_log("Facility approve execute error: " . $errorMsg);
+                $errorMsg = "Database error: " . $updateStmt->error;
+                $_SESSION['error'] = $errorMsg;
+                error_log("FACILITY APPROVE DB ERROR: " . $errorMsg);
             }
             $updateStmt->close();
         }
-        if ($updatedCount > 0) {
-            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
-        } else {
-            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status. Current statuses: " . json_encode($currentStatuses);
-        }
-    } elseif ($bulk_action === 'reject') {
-        $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Deleted')");
-        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
-        }
-        $updateStmt->close();
-        $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
-    } elseif ($bulk_action === 'cancel') {
-        $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status IN ('Pending', 'Approved')");
-        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
-        }
-        $updateStmt->close();
-        $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
     }
     
-    if ($updatedCount === 0) {
-        $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
+    // === REJECT ACTION ===
+    elseif ($bulk_action === 'reject') {
+        error_log("Processing REJECT action for facilities");
+        
+        $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
+        
+        $updateSql = "UPDATE facility_bookings 
+                     SET status = 'Rejected', 
+                         rejection_reason = ?, 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('rejected', 'cancelled', 'completed', 'deleted')";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            error_log("FACILITY REJECT SUCCESS: Updated $updatedCount booking(s)");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Rejected $updatedCount facility booking(s).";
+            } else {
+                $_SESSION['error'] = "No bookings were rejected. They may already be in a final status.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            error_log("FACILITY REJECT DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
     }
+    
+    // === CANCEL ACTION ===
+    elseif ($bulk_action === 'cancel') {
+        error_log("Processing CANCEL action for facilities");
+        
+        $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
+        
+        $updateSql = "UPDATE facility_bookings 
+                     SET status = 'Cancelled', 
+                         cancellation_reason = ?, 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'approved')";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            error_log("FACILITY CANCEL SUCCESS: Updated $updatedCount booking(s)");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Cancelled $updatedCount facility booking(s).";
+            } else {
+                $_SESSION['error'] = "No bookings were cancelled. They must be Pending or Approved to cancel.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            error_log("FACILITY CANCEL DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
+    }
+    
+    error_log("=== FACILITY BULK ACTION COMPLETED ===");
     
     $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
     if (!in_array($redirectTab, $validTabs, true)) {
         $redirectTab = 'pending';
     }
-    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : $requestedPage;
     
     $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
     header("Location: {$redirectUrl}");
