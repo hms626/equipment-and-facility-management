@@ -118,15 +118,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
         $checkStmt->execute();
         $checkResult = $checkStmt->get_result();
-        $approvableIds = [];
-        $skippedIds = [];
+
+        $approvableIds        = [];
+        $skippedIds           = [];
+        $skippedNonPending    = []; // Not in Pending status
+        $skippedAwaitFaculty  = []; // Require faculty approval first
         
         while ($row = $checkResult->fetch_assoc()) {
+            $bookingId   = (int)($row['id'] ?? 0);
             $statusLower = strtolower(trim($row['status'] ?? ''));
-            $isPending = ($statusLower === 'pending' || empty($statusLower));
+            $isPending   = ($statusLower === 'pending' || empty($statusLower));
             
             if (!$isPending) {
-                $skippedIds[] = $row['id'];
+                $skippedIds[]        = $bookingId;
+                $skippedNonPending[] = $bookingId;
                 continue;
             }
             
@@ -134,12 +139,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             if (!empty($row['faculty_id'])) {
                 $facultyApproved = strtolower(trim($row['faculty_approved'] ?? ''));
                 if ($facultyApproved !== 'yes') {
-                    $skippedIds[] = $row['id'];
+                    $skippedIds[]          = $bookingId;
+                    $skippedAwaitFaculty[] = $bookingId;
                     continue;
                 }
             }
             
-            $approvableIds[] = $row['id'];
+            $approvableIds[] = $bookingId;
         }
         $checkStmt->close();
         
@@ -164,12 +170,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         
         if ($updatedCount > 0) {
             $message = "Approved {$updatedCount} booking(s).";
-            if (!empty($skippedIds)) {
-                $message .= " " . count($skippedIds) . " booking(s) skipped (not pending or awaiting faculty approval).";
+
+            if (!empty($skippedNonPending)) {
+                $message .= " " . count($skippedNonPending) . " booking(s) skipped because they are not in Pending status.";
             }
+            if (!empty($skippedAwaitFaculty)) {
+                $message .= " " . count($skippedAwaitFaculty) . " booking(s) require faculty approval before admin approval.";
+
+                // Trigger a toast popup specifically for missing faculty approval
+                $_SESSION['alert'] = [
+                    'type'    => 'warning',
+                    'message' => 'Some selected bookings require faculty approval first and were not approved.'
+                ];
+            }
+
             $_SESSION['success'] = $message;
         } else {
-            $_SESSION['error'] = $errorMsg ?: "No bookings could be approved. They may not be pending or may be awaiting faculty approval.";
+            // No rows actually approved; refine the message based on why
+            if (!empty($skippedAwaitFaculty) && empty($errorMsg)) {
+                $_SESSION['error'] = "No bookings could be approved because they require faculty approval first.";
+                $_SESSION['alert'] = [
+                    'type'    => 'warning',
+                    'message' => 'All selected bookings require faculty approval before admin approval.'
+                ];
+            } else {
+                $_SESSION['error'] = $errorMsg ?: "No bookings could be approved. They may not be pending or may be awaiting faculty approval.";
+            }
         }
     } elseif ($bulk_action === 'reject') {
         $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
@@ -576,7 +602,17 @@ $tabsConfig = [
 <tr class="hover:bg-gray-50">
   <?php if ($currentTab === 'pending'): ?>
   <td class="p-3">
-    <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" data-booking-id="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+    <input
+      type="checkbox"
+      name="selected_bookings[]"
+      value="<?= (int)$row['id'] ?>"
+      data-booking-id="<?= (int)$row['id'] ?>"
+      data-status="<?= htmlspecialchars($statusLower) ?>"
+      data-requires-faculty="<?= $requiresFaculty ? '1' : '0' ?>"
+      data-faculty-approved="<?= htmlspecialchars($facultyStatusRaw) ?>"
+      class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500"
+      onchange="updateBulkActions()"
+    >
   </td>
   <?php endif; ?>
   <td class="p-3 font-medium"><?= $counter ?></td>
@@ -701,27 +737,29 @@ function bulkAction(action) {
       });
       return;
     }
-    
-    // Extract booking IDs - improved validation with fallback to data attribute
-    const ids = [];
+
+    // Build a rich metadata list for the selected bookings
+    const selected = [];
     checkboxes.forEach(cb => {
-      // Try value attribute first, then data attribute as fallback
       let rawValue = cb.value;
       if (!rawValue || rawValue === '') {
         rawValue = cb.getAttribute('data-booking-id') || cb.dataset.bookingId || '';
       }
-      const val = parseInt(rawValue, 10);
-      console.log('Checkbox value:', rawValue, 'parsed:', val, 'element:', cb);
-      if (!isNaN(val) && val > 0) {
-        ids.push(val);
+      const id = parseInt(rawValue, 10);
+      const status = (cb.getAttribute('data-status') || '').toLowerCase().trim();
+      const requiresFaculty = (cb.getAttribute('data-requires-faculty') || '0') === '1';
+      const facultyApproved = (cb.getAttribute('data-faculty-approved') || '').toLowerCase().trim();
+
+      console.log('Checkbox meta:', { id, status, requiresFaculty, facultyApproved });
+
+      if (!isNaN(id) && id > 0) {
+        selected.push({ id, status, requiresFaculty, facultyApproved });
       } else {
-        console.warn('Invalid checkbox value:', rawValue, 'checkbox element:', cb);
+        console.warn('Invalid checkbox value for bulk action:', rawValue, cb);
       }
     });
-    
-    console.log('Extracted IDs:', ids);
-    
-    if (ids.length === 0) {
+
+    if (selected.length === 0) {
       Swal.fire({
         title: 'Error',
         text: 'No valid booking IDs found. Please refresh the page and try again.',
@@ -730,11 +768,102 @@ function bulkAction(action) {
       });
       return;
     }
-    
+
+    // Partition IDs based on action + faculty / status rules
+    const ids = [];
+    const skippedForFaculty = [];
+    const skippedForStatus = [];
+
+    const isPendingStatus = (status) => {
+      const s = (status || '').toLowerCase().trim();
+      return s === 'pending' || s === '' || s === null || /\bpending\b/.test(s);
+    };
+
+    const isApprovedStatus = (status) => {
+      const s = (status || '').toLowerCase().trim();
+      return s === 'approved';
+    };
+
+    selected.forEach(item => {
+      const { id, status, requiresFaculty, facultyApproved } = item;
+
+      if (action === 'approve') {
+        // Only approve pending bookings with either no faculty requirement or already approved by faculty
+        if (!isPendingStatus(status)) {
+          skippedForStatus.push(id);
+          return;
+        }
+        if (requiresFaculty && facultyApproved !== 'yes') {
+          skippedForFaculty.push(id);
+          return;
+        }
+        ids.push(id);
+      } else if (action === 'reject') {
+        // Reject only pending bookings
+        if (!isPendingStatus(status)) {
+          skippedForStatus.push(id);
+          return;
+        }
+        ids.push(id);
+      } else if (action === 'cancel') {
+        // Cancel pending or approved bookings (these will move to History)
+        if (!(isPendingStatus(status) || isApprovedStatus(status))) {
+          skippedForStatus.push(id);
+          return;
+        }
+        ids.push(id);
+      } else {
+        // Unknown action – let existing validation handle it later
+        ids.push(id);
+      }
+    });
+
+    console.log('Bulk action partitioned IDs:', {
+      action,
+      toProcess: ids,
+      skippedForFaculty,
+      skippedForStatus
+    });
+
+    // If approving and everything selected requires faculty approval -> show a clear popup and abort
+    if (action === 'approve' && ids.length === 0 && skippedForFaculty.length > 0) {
+      Swal.fire({
+        title: 'Faculty Approval Required',
+        html: `All selected bookings require faculty approval first and cannot be approved yet.<br><br>
+               <span class="font-semibold">Booking IDs:</span> ${skippedForFaculty.join(', ')}`,
+        icon: 'warning',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    if (ids.length === 0) {
+      Swal.fire({
+        title: 'Nothing to Update',
+        text: 'None of the selected bookings are eligible for this bulk action.',
+        icon: 'info',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    // Build confirmation content with info about skipped bookings
+    let baseHtml = `You selected <strong>${selected.length}</strong> booking(s).<br>` +
+                   `<strong>${ids.length}</strong> will be processed.`;
+
+    if (skippedForFaculty.length > 0 && action === 'approve') {
+      baseHtml += `<br><br><span class="text-sm text-yellow-700">` +
+                  `${skippedForFaculty.length} booking(s) require faculty approval first and will be skipped.</span>`;
+    }
+    if (skippedForStatus.length > 0) {
+      baseHtml += `<br><span class="text-sm text-gray-700">` +
+                  `${skippedForStatus.length} booking(s) are not in a valid status for this action and will be skipped.</span>`;
+    }
+
     const actionConfig = {
       approve: {
         title: 'Approve Selected Bookings',
-        html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
+        html: baseHtml,
         icon: 'question',
         confirmText: 'Approve',
         confirmColor: '#16a34a',
@@ -742,7 +871,7 @@ function bulkAction(action) {
       },
       reject: {
         title: 'Reject Selected Bookings',
-        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
+        html: baseHtml + '<br><br>Optional: add a rejection reason below.',
         icon: 'warning',
         confirmText: 'Reject',
         confirmColor: '#dc2626',
@@ -751,7 +880,7 @@ function bulkAction(action) {
       },
       cancel: {
         title: 'Cancel Selected Bookings',
-        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)? They will be moved to History.`,
+        html: baseHtml + '<br><br>Optional: add a cancellation reason below.',
         icon: 'warning',
         confirmText: 'Cancel',
         confirmColor: '#ea580c',
