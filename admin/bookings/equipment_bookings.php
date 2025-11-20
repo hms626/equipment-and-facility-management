@@ -108,7 +108,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     
     error_log("Processing bulk action: {$bulk_action} for " . count($ids) . " booking(s): " . implode(', ', $ids));
     
+    // Build parameter placeholders for prepared statements, e.g. ids [12,15,18] -> "?,?,?"
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
+    error_log("Bulk {$bulk_action}: using placeholders '{$placeholders}' for " . count($ids) . " id(s)");
     $updatedCount = 0;
     $errorMsg = '';
     
