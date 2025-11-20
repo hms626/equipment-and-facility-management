@@ -104,8 +104,8 @@ async function renderList(items){
                 <button
                   class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors manage-btn"
                   title="Manage returns"
-                  data-manage-id="${it.id}"
-                  data-equipment-id="${it.id}"
+                  data-manage-id="${it.id || it.equipment_id || ''}"
+                  data-equipment-id="${it.id || it.equipment_id || ''}"
                   data-name="${it.name}"
                 >
                   Manage
@@ -136,10 +136,14 @@ async function renderList(items){
       e.stopPropagation();
       const rawId = this.getAttribute('data-equipment-id') || this.getAttribute('data-manage-id');
       const nm = this.getAttribute('data-name') || this.getAttribute('data-manage-name') || 'Equipment';
-      const id = parseInt((rawId || '').trim(), 10);
+      // Log dataset for debugging when values are unexpected
+      if (!rawId) {
+        console.error('Manage button clicked but no data-equipment-id/data-manage-id attribute present', { element: this, dataset: this.dataset });
+      }
+      const id = parseInt((rawId || '').toString().trim(), 10);
       if (!Number.isFinite(id) || id <= 0) {
-        console.error('Manage button missing equipment id', { rawId, element: this });
-        Swal.fire('Error', 'Unable to open returns manager because this equipment ID is invalid.', 'error');
+        console.error('Manage button missing or invalid equipment id', { rawId, parsedId: id, dataset: this.dataset, element: this });
+        Swal.fire('Error', 'Unable to open returns manager because this equipment ID is invalid. See console for details.', 'error');
         return;
       }
       openManage(id, nm);
