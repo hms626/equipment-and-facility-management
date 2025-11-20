@@ -336,9 +336,6 @@ function getFacilityCategory($name, $floor = '') {
           <option value="New Building">New Building</option>
           <option value="Old Building">Old Building</option>
         </select>
-        <select id="edit_facility_template" class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500" disabled>
-          <option value="">Select Facility/Room</option>
-        </select>
       </div>
 
       <!-- Rooms: Floor/Room selectors (visible when template is 'Rooms') -->
