@@ -114,20 +114,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
 }
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
+// Log ALL POST requests to this page for debugging (before CSRF check)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $debugLogFile = __DIR__ . '/bulk_update_facility.log';
+    $debugEntry = "[".date('Y-m-d H:i:s')."] POST REQUEST: " . json_encode([
+        'has_bulk_action' => isset($_POST['bulk_action']),
+        'has_selected_ids' => isset($_POST['selected_ids']),
+        'has_csrf_token' => isset($_POST['csrf_token']),
+        'bulk_action' => $_POST['bulk_action'] ?? 'NOT SET',
+        'selected_ids_count' => isset($_POST['selected_ids']) ? (is_array($_POST['selected_ids']) ? count($_POST['selected_ids']) : 'NOT ARRAY') : 'NOT SET',
+        'all_post_keys' => array_keys($_POST)
+    ]) . PHP_EOL;
+    @file_put_contents($debugLogFile, $debugEntry, FILE_APPEND | LOCK_EX);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
-    // CSRF validation
-    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
-        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
-        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
-        exit();
-    }
-    
-    if ($_SESSION['role'] !== 'admin') {
-        $_SESSION['error'] = "You do not have permission to update bookings.";
-        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
-        exit();
-    }
-    
     // Custom log file for bulk updates
     $logFile = __DIR__ . '/bulk_update_facility.log';
     $logMessage = function($message) use ($logFile) {
@@ -141,6 +142,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         }
         error_log($message); // Also log to default error log
     };
+    
+    // CSRF validation
+    if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
+        $logMessage("CSRF VALIDATION FAILED");
+        $_SESSION['error'] = "Invalid request. CSRF validation failed.";
+        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
+    
+    if ($_SESSION['role'] !== 'admin') {
+        $logMessage("PERMISSION DENIED - Not admin");
+        $_SESSION['error'] = "You do not have permission to update bookings.";
+        header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
+        exit();
+    }
     
     $logMessage("=== FACILITY BULK ACTION STARTED ===");
     $logMessage("POST data: " . json_encode($_POST));

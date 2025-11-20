@@ -65,6 +65,19 @@ if (isset($_GET['delete_id'])) {
 }
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
+// Log ALL POST requests to this page for debugging
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $debugLogFile = __DIR__ . '/bulk_update_equipment.log';
+    $debugEntry = "[".date('Y-m-d H:i:s')."] POST REQUEST: " . json_encode([
+        'has_bulk_action' => isset($_POST['bulk_action']),
+        'has_selected_ids' => isset($_POST['selected_ids']),
+        'bulk_action' => $_POST['bulk_action'] ?? 'NOT SET',
+        'selected_ids_count' => isset($_POST['selected_ids']) ? (is_array($_POST['selected_ids']) ? count($_POST['selected_ids']) : 'NOT ARRAY') : 'NOT SET',
+        'all_post_keys' => array_keys($_POST)
+    ]) . PHP_EOL;
+    @file_put_contents($debugLogFile, $debugEntry, FILE_APPEND | LOCK_EX);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
     // Custom log file for bulk updates
     $logFile = __DIR__ . '/bulk_update_equipment.log';
