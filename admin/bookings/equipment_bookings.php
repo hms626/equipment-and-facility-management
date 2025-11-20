@@ -794,6 +794,78 @@ $tabsConfig = [
 <script>
 lucide.createIcons();
 
+// Define essential functions first to ensure they're available for inline onclick handlers
+function toggleSelectAll(checkbox) {
+  if (!checkbox) return;
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  const isChecked = checkbox.checked;
+  checkboxes.forEach(cb => {
+    cb.checked = isChecked;
+  });
+  updateBulkActions();
+}
+
+function updateBulkActions() {
+  const bulkBar = document.getElementById('bulkActionsBar');
+  const selectedCount = document.getElementById('selectedCount');
+  const selectAll = document.getElementById('selectAll');
+  
+  if (!bulkBar || !selectedCount) {
+    console.warn('Bulk actions bar or selected count element not found');
+    return;
+  }
+
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const count = checkboxes.length;
+  
+  // Get current tab from body dataset
+  const currentTab = document.body.dataset.currentTab || 'pending';
+  
+  // Hide all button groups first
+  const pendingActions = document.getElementById('bulkActionsPending');
+  const approvedActions = document.getElementById('bulkActionsApproved');
+  const rejectedActions = document.getElementById('bulkActionsRejected');
+  
+  if (pendingActions) pendingActions.classList.add('hidden');
+  if (approvedActions) approvedActions.classList.add('hidden');
+  if (rejectedActions) rejectedActions.classList.add('hidden');
+  
+  // Show appropriate button group based on current tab
+  if (count > 0) {
+    bulkBar.classList.remove('hidden');
+    selectedCount.textContent = `${count} selected`;
+    
+    if (currentTab === 'pending' && pendingActions) {
+      pendingActions.classList.remove('hidden');
+    } else if (currentTab === 'approved' && approvedActions) {
+      approvedActions.classList.remove('hidden');
+    } else if (currentTab === 'rejected' && rejectedActions) {
+      rejectedActions.classList.remove('hidden');
+    }
+  } else {
+    bulkBar.classList.add('hidden');
+  }
+  
+  // Update select all checkbox state
+  if (selectAll) {
+    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+    const allCount = allCheckboxes.length;
+    selectAll.checked = allCount > 0 && count === allCount;
+    selectAll.indeterminate = count > 0 && count < allCount;
+  }
+}
+
+function clearSelection() {
+  const selectAll = document.getElementById('selectAll');
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = false);
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
+  updateBulkActions();
+}
+
 // Define bulkAction function immediately to ensure it's available for onclick handlers
 function bulkAction(action) {
   console.log('bulkAction called with action:', action);
@@ -1274,7 +1346,6 @@ function viewEquipmentBooking(id) {
         const statusPillClass = statusClassMap[statusClassKey] || 'bg-red-100 text-red-700';
 
         const borrowedQty = parseInt(booking.quantity ?? '0', 10) || 0;
-        const statusNorm = (booking.status || '').toString().trim().toLowerCase();
         const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
         const isReturnEligible = borrowedQty > 0 && statusNorm === 'approved' && equipmentStatusNorm === 'borrowed';
 
@@ -1527,77 +1598,7 @@ function confirmDelete(id) {
   });
 }
 
-// Bulk delete functions
-function toggleSelectAll(checkbox) {
-  if (!checkbox) return;
-  const checkboxes = document.querySelectorAll('.booking-checkbox');
-  const isChecked = checkbox.checked;
-  checkboxes.forEach(cb => {
-    cb.checked = isChecked;
-  });
-  updateBulkActions();
-}
-
-function updateBulkActions() {
-  const bulkBar = document.getElementById('bulkActionsBar');
-  const selectedCount = document.getElementById('selectedCount');
-  const selectAll = document.getElementById('selectAll');
-  
-  if (!bulkBar || !selectedCount) {
-    console.warn('Bulk actions bar or selected count element not found');
-    return;
-  }
-
-  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-  const count = checkboxes.length;
-  
-  // Get current tab from body dataset
-  const currentTab = document.body.dataset.currentTab || 'pending';
-  
-  // Hide all button groups first
-  const pendingActions = document.getElementById('bulkActionsPending');
-  const approvedActions = document.getElementById('bulkActionsApproved');
-  const rejectedActions = document.getElementById('bulkActionsRejected');
-  
-  if (pendingActions) pendingActions.classList.add('hidden');
-  if (approvedActions) approvedActions.classList.add('hidden');
-  if (rejectedActions) rejectedActions.classList.add('hidden');
-  
-  // Show appropriate button group based on current tab
-  if (count > 0) {
-    bulkBar.classList.remove('hidden');
-    selectedCount.textContent = `${count} selected`;
-    
-    if (currentTab === 'pending' && pendingActions) {
-      pendingActions.classList.remove('hidden');
-    } else if (currentTab === 'approved' && approvedActions) {
-      approvedActions.classList.remove('hidden');
-    } else if (currentTab === 'rejected' && rejectedActions) {
-      rejectedActions.classList.remove('hidden');
-    }
-  } else {
-    bulkBar.classList.add('hidden');
-  }
-  
-  // Update select all checkbox state
-  if (selectAll) {
-    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
-    const allCount = allCheckboxes.length;
-    selectAll.checked = allCount > 0 && count === allCount;
-    selectAll.indeterminate = count > 0 && count < allCount;
-  }
-}
-
-function clearSelection() {
-  const selectAll = document.getElementById('selectAll');
-  const checkboxes = document.querySelectorAll('.booking-checkbox');
-  checkboxes.forEach(cb => cb.checked = false);
-  if (selectAll) {
-    selectAll.checked = false;
-    selectAll.indeterminate = false;
-  }
-  updateBulkActions();
-}
+// Functions moved to top of script for early availability
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
