@@ -1,0 +1,100 @@
+[33mc12d55d[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mbooking-modal-facility-equipment[m[33m, [m[1;31morigin/booking-modal-facility-equipment[m[33m)[m HEAD@{0}: reset: moving to c12d55d
+[33ma75d32f[m HEAD@{1}: checkout: moving from c12d55d9d8f295e7640d35a4616a34392df2f4cf to booking-modal-facility-equipment
+[33mc12d55d[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mbooking-modal-facility-equipment[m[33m, [m[1;31morigin/booking-modal-facility-equipment[m[33m)[m HEAD@{2}: checkout: moving from booking-modal-facility-equipment to c12d55d
+[33ma75d32f[m HEAD@{3}: commit: reverted to before the gemini fix, then tried the cursor fix
+[33m613d0ba[m HEAD@{4}: commit: Fix admin dashboard UI bugs: returns, facility categorization, equipment buttons, and reports layout
+[33mf4b06ce[m HEAD@{5}: pull: Fast-forward
+[33mc12d55d[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mbooking-modal-facility-equipment[m[33m, [m[1;31morigin/booking-modal-facility-equipment[m[33m)[m HEAD@{6}: commit: fixed missing bulk update
+[33m3ce6b43[m HEAD@{7}: commit: fixed bulk fixed missing checkbox
+[33mfd36960[m HEAD@{8}: commit: fixed bulk updates for bookings
+[33m6b3506c[m HEAD@{9}: commit: fixing bulk by checking POST on js
+[33mf553ed4[m HEAD@{10}: commit: fix bulk with logs
+[33m7fbadee[m HEAD@{11}: commit: fix bulk with error logs
+[33m53495a2[m HEAD@{12}: commit: test log fix
+[33md12749b[m HEAD@{13}: commit: fix bulk with error logs
+[33m974c2ee[m HEAD@{14}: commit: fixing bulk updates claude help
+[33mde42d60[m HEAD@{15}: pull: Fast-forward
+[33mf1a432e[m HEAD@{16}: commit: fixing bulk buttons and date mismatch view booking
+[33m18529e3[m HEAD@{17}: commit: fixex bulk buttons with error logs, and date mismatch
+[33mbfb4489[m HEAD@{18}: commit: fixing bulk buttons and date mismatch view booking
+[33m2a5350f[m HEAD@{19}: commit: fixing bulk buttons and time slots error (zack debug)
+[33m7189a79[m HEAD@{20}: commit: fixing bulk buttons again
+[33mc114db2[m HEAD@{21}: commit: fixed bulk buttons still not working
+[33m8b53cb4[m HEAD@{22}: commit: fixing bulk buttons
+[33m51af83a[m HEAD@{23}: commit: fixed bulk buttons not working
+[33mdc15d24[m HEAD@{24}: commit: added bulk update for bookings admin
+[33m3690cab[m HEAD@{25}: commit: fix pending issue again, with fix script
+[33m363abb2[m HEAD@{26}: commit: removed delete button in pending and approve, added cancel in walk-in
+[33m8d3a2b4[m HEAD@{27}: commit: cancel booking fix
+[33md3596eb[m HEAD@{28}: commit: fixed cancel button and view booking for facilities
+[33m85442ef[m HEAD@{29}: commit: fixed pending decrease, no cancel for other users,error view details
+[33mc7980ec[m HEAD@{30}: commit: fixed cleanup pending
+[33ma5f9740[m HEAD@{31}: commit: fixed cleanup error pending
+[33m3f145fa[m HEAD@{32}: commit: admin cleanup bookings
+[33m748bad4[m HEAD@{33}: commit: fixed equip notif mismatch, delete, facility pending error
+[33mec2cf50[m HEAD@{34}: commit: revert from backup with other config placed
+[33m03cc322[m HEAD@{35}: commit: fixed 120 pending records equip and facil and buttons
+[33m2c23cf5[m HEAD@{36}: commit: fixed pending error and button
+[33mc354071[m HEAD@{37}: commit: pending errors, approval, student status fix
+[33m5e6daad[m HEAD@{38}: commit: fixed 120 pending records equip and facil
+[33mcff2973[m HEAD@{39}: commit: pending error and delete button
+[33m674d385[m HEAD@{40}: commit: fixed 120 pending records
+[33m54232fa[m HEAD@{41}: commit: 505 and pending fix
+[33m709ab25[m HEAD@{42}: commit: revert
+[33m1e089b2[m HEAD@{43}: commit: fix html 505 error/ pending error
+[33m9502668[m HEAD@{44}: commit: 505 error fix
+[33m32379ff[m HEAD@{45}: commit: facility dashboard 505 error atbp
+[33m0bd73c2[m HEAD@{46}: commit: bulk debug
+[33mf7c7211[m HEAD@{47}: commit: connected webhooks and fixed htaccess
+[33m8e00536[m HEAD@{48}: commit: Testing auto deployment from CMD
+[33mb1e148d[m HEAD@{49}: commit: fixing bugs from hosted before git to host connection
+[33m47338a0[m HEAD@{50}: commit: newly hosted fixed duplicate bookings
+[33m7c29b5e[m HEAD@{51}: checkout: moving from facility to booking-modal-facility-equipment
+[33m9234bec[m[33m ([m[1;32mfacility[m[33m)[m HEAD@{52}: commit: sleep na kaw ha
+[33mbf7ace7[m HEAD@{53}: checkout: moving from ui-fixes to facility
+[33mfd93f0a[m[33m ([m[1;31morigin/ui-fixes[m[33m, [m[1;32mui-fixes[m[33m)[m HEAD@{54}: checkout: moving from ui-fixes to ui-fixes
+[33mfd93f0a[m[33m ([m[1;31morigin/ui-fixes[m[33m, [m[1;32mui-fixes[m[33m)[m HEAD@{55}: commit: fixing the facility booking not showing for student
+[33m0982edb[m HEAD@{56}: commit: feat: Add return functionality and booking improvements
+[33mdf8f04d[m HEAD@{57}: commit: fixed booking modals student/faculty with current problems
+[33mfbc7cdd[m HEAD@{58}: pull: Fast-forward
+[33m3714aa9[m HEAD@{59}: commit: implement dates to other users
+[33m35812fd[m HEAD@{60}: pull origin ui-fixes: Fast-forward
+[33m13fd8f3[m HEAD@{61}: pull: Fast-forward
+[33mac5b0d5[m HEAD@{62}: pull origin ui-fixes: Fast-forward
+[33mfb652e8[m HEAD@{63}: commit: fixed walk-in booking reflect equipment and facility
+[33m6c14db1[m HEAD@{64}: pull origin ui-fixes: Fast-forward
+[33md471d94[m HEAD@{65}: commit: Update: hosted fixed dates and connected events - local working copy
+[33mbf7f985[m HEAD@{66}: commit: before migrate
+[33md152696[m HEAD@{67}: checkout: moving from maintenance to ui-fixes
+[33mdf9c6db[m[33m ([m[1;31morigin/maintenance[m[33m, [m[1;32mmaintenance[m[33m)[m HEAD@{68}: pull origin maintenance: Fast-forward
+[33m273fd87[m HEAD@{69}: checkout: moving from my-local-copy to maintenance
+[33m460441b[m[33m ([m[1;31morigin/my-local-copy[m[33m, [m[1;32mmy-local-copy[m[33m)[m HEAD@{70}: checkout: moving from maintenance to my-local-copy
+[33m273fd87[m HEAD@{71}: reset: moving to HEAD
+[33m273fd87[m HEAD@{72}: checkout: moving from maintenance to maintenance
+[33m273fd87[m HEAD@{73}: checkout: moving from maintenance to maintenance
+[33m273fd87[m HEAD@{74}: commit: event, user, dashboard update
+[33m6e1110a[m HEAD@{75}: pull origin maintenance: Fast-forward
+[33m782fba6[m HEAD@{76}: commit: fixed sidebar UI/UX
+[33mb7235c1[m HEAD@{77}: commit: fixed UI/UX, fixed user settings, fixed calendar
+[33m0cedecf[m HEAD@{78}: pull origin maintenance: Fast-forward
+[33m8270c52[m[33m ([m[1;31morigin/restore[m[33m, [m[1;32mrestore[m[33m)[m HEAD@{79}: checkout: moving from restore to maintenance
+[33m8270c52[m[33m ([m[1;31morigin/restore[m[33m, [m[1;32mrestore[m[33m)[m HEAD@{80}: Branch: renamed refs/heads/restore to refs/heads/restore
+[33m8270c52[m[33m ([m[1;31morigin/restore[m[33m, [m[1;32mrestore[m[33m)[m HEAD@{82}: Branch: renamed refs/heads/restore-sidebar to refs/heads/restore
+[33m8270c52[m[33m ([m[1;31morigin/restore[m[33m, [m[1;32mrestore[m[33m)[m HEAD@{84}: reset: moving to 8270c52
+[33m52cc582[m HEAD@{85}: checkout: moving from maintenance to restore-sidebar
+[33m8270c52[m[33m ([m[1;31morigin/restore[m[33m, [m[1;32mrestore[m[33m)[m HEAD@{86}: reset: moving to 8270c52
+[33m52cc582[m HEAD@{87}: reset: moving to 52cc582
+[33mcf91853[m HEAD@{88}: checkout: moving from restore-sidebar to maintenance
+[33m52cc582[m HEAD@{89}: checkout: moving from maintenance to restore-sidebar
+[33mcf91853[m HEAD@{90}: reset: moving to HEAD
+[33mcf91853[m HEAD@{91}: pull origin maintenance: Fast-forward
+[33m8270c52[m[33m ([m[1;31morigin/restore[m[33m, [m[1;32mrestore[m[33m)[m HEAD@{92}: pull origin maintenance: Fast-forward
+[33m82c065d[m HEAD@{93}: reset: moving to HEAD
+[33m82c065d[m HEAD@{94}: reset: moving to HEAD
+[33m82c065d[m HEAD@{95}: pull origin maintenance: Fast-forward
+[33m8f96fa4[m HEAD@{96}: pull origin maintenance: Fast-forward
+[33m5965ce0[m HEAD@{97}: pull origin maintenance: Fast-forward
+[33m448fd09[m HEAD@{98}: commit: changed gmail for otp
+[33m6cc7210[m HEAD@{99}: commit: fixed events module
+[33m401f5ea[m HEAD@{100}: checkout: moving from main to maintenance
+[33m97b04af[m[33m ([m[1;31morigin/old-main[m[33m, [m[1;32mold-main[m[33m)[m HEAD@{101}: clone: from https://github.com/hms626/equipment_and_facility_management

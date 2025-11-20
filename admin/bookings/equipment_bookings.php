@@ -1184,9 +1184,20 @@ if (typeof window.bulkAction !== 'function') {
 }
 
 function viewEquipmentBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   // Use the same behavior as walk-in booking details (includes inline Return/Finish options)
   fetch(`../functions/get_equipment_booking.php?id=${id}`)
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
       if (data && data.success) {
         const booking = data.booking;
@@ -1489,6 +1500,12 @@ function submitInlineReturn(bookingId) {
 }
 
 function confirmDelete(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   Swal.fire({
     title: 'Delete Booking',
     text: 'Are you sure you want to delete this booking? This action cannot be undone.',
@@ -1514,7 +1531,10 @@ function confirmDelete(id) {
 function toggleSelectAll(checkbox) {
   if (!checkbox) return;
   const checkboxes = document.querySelectorAll('.booking-checkbox');
-  checkboxes.forEach(cb => cb.checked = checkbox.checked);
+  const isChecked = checkbox.checked;
+  checkboxes.forEach(cb => {
+    cb.checked = isChecked;
+  });
   updateBulkActions();
 }
 
@@ -1522,7 +1542,11 @@ function updateBulkActions() {
   const bulkBar = document.getElementById('bulkActionsBar');
   const selectedCount = document.getElementById('selectedCount');
   const selectAll = document.getElementById('selectAll');
-  if (!bulkBar || !selectedCount) return;
+  
+  if (!bulkBar || !selectedCount) {
+    console.warn('Bulk actions bar or selected count element not found');
+    return;
+  }
 
   const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
   const count = checkboxes.length;
@@ -1558,8 +1582,9 @@ function updateBulkActions() {
   // Update select all checkbox state
   if (selectAll) {
     const allCheckboxes = document.querySelectorAll('.booking-checkbox');
-    selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
-    selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+    const allCount = allCheckboxes.length;
+    selectAll.checked = allCount > 0 && count === allCount;
+    selectAll.indeterminate = count > 0 && count < allCount;
   }
 }
 
@@ -1579,23 +1604,74 @@ document.addEventListener('DOMContentLoaded', function() {
   // Initialize bulk actions bar visibility
   updateBulkActions();
   
-  // Verify buttons exist and have onclick handlers
+  // Attach event listeners to bulk action buttons (backup to inline onclick)
   const bulkApproveBtn = document.getElementById('bulkApproveBtn');
   const bulkRejectBtn = document.getElementById('bulkRejectBtn');
   const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+  const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
   
   if (bulkApproveBtn) {
-    console.log('bulkApproveBtn found, onclick:', bulkApproveBtn.getAttribute('onclick'));
+    bulkApproveBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('approve');
+      }
+    });
   }
+  
   if (bulkRejectBtn) {
-    console.log('bulkRejectBtn found, onclick:', bulkRejectBtn.getAttribute('onclick'));
+    bulkRejectBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('reject');
+      }
+    });
   }
+  
   if (bulkCancelBtn) {
-    console.log('bulkCancelBtn found, onclick:', bulkCancelBtn.getAttribute('onclick'));
+    bulkCancelBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('cancel');
+      }
+    });
+  }
+  
+  if (bulkDeleteBtn) {
+    bulkDeleteBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('delete');
+      }
+    });
+  }
+  
+  // Ensure all checkboxes trigger updateBulkActions
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => {
+    cb.addEventListener('change', updateBulkActions);
+  });
+  
+  // Ensure select all checkbox works
+  const selectAll = document.getElementById('selectAll');
+  if (selectAll) {
+    selectAll.addEventListener('change', function(e) {
+      toggleSelectAll(e.target);
+    });
   }
 });
 
 function handleEquipmentAction(id, action) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   const actionConfig = {
     approve: {
       title: 'Approve Booking',
@@ -1614,7 +1690,10 @@ function handleEquipmentAction(id, action) {
   };
 
   const config = actionConfig[action];
-  if (!config) return;
+  if (!config) {
+    console.error('Invalid action:', action);
+    return;
+  }
 
   Swal.fire({
     title: config.title,
@@ -1643,6 +1722,12 @@ function handleEquipmentAction(id, action) {
 }
 
 function cancelEquipmentBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   Swal.fire({
     title: 'Cancel Booking',
     text: 'Are you sure you want to cancel this booking?',
@@ -1666,19 +1751,24 @@ function cancelEquipmentBooking(id) {
       method: 'POST',
       body: formData
     })
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
-      if (data.success) {
-        Swal.fire('Cancelled!', data.message, 'success').then(() => {
+      if (data && data.success) {
+        Swal.fire('Cancelled!', data.message || 'Booking cancelled successfully', 'success').then(() => {
           location.reload();
         });
       } else {
-        Swal.fire('Error', data.message, 'error');
+        Swal.fire('Error', (data && data.message) || 'Failed to cancel booking', 'error');
       }
     })
     .catch(error => {
       console.error('Error:', error);
-      Swal.fire('Error', 'Failed to cancel booking', 'error');
+      Swal.fire('Error', 'Failed to cancel booking: ' + (error.message || 'Unknown error'), 'error');
     });
   });
 }
