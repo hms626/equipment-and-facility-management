@@ -950,7 +950,7 @@ function bulkAction(action) {
         
         // Submit form
         try {
-          console.log('Submitting form...');
+          console.log('Submitting bulk form with IDs:', ids);
           form.submit();
         } catch (submitError) {
           console.error('Form submit error:', submitError);
