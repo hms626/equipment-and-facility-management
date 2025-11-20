@@ -47,6 +47,7 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     <div id="list"></div>
   </div>
 </main>
+<div id="returnModalContainer" class="hidden"></div>
 <script>
 let sortBy = 'name';
 let sortDir = 'asc';
@@ -181,70 +182,140 @@ async function openManage(equipmentId, name){
     Swal.fire('Invalid Equipment', 'This equipment cannot be managed because its ID is missing or invalid.', 'error');
     return;
   }
-  // Reuse bookings modal similar to maintenance
-  const res = await fetch(`get_active_bookings.php?equipment_id=${encodeURIComponent(safeId)}`);
-  const data = await res.json();
-  if(!data.success){
-    const friendlyMsg = /invalid/i.test(data.message || '')
-      ? 'This equipment cannot be managed right now. Please refresh the list and try again.'
-      : (data.message || 'Failed to load bookings');
-    Swal.fire('Error', friendlyMsg, 'error');
-    return;
+  try {
+    const res = await fetch(`get_active_bookings.php?equipment_id=${encodeURIComponent(safeId)}`);
+    const data = await res.json();
+    if(!data.success){
+      const friendlyMsg = /invalid/i.test(data.message || '')
+        ? 'This equipment cannot be managed right now. Please refresh the list and try again.'
+        : (data.message || 'Failed to load bookings');
+      Swal.fire('Error', friendlyMsg, 'error');
+      return;
+    }
+    const rows = data.bookings || [];
+    if(rows.length === 0){
+      Swal.fire('Info','No active borrowed bookings.','info');
+      return;
+    }
+    const modalHtml = buildReturnModal(rows, name);
+    if (!modalHtml) {
+      console.error('Modal failed to render for equipment ID:', safeId, rows);
+      Swal.fire('Error','Unable to render return manager for this equipment.','error');
+      return;
+    }
+    injectReturnModal(modalHtml);
+    showReturnModal(name, modalHtml);
+  } catch(error) {
+    console.error('openManage fetch error:', error);
+    Swal.fire('Error','Failed to load bookings','error');
   }
-  const rows = data.bookings || [];
-  if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
-  const list = rows.map(r => `
-    <div class=\"flex items-center justify-between border-b py-3\">\n      <div class=\"min-w-0\">\n        <label class=\"flex items-center gap-2\">\n          <input type=\"checkbox\" class=\"ret-check\" data-id=\"${r.id}\" data-source=\"${r.booking_source ?? 'regular'}\" />\n          <div>\n            <div class=\"text-sm font-semibold text-gray-800 truncate\">Booking #${r.id} • ${r.fname ?? ''} ${r.lname ?? ''} ${r.booking_source === 'walkin' ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-700">Walk-in</span>' : ''}</div>\n            <div class=\"mt-1 flex items-center gap-2 text-[11px]\">\n              <span class=\"px-2 py-0.5 rounded-full\" style=\"background:#E9F7EF;color:#28A745\" title=\"Quantity in this booking\">Qty: ${r.quantity}</span>\n              <span class=\"px-2 py-0.5 rounded-full\" style=\"background:#E3F2FD;color:#0D47A1\" title=\"Borrowed from date\">From: ${r.from_date}</span>\n              <span class=\"text-gray-500 truncate\" title=\"Username\">${r.username ?? ''}</span>\n            </div>\n          </div>\n        </label>\n      </div>\n      <div class=\"flex items-center gap-2\">\n        <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500\" title=\"Quantity to apply\" data-source=\"${r.booking_source ?? 'regular'}\" />\n        <select id=\"rets_${r.id}\" class=\"border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500\" title=\"Mark booking as\">\n          <option value=\"Returned\">Returned</option>\n          <option value=\"Lost\">Lost</option>\n          <option value=\"Damaged\">Damaged</option>\n        </select>\n        <button class="px-3 py-1 text-white rounded-lg transition hover:opacity-90" style="background:#28A745" onclick="submitReturn(${r.id}, '${r.booking_source ?? 'regular'}')" title="Apply to this booking">Apply</button>\n      </div>\n    </div>`).join('');
-  const toolbar = `\n    <div class=\"flex items-center justify-between mb-2\">\n      <label class=\"flex items-center gap-2 text-sm\"><input id=\"ret-select-all\" type=\"checkbox\" /> Select All</label>\n      <div class=\"flex items-center gap-2\">\n        <button id=\"ret-apply-selected\" class=\"px-3 py-1 text-white rounded-lg\" style=\"background:#007BFF\">Apply Selected</button>\n      </div>\n    </div>`;
-  Swal.fire({ title: `Manage Returns — ${name}`, html: toolbar + `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`, showCancelButton: true, cancelButtonText: 'Cancel', showConfirmButton: false, width: 700, customClass: { popup: 'rounded-xl' } });
-  setTimeout(()=>{ // bind toolbar actions after render
-    const toggleAll = document.getElementById('ret-select-all');
-    if (toggleAll) {
-      toggleAll.addEventListener('change', (e)=>{
-        document.querySelectorAll('.ret-check').forEach(cb=>{ cb.checked = e.target.checked; });
-      });
-    }
-    const applySel = document.getElementById('ret-apply-selected');
-    if (applySel) {
-      applySel.addEventListener('click', async ()=>{
-        const selected = Array.from(document.querySelectorAll('.ret-check:checked')).map(cb=>({id: cb.getAttribute('data-id'), source: cb.getAttribute('data-source')}));
-        if (selected.length===0) { Swal.fire('Select bookings', 'Choose at least one booking to apply.', 'info'); return; }
-        let ok=0, fail=0; let messages=[];
-          for (const item of selected){
-          const qtyEl = document.getElementById(`retq_${item.id}`);
-          const stEl = document.getElementById(`rets_${item.id}`);
-          const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
-          const maxQty = parseInt(qtyEl.getAttribute('max')||'0',10);
-          if (qty>maxQty){ fail++; messages.push(`#${item.id}: qty>${maxQty}`); continue; }
-          const body = new URLSearchParams(); body.append('booking_id', item.id); body.append('return_qty', qty); body.append('mark_status', stEl.value); body.append('booking_source', item.source || 'regular');
-          try{ const res = await fetch('process_return.php', { method:'POST', body }); const data = await res.json(); if(data.success){ ok++; } else { fail++; messages.push(`#${item.id}: ${data.message||'Failed'}`); } } catch(e){ fail++; messages.push(`#${item.id}: network`); }
-        }
-        Swal.fire('Applied', `Success: ${ok}, Failed: ${fail}${messages.length?`\n${messages.join('\n')}`:''}`, fail? 'warning':'success');
-        loadList();
-      });
-    }
-    // Insert View buttons next to Apply buttons inside the Swal popup list
-    try{
-      const popup = document.querySelector('.swal2-popup');
-      if (popup) {
-        const applyButtons = popup.querySelectorAll('button[onclick^="submitReturn("]');
-        applyButtons.forEach(btn => {
-          // avoid inserting twice
-          if (btn.previousElementSibling && btn.previousElementSibling.classList && btn.previousElementSibling.classList.contains('view-return-btn')) return;
-          const onclick = btn.getAttribute('onclick') || '';
-          const m = onclick.match(/submitReturn\((\d+),/);
-          const id = m ? m[1] : null;
-          const viewBtn = document.createElement('button');
-          viewBtn.className = 'px-3 py-1 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-medium transition-colors view-return-btn';
-          viewBtn.type = 'button';
-          viewBtn.textContent = 'View';
-          viewBtn.title = 'View booking details';
-          if (id) viewBtn.addEventListener('click', ()=> viewReturnBooking(id));
-          btn.parentNode.insertBefore(viewBtn, btn);
-        });
+}
+
+function buildReturnModal(bookings, equipmentName){
+  if (!bookings || bookings.length === 0) return '';
+  const list = bookings.map(r => `
+    <div class="flex items-center justify-between border-b py-3">
+      <div class="min-w-0">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="ret-check" data-id="${r.id}" data-source="${r.booking_source ?? 'regular'}" />
+          <div>
+            <div class="text-sm font-semibold text-gray-800 truncate">
+              Booking #${r.id} • ${r.fname ?? ''} ${r.lname ?? ''}
+              ${r.booking_source === 'walkin' ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-700">Walk-in</span>' : ''}
+            </div>
+            <div class="mt-1 flex items-center gap-2 text-[11px]">
+              <span class="px-2 py-0.5 rounded-full" style="background:#E9F7EF;color:#28A745" title="Quantity in this booking">Qty: ${r.quantity}</span>
+              <span class="px-2 py-0.5 rounded-full" style="background:#E3F2FD;color:#0D47A1" title="Borrowed from date">From: ${r.from_date}</span>
+              <span class="text-gray-500 truncate" title="Username">${r.username ?? ''}</span>
+            </div>
+          </div>
+        </label>
+      </div>
+      <div class="flex items-center gap-2">
+        <input type="number" id="retq_${r.id}" min="1" max="${r.quantity}" value="${r.quantity}" class="w-20 border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" title="Quantity to apply" data-source="${r.booking_source ?? 'regular'}" />
+        <select id="rets_${r.id}" class="border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" title="Mark booking as">
+          <option value="Returned">Returned</option>
+          <option value="Lost">Lost</option>
+          <option value="Damaged">Damaged</option>
+        </select>
+        <button class="px-3 py-1 text-white rounded-lg transition hover:opacity-90" style="background:#28A745" onclick="submitReturn(${r.id}, '${r.booking_source ?? 'regular'}')" title="Apply to this booking">Apply</button>
+      </div>
+    </div>`).join('');
+  const toolbar = `
+    <div class="flex items-center justify-between mb-2">
+      <label class="flex items-center gap-2 text-sm"><input id="ret-select-all" type="checkbox" /> Select All</label>
+      <div class="flex items-center gap-2">
+        <button id="ret-apply-selected" class="px-3 py-1 text-white rounded-lg" style="background:#007BFF">Apply Selected</button>
+      </div>
+    </div>`;
+  return toolbar + `<div class="text-left max-h-80 overflow-y-auto">${list}</div>`;
+}
+
+function injectReturnModal(html){
+  const container = document.getElementById('returnModalContainer');
+  if (container) {
+    container.innerHTML = html;
+  }
+}
+
+function showReturnModal(equipmentName, htmlContent){
+  Swal.fire({
+    title: `Manage Returns — ${equipmentName}`,
+    html: htmlContent,
+    showCancelButton: true,
+    cancelButtonText: 'Cancel',
+    showConfirmButton: false,
+    width: 700,
+    customClass: { popup: 'rounded-xl' }
+  });
+  requestAnimationFrame(bindReturnModalInteractions);
+}
+
+function bindReturnModalInteractions(){
+  const toggleAll = document.getElementById('ret-select-all');
+  if (toggleAll) {
+    toggleAll.addEventListener('change', (e)=>{
+      document.querySelectorAll('.ret-check').forEach(cb=>{ cb.checked = e.target.checked; });
+    }, { once: true });
+  }
+  const applySel = document.getElementById('ret-apply-selected');
+  if (applySel) {
+    applySel.addEventListener('click', async ()=>{
+      const selected = Array.from(document.querySelectorAll('.ret-check:checked')).map(cb=>({id: cb.getAttribute('data-id'), source: cb.getAttribute('data-source')}));
+      if (selected.length===0) { Swal.fire('Select bookings', 'Choose at least one booking to apply.', 'info'); return; }
+      let ok=0, fail=0; let messages=[];
+      for (const item of selected){
+        const qtyEl = document.getElementById(`retq_${item.id}`);
+        const stEl = document.getElementById(`rets_${item.id}`);
+        const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
+        const maxQty = parseInt(qtyEl.getAttribute('max')||'0',10);
+        if (qty>maxQty){ fail++; messages.push(`#${item.id}: qty>${maxQty}`); continue; }
+        const body = new URLSearchParams(); body.append('booking_id', item.id); body.append('return_qty', qty); body.append('mark_status', stEl.value); body.append('booking_source', item.source || 'regular');
+        try{ const res = await fetch('process_return.php', { method:'POST', body }); const data = await res.json(); if(data.success){ ok++; } else { fail++; messages.push(`#${item.id}: ${data.message||'Failed'}`); } } catch(e){ fail++; messages.push(`#${item.id}: network`); }
       }
-    }catch(e){ console.debug('Failed to inject view buttons', e); }
-  }, 0);
+      Swal.fire('Applied', `Success: ${ok}, Failed: ${fail}${messages.length?`\n${messages.join('\n')}`:''}`, fail? 'warning':'success');
+      loadList();
+    }, { once: true });
+  }
+  try{
+    const popup = document.querySelector('.swal2-popup');
+    if (popup) {
+      const applyButtons = popup.querySelectorAll('button[onclick^="submitReturn("]');
+      applyButtons.forEach(btn => {
+        if (btn.previousElementSibling && btn.previousElementSibling.classList && btn.previousElementSibling.classList.contains('view-return-btn')) return;
+        const onclick = btn.getAttribute('onclick') || '';
+        const m = onclick.match(/submitReturn\((\d+),/);
+        const id = m ? m[1] : null;
+        const viewBtn = document.createElement('button');
+        viewBtn.className = 'px-3 py-1 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-medium transition-colors view-return-btn';
+        viewBtn.type = 'button';
+        viewBtn.textContent = 'View';
+        viewBtn.title = 'View booking details';
+        if (id) viewBtn.addEventListener('click', ()=> viewReturnBooking(id));
+        btn.parentNode.insertBefore(viewBtn, btn);
+      });
+    }
+  }catch(e){ console.debug('Failed to inject view buttons', e); }
 }
 
 async function submitReturn(bookingId, bookingSource){
