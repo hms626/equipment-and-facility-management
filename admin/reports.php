@@ -274,6 +274,29 @@ try {
         position: relative;
         z-index: 1;
     }
+    /* Donut sizing helper: keeps all donuts aligned and responsive */
+    .analytics-card {
+        --donut-size: 220px;
+    }
+    .donut-wrap {
+        width: var(--donut-size);
+        height: var(--donut-size);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    @media (max-width: 768px) {
+        .analytics-card { --donut-size: 160px; }
+    }
+    /* Make chart canvas fill the donut container */
+    .donut-wrap canvas { width: 100% !important; height: 100% !important; display: block; }
+    /* Ensure left column matches donut size on large screens so lists align */
+    @media (min-width: 1024px) {
+        .analytics-card .mt-6.grid {
+            grid-template-columns: minmax(0, var(--donut-size)) 1fr !important;
+            align-items: start;
+        }
+    }
     .analytics-card .relative{
         min-height:280px;
         position: relative;
@@ -588,8 +611,8 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 flex flex-col items-center space-y-6">
-                <div class="relative h-44 w-44 sm:h-48 sm:w-48 md:h-56 md:w-56 flex-shrink-0 mx-auto">
+            <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="donut-wrap mx-auto relative">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -606,7 +629,7 @@ try {
                         <?php endif; ?>
                     </div>
                 </div>
-                <div class="w-full space-y-3">
+                <div class="w-full space-y-4">
                     <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
@@ -666,11 +689,11 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-8 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-44 w-44 sm:h-52 sm:w-52 md:h-56 md:w-56">
+            <div class="mt-6 grid gap-8 items-start lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="donut-wrap mx-auto relative">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <?php $totalEquipment = max(1, $totalEquipmentBookings); ?>
                     <?php foreach ($topEquipment as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalEquipment) * 100, 1); ?>
@@ -709,11 +732,11 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-8 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-44 w-44 sm:h-52 sm:w-52 md:h-56 md:w-56">
+            <div class="mt-6 grid gap-8 items-start lg:grid-cols-[minmax(0,220px)_1fr]">
+                <div class="donut-wrap mx-auto relative">
                     <canvas id="facilityDonut"></canvas>
                 </div>
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
                     <?php foreach ($topFloors as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
