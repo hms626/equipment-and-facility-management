@@ -1437,16 +1437,14 @@ function viewEquipmentBooking(id) {
           html: content,
           width: '1000px',
           showCloseButton: true,
-          showConfirmButton: !isHistory && !isReturnEligible,
+          // Show the Return/Apply Return confirm button only when the booking is eligible for return
+          showConfirmButton: !isHistory && isReturnEligible,
           confirmButtonText: 'Return',
           customClass: { popup: 'text-left' },
           preConfirm: () => { openReturnDialog(booking); return false; },
           didOpen: () => {
             try {
-              if (!isHistory && !isReturnEligible) {
-                const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
-                if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
-              }
+              // If inline return section is present (isReturnEligible), wire its Apply Return button
               if (isReturnEligible) {
                 const btn = document.getElementById(`inline-return-submit-${booking.id}`);
                 if (btn) {
