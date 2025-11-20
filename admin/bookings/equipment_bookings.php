@@ -576,7 +576,7 @@ $tabsConfig = [
 <tr class="hover:bg-gray-50">
   <?php if ($currentTab === 'pending'): ?>
   <td class="p-3">
-    <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+    <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" data-booking-id="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
   </td>
   <?php endif; ?>
   <td class="p-3 font-medium"><?= $counter ?></td>
@@ -702,18 +702,29 @@ function bulkAction(action) {
       return;
     }
     
-    // Extract booking IDs
-    const ids = Array.from(checkboxes).map(cb => {
-      const val = parseInt(cb.value, 10);
-      return isNaN(val) || val <= 0 ? null : val;
-    }).filter(id => id !== null);
+    // Extract booking IDs - improved validation with fallback to data attribute
+    const ids = [];
+    checkboxes.forEach(cb => {
+      // Try value attribute first, then data attribute as fallback
+      let rawValue = cb.value;
+      if (!rawValue || rawValue === '') {
+        rawValue = cb.getAttribute('data-booking-id') || cb.dataset.bookingId || '';
+      }
+      const val = parseInt(rawValue, 10);
+      console.log('Checkbox value:', rawValue, 'parsed:', val, 'element:', cb);
+      if (!isNaN(val) && val > 0) {
+        ids.push(val);
+      } else {
+        console.warn('Invalid checkbox value:', rawValue, 'checkbox element:', cb);
+      }
+    });
     
     console.log('Extracted IDs:', ids);
     
     if (ids.length === 0) {
       Swal.fire({
         title: 'Error',
-        text: 'No valid booking IDs found.',
+        text: 'No valid booking IDs found. Please refresh the page and try again.',
         icon: 'error',
         confirmButtonText: 'OK'
       });
@@ -780,6 +791,17 @@ function bulkAction(action) {
       if (result.isConfirmed) {
         console.log('User confirmed bulk action:', action, 'for IDs:', ids);
         
+        // Validate IDs one more time before submission
+        if (!ids || ids.length === 0) {
+          Swal.fire({
+            title: 'Error',
+            text: 'No valid booking IDs to process.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+          return;
+        }
+        
         // Create and submit form immediately
         const form = document.createElement('form');
         form.method = 'POST';
@@ -793,13 +815,14 @@ function bulkAction(action) {
         bulkActionInput.value = action;
         form.appendChild(bulkActionInput);
         
-        // Add selected IDs
+        // Add selected IDs - ensure each ID is added as a separate input with selected_ids[] name
         ids.forEach(id => {
           const input = document.createElement('input');
           input.type = 'hidden';
           input.name = 'selected_ids[]';
-          input.value = id;
+          input.value = String(id); // Ensure value is a string
           form.appendChild(input);
+          console.log('Added input for ID:', id);
         });
         
         // Add reason if provided
@@ -824,18 +847,35 @@ function bulkAction(action) {
         currentPageInput.value = document.body.dataset.currentPage || '1';
         form.appendChild(currentPageInput);
         
-        console.log('Form created, submitting with:', {
+        // Log form structure for debugging
+        console.log('Form created with inputs:', {
           action: action,
           ids: ids,
+          idsCount: ids.length,
           tab: currentTabInput.value,
-          page: currentPageInput.value
+          page: currentPageInput.value,
+          formInputs: form.querySelectorAll('input').length
         });
+        
+        // Verify form has all required inputs
+        const formInputs = form.querySelectorAll('input[name="selected_ids[]"]');
+        if (formInputs.length !== ids.length) {
+          console.error('Mismatch: Expected', ids.length, 'ID inputs, found', formInputs.length);
+          Swal.fire({
+            title: 'Error',
+            text: 'Failed to prepare form data. Please try again.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+          return;
+        }
         
         // Append to body and submit
         document.body.appendChild(form);
         
         // Submit form
         try {
+          console.log('Submitting form...');
           form.submit();
         } catch (submitError) {
           console.error('Form submit error:', submitError);
@@ -845,6 +885,8 @@ function bulkAction(action) {
             icon: 'error',
             confirmButtonText: 'OK'
           });
+          // Remove form from DOM if submission failed
+          document.body.removeChild(form);
         }
       } else {
         console.log('User cancelled bulk action');
