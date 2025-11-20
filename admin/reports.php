@@ -276,7 +276,7 @@ try {
     }
     /* Donut sizing helper: keeps all donuts aligned and responsive */
     .analytics-card {
-        --donut-size: 220px;
+        --donut-size: 180px; /* default smaller size */
     }
     .donut-wrap {
         width: var(--donut-size);
@@ -285,8 +285,11 @@ try {
         align-items: center;
         justify-content: center;
     }
-    @media (max-width: 768px) {
-        .analytics-card { --donut-size: 160px; }
+    @media (min-width: 768px) {
+        .analytics-card { --donut-size: 200px; }
+    }
+    @media (min-width: 1280px) {
+        .analytics-card { --donut-size: 220px; }
     }
     /* Make chart canvas fill the donut container */
     .donut-wrap canvas { width: 100% !important; height: 100% !important; display: block; }
@@ -857,7 +860,9 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
+            aspectRatio: 1,
+            cutout: '65%',
             animation: { animateRotate: true, animateScale: true },
             plugins: {
                 legend: { position: 'bottom' },
@@ -898,7 +903,9 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
+            maintainAspectRatio: false,
+            aspectRatio: 1,
+            cutout: '65%',
             animation: { animateRotate: true, animateScale: true },
             plugins: {
                 legend: { position: 'bottom' },
