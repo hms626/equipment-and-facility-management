@@ -64,13 +64,42 @@
   }
 
   // --- BULK STATUS UPDATE (CANCEL/REJECT) ---
+  // Log ALL POST requests to this page for debugging
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $debugLogFile = __DIR__ . '/bulk_update_walkin.log';
+      $debugEntry = "[".date('Y-m-d H:i:s')."] POST REQUEST: " . json_encode([
+          'has_bulk_action' => isset($_POST['bulk_action']),
+          'has_selected_ids' => isset($_POST['selected_ids']),
+          'bulk_action' => $_POST['bulk_action'] ?? 'NOT SET',
+          'selected_ids_count' => isset($_POST['selected_ids']) ? (is_array($_POST['selected_ids']) ? count($_POST['selected_ids']) : 'NOT ARRAY') : 'NOT SET',
+          'all_post_keys' => array_keys($_POST)
+      ]) . PHP_EOL;
+      @file_put_contents($debugLogFile, $debugEntry, FILE_APPEND | LOCK_EX);
+  }
+
   if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+      // Custom log file for bulk updates
+      $logFile = __DIR__ . '/bulk_update_walkin.log';
+      $logMessage = function($message) use ($logFile) {
+          $timestamp = date('Y-m-d H:i:s');
+          $logEntry = "[{$timestamp}] {$message}" . PHP_EOL;
+          $result = @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+          if ($result === false) {
+              $error = error_get_last();
+              error_log("WALK-IN BULK UPDATE LOG ERROR: Cannot write to {$logFile}. Error: " . ($error['message'] ?? 'Unknown error'));
+          }
+          error_log($message);
+      };
+      
+      $logMessage("=== WALK-IN BULK ACTION STARTED ===");
+      $logMessage("POST data: " . json_encode($_POST));
       error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
       
       $selected_ids = $_POST['selected_ids'];
       $bulk_action = $_POST['bulk_action'] ?? '';
       
       if (!is_array($selected_ids) || empty($selected_ids)) {
+          $logMessage("ERROR: No bookings selected");
           $_SESSION['error'] = "No bookings selected.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
@@ -78,6 +107,7 @@
       }
       
       if (!in_array($bulk_action, ['cancel', 'reject'])) {
+          $logMessage("ERROR: Invalid action specified: " . $bulk_action);
           $_SESSION['error'] = "Invalid action specified.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
@@ -89,30 +119,34 @@
       $ids = array_filter($ids, function($id) { return $id > 0; });
       
       if (empty($ids)) {
+          $logMessage("ERROR: Invalid booking IDs provided");
           $_SESSION['error'] = "Invalid booking IDs provided.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
           exit();
       }
       
+      $logMessage("Sanitized IDs: " . json_encode($ids));
+      
       $placeholders = str_repeat('?,', count($ids) - 1) . '?';
       $updatedCount = 0;
       $errorMsg = '';
       
       if ($bulk_action === 'cancel') {
+          $logMessage("Processing CANCEL action for walk-in bookings");
           // Note: walkin_bookings table doesn't have cancellation_reason column, only status
           $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Canceled' WHERE id IN ($placeholders) AND status = 'Walk-in'");
           if (!$updateStmt) {
               $errorMsg = "Prepare failed: " . $conn->error;
-              error_log("Walk-in cancel prepare error: " . $errorMsg);
+              $logMessage("CANCEL DB ERROR: " . $errorMsg);
           } else {
               $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
               if ($updateStmt->execute()) {
                   $updatedCount = $updateStmt->affected_rows;
-                  error_log("Walk-in cancel: Updated {$updatedCount} booking(s)");
+                  $logMessage("CANCEL SUCCESS: Updated $updatedCount booking(s)");
               } else {
                   $errorMsg = "Execute failed: " . $updateStmt->error;
-                  error_log("Walk-in cancel execute error: " . $errorMsg);
+                  $logMessage("CANCEL DB ERROR: " . $errorMsg);
               }
               $updateStmt->close();
           }
@@ -122,20 +156,21 @@
               $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
           }
       } elseif ($bulk_action === 'reject') {
+          $logMessage("Processing REJECT action for walk-in bookings");
           // Note: walkin_bookings table doesn't have rejection_reason column, only status
           // Using 'Deleted' status for rejected walk-in bookings as the table doesn't have 'Rejected' in enum
           $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders) AND status = 'Walk-in'");
           if (!$updateStmt) {
               $errorMsg = "Prepare failed: " . $conn->error;
-              error_log("Walk-in reject prepare error: " . $errorMsg);
+              $logMessage("REJECT DB ERROR: " . $errorMsg);
           } else {
               $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
               if ($updateStmt->execute()) {
                   $updatedCount = $updateStmt->affected_rows;
-                  error_log("Walk-in reject: Updated {$updatedCount} booking(s)");
+                  $logMessage("REJECT SUCCESS: Updated $updatedCount booking(s)");
               } else {
                   $errorMsg = "Execute failed: " . $updateStmt->error;
-                  error_log("Walk-in reject execute error: " . $errorMsg);
+                  $logMessage("REJECT DB ERROR: " . $errorMsg);
               }
               $updateStmt->close();
           }
@@ -145,6 +180,8 @@
               $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
           }
       }
+      
+      $logMessage("=== WALK-IN BULK ACTION COMPLETED ===");
       
       $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
       header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
@@ -1026,7 +1063,10 @@
           console.log('User confirmed, creating form...');
           const form = document.createElement('form');
           form.method = 'POST';
-          form.action = 'walk-in_bookings.php';
+          // Use current page URL to ensure correct action
+          form.action = window.location.pathname.split('/').pop() || 'walk-in_bookings.php';
+          form.style.display = 'none';
+          console.log('Form action set to:', form.action);
           
           const bulkActionInput = document.createElement('input');
           bulkActionInput.type = 'hidden';
@@ -1052,14 +1092,46 @@
           
           // Log form data before submission
           const formData = new FormData(form);
-          console.log('Form data to submit:');
+          const formDataObj = {};
           for (let [key, value] of formData.entries()) {
-            console.log(key + ': ' + value);
+            if (formDataObj[key]) {
+              // Handle array values
+              if (!Array.isArray(formDataObj[key])) {
+                formDataObj[key] = [formDataObj[key]];
+              }
+              formDataObj[key].push(value);
+            } else {
+              formDataObj[key] = value;
+            }
           }
+          console.log('Form data to submit:', formDataObj);
+          console.log('Form action:', form.action);
+          console.log('Form method:', form.method);
           
           document.body.appendChild(form);
-          console.log('Form created, submitting...', form);
-          form.submit();
+          
+          // Add submit event listener for debugging
+          form.addEventListener('submit', function(e) {
+            console.log('Form submit event fired!');
+            console.log('Form action:', this.action);
+            console.log('Form method:', this.method);
+          });
+          
+          // Submit form
+          try {
+            console.log('Calling form.submit() with IDs:', ids);
+            form.submit();
+            console.log('form.submit() called successfully');
+          } catch (submitError) {
+            console.error('Bulk form submission failed:', submitError);
+            Swal.fire({
+              title: 'Error',
+              text: 'Failed to submit form. Please try again.',
+              icon: 'error',
+              confirmButtonText: 'OK'
+            });
+            document.body.removeChild(form);
+          }
         } else {
           console.log('User cancelled the action');
         }

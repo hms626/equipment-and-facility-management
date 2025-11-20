@@ -1244,7 +1244,10 @@ function bulkAction(action) {
         console.log('User confirmed, creating form...');
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'facility_bookings.php';
+        // Use current page URL to ensure correct action
+        form.action = window.location.pathname.split('/').pop() || 'facility_bookings.php';
+        form.style.display = 'none';
+        console.log('Form action set to:', form.action);
         
         const bulkActionInput = document.createElement('input');
         bulkActionInput.type = 'hidden';
@@ -1286,9 +1289,48 @@ function bulkAction(action) {
         currentPageInput.value = document.body.dataset.currentPage || '1';
         form.appendChild(currentPageInput);
         
+        // Log form data before submission
+        const formData = new FormData(form);
+        const formDataObj = {};
+        for (let [key, value] of formData.entries()) {
+          if (formDataObj[key]) {
+            // Handle array values
+            if (!Array.isArray(formDataObj[key])) {
+              formDataObj[key] = [formDataObj[key]];
+            }
+            formDataObj[key].push(value);
+          } else {
+            formDataObj[key] = value;
+          }
+        }
+        console.log('Form data to submit:', formDataObj);
+        console.log('Form action:', form.action);
+        console.log('Form method:', form.method);
+        
       document.body.appendChild(form);
-      console.log('Form created, submitting...', form);
-      form.submit();
+      
+      // Add submit event listener for debugging
+      form.addEventListener('submit', function(e) {
+        console.log('Form submit event fired!');
+        console.log('Form action:', this.action);
+        console.log('Form method:', this.method);
+      });
+      
+      // Submit form
+      try {
+        console.log('Calling form.submit() with IDs:', ids);
+        form.submit();
+        console.log('form.submit() called successfully');
+      } catch (submitError) {
+        console.error('Bulk form submission failed:', submitError);
+        Swal.fire({
+          title: 'Error',
+          text: 'Failed to submit form. Please try again.',
+          icon: 'error',
+          confirmButtonText: 'OK'
+        });
+        document.body.removeChild(form);
+      }
     } else {
       console.log('User cancelled the action');
     }

@@ -973,8 +973,10 @@ function bulkAction(action) {
         // Create and submit form immediately
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'equipment_bookings.php'; // Use relative path to current page
+        // Use current page URL to ensure correct action
+        form.action = window.location.pathname.split('/').pop() || 'equipment_bookings.php';
         form.style.display = 'none';
+        console.log('Form action set to:', form.action);
         
         // Add bulk action
         const bulkActionInput = document.createElement('input');
@@ -1038,13 +1040,39 @@ function bulkAction(action) {
           return;
         }
         
+        // Log form data before submission
+        const formData = new FormData(form);
+        const formDataObj = {};
+        for (let [key, value] of formData.entries()) {
+          if (formDataObj[key]) {
+            // Handle array values
+            if (!Array.isArray(formDataObj[key])) {
+              formDataObj[key] = [formDataObj[key]];
+            }
+            formDataObj[key].push(value);
+          } else {
+            formDataObj[key] = value;
+          }
+        }
+        console.log('Form data to submit:', formDataObj);
+        console.log('Form action:', form.action);
+        console.log('Form method:', form.method);
+        
         // Append to body and submit
         document.body.appendChild(form);
         
+        // Add submit event listener for debugging
+        form.addEventListener('submit', function(e) {
+          console.log('Form submit event fired!');
+          console.log('Form action:', this.action);
+          console.log('Form method:', this.method);
+        });
+        
         // Submit form
         try {
-          console.log('Submitting bulk form with IDs:', ids);
+          console.log('Calling form.submit() with IDs:', ids);
           form.submit();
+          console.log('form.submit() called successfully');
         } catch (submitError) {
           console.error('Bulk form submission failed:', submitError);
           Swal.fire({
