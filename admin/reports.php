@@ -283,7 +283,8 @@ try {
         height: var(--donut-size);
         display: flex;
         align-items: center;
-        justify-content: center;
+        justify-content: flex-start; /* align left so lists sit cleanly to the right */
+        overflow: hidden; /* prevent the donut from visually spilling into the right column */
     }
     @media (min-width: 768px) {
         .analytics-card { --donut-size: 200px; }
@@ -293,6 +294,13 @@ try {
     }
     /* Make chart canvas fill the donut container */
     .donut-wrap canvas { width: 100% !important; height: 100% !important; display: block; }
+
+    /* Ensure lists sit above donuts if there's any overlap */
+    .analytics-card .space-y-4,
+    .analytics-card .space-y-3 {
+        position: relative;
+        z-index: 2;
+    }
     /* Ensure left column matches donut size on large screens so lists align */
     @media (min-width: 1024px) {
         .analytics-card .mt-6.grid {
@@ -615,7 +623,7 @@ try {
             </div>
 
             <div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="donut-wrap mx-auto relative">
+                <div class="donut-wrap relative">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -693,7 +701,7 @@ try {
             </div>
 
             <div class="mt-6 grid gap-8 items-start lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="donut-wrap mx-auto relative">
+                <div class="donut-wrap relative">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
                 <div class="space-y-4">
@@ -736,7 +744,7 @@ try {
             </div>
 
             <div class="mt-6 grid gap-8 items-start lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="donut-wrap mx-auto relative">
+                <div class="donut-wrap relative">
                     <canvas id="facilityDonut"></canvas>
                 </div>
                 <div class="space-y-4">
