@@ -113,89 +113,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     $errorMsg = '';
     
     if ($bulk_action === 'approve') {
-        // Check bookings and their faculty approval status
-        $checkStmt = $conn->prepare("SELECT id, status, faculty_id, faculty_approved FROM equipment_bookings WHERE id IN ($placeholders)");
-        $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
-        $checkStmt->execute();
-        $checkResult = $checkStmt->get_result();
-
-        $approvableIds        = [];
-        $skippedIds           = [];
-        $skippedNonPending    = []; // Not in Pending status
-        $skippedAwaitFaculty  = []; // Require faculty approval first
-        
-        while ($row = $checkResult->fetch_assoc()) {
-            $bookingId   = (int)($row['id'] ?? 0);
-            $statusLower = strtolower(trim($row['status'] ?? ''));
-            $isPending   = ($statusLower === 'pending' || empty($statusLower));
-            
-            if (!$isPending) {
-                $skippedIds[]        = $bookingId;
-                $skippedNonPending[] = $bookingId;
-                continue;
-            }
-            
-            // Check faculty approval requirement
-            if (!empty($row['faculty_id'])) {
-                $facultyApproved = strtolower(trim($row['faculty_approved'] ?? ''));
-                if ($facultyApproved !== 'yes') {
-                    $skippedIds[]          = $bookingId;
-                    $skippedAwaitFaculty[] = $bookingId;
-                    continue;
-                }
-            }
-            
-            $approvableIds[] = $bookingId;
-        }
-        $checkStmt->close();
-        
-        if (!empty($approvableIds)) {
-            $approvePlaceholders = str_repeat('?,', count($approvableIds) - 1) . '?';
-            $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($approvePlaceholders)");
-            if (!$updateStmt) {
-                $errorMsg = "Prepare failed: " . $conn->error;
-                error_log("Equipment approve prepare error: " . $errorMsg);
-            } else {
-                $updateStmt->bind_param(str_repeat('i', count($approvableIds)), ...$approvableIds);
-                if ($updateStmt->execute()) {
-                    $updatedCount = $updateStmt->affected_rows;
-                    error_log("Equipment approve: Updated {$updatedCount} booking(s)");
-                } else {
-                    $errorMsg = "Execute failed: " . $updateStmt->error;
-                    error_log("Equipment approve execute error: " . $errorMsg);
-                }
-                $updateStmt->close();
-            }
-        }
-        
-        if ($updatedCount > 0) {
-            $message = "Approved {$updatedCount} booking(s).";
-
-            if (!empty($skippedNonPending)) {
-                $message .= " " . count($skippedNonPending) . " booking(s) skipped because they are not in Pending status.";
-            }
-            if (!empty($skippedAwaitFaculty)) {
-                $message .= " " . count($skippedAwaitFaculty) . " booking(s) require faculty approval before admin approval.";
-
-                // Trigger a toast popup specifically for missing faculty approval
-                $_SESSION['alert'] = [
-                    'type'    => 'warning',
-                    'message' => 'Some selected bookings require faculty approval first and were not approved.'
-                ];
-            }
-
-            $_SESSION['success'] = $message;
+        // Backend trusts JS to have filtered by faculty approval.
+        // Here we only enforce that bookings are still in a Pending-like state.
+        $updateStmt = $conn->prepare("
+            UPDATE equipment_bookings 
+            SET status = 'Approved', approved_at = NOW(), updated_at = NOW() 
+            WHERE id IN ($placeholders)
+              AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)
+        ");
+        if (!$updateStmt) {
+            $errorMsg = "Prepare failed: " . $conn->error;
+            error_log("Equipment approve prepare error: " . $errorMsg);
         } else {
-            // No rows actually approved; refine the message based on why
-            if (!empty($skippedAwaitFaculty) && empty($errorMsg)) {
-                $_SESSION['error'] = "No bookings could be approved because they require faculty approval first.";
-                $_SESSION['alert'] = [
-                    'type'    => 'warning',
-                    'message' => 'All selected bookings require faculty approval before admin approval.'
-                ];
+            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            if ($updateStmt->execute()) {
+                $updatedCount = $updateStmt->affected_rows;
+                error_log("Equipment approve: Updated {$updatedCount} booking(s)");
             } else {
-                $_SESSION['error'] = $errorMsg ?: "No bookings could be approved. They may not be pending or may be awaiting faculty approval.";
+                $errorMsg = "Execute failed: " . $updateStmt->error;
+                error_log("Equipment approve execute error: " . $errorMsg);
             }
+            $updateStmt->close();
+        }
+
+        if ($updatedCount > 0) {
+            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
+        } else {
+            $_SESSION['error'] = $errorMsg ?: "No bookings could be approved. They may already be in a final status.";
         }
     } elseif ($bulk_action === 'reject') {
         $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
