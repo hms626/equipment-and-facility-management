@@ -189,10 +189,10 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 });
 
-async function openManage(equipment_id, name){
-  const safeId = parseInt(equipment_id, 10);
+async function openManage(equipmentId, name){
+  const safeId = parseInt(equipmentId, 10);
   if (!Number.isFinite(safeId) || safeId <= 0) {
-    console.error('openManage called with invalid equipmentId', equipment_id);
+    console.error('openManage called with invalid equipmentId', equipmentId);
     Swal.fire('Invalid Equipment', 'This equipment cannot be managed because its ID is missing or invalid.', 'error');
     return;
   }
