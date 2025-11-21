@@ -710,6 +710,15 @@ $tabsConfig = [
   <td class="p-3">
     <div class="flex flex-col gap-1">
       <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
+      <?php 
+        // Show Pending Return badge if equipment_status is Pending Return
+        $equipmentStatus = strtolower(trim($row['equipment_status'] ?? ''));
+        if ($equipmentStatus === 'pending return'): 
+      ?>
+        <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700">
+          Pending Return - Awaiting Verification
+        </span>
+      <?php endif; ?>
       <?php if (!empty($facultyLabelText)): ?>
         <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $facultyBadgeClass ?>">
           <?= htmlspecialchars($facultyLabelText) ?>
@@ -1349,13 +1358,21 @@ function viewEquipmentBooking(id) {
         const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
         // Decide when to show Return controls:
         // - showReturnButton: controls the modal's top-level 'Return' confirm button — show only when status is exactly 'approved'
-        // - showInlineReturn: controls the inline 'Apply Return' form inside the modal — only for approved bookings that are currently borrowed
+        // - showInlineReturn: controls the inline 'Apply Return' form inside the modal — only for approved bookings that are currently borrowed OR pending return
         const showReturnButton = statusNorm === 'approved';
-        const showInlineReturn = borrowedQty > 0 && statusNorm === 'approved' && equipmentStatusNorm === 'borrowed';
+        const showInlineReturn = borrowedQty > 0 && statusNorm === 'approved' && (equipmentStatusNorm === 'borrowed' || equipmentStatusNorm === 'pending return');
+
+        // Show Pending Return badge if status is pending return
+        const pendingReturnBadge = equipmentStatusNorm === 'pending return' 
+          ? '<span class="px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700 ml-2">Pending Return - Awaiting Admin Verification</span>' 
+          : '';
 
         const inlineReturnSection = showInlineReturn ? `
-          <div class="bg-white rounded-lg border border-gray-200 p-4">
-            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Return Items</h4>
+          <div class="bg-white rounded-lg border border-gray-200 p-4 ${equipmentStatusNorm === 'pending return' ? 'border-yellow-300 bg-yellow-50' : ''}">
+            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+              Return Items
+              ${pendingReturnBadge}
+            </h4>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
               <div>
                 <label class="block text-sm font-medium mb-1" for="inline-return-qty-${booking.id}">Quantity to return</label>
