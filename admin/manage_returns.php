@@ -89,7 +89,7 @@ if ($res) {
 <script src="https://cdn.tailwindcss.com"></script>
 <style>body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Poppins',sans-serif}</style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="bg-gray-50 flex min-h-screen">
 <?php include 'sidebar.php'; ?>
 <main class="flex-1 bg-gray-100 min-h-screen p-6">
   <div class="flex items-center justify-between mb-6">
