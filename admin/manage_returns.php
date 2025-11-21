@@ -91,7 +91,7 @@ if ($res) {
 </head>
 <body class="bg-gray-50 min-h-screen">
 <?php include 'sidebar.php'; ?>
-<main class="p-6">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
   <div class="flex items-center justify-between mb-6">
     <div>
       <h1 class="text-2xl font-bold text-green-700">Manage Returns</h1>
@@ -144,7 +144,8 @@ if ($res) {
           <td class="px-4 py-3"><span class="px-2 py-1 rounded <?= $status==='Completed'?'bg-green-100 text-green-700':'bg-yellow-100 text-yellow-700' ?>"><?= $status ?></span></td>
           <td class="px-4 py-3">
             <?php if ($status !== 'Completed'): ?>
-              <form method="post" style="display:inline-block;margin-right:.4rem;">
+              <button type="button" class="px-3 py-1 bg-blue-600 text-white rounded view-btn" data-json="<?= htmlspecialchars(json_encode($r), ENT_QUOTES) ?>">View</button>
+              <form method="post" style="display:inline-block;margin-right:.4rem;margin-left:.5rem;">
                 <input type="hidden" name="booking_id" value="<?= htmlspecialchars($r['booking_id']) ?>">
                 <input type="hidden" name="action" value="complete">
                 <button type="submit" class="px-3 py-1 bg-green-600 text-white rounded">Mark Completed</button>
@@ -168,6 +169,31 @@ if ($res) {
 </main>
 </body>
 </html>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  if (!window.Swal) return;
+  document.querySelectorAll('.view-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      const raw = this.getAttribute('data-json');
+      let booking = {};
+      try { booking = JSON.parse(raw); } catch(e){ console.error(e); Swal.fire('Error','Unable to load details','error'); return; }
+      const html = `
+        <div class="text-sm text-left space-y-2">
+          <div><strong>Booking:</strong> BK-${booking.booking_id}</div>
+          <div><strong>User:</strong> ${booking.user_fullname || booking.username}</div>
+          <div><strong>User Type:</strong> ${booking.user_role || 'N/A'}</div>
+          <div><strong>Equipment:</strong> ${booking.equipment_name || 'N/A'}</div>
+          <div><strong>Quantity:</strong> ${booking.quantity || 1}</div>
+          <div><strong>Return Date/Time:</strong> ${booking.return_time || booking.returned_at || booking.to_date || 'N/A'}</div>
+          <div><strong>Status:</strong> ${booking.status || 'N/A'}</div>
+        </div>
+      `;
+      Swal.fire({ title: 'Return Request Details', html: html, width: 800, showCloseButton: true, showConfirmButton: false });
+    });
+  });
+});
+</script>
 
 
 
