@@ -79,6 +79,7 @@ async function renderList(items){
             ${headerCell('type','Type')}
             ${headerCell('active_bookings','Borrowed')}
             <th class="px-4 py-3 text-left text-sm font-semibold text-white">Overdue</th>
+            ${headerCell('pending_return_count','Pending Return')}
             ${headerCell('damaged_count','Damaged')}
             ${headerCell('lost_count','Lost')}
             ${headerCell('quantity','Qty')}
@@ -97,6 +98,7 @@ async function renderList(items){
               <td class="px-4 py-3 text-sm text-gray-600">${it.type}</td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#E9F7EF;color:#28A745" title="Total borrowed items">Borrowed: ${it.active_bookings}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold ${it.overdue_count>0? 'bg-red-100 text-red-700':'bg-green-100 text-green-700'}" title="Overdue borrowed items">${it.overdue_count>0? ('Overdue: '+it.overdue_count) : 'None'}</span></td>
+              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold ${(it.pending_return_count || 0) > 0 ? 'bg-yellow-100 text-yellow-700 font-bold' : 'bg-gray-100 text-gray-500'}" title="Items pending return verification">${(it.pending_return_count || 0) > 0 ? ('Pending: ' + it.pending_return_count) : 'None'}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FDECEA;color:#DC3545" title="Total damaged items">Damaged: ${it.damaged_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
               <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>

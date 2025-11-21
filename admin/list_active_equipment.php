@@ -35,6 +35,9 @@ $sql = "SELECT
             AND COALESCE(w.quantity, 1) > 0), 0)
     ) AS active_bookings,
     (
+        COALESCE(SUM(CASE WHEN b.status='Approved' AND b.equipment_status='Pending Return' AND b.quantity > 0 THEN b.quantity ELSE 0 END),0)
+    ) AS pending_return_count,
+    (
         (SELECT COUNT(*) FROM equipment_bookings ob 
         WHERE ob.equipment_id = e.id AND ob.status='Approved' AND (ob.equipment_status='Borrowed' OR ob.equipment_status='Pending Return') AND ob.quantity>0 AND (
             (ob.to_date IS NOT NULL AND ob.to_date <> '0000-00-00' AND ob.to_date < CURDATE())
