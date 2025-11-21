@@ -957,7 +957,8 @@ async function returnEquipment(bookingId) {
         icon: 'success',
         confirmButtonColor: '#16a34a'
       }).then(() => {
-        location.reload();
+        // After submitting a return request, redirect admin/manager to review
+        window.location.href = '../admin/manage_returns.php';
       });
     } else {
       Swal.fire('Error', result.message || 'Failed to submit return request', 'error');
