@@ -104,9 +104,9 @@ async function renderList(items){
                 <button
                   class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors manage-btn"
                   title="Manage returns"
-                  data-manage-id="${it.id || it.equipment_id || ''}"
-                  data-equipment-id="${it.id || it.equipment_id || ''}"
-                  data-name="${it.name}"
+                  data-manage-id="${(it.id != null && it.id !== undefined) ? it.id : (it.equipment_id != null && it.equipment_id !== undefined ? it.equipment_id : '')}"
+                  data-equipment-id="${(it.id != null && it.id !== undefined) ? it.id : (it.equipment_id != null && it.equipment_id !== undefined ? it.equipment_id : '')}"
+                  data-name="${it.name || 'Equipment'}"
                 >
                   Manage
                 </button>
@@ -134,16 +134,18 @@ async function renderList(items){
     newBtn.addEventListener('click', function(e){
       e.preventDefault();
       e.stopPropagation();
-      const rawId = this.getAttribute('data-equipment-id') || this.getAttribute('data-manage-id');
+      const rawId = this.getAttribute('data-equipment-id') || this.getAttribute('data-manage-id') || '';
       const nm = this.getAttribute('data-name') || this.getAttribute('data-manage-name') || 'Equipment';
       // Log dataset for debugging when values are unexpected
-      if (!rawId) {
-        console.error('Manage button clicked but no data-equipment-id/data-manage-id attribute present', { element: this, dataset: this.dataset });
+      if (!rawId || rawId.trim() === '') {
+        console.error('Manage button clicked but no data-equipment-id/data-manage-id attribute present', { element: this, dataset: this.dataset, rawId });
+        Swal.fire('Error', 'Unable to open returns manager: Equipment ID is missing. Please refresh the page and try again.', 'error');
+        return;
       }
-      const id = parseInt((rawId || '').toString().trim(), 10);
+      const id = parseInt(rawId.toString().trim(), 10);
       if (!Number.isFinite(id) || id <= 0) {
         console.error('Manage button missing or invalid equipment id', { rawId, parsedId: id, dataset: this.dataset, element: this });
-        Swal.fire('Error', 'Unable to open returns manager because this equipment ID is invalid. See console for details.', 'error');
+        Swal.fire('Error', 'Unable to open returns manager because this equipment ID is invalid. Please refresh the page and try again.', 'error');
         return;
       }
       openManage(id, nm);
@@ -240,8 +242,11 @@ async function openManage(equipmentId, name){
 
 function buildReturnModal(bookings, equipmentName){
   if (!bookings || bookings.length === 0) return '';
-  const list = bookings.map(r => `
-    <div class="flex items-center justify-between border-b py-3">
+  const list = bookings.map(r => {
+    const isPendingReturn = (r.equipment_status && r.equipment_status.toLowerCase() === 'pending return');
+    const statusBadge = isPendingReturn ? '<span class="px-2 py-0.5 rounded-full text-[10px] bg-yellow-100 text-yellow-700 font-semibold">Pending Return</span>' : '';
+    return `
+    <div class="flex items-center justify-between border-b py-3 ${isPendingReturn ? 'bg-yellow-50' : ''}">
       <div class="min-w-0">
         <label class="flex items-center gap-2">
           <input type="checkbox" class="ret-check" data-id="${r.id}" data-source="${r.booking_source ?? 'regular'}" />
@@ -249,6 +254,7 @@ function buildReturnModal(bookings, equipmentName){
             <div class="text-sm font-semibold text-gray-800 truncate">
               Booking #${r.id} • ${r.fname ?? ''} ${r.lname ?? ''}
               ${r.booking_source === 'walkin' ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-700">Walk-in</span>' : ''}
+              ${statusBadge}
             </div>
             <div class="mt-1 flex items-center gap-2 text-[11px]">
               <span class="px-2 py-0.5 rounded-full" style="background:#E9F7EF;color:#28A745" title="Quantity in this booking">Qty: ${r.quantity}</span>
@@ -267,7 +273,8 @@ function buildReturnModal(bookings, equipmentName){
         </select>
         <button class="px-3 py-1 text-white rounded-lg transition hover:opacity-90" style="background:#28A745" onclick="submitReturn(${r.id}, '${r.booking_source ?? 'regular'}')" title="Apply to this booking">Apply</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
   const toolbar = `
     <div class="flex items-center justify-between mb-2">
       <label class="flex items-center gap-2 text-sm"><input id="ret-select-all" type="checkbox" /> Select All</label>

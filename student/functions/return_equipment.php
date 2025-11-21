@@ -19,7 +19,7 @@ if ($booking_id <= 0) {
 }
 
 try {
-    // Verify booking belongs to this user and is returnable (approved and not already returned)
+    // Verify booking belongs to this user and is returnable (approved and not already returned/pending)
     $stmt = $conn->prepare("
         SELECT b.id, b.user_id, b.equipment_id, b.quantity, b.status, b.equipment_status, u.username
         FROM equipment_bookings b
@@ -27,6 +27,7 @@ try {
         WHERE b.id = ? AND u.username = ? AND b.status = 'Approved' 
           AND (b.equipment_status = 'Borrowed' OR b.equipment_status IS NULL OR b.equipment_status = '')
           AND (b.returned_at IS NULL OR b.returned_at = '')
+          AND (b.equipment_status != 'Pending Return')
         FOR UPDATE
     ");
     $stmt->bind_param('is', $booking_id, $username);
@@ -42,11 +43,10 @@ try {
     $booking = $result->fetch_assoc();
     $stmt->close();
     
-    // Mark as returned (if equipment_status was NULL, it means it was approved but not yet marked as borrowed, so we set it to Returned)
+    // Mark as Pending Return - waiting for admin verification
     $updateStmt = $conn->prepare("
         UPDATE equipment_bookings 
-        SET equipment_status = 'Returned', 
-            returned_at = NOW(),
+        SET equipment_status = 'Pending Return', 
             updated_at = NOW()
         WHERE id = ?
     ");
@@ -56,7 +56,7 @@ try {
     
     echo json_encode([
         'success' => true, 
-        'message' => 'Equipment returned successfully'
+        'message' => 'Return request submitted. Waiting for admin verification.'
     ]);
     
 } catch (Exception $e) {

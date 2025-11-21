@@ -33,7 +33,7 @@ $eqStmt = $conn->prepare("
     WHERE u.username=? 
       AND (b.returned_at IS NULL OR b.returned_at = '')
       AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
-      AND b.from_date >= CURDATE()
+      AND (b.from_date >= CURDATE() OR (b.status = 'Approved' AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')))
     ORDER BY b.created_at DESC
 ");
 if (!$eqStmt) { die("Prepare failed: " . $conn->error); }
@@ -246,6 +246,20 @@ $fcHistoryStmt->close();
                   View
                 </button>
                 <?php 
+                  // Show return button for equipment bookings that are approved and borrowed
+                  if ($booking_type === 'Equipment') {
+                    $equipmentStatus = strtolower(trim($r['equipment_status'] ?? ''));
+                    $bookingStatus = strtolower(trim($r['status'] ?? ''));
+                    if ($bookingStatus === 'approved' && ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '')): 
+                ?>
+                  <button type="button"
+                          class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
+                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
+                    Return Equipment
+                  </button>
+                <?php 
+                    endif;
+                  }
                   // Show cancel button for both pending and approved bookings
                   $bookingStatus = strtolower(trim($r['status'] ?? ''));
                   if (in_array($bookingStatus, ['pending', 'approved'])): 
@@ -311,8 +325,19 @@ $fcHistoryStmt->close();
                   View
                 </button>
                 <?php 
-                  // Show cancel button for both pending and approved bookings
+                  // Show return button for approved bookings that are borrowed
+                  $equipmentStatus = strtolower(trim($r['equipment_status'] ?? ''));
                   $bookingStatus = strtolower(trim($r['status'] ?? ''));
+                  if ($bookingStatus === 'approved' && ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '')): 
+                ?>
+                  <button type="button"
+                          class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
+                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
+                    Return Equipment
+                  </button>
+                <?php endif; ?>
+                <?php 
+                  // Show cancel button for both pending and approved bookings
                   if (in_array($bookingStatus, ['pending', 'approved'])): 
                 ?>
                   <button type="button"
@@ -633,6 +658,52 @@ function viewBooking(id) {
       console.error('Error:', error);
       Swal.fire('Error', 'Failed to load booking details', 'error');
     });
+}
+
+function returnEquipment(bookingId) {
+  Swal.fire({
+    title: 'Return Equipment',
+    text: 'Are you sure you want to return this equipment? This will submit a return request for admin verification.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonColor: '#16a34a',
+    cancelButtonColor: '#6b7280',
+    confirmButtonText: 'Yes, return it',
+    cancelButtonText: 'Cancel'
+  }).then(result => {
+    if (!result.isConfirmed) return;
+    
+    // Use AJAX to return equipment
+    const formData = new URLSearchParams();
+    formData.append('booking_id', bookingId);
+    
+    fetch('functions/return_equipment.php', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: formData.toString()
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        Swal.fire({
+          title: 'Return Request Submitted',
+          text: data.message || 'Return request submitted. Waiting for admin verification.',
+          icon: 'success',
+          confirmButtonColor: '#16a34a'
+        }).then(() => {
+          location.reload();
+        });
+      } else {
+        Swal.fire('Error', data.message || 'Failed to submit return request', 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      Swal.fire('Error', 'Failed to submit return request', 'error');
+    });
+  });
 }
 
 function cancelBooking(id, type) {

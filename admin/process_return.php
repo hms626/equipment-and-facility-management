@@ -71,12 +71,12 @@ try {
             $check->close();
         }
     } else {
-        // Load regular booking that is in a borrowable state
+        // Load regular booking that is in a borrowable state or pending return
         // Also check if the equipment itself is in Maintenance status
         $stmt = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status, e.status AS equip_status 
             FROM equipment_bookings eb 
             LEFT JOIN equipment e ON e.id = eb.equipment_id 
-            WHERE eb.id=? AND eb.status='Approved' AND eb.equipment_status='Borrowed' FOR UPDATE");
+            WHERE eb.id=? AND eb.status='Approved' AND (eb.equipment_status='Borrowed' OR eb.equipment_status='Pending Return') FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
         $equipment_maintenance_status = '';
