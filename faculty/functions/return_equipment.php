@@ -43,6 +43,18 @@ try {
     $booking = $result->fetch_assoc();
     $stmt->close();
     
+    // Try to update ENUM if 'Pending Return' doesn't exist (one-time fix)
+    try {
+        $checkEnum = $conn->query("SHOW COLUMNS FROM equipment_bookings WHERE Field = 'equipment_status'");
+        if ($checkEnum && $row = $checkEnum->fetch_assoc()) {
+            if (strpos($row['Type'], 'Pending Return') === false) {
+                $conn->query("ALTER TABLE `equipment_bookings` MODIFY COLUMN `equipment_status` ENUM('Borrowed','Returned','Lost','Damaged','Pending Return') NOT NULL");
+            }
+        }
+    } catch (Exception $e) {
+        // Silently fail - ENUM might already be updated
+    }
+    
     // Mark as Pending Return - waiting for admin verification
     $updateStmt = $conn->prepare("
         UPDATE equipment_bookings 
@@ -51,7 +63,22 @@ try {
         WHERE id = ?
     ");
     $updateStmt->bind_param('i', $booking_id);
-    $updateStmt->execute();
+    
+    if (!$updateStmt->execute()) {
+        $error = $updateStmt->error;
+        $updateStmt->close();
+        // Check if it's an ENUM error
+        if (strpos($error, 'enum') !== false || strpos($error, 'ENUM') !== false) {
+            echo json_encode([
+                'success' => false, 
+                'message' => 'Database schema needs update. Please contact administrator to run: admin/functions/update_equipment_status_enum.php'
+            ]);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Failed to update booking: ' . $error]);
+        }
+        exit();
+    }
+    
     $updateStmt->close();
     
     echo json_encode([
@@ -60,6 +87,10 @@ try {
     ]);
     
 } catch (Exception $e) {
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+    $errorMsg = $e->getMessage();
+    if (strpos($errorMsg, 'enum') !== false || strpos($errorMsg, 'ENUM') !== false) {
+        $errorMsg = 'Database schema needs update. Please contact administrator.';
+    }
+    echo json_encode(['success' => false, 'message' => $errorMsg]);
 }
 ?>

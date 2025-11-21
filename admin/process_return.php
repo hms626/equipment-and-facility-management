@@ -4,9 +4,27 @@ require_once __DIR__ . '/../includes/db_connect.php';
 
 header('Content-Type: application/json');
 
+// Enable error reporting for debugging (remove in production)
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
+}
+
+// Try to update ENUM if 'Pending Return' doesn't exist (one-time fix)
+try {
+    $checkEnum = $conn->query("SHOW COLUMNS FROM equipment_bookings WHERE Field = 'equipment_status'");
+    if ($checkEnum && $row = $checkEnum->fetch_assoc()) {
+        if (strpos($row['Type'], 'Pending Return') === false) {
+            $conn->query("ALTER TABLE `equipment_bookings` MODIFY COLUMN `equipment_status` ENUM('Borrowed','Returned','Lost','Damaged','Pending Return') NOT NULL");
+        }
+    }
+} catch (Exception $e) {
+    // Silently fail - ENUM might already be updated
+    error_log("ENUM update check failed: " . $e->getMessage());
 }
 
 $booking_id = intval($_POST['booking_id'] ?? 0);
@@ -224,10 +242,16 @@ try {
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
 
     $conn->commit();
-    echo json_encode(value: ['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
+    echo json_encode(['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
 } catch (Throwable $t) {
     if ($conn) $conn->rollback();
-    echo json_encode(['success' => false, 'message' => $t->getMessage()]);
+    $errorMsg = $t->getMessage();
+    error_log("process_return.php error: " . $errorMsg . " | Trace: " . $t->getTraceAsString());
+    // Check if it's an ENUM error
+    if (strpos($errorMsg, 'enum') !== false || strpos($errorMsg, 'ENUM') !== false || strpos($errorMsg, 'Invalid') !== false) {
+        $errorMsg = "Database schema error: 'Pending Return' status not supported. Please run the migration script: admin/functions/update_equipment_status_enum.php";
+    }
+    echo json_encode(['success' => false, 'message' => $errorMsg, 'error_type' => 'database']);
 }
 ?>
 

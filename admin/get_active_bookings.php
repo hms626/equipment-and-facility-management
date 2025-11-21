@@ -11,54 +11,39 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
-// Permissive parsing of equipment_id to handle arrays or non-numeric input from clients
-// Start with the normal GET param
-$rawEquipmentId = $_GET['equipment_id'] ?? null;
+// Simplified equipment_id parsing
+$equipment_id = 0;
 
-// Debug logging (remove in production if needed)
-error_log("get_active_bookings.php: Raw GET equipment_id = " . var_export($rawEquipmentId, true));
-error_log("get_active_bookings.php: Full GET = " . var_export($_GET, true));
-
-// If PHP didn't populate GET (some server configs/proxies) try other sources
-if (is_null($rawEquipmentId) || $rawEquipmentId === '') {
-    if (isset($_REQUEST['equipment_id'])) {
-        $rawEquipmentId = $_REQUEST['equipment_id'];
-        error_log("get_active_bookings.php: Using REQUEST equipment_id = " . var_export($rawEquipmentId, true));
-    } else {
-        // attempt to parse from the REQUEST_URI query string
-        $uri = $_SERVER['REQUEST_URI'] ?? '';
-        $qs = $uri ? parse_url($uri, PHP_URL_QUERY) : '';
-        if ($qs) {
-            parse_str($qs, $qsArr);
-            if (isset($qsArr['equipment_id'])) {
-                $rawEquipmentId = $qsArr['equipment_id'];
-                error_log("get_active_bookings.php: Parsed from URI query string = " . var_export($rawEquipmentId, true));
-            }
-        }
-        // final fallback: regex-extract digits directly from the URI
-        if ((is_null($rawEquipmentId) || $rawEquipmentId === '') && !empty($uri)) {
-            if (preg_match('/equipment_id=([0-9]+)/', $uri, $m)) {
-                $rawEquipmentId = $m[1];
-                error_log("get_active_bookings.php: Extracted from URI regex = " . var_export($rawEquipmentId, true));
-            }
-        }
+// Try GET first
+if (isset($_GET['equipment_id'])) {
+    $raw = $_GET['equipment_id'];
+    if (is_array($raw)) {
+        $raw = reset($raw);
     }
+    $equipment_id = intval($raw);
 }
-if (is_array($rawEquipmentId)) {
-    // Take the first element if an array is provided (e.g., equipment_id[]=19)
-    $rawEquipmentId = reset($rawEquipmentId);
-    error_log("get_active_bookings.php: Array detected, using first element = " . var_export($rawEquipmentId, true));
+
+// If still 0, try REQUEST
+if ($equipment_id <= 0 && isset($_REQUEST['equipment_id'])) {
+    $raw = $_REQUEST['equipment_id'];
+    if (is_array($raw)) {
+        $raw = reset($raw);
+    }
+    $equipment_id = intval($raw);
 }
-$rawEquipmentId = is_null($rawEquipmentId) ? '' : trim((string)$rawEquipmentId);
-// Strip non-digit characters to tolerate values like '19 ' or '19\n' or accidental strings
-$digitsOnly = preg_replace('/[^0-9]/', '', $rawEquipmentId);
-$equipment_id = $digitsOnly === '' ? 0 : intval($digitsOnly);
 
-error_log("get_active_bookings.php: Final parsed equipment_id = " . $equipment_id);
-
+// Final validation
 if ($equipment_id <= 0) {
-    error_log("get_active_bookings.php: Invalid equipment_id - raw was: " . var_export($_GET['equipment_id'] ?? 'NOT SET', true));
-    echo json_encode(['success' => false, 'message' => 'Invalid equipment id', 'debug' => ['raw' => $rawEquipmentId, 'parsed' => $equipment_id, 'get' => $_GET]]);
+    http_response_code(400);
+    echo json_encode([
+        'success' => false, 
+        'message' => 'Invalid equipment id. Please provide a valid equipment ID.',
+        'debug' => [
+            'get' => $_GET['equipment_id'] ?? 'not set',
+            'request' => $_REQUEST['equipment_id'] ?? 'not set',
+            'parsed' => $equipment_id
+        ]
+    ]);
     exit();
 }
 
