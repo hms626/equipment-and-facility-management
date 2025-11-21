@@ -12,22 +12,44 @@ if (!isset($_SESSION['username']) || !in_array($_SESSION['role'], ['student', 'f
 
 $username = $_SESSION['username'];
 $booking_id = intval($_POST['booking_id'] ?? 0);
+$return_qty = max(1, intval($_POST['return_qty'] ?? 0));
+$return_time_raw = trim($_POST['return_time'] ?? '');
+$mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, always 'Returned'
 
 if ($booking_id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID']);
     exit();
 }
 
+if ($return_qty <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Invalid return quantity']);
+    exit();
+}
+
+// Parse return time
+$return_time = null;
+if ($return_time_raw !== '') {
+    $dt = date_create($return_time_raw);
+    if ($dt) {
+        $return_time = $dt->format('Y-m-d H:i:s');
+    }
+}
+if (!$return_time) {
+    $return_time = date('Y-m-d H:i:s');
+}
+
 try {
-    // Verify booking belongs to this user and is returnable (approved and not already returned/pending)
+    $conn->begin_transaction();
+    
+    // Verify booking belongs to this user and is returnable (approved, not already fully returned)
+    // Allow editing if status is already 'Pending Return'
     $stmt = $conn->prepare("
         SELECT b.id, b.user_id, b.equipment_id, b.quantity, b.status, b.equipment_status, u.username
         FROM equipment_bookings b
         JOIN users u ON b.user_id = u.id
         WHERE b.id = ? AND u.username = ? AND b.status = 'Approved' 
-          AND (b.equipment_status = 'Borrowed' OR b.equipment_status IS NULL OR b.equipment_status = '')
+          AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')
           AND (b.returned_at IS NULL OR b.returned_at = '')
-          AND (b.equipment_status != 'Pending Return')
         FOR UPDATE
     ");
     $stmt->bind_param('is', $booking_id, $username);
@@ -36,12 +58,21 @@ try {
     
     if ($result->num_rows === 0) {
         $stmt->close();
+        $conn->rollback();
         echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
         exit();
     }
     
     $booking = $result->fetch_assoc();
     $stmt->close();
+    
+    $borrowed_qty = intval($booking['quantity']);
+    
+    if ($return_qty > $borrowed_qty) {
+        $conn->rollback();
+        echo json_encode(['success' => false, 'message' => "Cannot return more than borrowed quantity ({$borrowed_qty})"]);
+        exit();
+    }
     
     // Try to update ENUM if 'Pending Return' doesn't exist (one-time fix)
     try {
@@ -55,18 +86,35 @@ try {
         // Silently fail - ENUM might already be updated
     }
     
-    // Mark as Pending Return - waiting for admin verification
-    $updateStmt = $conn->prepare("
-        UPDATE equipment_bookings 
-        SET equipment_status = 'Pending Return', 
-            updated_at = NOW()
-        WHERE id = ?
-    ");
-    $updateStmt->bind_param('i', $booking_id);
+    // Handle partial vs full return
+    if ($return_qty < $borrowed_qty) {
+        // Partial return: reduce quantity, set status to Pending Return
+        $new_qty = $borrowed_qty - $return_qty;
+        $updateStmt = $conn->prepare("
+            UPDATE equipment_bookings 
+            SET quantity = ?,
+                equipment_status = 'Pending Return',
+                return_time = ?,
+                updated_at = NOW()
+            WHERE id = ?
+        ");
+        $updateStmt->bind_param('isi', $new_qty, $return_time, $booking_id);
+    } else {
+        // Full return: set status to Pending Return, keep quantity
+        $updateStmt = $conn->prepare("
+            UPDATE equipment_bookings 
+            SET equipment_status = 'Pending Return',
+                return_time = ?,
+                updated_at = NOW()
+            WHERE id = ?
+        ");
+        $updateStmt->bind_param('si', $return_time, $booking_id);
+    }
     
     if (!$updateStmt->execute()) {
         $error = $updateStmt->error;
         $updateStmt->close();
+        $conn->rollback();
         // Check if it's an ENUM error
         if (strpos($error, 'enum') !== false || strpos($error, 'ENUM') !== false) {
             echo json_encode([
@@ -80,13 +128,19 @@ try {
     }
     
     $updateStmt->close();
+    $conn->commit();
+    
+    $message = $return_qty < $borrowed_qty 
+        ? "Partial return request submitted ({$return_qty} of {$borrowed_qty} items). Waiting for admin verification."
+        : 'Return request submitted. Waiting for admin verification.';
     
     echo json_encode([
         'success' => true, 
-        'message' => 'Return request submitted. Waiting for admin verification.'
+        'message' => $message
     ]);
     
 } catch (Exception $e) {
+    if ($conn) $conn->rollback();
     $errorMsg = $e->getMessage();
     if (strpos($errorMsg, 'enum') !== false || strpos($errorMsg, 'ENUM') !== false) {
         $errorMsg = 'Database schema needs update. Please contact administrator.';

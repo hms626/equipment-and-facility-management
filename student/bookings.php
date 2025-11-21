@@ -27,6 +27,7 @@ $eqStmt = $conn->prepare("
         b.returned_at,
         b.status,
         b.equipment_status,
+        b.quantity,
         b.faculty_id,
         b.faculty_approved,
         CONCAT(
@@ -322,6 +323,19 @@ if (!function_exists('getFacultyStatusBadge')) {
                 <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
                   <?php echo htmlspecialchars($display_status); ?>
                 </span>
+                <?php 
+                  // Show Pending Return badge if equipment_status is Pending Return
+                  if ($booking_type === 'Equipment') {
+                    $equipmentStatus = strtolower(trim($r['equipment_status'] ?? ''));
+                    if ($equipmentStatus === 'pending return'): 
+                ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700 font-semibold">
+                    Pending Return - Awaiting Verification
+                  </span>
+                <?php 
+                    endif;
+                  }
+                ?>
                 <?php if (!empty($faculty_badge['label'])): ?>
                   <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
                     <?php echo htmlspecialchars($faculty_badge['label']); ?>
@@ -344,7 +358,7 @@ if (!function_exists('getFacultyStatusBadge')) {
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
                           onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
-                    Return Equipment
+                    Return
                   </button>
                 <?php 
                     endif;
@@ -407,6 +421,15 @@ if (!function_exists('getFacultyStatusBadge')) {
                 <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
                   <?php echo htmlspecialchars($display_status); ?>
                 </span>
+                <?php 
+                  // Show Pending Return badge if equipment_status is Pending Return
+                  $equipmentStatus = strtolower(trim($r['equipment_status'] ?? ''));
+                  if ($equipmentStatus === 'pending return'): 
+                ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700 font-semibold">
+                    Pending Return - Awaiting Verification
+                  </span>
+                <?php endif; ?>
                 <?php if (!empty($faculty_badge['label'])): ?>
                   <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
                     <?php echo htmlspecialchars($faculty_badge['label']); ?>
@@ -429,7 +452,7 @@ if (!function_exists('getFacultyStatusBadge')) {
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
                           onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
-                    Return Equipment
+                    Return
                   </button>
                 <?php endif; ?>
                 <?php 
@@ -809,50 +832,141 @@ function viewBooking(id) {
     });
 }
 
-function returnEquipment(bookingId) {
-  Swal.fire({
-    title: 'Return Equipment',
-    text: 'Are you sure you want to return this equipment? This will submit a return request for admin verification.',
-    icon: 'question',
-    showCancelButton: true,
-    confirmButtonColor: '#16a34a',
-    cancelButtonColor: '#6b7280',
-    confirmButtonText: 'Yes, return it',
-    cancelButtonText: 'Cancel'
-  }).then(result => {
-    if (!result.isConfirmed) return;
+async function returnEquipment(bookingId) {
+  // Fetch booking details first
+  try {
+    const response = await fetch(`functions/get_booking_details.php?id=${bookingId}`);
+    const data = await response.json();
     
-    // Use AJAX to return equipment
+    if (!data.success || !data.booking) {
+      Swal.fire('Error', 'Failed to load booking details', 'error');
+      return;
+    }
+    
+    const booking = data.booking;
+    const isPendingReturn = (booking.equipment_status || '').toLowerCase() === 'pending return';
+    const borrowedQty = parseInt(booking.quantity || 1, 10);
+    const currentReturnTime = booking.return_time || '';
+    
+    // Format return time for datetime-local input (YYYY-MM-DDTHH:mm)
+    let returnTimeValue = '';
+    if (currentReturnTime && currentReturnTime !== '0000-00-00 00:00:00' && currentReturnTime !== '') {
+      // Try to parse the return time
+      const dt = new Date(currentReturnTime.replace(' ', 'T'));
+      if (!isNaN(dt.getTime())) {
+        returnTimeValue = dt.toISOString().slice(0, 16);
+      }
+    }
+    if (!returnTimeValue) {
+      // Default to current date/time
+      returnTimeValue = new Date().toISOString().slice(0, 16);
+    }
+    
+    // Build modal HTML
+    const pendingBadge = isPendingReturn 
+      ? '<span class="px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700 ml-2">Pending Return - Awaiting Admin Verification</span>' 
+      : '';
+    
+    const modalHtml = `
+      <div class="bg-white rounded-lg border border-gray-200 p-4 ${isPendingReturn ? 'border-yellow-300 bg-yellow-50' : ''}">
+        <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+          Return Items
+          ${pendingBadge}
+        </h4>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+          <div>
+            <label class="block text-sm font-medium mb-1" for="return-qty-${bookingId}">Quantity to return</label>
+            <input type="number" id="return-qty-${bookingId}" min="1" max="${borrowedQty}" value="${borrowedQty}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
+            <p class="mt-1 text-xs text-gray-500">${isPendingReturn ? 'Remaining to return: ' : 'Borrowed: '}${borrowedQty}</p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1" for="return-status-${bookingId}">Mark as</label>
+            <select id="return-status-${bookingId}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500">
+              <option value="Returned">Returned</option>
+            </select>
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-sm font-medium mb-1" for="return-time-${bookingId}">Return time</label>
+            <input type="datetime-local" id="return-time-${bookingId}" value="${returnTimeValue}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
+          </div>
+        </div>
+        <p class="mt-2 text-xs text-gray-500">Mark items as returned. Admin will verify the return and update inventory.</p>
+      </div>
+    `;
+    
+    const { value: formValues } = await Swal.fire({
+      title: isPendingReturn ? 'Edit Return Request' : 'Return Equipment',
+      html: modalHtml,
+      width: '600px',
+      showCancelButton: true,
+      confirmButtonText: 'Apply Return',
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#16a34a',
+      cancelButtonColor: '#6b7280',
+      customClass: {
+        popup: 'text-left'
+      },
+      preConfirm: () => {
+        const qty = parseInt(document.getElementById(`return-qty-${bookingId}`).value || '0', 10);
+        const returnTime = document.getElementById(`return-time-${bookingId}`).value;
+        
+        if (!qty || qty < 1) {
+          Swal.showValidationMessage('Please enter a valid quantity (at least 1)');
+          return false;
+        }
+        if (qty > borrowedQty) {
+          Swal.showValidationMessage(`You can return at most ${borrowedQty} item(s)`);
+          return false;
+        }
+        if (!returnTime) {
+          Swal.showValidationMessage('Please select a return time');
+          return false;
+        }
+        
+        return {
+          return_qty: qty,
+          return_time: returnTime,
+          mark_status: 'Returned'
+        };
+      }
+    });
+    
+    if (!formValues) return;
+    
+    // Submit return request
     const formData = new URLSearchParams();
     formData.append('booking_id', bookingId);
+    formData.append('return_qty', formValues.return_qty);
+    formData.append('return_time', formValues.return_time);
+    formData.append('mark_status', formValues.mark_status);
     
-    fetch('functions/return_equipment.php', {
+    const submitResponse = await fetch('functions/return_equipment.php', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
       },
       body: formData.toString()
-    })
-    .then(response => response.json())
-    .then(data => {
-      if (data.success) {
-        Swal.fire({
-          title: 'Return Request Submitted',
-          text: data.message || 'Return request submitted. Waiting for admin verification.',
-          icon: 'success',
-          confirmButtonColor: '#16a34a'
-        }).then(() => {
-          location.reload();
-        });
-      } else {
-        Swal.fire('Error', data.message || 'Failed to submit return request', 'error');
-      }
-    })
-    .catch(error => {
-      console.error('Error:', error);
-      Swal.fire('Error', 'Failed to submit return request', 'error');
     });
-  });
+    
+    const result = await submitResponse.json();
+    
+    if (result.success) {
+      Swal.fire({
+        title: isPendingReturn ? 'Return Request Updated' : 'Return Request Submitted',
+        text: result.message || (isPendingReturn ? 'Return request updated. Waiting for admin verification.' : 'Return request submitted. Waiting for admin verification.'),
+        icon: 'success',
+        confirmButtonColor: '#16a34a'
+      }).then(() => {
+        location.reload();
+      });
+    } else {
+      Swal.fire('Error', result.message || 'Failed to submit return request', 'error');
+    }
+    
+  } catch (error) {
+    console.error('Error:', error);
+    Swal.fire('Error', 'Failed to process return request', 'error');
+  }
 }
 
 function cancelBooking(id, type) {
