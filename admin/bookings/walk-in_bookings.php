@@ -295,7 +295,15 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
-  body { font-family: 'Poppins', sans-serif; }
+  html, body { 
+    font-family: 'Poppins', sans-serif; 
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+  body { 
+    min-height: 100vh;
+  }
 
   /* Tab Navigation Styling */
   .tab-nav {
@@ -366,11 +374,11 @@
   .status-deleted { background-color: #fef2f2; color: #991b1b; }
   </style>
   </head>
-  <body class="bg-gray-50">
+  <body class="bg-gray-50 min-h-screen">
 
   <?php include '../sidebar.php'; ?>
 
-  <main class="md:ml-72 min-h-screen p-6">
+  <main class="md:ml-72 min-h-screen p-6" style="min-height: calc(100vh - 0px);">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
       <div class="flex items-center justify-between">
