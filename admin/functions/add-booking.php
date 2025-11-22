@@ -593,7 +593,7 @@ body{font-family:'Poppins',sans-serif;}
   <i data-lucide="arrow-left" class="w-5 h-5"></i> Back
 </a>
 
-<main class="flex-1 p-6">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
   <h1 class="text-3xl font-bold text-green-700 mb-6 text-center">Add Booking</h1>
 
   <form method="POST" class="bg-white p-6 rounded-2xl shadow-lg max-w-3xl mx-auto space-y-5">

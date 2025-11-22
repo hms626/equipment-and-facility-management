@@ -217,10 +217,10 @@ body { font-family: 'Poppins', sans-serif; }
 </div>
 
   <!-- Dashboard Grid: Events Left / Bookings Right -->
-  <div class="grid md:grid-cols-2 gap-6">
+  <div class="grid md:grid-cols-2 gap-6 min-h-[calc(100vh-12rem)]">
 
     <!-- Events Column -->
-    <div>
+    <div class="flex flex-col">
       <!-- Upcoming Academic Events -->
       <div class="fade-in" id="academicSection">
         <div class="flex items-center justify-between mb-6">
@@ -295,7 +295,7 @@ body { font-family: 'Poppins', sans-serif; }
       </div>
 
       <!-- Campus Events (Non-academic) -->
-      <div class="fade-in mt-10" id="nonAcademicSection">
+      <div class="fade-in mt-10 flex-1" id="nonAcademicSection">
         <div class="flex items-center justify-between mb-6">
           <h2 class="text-2xl font-semibold text-gray-800">Campus Events</h2>
           <?php if (count($nonAcademicEvents) > 1): ?>
@@ -360,7 +360,7 @@ body { font-family: 'Poppins', sans-serif; }
     </div>
 
     <!-- Pending Bookings -->
-    <div class="fade-in">
+    <div class="fade-in flex flex-col flex-1">
       <div class="flex items-center justify-between mb-6">
         <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
           New Bookings
@@ -378,7 +378,7 @@ body { font-family: 'Poppins', sans-serif; }
         </a>
       </div>
       <?php if(!empty($pendingBookings)): ?>
-      <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
+      <div class="space-y-4 flex-1 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
         <?php foreach($pendingBookings as $booking):
           $link = $booking['type']==='Equipment' ? "bookings/equipment_bookings.php" : "bookings/facility_bookings.php"; ?>
           <a href="<?= $link ?>" class="block">

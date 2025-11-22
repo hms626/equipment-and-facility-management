@@ -140,7 +140,7 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
 
 <?php include 'sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
 
 <!-- Screen Header -->
 <div class="flex items-center mb-6 no-print">
