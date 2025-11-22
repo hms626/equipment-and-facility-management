@@ -13,13 +13,22 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 }
 
 $booking_id = intval($_POST['booking_id'] ?? 0);
-$return_qty = max(0, intval($_POST['return_qty'] ?? 0));
-$mark_status = $_POST['mark_status'] ?? 'Returned'; // Returned | Lost | Damaged
+$return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
+$mark_status = $_POST['mark_status'] ?? ''; // Returned | Lost | Damaged
 $booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
 // optional return_time provided by admin (client) in 'Y-m-d H:i' or 'Y-m-d H:i:s'
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $return_time = null;
+
+// Stricter validation at the start
+if ($booking_id <= 0 || $return_qty <= 0 || !in_array($mark_status, ['Returned', 'Damaged', 'Lost'])) {
+    $log_message = "Invalid input: booking_id=$booking_id, return_qty=$return_qty, mark_status=$mark_status";
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] " . $log_message . "\n", FILE_APPEND | LOCK_EX);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking, quantity, or return type.']);
+    exit;
+}
+
 if ($return_time_raw !== '') {
     // try to parse and normalize
     $dt = date_create($return_time_raw);
@@ -29,11 +38,6 @@ if ($return_time_raw !== '') {
         // leave as null; server will fallback to NOW()
         $return_time = null;
     }
-}
-
-if ($booking_id <= 0 || $return_qty <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Invalid booking or quantity']);
-    exit();
 }
 
 try {
