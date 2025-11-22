@@ -27,13 +27,10 @@ function write_return_debug($entry) {
 }
 
 function prepare_or_error($conn, $sql) {
-    $stmt = prepare_or_error($conn, $sql);
+    $stmt = $conn->prepare($sql);
     if ($stmt === false) {
         $dberr = $conn->error;
-        write_return_debug("[" . date('Y-m-d H:i:s') . "] Prepare failed: " . $dberr . " | SQL: " . $sql . " | POST: " . json_encode(
-            
-            $_POST
-        ) . "\n");
+        write_return_debug("[" . date('Y-m-d H:i:s') . "] Prepare failed: " . $dberr . " | SQL: " . $sql . " | POST: " . json_encode($_POST) . "\n");
         json_exit(['success' => false, 'message' => 'Database prepare error: ' . $dberr]);
     }
     return $stmt;
@@ -348,7 +345,6 @@ try {
         json_exit(['success' => false, 'message' => 'Failed to update booking in equipment_bookings and fallback to walkin_bookings also failed.']);
     }
     
-    $updateStmt->close();
     $conn->commit();
     
     $message = $return_qty < $borrowed_qty 
