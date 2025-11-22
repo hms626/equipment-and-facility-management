@@ -38,6 +38,10 @@ if ($booking_source === 'walkin') {
     $stmt_check->bind_result($booking_type_check);
     $stmt_check->fetch();
     $stmt_check->close();
+    if ($booking_type_check === null) {
+        echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
+        exit();
+    }
 } else {
     // Regular bookings are always for equipment
     $booking_type_check = 'equipment';
@@ -186,10 +190,6 @@ try {
             @file_put_contents(__DIR__ . '/debug_log.txt', "[".date('Y-m-d H:i:s')."] Row after update: " . json_encode($rowAfter) . "\n", FILE_APPEND | LOCK_EX);
             $stmt3->close();
         } else {
-            if ($stmt3->affected_rows === 0 && !$admin_force) {
-                throw new Exception('No rows were updated for walk-in equipment booking. The booking might already be completed or in an unreturnable state.');
-            }
-
             // equipment (existing behavior)
             if ($apply_qty < $qty) {
                 // Partial return: reduce quantity; keep remaining borrowed
@@ -197,6 +197,9 @@ try {
                 $stmt2->bind_param('ii', $apply_qty, $booking_id);
                 $stmt2->execute();
                 $stmt2->close();
+                if ($stmt2->affected_rows === 0 && !$admin_force) {
+                    throw new Exception('No rows were updated for walk-in equipment booking (partial). The booking might already be completed or in an unreturnable state.');
+                }
             } else {
                 // Full return/lost/damaged
                 $new_status = $mark_status === 'Returned' ? 'Returned' : $mark_status;
@@ -209,6 +212,9 @@ try {
                 }
                 $stmt3->execute();
                 $stmt3->close();
+                if ($stmt3->affected_rows === 0 && !$admin_force) {
+                    throw new Exception('No rows were updated for walk-in equipment booking (full). The booking might already be completed or in an unreturnable state.');
+                }
             }
         }
     } else {
