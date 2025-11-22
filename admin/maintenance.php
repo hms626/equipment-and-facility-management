@@ -246,9 +246,9 @@ $stats = $stats_result->fetch_assoc();
     
     <div class="flex-1 flex items-center gap-2">
         <div class="relative flex-1 max-w-md">
-            <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400"></i>
+            <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none z-10"></i>
             <input type="text" id="searchInput" value="<?= htmlspecialchars($search) ?>" placeholder="Search equipment by name or description..." 
-                class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm transition-all">
+                class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm transition-all relative">
         </div>
     </div>
 </div>
@@ -455,14 +455,6 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
                       <div class="text-xs text-gray-500 mt-1 text-right"><span id="notesCount">0</span>/500</div>
                     </div>
                 </div>
-                
-                <!-- Manage Returns Button -->
-                <div class="flex justify-center">
-                  <button type="button" id="manageReturnsBtn" class="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center justify-center gap-2">
-                    <i data-lucide="package-check" class="w-4 h-4"></i>
-                    <span>Manage Returns</span>
-                  </button>
-                </div>
             </div>
         `,
         width: '600px',
@@ -496,7 +488,6 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
         }
     });
     setTimeout(() => {
-        attachReturnsHandler(id);
         lucide.createIcons();
         // Add notes counter
         const notesField = document.getElementById('notes');
@@ -574,59 +565,6 @@ function toggleActions(btn){
   setTimeout(()=>document.addEventListener('click', onDoc),0);
 }
 
-function attachReturnsHandler(equipmentId){
-  const btn = document.getElementById('manageReturnsBtn');
-  if(!btn) return;
-  btn.addEventListener('click', async () => {
-    const res = await fetch(`get_active_bookings.php?equipment_id=${equipmentId}`);
-    const data = await res.json();
-    if(!data.success){ Swal.fire('Error', data.message || 'Failed to load bookings', 'error'); return; }
-    const rows = data.bookings || [];
-    if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
-
-    const list = rows.map(r => `
-      <div class=\"flex items-center justify-between border-b py-2\">
-        <div>
-          <div class=\"text-sm font-semibold\">Booking #${r.id}</div>
-          <div class=\"text-xs text-gray-500\">Qty: ${r.quantity} | From: ${r.from_date}</div>
-        </div>
-        <div class=\"flex items-center gap-2\">
-          <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded p-1 text-sm\" />
-          <select id=\"rets_${r.id}\" class=\"border rounded p-1 text-sm\">
-            <option value=\"Returned\">Returned</option>
-            <option value=\"Lost\">Lost</option>
-            <option value=\"Damaged\">Damaged</option>
-          </select>
-          <button class=\"px-2 py-1 text-white bg-green-600 rounded text-sm\" onclick=\"submitReturn(${r.id})\">Apply</button>
-        </div>
-      </div>`).join('');
-
-    Swal.fire({
-      title: 'Manage Returns',
-      html: `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`,
-      showCancelButton: true,
-      showConfirmButton: false
-    });
-  });
-}
-
-async function submitReturn(bookingId){
-  const qtyEl = document.getElementById(`retq_${bookingId}`);
-  const stEl = document.getElementById(`rets_${bookingId}`);
-  const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
-  const status = stEl.value;
-  const body = new URLSearchParams();
-  body.append('booking_id', bookingId);
-  body.append('return_qty', qty);
-  body.append('mark_status', status);
-  const res = await fetch('process_return.php', { method:'POST', body });
-  const data = await res.json();
-  if(data.success){
-    Swal.fire('Done', 'Return processed', 'success').then(()=>location.reload());
-  } else {
-    Swal.fire('Error', data.message || 'Failed to process return', 'error');
-  }
-}
 // Update bulk action buttons based on checkbox selection
 function updateBulkActions() {
     const checkboxes = document.querySelectorAll('.equipment-checkbox:checked');
@@ -769,9 +707,27 @@ function resetSelectedToAvailable() {
     }
     Swal.fire({
         title: 'Reset selected items to Available?',
+        html: `
+            <div class="text-left">
+                <p class="mb-4 text-gray-700">This action will reset <strong>${selectedIds.length}</strong> selected item(s) to Available status.</p>
+                <p class="mb-4 text-red-600 font-semibold">Type <strong>RESET</strong> to confirm:</p>
+                <input type="text" id="resetConfirmInput" class="swal2-input" placeholder="Type RESET here" style="text-transform: uppercase;">
+            </div>
+        `,
         icon: 'warning',
         showCancelButton: true,
-        confirmButtonText: 'Yes, reset',
+        confirmButtonText: 'Confirm Reset',
+        confirmButtonColor: '#dc2626',
+        cancelButtonText: 'Cancel',
+        cancelButtonColor: '#6b7280',
+        preConfirm: () => {
+            const confirmValue = document.getElementById('resetConfirmInput').value.trim().toUpperCase();
+            if (confirmValue !== 'RESET') {
+                Swal.showValidationMessage('You must type "RESET" to confirm this action.');
+                return false;
+            }
+            return true;
+        }
     }).then(res => {
         if (!res.isConfirmed) return;
         const params = new URLSearchParams();
