@@ -310,10 +310,10 @@ try {
         try {
             if ($return_qty < $borrowed_qty) {
                 $new_qty = $borrowed_qty - $return_qty;
-                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET quantity = ?, equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
+                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET quantity = ?, equipment_status = 'Pending Return', return_time = ? WHERE id = ?");
                 $fb->bind_param('isi', $new_qty, $return_time, $booking_id);
             } else {
-                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
+                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ? WHERE id = ?");
                 $fb->bind_param('si', $return_time, $booking_id);
             }
             if (!$fb) {
