@@ -14,8 +14,8 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 
 $booking_id = intval($_POST['booking_id'] ?? 0);
 $return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
-// Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI)
-$raw_mark_status = $_POST['mark_status'] ?? $_POST['return_type'] ?? ''; // Returned | Lost | Damaged
+// Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI).
+$raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ''); // Returned | Lost | Damaged
 $mark_status = ucfirst(strtolower($raw_mark_status)); // Normalize to "Returned", "Damaged", "Lost"
 $booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
