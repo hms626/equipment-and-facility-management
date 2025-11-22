@@ -26,6 +26,19 @@ function write_return_debug($entry) {
     }
 }
 
+function prepare_or_error($conn, $sql) {
+    $stmt = prepare_or_error($conn, $sql);
+    if ($stmt === false) {
+        $dberr = $conn->error;
+        write_return_debug("[" . date('Y-m-d H:i:s') . "] Prepare failed: " . $dberr . " | SQL: " . $sql . " | POST: " . json_encode(
+            
+            $_POST
+        ) . "\n");
+        json_exit(['success' => false, 'message' => 'Database prepare error: ' . $dberr]);
+    }
+    return $stmt;
+}
+
 // Function to safely output JSON and exit
 function json_exit($data) {
     echo json_encode($data);
@@ -67,7 +80,7 @@ if (!$return_time) {
 }
 
 // Get current user info to verify walk-in bookings
-$userInfoStmt = $conn->prepare("SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
+$userInfoStmt = prepare_or_error($conn, "SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
 $userInfoStmt->bind_param("s", $username);
 $userInfoStmt->execute();
 $userInfoResult = $userInfoStmt->get_result();
@@ -87,7 +100,7 @@ try {
     if ($isWalkin) {
         // Verify walk-in booking belongs to this user
         // Use case-insensitive matching for names and flexible status matching
-        $stmt = $conn->prepare("
+                $stmt = prepare_or_error($conn, "
             SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
             FROM walkin_bookings w
             WHERE w.id = ? 
@@ -106,7 +119,7 @@ try {
         if ($result->num_rows === 0) {
             $stmt->close();
             // Try without name matching as fallback (just check ID and status)
-            $fallbackStmt = $conn->prepare("
+            $fallbackStmt = prepare_or_error($conn, "
                 SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
                 FROM walkin_bookings w
                                 WHERE w.id = ? 
@@ -133,7 +146,7 @@ try {
         }
     } else {
         // Verify regular booking belongs to this user and is returnable
-        $stmt = $conn->prepare("
+                $stmt = prepare_or_error($conn, "
             SELECT b.id, b.user_id, b.equipment_id, b.quantity, b.status, b.equipment_status, u.username
             FROM equipment_bookings b
             JOIN users u ON b.user_id = u.id
@@ -149,7 +162,7 @@ try {
         if ($result->num_rows === 0) {
             $stmt->close();
             // Fallback: try walk-in booking if regular booking not found
-            $walkinStmt = $conn->prepare("
+                        $walkinStmt = prepare_or_error($conn, "
                 SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
                 FROM walkin_bookings w
                                 WHERE w.id = ? 
@@ -195,7 +208,7 @@ try {
         if ($return_qty < $borrowed_qty) {
             // Partial return: reduce quantity, set equipment_status to Pending Return
             $new_qty = $borrowed_qty - $return_qty;
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE walkin_bookings 
                 SET quantity = ?,
                     equipment_status = 'Pending Return',
@@ -206,7 +219,7 @@ try {
             $updateStmt->bind_param('isi', $new_qty, $return_time, $booking_id);
         } else {
             // Full return: set equipment_status to Pending Return, keep quantity
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE walkin_bookings 
                 SET equipment_status = 'Pending Return',
                     return_time = ?,
@@ -233,7 +246,7 @@ try {
         if ($return_qty < $borrowed_qty) {
             // Partial return: reduce quantity, set status to Pending Return and returnStatus to requests
             $new_qty = $borrowed_qty - $return_qty;
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE equipment_bookings 
                 SET quantity = ?,
                     equipment_status = 'Pending Return',
@@ -250,7 +263,7 @@ try {
             $updateStmt->bind_param('isisii', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
         } else {
             // Full return: set status to Pending Return and returnStatus to requests, keep quantity
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE equipment_bookings 
                 SET equipment_status = 'Pending Return',
                     returnStatus = 'requests',
@@ -297,10 +310,10 @@ try {
         try {
             if ($return_qty < $borrowed_qty) {
                 $new_qty = $borrowed_qty - $return_qty;
-                $fb = $conn->prepare("UPDATE walkin_bookings SET quantity = ?, equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
+                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET quantity = ?, equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
                 $fb->bind_param('isi', $new_qty, $return_time, $booking_id);
             } else {
-                $fb = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
+                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
                 $fb->bind_param('si', $return_time, $booking_id);
             }
             if (!$fb) {
