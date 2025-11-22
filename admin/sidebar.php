@@ -12,13 +12,11 @@ if (strpos($currentDir, '/bookings') !== false) {
 }
 ?>
 
-<div>
+<!-- Mobile Overlay -->
+<div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
 
-  <!-- Mobile Overlay -->
-  <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
-
-  <!-- Sidebar -->
-  <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
+<!-- Sidebar -->
+<aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
     
     <!-- Modern Logo + User Profile with Enhanced Gradient Background -->
     <div class="gradient-bg p-6 shadow-xl relative overflow-hidden">
@@ -230,27 +228,11 @@ if (strpos($currentDir, '/bookings') !== false) {
         </a>
       </div>
     </nav>
-  </aside>
+</aside>
 
-  <!-- SweetAlert2 and Lucide -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Main Content -->
-  <div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50">
-    <!-- Enhanced Mobile Top Bar -->
-    <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
-      <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
-        <i data-lucide="menu" class="w-6 h-6"></i>
-      </button>
-      <div class="flex items-center gap-3">
-        <img src="<?php echo $basePath; ?>../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-         <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
-      </div>
-      <div class="w-10"></div> <!-- Spacer for alignment -->
-    </div>
-  </div>
-</div>
+<!-- SweetAlert2 and Lucide -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
 
 <!-- Modern Custom Styles -->
 <style>
