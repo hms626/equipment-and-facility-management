@@ -15,6 +15,7 @@ $booking_id = intval($_POST['booking_id'] ?? 0);
 $return_qty = max(1, intval($_POST['return_qty'] ?? 0));
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, always 'Returned'
+$booking_source = $_POST['booking_source'] ?? 'regular'; // 'regular' or 'walkin'
 
 if ($booking_id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID']);
@@ -38,33 +39,76 @@ if (!$return_time) {
     $return_time = date('Y-m-d H:i:s');
 }
 
+// Get current user info to verify walk-in bookings
+$userInfoStmt = $conn->prepare("SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
+$userInfoStmt->bind_param("s", $username);
+$userInfoStmt->execute();
+$userInfoResult = $userInfoStmt->get_result();
+$userInfo = $userInfoResult->fetch_assoc();
+$userInfoStmt->close();
+
+$userFname = $userInfo['fname'] ?? '';
+$userLname = $userInfo['lname'] ?? '';
+$userRole = $userInfo['role'] ?? '';
+
 try {
     $conn->begin_transaction();
     
-    // Verify booking belongs to this user and is returnable (approved, not already fully returned)
-    // Allow editing if status is already 'Pending Return'
-    $stmt = $conn->prepare("
-        SELECT b.id, b.user_id, b.equipment_id, b.quantity, b.status, b.equipment_status, u.username
-        FROM equipment_bookings b
-        JOIN users u ON b.user_id = u.id
-        WHERE b.id = ? AND u.username = ? AND b.status = 'Approved' 
-          AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')
-          AND (b.returned_at IS NULL OR b.returned_at = '')
-        FOR UPDATE
-    ");
-    $stmt->bind_param('is', $booking_id, $username);
-    $stmt->execute();
-    $result = $stmt->get_result();
+    $booking = null;
+    $isWalkin = ($booking_source === 'walkin');
     
-    if ($result->num_rows === 0) {
+    if ($isWalkin) {
+        // Verify walk-in booking belongs to this user
+        $stmt = $conn->prepare("
+            SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
+            FROM walkin_bookings w
+            WHERE w.id = ? 
+              AND w.role = ? 
+              AND w.fname = ? 
+              AND w.lname = ?
+              AND w.booking_type = 'equipment'
+              AND (COALESCE(w.status, '') = 'Walk-in' OR COALESCE(w.status, '') = 'walk-in')
+              AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
+            FOR UPDATE
+        ");
+        $stmt->bind_param('isss', $booking_id, $userRole, $userFname, $userLname);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        if ($result->num_rows === 0) {
+            $stmt->close();
+            $conn->rollback();
+            echo json_encode(['success' => false, 'message' => 'Walk-in booking not found or not returnable']);
+            exit();
+        }
+        
+        $booking = $result->fetch_assoc();
         $stmt->close();
-        $conn->rollback();
-        echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
-        exit();
+    } else {
+        // Verify regular booking belongs to this user and is returnable
+        $stmt = $conn->prepare("
+            SELECT b.id, b.user_id, b.equipment_id, b.quantity, b.status, b.equipment_status, u.username
+            FROM equipment_bookings b
+            JOIN users u ON b.user_id = u.id
+            WHERE b.id = ? AND u.username = ? AND b.status = 'Approved' 
+              AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')
+              AND (b.returned_at IS NULL OR b.returned_at = '')
+            FOR UPDATE
+        ");
+        $stmt->bind_param('is', $booking_id, $username);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        if ($result->num_rows === 0) {
+            $stmt->close();
+            $conn->rollback();
+            echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
+            exit();
+        }
+        
+        $booking = $result->fetch_assoc();
+        $stmt->close();
     }
-    
-    $booking = $result->fetch_assoc();
-    $stmt->close();
     
     $borrowed_qty = intval($booking['quantity']);
     
@@ -74,54 +118,84 @@ try {
         exit();
     }
     
-    // Try to update ENUM if 'Pending Return' doesn't exist (one-time fix)
-    try {
-        $checkEnum = $conn->query("SHOW COLUMNS FROM equipment_bookings WHERE Field = 'equipment_status'");
-        if ($checkEnum && $row = $checkEnum->fetch_assoc()) {
-            if (strpos($row['Type'], 'Pending Return') === false) {
-                $conn->query("ALTER TABLE `equipment_bookings` MODIFY COLUMN `equipment_status` ENUM('Borrowed','Returned','Lost','Damaged','Pending Return') NOT NULL");
-            }
-        }
-    } catch (Exception $e) {
-        // Silently fail - ENUM might already be updated
-    }
-    
     // Get return request notes if provided
     $return_request_notes = isset($_POST['return_request_notes']) ? trim($_POST['return_request_notes']) : null;
     
-    // Handle partial vs full return
-    if ($return_qty < $borrowed_qty) {
-        // Partial return: reduce quantity, set status to Pending Return and returnStatus to requests
-        $new_qty = $borrowed_qty - $return_qty;
-        $updateStmt = $conn->prepare("
-            UPDATE equipment_bookings 
-            SET quantity = ?,
-                equipment_status = 'Pending Return',
-                returnStatus = 'requests',
-                return_time = ?,
-                return_requested_qty = ?,
-                return_request_notes = ?,
-                return_requested_at = NOW(),
-                original_quantity = ?,
-                updated_at = NOW()
-            WHERE id = ?
-        ");
-        $updateStmt->bind_param('isisisi', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+    if ($isWalkin) {
+        // Handle walk-in booking return
+        // For walk-in bookings, we update the walkin_bookings table
+        // Handle partial vs full return
+        if ($return_qty < $borrowed_qty) {
+            // Partial return: reduce quantity, set equipment_status to Pending Return
+            $new_qty = $borrowed_qty - $return_qty;
+            $updateStmt = $conn->prepare("
+                UPDATE walkin_bookings 
+                SET quantity = ?,
+                    equipment_status = 'Pending Return',
+                    return_time = ?,
+                    updated_at = NOW()
+                WHERE id = ?
+            ");
+            $updateStmt->bind_param('isi', $new_qty, $return_time, $booking_id);
+        } else {
+            // Full return: set equipment_status to Pending Return, keep quantity
+            $updateStmt = $conn->prepare("
+                UPDATE walkin_bookings 
+                SET equipment_status = 'Pending Return',
+                    return_time = ?,
+                    updated_at = NOW()
+                WHERE id = ?
+            ");
+            $updateStmt->bind_param('si', $return_time, $booking_id);
+        }
     } else {
-        // Full return: set status to Pending Return and returnStatus to requests, keep quantity
-        $updateStmt = $conn->prepare("
-            UPDATE equipment_bookings 
-            SET equipment_status = 'Pending Return',
-                returnStatus = 'requests',
-                return_time = ?,
-                return_requested_qty = ?,
-                return_request_notes = ?,
-                return_requested_at = NOW(),
-                original_quantity = ?,
-                updated_at = NOW()
-            WHERE id = ?
-        ");
-        $updateStmt->bind_param('sissi', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+        // Handle regular booking return
+        // Try to update ENUM if 'Pending Return' doesn't exist (one-time fix)
+        try {
+            $checkEnum = $conn->query("SHOW COLUMNS FROM equipment_bookings WHERE Field = 'equipment_status'");
+            if ($checkEnum && $row = $checkEnum->fetch_assoc()) {
+                if (strpos($row['Type'], 'Pending Return') === false) {
+                    $conn->query("ALTER TABLE `equipment_bookings` MODIFY COLUMN `equipment_status` ENUM('Borrowed','Returned','Lost','Damaged','Pending Return') NOT NULL");
+                }
+            }
+        } catch (Exception $e) {
+            // Silently fail - ENUM might already be updated
+        }
+        
+        // Handle partial vs full return
+        if ($return_qty < $borrowed_qty) {
+            // Partial return: reduce quantity, set status to Pending Return and returnStatus to requests
+            $new_qty = $borrowed_qty - $return_qty;
+            $updateStmt = $conn->prepare("
+                UPDATE equipment_bookings 
+                SET quantity = ?,
+                    equipment_status = 'Pending Return',
+                    returnStatus = 'requests',
+                    return_time = ?,
+                    return_requested_qty = ?,
+                    return_request_notes = ?,
+                    return_requested_at = NOW(),
+                    original_quantity = ?,
+                    updated_at = NOW()
+                WHERE id = ?
+            ");
+            $updateStmt->bind_param('isisisi', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+        } else {
+            // Full return: set status to Pending Return and returnStatus to requests, keep quantity
+            $updateStmt = $conn->prepare("
+                UPDATE equipment_bookings 
+                SET equipment_status = 'Pending Return',
+                    returnStatus = 'requests',
+                    return_time = ?,
+                    return_requested_qty = ?,
+                    return_request_notes = ?,
+                    return_requested_at = NOW(),
+                    original_quantity = ?,
+                    updated_at = NOW()
+                WHERE id = ?
+            ");
+            $updateStmt->bind_param('sissi', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+        }
     }
     
     if (!$updateStmt->execute()) {

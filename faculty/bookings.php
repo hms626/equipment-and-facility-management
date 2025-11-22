@@ -13,6 +13,19 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'faculty') {
 
 $username = $_SESSION['username'];
 
+// Get current user info to match walk-in bookings
+$userInfoStmt = $conn->prepare("SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
+$userInfoStmt->bind_param("s", $username);
+$userInfoStmt->execute();
+$userInfoResult = $userInfoStmt->get_result();
+$userInfo = $userInfoResult->fetch_assoc();
+$userInfoStmt->close();
+
+$userFname = $userInfo['fname'] ?? '';
+$userLname = $userInfo['lname'] ?? '';
+$userRole = $userInfo['role'] ?? '';
+$userDept = $userInfo['department'] ?? '';
+
 // Fetch Equipment bookings for this user (faculty view) - Active only
 $eqStmt = $conn->prepare("
     SELECT 
@@ -43,6 +56,45 @@ $eqStmt->execute();
 $eqRes = $eqStmt->get_result();
 $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqStmt->close();
+
+// Fetch Walk-in Equipment bookings for this user (faculty view) - Active only
+$walkinEqStmt = $conn->prepare("
+    SELECT 
+        w.id AS booking_id, 
+        e.name AS item_name, 
+        w.created_at AS request_date, 
+        w.from_date AS scheduled_date,
+        w.to_date,
+        w.start_time,
+        w.end_time,
+        NULL AS approved_at, 
+        w.return_time AS returned_at, 
+        w.status,
+        w.equipment_status,
+        COALESCE(w.quantity, 1) AS quantity,
+        'walkin' AS booking_source
+    FROM walkin_bookings w 
+    LEFT JOIN equipment e ON w.item_id = e.id AND w.booking_type = 'equipment'
+    WHERE w.role = ? 
+      AND w.fname = ? 
+      AND w.lname = ?
+      AND w.booking_type = 'equipment'
+      AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')
+      AND (w.from_date >= CURDATE() OR (w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')))
+    ORDER BY w.created_at DESC
+");
+if ($walkinEqStmt) {
+    $walkinEqStmt->bind_param("sss", $userRole, $userFname, $userLname);
+    $walkinEqStmt->execute();
+    $walkinEqRes = $walkinEqStmt->get_result();
+    $walkinEquipmentBookings = $walkinEqRes ? $walkinEqRes->fetch_all(MYSQLI_ASSOC) : [];
+    // Mark as walk-in bookings
+    foreach ($walkinEquipmentBookings as &$wb) {
+        $wb['booking_source'] = 'walkin';
+    }
+    $equipmentBookings = array_merge($equipmentBookings, $walkinEquipmentBookings);
+    $walkinEqStmt->close();
+}
 
 // Fetch Equipment History
 $eqHistoryStmt = $conn->prepare("
@@ -76,6 +128,46 @@ $eqHistoryRes = $eqHistoryStmt->get_result();
 $equipmentHistory = $eqHistoryRes ? $eqHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqHistoryStmt->close();
 
+// Fetch Walk-in Equipment History
+$walkinEqHistoryStmt = $conn->prepare("
+    SELECT 
+        w.id AS booking_id, 
+        e.name AS item_name, 
+        w.created_at AS request_date, 
+        w.from_date AS scheduled_date,
+        w.to_date,
+        w.start_time,
+        w.end_time,
+        NULL AS approved_at, 
+        w.return_time AS returned_at, 
+        w.status,
+        w.equipment_status,
+        'walkin' AS booking_source
+    FROM walkin_bookings w 
+    LEFT JOIN equipment e ON w.item_id = e.id AND w.booking_type = 'equipment'
+    WHERE w.role = ? 
+      AND w.fname = ? 
+      AND w.lname = ?
+      AND w.booking_type = 'equipment'
+      AND (
+        w.return_time IS NOT NULL AND w.return_time != '' OR
+        COALESCE(w.status, '') IN ('Deleted', 'Completed', 'Canceled') OR
+        w.from_date < CURDATE()
+      )
+    ORDER BY w.created_at DESC
+");
+if ($walkinEqHistoryStmt) {
+    $walkinEqHistoryStmt->bind_param("sss", $userRole, $userFname, $userLname);
+    $walkinEqHistoryStmt->execute();
+    $walkinEqHistoryRes = $walkinEqHistoryStmt->get_result();
+    $walkinEquipmentHistory = $walkinEqHistoryRes ? $walkinEqHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
+    foreach ($walkinEquipmentHistory as &$wb) {
+        $wb['booking_source'] = 'walkin';
+    }
+    $equipmentHistory = array_merge($equipmentHistory, $walkinEquipmentHistory);
+    $walkinEqHistoryStmt->close();
+}
+
 // Fetch Facility bookings for this user (faculty view) - Active only
 $fcStmt = $conn->prepare("
     SELECT 
@@ -102,6 +194,41 @@ $fcStmt->execute();
 $fcRes = $fcStmt->get_result();
 $facilityBookings = $fcRes ? $fcRes->fetch_all(MYSQLI_ASSOC) : [];
 $fcStmt->close();
+
+// Fetch Walk-in Facility bookings for this user (faculty view) - Active only
+$walkinFcStmt = $conn->prepare("
+    SELECT 
+        w.id AS booking_id, 
+        f.name AS item_name, 
+        w.created_at AS request_date, 
+        w.from_date AS scheduled_date,
+        w.to_date,
+        w.start_time, 
+        w.end_time, 
+        NULL AS approved_at, 
+        w.status,
+        'walkin' AS booking_source
+    FROM walkin_bookings w 
+    LEFT JOIN facilities f ON w.item_id = f.id AND w.booking_type = 'facility'
+    WHERE w.role = ? 
+      AND w.fname = ? 
+      AND w.lname = ?
+      AND w.booking_type = 'facility'
+      AND COALESCE(w.status, '') NOT IN ('Deleted', 'Completed', 'Canceled')
+      AND (w.from_date > CURDATE() OR (w.from_date = CURDATE() AND w.end_time > CURTIME()))
+    ORDER BY w.created_at DESC
+");
+if ($walkinFcStmt) {
+    $walkinFcStmt->bind_param("sss", $userRole, $userFname, $userLname);
+    $walkinFcStmt->execute();
+    $walkinFcRes = $walkinFcStmt->get_result();
+    $walkinFacilityBookings = $walkinFcRes ? $walkinFcRes->fetch_all(MYSQLI_ASSOC) : [];
+    foreach ($walkinFacilityBookings as &$wb) {
+        $wb['booking_source'] = 'walkin';
+    }
+    $facilityBookings = array_merge($facilityBookings, $walkinFacilityBookings);
+    $walkinFcStmt->close();
+}
 
 // Fetch Facility History
 $fcHistoryStmt = $conn->prepare("
@@ -131,6 +258,43 @@ $fcHistoryStmt->execute();
 $fcHistoryRes = $fcHistoryStmt->get_result();
 $facilityHistory = $fcHistoryRes ? $fcHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
 $fcHistoryStmt->close();
+
+// Fetch Walk-in Facility History
+$walkinFcHistoryStmt = $conn->prepare("
+    SELECT 
+        w.id AS booking_id, 
+        f.name AS item_name, 
+        w.created_at AS request_date, 
+        w.from_date AS scheduled_date,
+        w.to_date,
+        w.start_time, 
+        w.end_time, 
+        NULL AS approved_at, 
+        w.status,
+        'walkin' AS booking_source
+    FROM walkin_bookings w 
+    LEFT JOIN facilities f ON w.item_id = f.id AND w.booking_type = 'facility'
+    WHERE w.role = ? 
+      AND w.fname = ? 
+      AND w.lname = ?
+      AND w.booking_type = 'facility'
+      AND (
+        COALESCE(w.status, '') IN ('Deleted', 'Completed', 'Canceled') OR
+        (w.from_date < CURDATE() OR (w.from_date = CURDATE() AND w.end_time < CURTIME()))
+      )
+    ORDER BY w.created_at DESC
+");
+if ($walkinFcHistoryStmt) {
+    $walkinFcHistoryStmt->bind_param("sss", $userRole, $userFname, $userLname);
+    $walkinFcHistoryStmt->execute();
+    $walkinFcHistoryRes = $walkinFcHistoryStmt->get_result();
+    $walkinFacilityHistory = $walkinFcHistoryRes ? $walkinFcHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
+    foreach ($walkinFacilityHistory as &$wb) {
+        $wb['booking_source'] = 'walkin';
+    }
+    $facilityHistory = array_merge($facilityHistory, $walkinFacilityHistory);
+    $walkinFcHistoryStmt->close();
+}
 ?>
 
 <!DOCTYPE html>
@@ -262,11 +426,25 @@ $fcHistoryStmt->close();
                   View
                 </button>
                 <?php 
-                  // Show return button for equipment bookings that are approved and borrowed
+                  // Show return button for equipment bookings that are approved/approved and borrowed
+                  // Also support walk-in bookings with status 'Walk-in'
                   if ($booking_type === 'Equipment') {
                     $equipmentStatus = strtolower(trim($r['equipment_status'] ?? ''));
                     $bookingStatus = strtolower(trim($r['status'] ?? ''));
-                    if ($bookingStatus === 'approved' && ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '')): 
+                    $isWalkin = isset($r['booking_source']) && $r['booking_source'] === 'walkin';
+                    $canReturn = false;
+                    
+                    if ($isWalkin) {
+                      // Walk-in bookings can be returned if status is 'Walk-in' and equipment_status allows it
+                      $canReturn = ($bookingStatus === 'walk-in' || $bookingStatus === 'walkin') && 
+                                   ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '' || empty($equipmentStatus));
+                    } else {
+                      // Regular bookings need 'approved' status
+                      $canReturn = $bookingStatus === 'approved' && 
+                                   ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '' || empty($equipmentStatus));
+                    }
+                    
+                    if ($canReturn): 
                 ?>
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
@@ -327,7 +505,12 @@ $fcHistoryStmt->close();
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
             <td class="p-3">#<?php echo str_pad($r['booking_id'], 6, '0', STR_PAD_LEFT); ?></td>
-            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3">
+              <div class="font-medium text-gray-900"><?php echo htmlspecialchars($r['item_name']); ?></div>
+              <?php if (isset($r['booking_source']) && $r['booking_source'] === 'walkin'): ?>
+                <div class="text-xs text-blue-600 font-semibold mt-1">Walk-in Booking</div>
+              <?php endif; ?>
+            </td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
               <div class="flex flex-col gap-1">
@@ -498,7 +681,12 @@ $fcHistoryStmt->close();
                 <?= $booking_type ?>
               </span>
             </td>
-            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3">
+              <div class="font-medium text-gray-900"><?php echo htmlspecialchars($r['item_name']); ?></div>
+              <?php if (isset($r['booking_source']) && $r['booking_source'] === 'walkin'): ?>
+                <div class="text-xs text-blue-600 font-semibold mt-1">Walk-in Booking</div>
+              <?php endif; ?>
+            </td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
               <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
@@ -529,12 +717,43 @@ $fcHistoryStmt->close();
 lucide.createIcons();
 
 function viewBooking(id) {
-  // Fetch booking details via AJAX
+  // Check if this is a walk-in booking by checking the booking_source in the table row
+  // We'll need to pass this information or check via a separate API call
+  // For now, try regular booking first, then walk-in if not found
   fetch(`functions/get_booking_details.php?id=${id}`)
     .then(response => response.json())
     .then(data => {
       if (data.success) {
         const booking = data.booking;
+        handleBookingView(booking);
+      } else {
+        // Try walk-in booking
+        fetch(`../admin/functions/get_walkin_booking.php?id=${id}`)
+          .then(response => response.json())
+          .then(walkinData => {
+            if (walkinData.success) {
+              const walkinBooking = walkinData.booking;
+              // Transform walk-in booking to match regular booking format
+              walkinBooking.booking_type = walkinBooking.booking_type === 'equipment' ? 'Equipment' : 'Facility';
+              walkinBooking.booking_source = 'walkin';
+              handleBookingView(walkinBooking);
+            } else {
+              Swal.fire('Error', 'Failed to load booking details', 'error');
+            }
+          })
+          .catch(error => {
+            console.error('Error:', error);
+            Swal.fire('Error', 'Failed to load booking details', 'error');
+          });
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      Swal.fire('Error', 'Failed to load booking details', 'error');
+    });
+}
+
+function handleBookingView(booking) {
         
         // Format date display
         let dateDisplay = '';
@@ -677,21 +896,21 @@ function viewBooking(id) {
             popup: 'text-left'
           }
         });
-      } else {
-        Swal.fire('Error', 'Failed to load booking details', 'error');
-      }
-    })
-    .catch(error => {
-      console.error('Error:', error);
-      Swal.fire('Error', 'Failed to load booking details', 'error');
-    });
 }
 
 async function returnEquipment(bookingId) {
-  // Fetch booking details first
+  // Fetch booking details first - try regular booking, then walk-in
   try {
-    const response = await fetch(`functions/get_booking_details.php?id=${bookingId}`);
-    const data = await response.json();
+    let response = await fetch(`functions/get_booking_details.php?id=${bookingId}`);
+    let data = await response.json();
+    let isWalkin = false;
+    
+    if (!data.success || !data.booking) {
+      // Try walk-in booking
+      response = await fetch(`../admin/functions/get_walkin_booking.php?id=${bookingId}`);
+      data = await response.json();
+      isWalkin = data.success;
+    }
     
     if (!data.success || !data.booking) {
       Swal.fire('Error', 'Failed to load booking details', 'error');
@@ -699,6 +918,7 @@ async function returnEquipment(bookingId) {
     }
     
     const booking = data.booking;
+    booking.booking_source = isWalkin ? 'walkin' : 'regular';
     const isPendingReturn = (booking.equipment_status || '').toLowerCase() === 'pending return';
     const borrowedQty = parseInt(booking.quantity || 1, 10);
     const currentReturnTime = booking.return_time || '';
@@ -794,6 +1014,7 @@ async function returnEquipment(bookingId) {
     formData.append('return_qty', formValues.return_qty);
     formData.append('return_time', formValues.return_time);
     formData.append('mark_status', formValues.mark_status);
+    formData.append('booking_source', booking.booking_source || 'regular');
     
     const submitResponse = await fetch('functions/return_equipment.php', {
       method: 'POST',
