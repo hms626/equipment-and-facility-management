@@ -35,16 +35,19 @@ if ($return_qty <= 0) {
     json_exit(['success' => false, 'message' => 'Invalid return quantity']);
 }
 
-// Parse return time
+// Parse return time - for walkin_bookings, return_time is TIME type, not datetime
 $return_time = null;
+$return_time_for_walkin = null; // TIME format (HH:MM:SS)
 if ($return_time_raw !== '') {
     $dt = date_create($return_time_raw);
     if ($dt) {
-        $return_time = $dt->format('Y-m-d H:i:s');
+        $return_time = $dt->format('Y-m-d H:i:s'); // For regular bookings (datetime)
+        $return_time_for_walkin = $dt->format('H:i:s'); // For walk-in bookings (time only)
     }
 }
 if (!$return_time) {
     $return_time = date('Y-m-d H:i:s');
+    $return_time_for_walkin = date('H:i:s');
 }
 
 // Get current user info to verify walk-in bookings
@@ -180,21 +183,19 @@ try {
                 UPDATE walkin_bookings 
                 SET quantity = ?,
                     equipment_status = 'Pending Return',
-                    return_time = ?,
-                    updated_at = NOW()
+                    return_time = ?
                 WHERE id = ?
             ");
-            $updateStmt->bind_param('isi', $new_qty, $return_time, $booking_id);
+            $updateStmt->bind_param('isi', $new_qty, $return_time_for_walkin, $booking_id);
         } else {
             // Full return: set equipment_status to Pending Return, keep quantity
             $updateStmt = $conn->prepare("
                 UPDATE walkin_bookings 
                 SET equipment_status = 'Pending Return',
-                    return_time = ?,
-                    updated_at = NOW()
+                    return_time = ?
                 WHERE id = ?
             ");
-            $updateStmt->bind_param('si', $return_time, $booking_id);
+            $updateStmt->bind_param('si', $return_time_for_walkin, $booking_id);
         }
     } else {
         // Handle regular booking return
