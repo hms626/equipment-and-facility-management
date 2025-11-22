@@ -31,6 +31,7 @@ if ($booking_id <= 0) {
 
 // Determine booking type to apply correct validation rules
 $booking_type_check = null;
+$has_return_request = false;
 if ($booking_source === 'walkin') {
     $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ?");
     $stmt_check->bind_param('i', $booking_id);
@@ -44,6 +45,20 @@ if ($booking_source === 'walkin') {
     }
 } else {
     // Regular bookings are always for equipment
+    // Check if booking exists and has a return request
+    $stmt_check = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
+    $stmt_check->bind_param('i', $booking_id);
+    $stmt_check->execute();
+    $check_result = $stmt_check->get_result();
+    if ($check_result && $check_result->num_rows > 0) {
+        $check_row = $check_result->fetch_assoc();
+        $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
+    } else {
+        $stmt_check->close();
+        echo json_encode(['success' => false, 'message' => 'Booking not found.']);
+        exit();
+    }
+    $stmt_check->close();
     $booking_type_check = 'equipment';
 }
 
@@ -116,12 +131,14 @@ try {
             $check->close();
         }
     } else {
-        // Load regular booking that is in a borrowable state
+        // Load regular booking that is in a borrowable state or has a return request
         // Also check if the equipment itself is in Maintenance status
+        // Allow bookings with returnStatus='requests' to be processed
         $stmt = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status, e.status AS equip_status 
             FROM equipment_bookings eb 
             LEFT JOIN equipment e ON e.id = eb.equipment_id 
-            WHERE eb.id=? AND (eb.status='Approved' OR eb.status='Walk-in') AND eb.equipment_status='Borrowed' FOR UPDATE");
+            WHERE eb.id=? AND (eb.status='Approved' OR eb.status='Walk-in') 
+            AND (eb.equipment_status='Borrowed' OR eb.equipment_status IS NULL OR eb.equipment_status='' OR eb.returnStatus='requests') FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
         $equipment_maintenance_status = '';
@@ -129,11 +146,26 @@ try {
         if (!$stmt->fetch()) {
             $stmt->close();
             // Fetch current booking state for diagnostics and consider forced return
-            $info = $conn->prepare("SELECT id, status, equipment_status, quantity, equipment_id FROM equipment_bookings WHERE id = ? LIMIT 1");
+            $info = $conn->prepare("SELECT id, status, equipment_status, quantity, equipment_id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
             $info->bind_param('i', $booking_id);
             $info->execute(); $res = $info->get_result();
             if ($res && ($row = $res->fetch_assoc())) {
-                if ($admin_force) {
+                // Check if booking has a return request - allow processing even if status doesn't match exactly
+                if (isset($row['returnStatus']) && $row['returnStatus'] === 'requests') {
+                    // Booking has a return request, allow processing
+                    $info->close();
+                    $stmt2 = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status 
+                        FROM equipment_bookings eb 
+                        WHERE eb.id = ? FOR UPDATE");
+                    $stmt2->bind_param('i', $booking_id);
+                    $stmt2->execute();
+                    $stmt2->bind_result($equipment_id, $qty, $equip_status);
+                    if (!$stmt2->fetch()) {
+                        $stmt2->close();
+                        throw new Exception('Return not allowed: unable to lock booking for return request processing.');
+                    }
+                    $stmt2->close();
+                } elseif ($admin_force) {
                     $forced = true;
                     $info->close();
                     $stmt2 = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status 
@@ -148,13 +180,15 @@ try {
                     }
                     $stmt2->close();
                 } else {
-                    $diag = json_encode(['table'=>'equipment_bookings','id'=>$row['id'],'status'=>$row['status'],'equipment_status'=>$row['equipment_status'],'quantity'=>$row['quantity'],'equipment_id'=>$row['equipment_id']]);
+                    $diag = json_encode(['table'=>'equipment_bookings','id'=>$row['id'],'status'=>$row['status'],'equipment_status'=>$row['equipment_status'],'quantity'=>$row['quantity'],'equipment_id'=>$row['equipment_id'],'returnStatus'=>$row['returnStatus']??'']);
                     $info->close();
                     throw new Exception('Return not allowed: booking current state: ' . $diag);
                 }
+            } else {
+                // Booking not found
+                $info->close();
+                throw new Exception('Return not allowed: booking not found.');
             }
-            $info->close();
-            if (!$forced) throw new Exception('Return not allowed: booking not found or not borrowable.');
         }
         $stmt->close();
         
