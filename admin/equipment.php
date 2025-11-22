@@ -1953,6 +1953,6 @@ Swal.fire({
 });
 </script>
 <?php unset($_SESSION['error']); endif; ?>
-</main>
+
 </body>
 </html>

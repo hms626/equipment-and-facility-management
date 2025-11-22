@@ -515,6 +515,5 @@ if ($log_type === 'maintenance') {
         // Could implement AJAX refresh for stats only
     }, 30000);
 </script>
-</main>
 </body>
 </html>
