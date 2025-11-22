@@ -83,7 +83,7 @@ try {
         $stmt = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status, e.status AS equip_status 
             FROM equipment_bookings eb 
             LEFT JOIN equipment e ON e.id = eb.equipment_id 
-            WHERE eb.id=? AND eb.status='Approved' AND eb.equipment_status='Borrowed' FOR UPDATE");
+            WHERE eb.id=? AND (eb.status='Approved' OR eb.status='Walk-in') AND eb.equipment_status='Borrowed' FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
         $equipment_maintenance_status = '';
