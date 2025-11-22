@@ -225,7 +225,7 @@ main {
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                     </svg>
                     Refresh
-                </button>
+            </button>
         </div>
     </div>
 
@@ -443,8 +443,8 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
                     <div class="bg-blue-50 rounded-lg border border-blue-200 p-3 col-span-2">
                         <div class="text-xs text-blue-600 mb-1">Currently Booked</div>
                         <div class="text-lg font-bold text-blue-700">${booked}</div>
-                    </div>
                 </div>
+            </div>
                 
                 <!-- Update Form -->
                 <div class="bg-gray-50 rounded-lg p-4 space-y-4">
@@ -455,10 +455,10 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
                       </label>
                       <select id="status" class="w-full border border-gray-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
                           <option value="">Available</option>
-                          <option value="Damaged">Damaged</option>
-                          <option value="Lost">Lost</option>
-                      </select>
-                    </div>
+                  <option value="Damaged">Damaged</option>
+                  <option value="Lost">Lost</option>
+              </select>
+            </div>
                     <div>
                       <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
                         <i data-lucide="hash" class="w-4 h-4 text-gray-600"></i>
@@ -477,8 +477,8 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
                         class="w-full border border-gray-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-500 text-sm resize-none" 
                         placeholder="Reason or notes (max 500 characters)"></textarea>
                       <div class="text-xs text-gray-500 mt-1 text-right"><span id="notesCount">0</span>/500</div>
-                    </div>
-                </div>
+            </div>
+            </div>
             </div>
         `,
         width: '600px',
