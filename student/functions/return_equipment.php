@@ -86,6 +86,9 @@ try {
         // Silently fail - ENUM might already be updated
     }
     
+    // Get return request notes if provided
+    $return_request_notes = isset($_POST['return_request_notes']) ? trim($_POST['return_request_notes']) : null;
+    
     // Handle partial vs full return
     if ($return_qty < $borrowed_qty) {
         // Partial return: reduce quantity, set status to Pending Return and returnStatus to requests
@@ -96,10 +99,14 @@ try {
                 equipment_status = 'Pending Return',
                 returnStatus = 'requests',
                 return_time = ?,
+                return_requested_qty = ?,
+                return_request_notes = ?,
+                return_requested_at = NOW(),
+                original_quantity = ?,
                 updated_at = NOW()
             WHERE id = ?
         ");
-        $updateStmt->bind_param('isi', $new_qty, $return_time, $booking_id);
+        $updateStmt->bind_param('isisisi', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
     } else {
         // Full return: set status to Pending Return and returnStatus to requests, keep quantity
         $updateStmt = $conn->prepare("
@@ -107,10 +114,14 @@ try {
             SET equipment_status = 'Pending Return',
                 returnStatus = 'requests',
                 return_time = ?,
+                return_requested_qty = ?,
+                return_request_notes = ?,
+                return_requested_at = NOW(),
+                original_quantity = ?,
                 updated_at = NOW()
             WHERE id = ?
         ");
-        $updateStmt->bind_param('si', $return_time, $booking_id);
+        $updateStmt->bind_param('sissi', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
     }
     
     if (!$updateStmt->execute()) {

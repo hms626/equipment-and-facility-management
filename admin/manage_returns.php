@@ -367,16 +367,10 @@ $tabsConfig = [
       </button>
       <?php if ($currentTab === 'requests'): ?>
       <button
-        onclick="processReturn(<?= (int)$row['id'] ?>, 'completed')"
-        class="px-3 py-1 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm"
+        onclick="manageReturnRequest(<?= (int)$row['id'] ?>)"
+        class="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm"
       >
-        Complete
-      </button>
-      <button
-        onclick="processReturn(<?= (int)$row['id'] ?>, 'rejected')"
-        class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"
-      >
-        Reject
+        Manage
       </button>
       <?php endif; ?>
     </div>
@@ -423,6 +417,9 @@ function viewReturnBooking(id) {
     .then(data => {
       if (data && data.success) {
         const booking = data.booking;
+        const currentTab = document.body.dataset.currentTab || 'borrowed';
+        const isRequestTab = currentTab === 'requests';
+        
         // Format date display
         let dateDisplay = '';
         if (booking.from_date && booking.from_date !== '0000-00-00') {
@@ -441,6 +438,43 @@ function viewReturnBooking(id) {
           }
         }
 
+        // Calculate original borrowed quantity
+        const originalQty = booking.original_quantity || booking.quantity || 1;
+        const currentQty = booking.quantity || 0;
+        const requestedQty = booking.return_requested_qty || (originalQty - currentQty) || originalQty;
+        
+        // Format return request timestamp
+        let requestSubmittedAt = 'Not specified';
+        if (booking.return_requested_at) {
+          const requestDate = new Date(booking.return_requested_at);
+          requestSubmittedAt = requestDate.toLocaleString();
+        } else if (booking.updated_at && booking.returnStatus === 'requests') {
+          const requestDate = new Date(booking.updated_at);
+          requestSubmittedAt = requestDate.toLocaleString();
+        }
+        
+        // Format requested return date/time
+        let requestedReturnDateTime = 'Not specified';
+        if (booking.return_time) {
+          const returnDate = new Date(booking.return_time);
+          requestedReturnDateTime = returnDate.toLocaleString();
+        }
+
+        // Return Request Details section (only for requests tab)
+        const returnRequestSection = isRequestTab ? `
+          <div class="bg-yellow-50 rounded-lg border border-yellow-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3">Return Request Details</h4>
+            <div class="space-y-3 text-sm">
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Requested return date/time:</span><span class="text-gray-900">${requestedReturnDateTime}</span></div>
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity to return:</span><span class="text-gray-900">${requestedQty}</span></div>
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Request submission timestamp:</span><span class="text-gray-900">${requestSubmittedAt}</span></div>
+              ${booking.return_request_notes ? `
+                <div class="flex justify-between"><span class="font-medium text-gray-600">User notes/remarks:</span><span class="text-gray-900">${booking.return_request_notes}</span></div>
+              ` : ''}
+            </div>
+          </div>
+        ` : '';
+
         let content = `
           <div class="text-left space-y-6">
             <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
@@ -449,12 +483,12 @@ function viewReturnBooking(id) {
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div class="bg-white rounded-lg border border-gray-200 p-4">
-                <h4 class="font-semibold text-gray-800 mb-3">Booking Information</h4>
+                <h4 class="font-semibold text-gray-800 mb-3">Equipment Booking Details</h4>
                 <div class="space-y-3 text-sm">
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Date:</span><span class="text-gray-900">${dateDisplay || 'Not specified'}</span></div>
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Time:</span><span class="text-gray-900">${timeDisplay || 'Not specified'}</span></div>
-                  <div class="flex justify-between"><span class="font-medium text-gray-600">Borrowed quantity:</span><span class="text-gray-900">${booking.quantity || 1}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Borrowed quantity:</span><span class="text-gray-900">${originalQty}</span></div>
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">${booking.status || 'Not specified'}</span></div>
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Return Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.returnStatus === 'borrowed' ? 'bg-blue-100 text-blue-700' : booking.returnStatus === 'requests' ? 'bg-yellow-100 text-yellow-700' : booking.returnStatus === 'completed' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${(booking.returnStatus || 'borrowed').charAt(0).toUpperCase() + (booking.returnStatus || 'borrowed').slice(1)}</span></div>
                 </div>
@@ -472,12 +506,13 @@ function viewReturnBooking(id) {
               <h4 class="font-semibold text-gray-800 mb-3">Equipment Details</h4>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                 <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || 'Not specified'}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity:</span><span class="text-gray-900">${booking.quantity || '1'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity:</span><span class="text-gray-900">${originalQty}</span></div>
                 ${booking.purpose ? `
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Purpose:</span><span class="text-gray-900">${booking.purpose}</span></div>
                 ` : ''}
               </div>
             </div>
+            ${returnRequestSection}
           </div>
         `;
 
@@ -499,33 +534,195 @@ function viewReturnBooking(id) {
     });
 }
 
-function processReturn(bookingId, action) {
-  if (!bookingId || bookingId <= 0) {
-    console.error('Invalid booking ID:', bookingId);
+function manageReturnRequest(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
     Swal.fire('Error', 'Invalid booking ID', 'error');
     return;
   }
   
-  const actionText = action === 'completed' ? 'complete' : 'reject';
-  const actionColor = action === 'completed' ? '#16a34a' : '#dc2626';
+  fetch(`functions/get_equipment_booking.php?id=${id}`)
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
+    .then(data => {
+      if (data && data.success) {
+        const booking = data.booking;
+        
+        // Calculate original borrowed quantity
+        const originalQty = booking.original_quantity || booking.quantity || 1;
+        const currentQty = booking.quantity || 0;
+        const requestedQty = booking.return_requested_qty || (originalQty - currentQty) || originalQty;
+        
+        // Format requested return date/time
+        let requestedReturnDateTime = 'Not specified';
+        if (booking.return_time) {
+          const returnDate = new Date(booking.return_time);
+          requestedReturnDateTime = returnDate.toLocaleString();
+        }
+        
+        // Format current date/time for default
+        const now = new Date();
+        const defaultDateTime = now.toISOString().slice(0, 16);
+        
+        const content = `
+          <div class="text-left space-y-6">
+            <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+              <h3 class="text-xl font-bold text-green-800 mb-2">Equipment Booking #${booking.id}</h3>
+              <p class="text-green-700 text-sm">Equipment Reservation</p>
+            </div>
+            
+            <!-- Equipment Booking Details (Summary) -->
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3">Equipment Booking Details</h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Requester:</span><span class="text-gray-900">${booking.requester || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Original Borrowed:</span><span class="text-gray-900">${originalQty}</span></div>
+              </div>
+            </div>
+            
+            <!-- Return Request Details -->
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3">Return Request Details</h4>
+              <div class="space-y-3 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Requested return date/time:</span><span class="text-gray-900">${requestedReturnDateTime}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity user wants to return:</span><span class="text-gray-900">${requestedQty}</span></div>
+              </div>
+            </div>
+            
+            <!-- Admin Verification Section (Yellow Background) -->
+            <div class="bg-yellow-50 rounded-lg border-2 border-yellow-300 p-6">
+              <h4 class="text-lg font-bold text-gray-800 mb-4">
+                Return Items - Pending Return - Awaiting Admin Verification
+              </h4>
+              
+              <div class="space-y-4">
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-qty-${booking.id}">
+                    Quantity to return:
+                  </label>
+                  <input 
+                    type="number" 
+                    id="return-qty-${booking.id}" 
+                    min="1" 
+                    max="${originalQty}" 
+                    value="${requestedQty}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  />
+                  <p class="mt-1 text-xs text-gray-500">Borrowed: ${originalQty}</p>
+                </div>
+                
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="mark-as-${booking.id}">
+                    Mark as:
+                  </label>
+                  <select 
+                    id="mark-as-${booking.id}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  >
+                    <option value="Returned">Returned</option>
+                    <option value="Damaged">Damaged</option>
+                    <option value="Lost">Lost</option>
+                  </select>
+                </div>
+                
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-time-${booking.id}">
+                    Return time:
+                  </label>
+                  <input 
+                    type="datetime-local" 
+                    id="return-time-${booking.id}" 
+                    value="${defaultDateTime}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  />
+                </div>
+                
+                <p class="text-xs text-gray-600 italic">
+                  Mark items as returned, damaged, or lost directly from this booking.
+                </p>
+                
+                <button 
+                  type="button"
+                  onclick="applyReturn(${booking.id}, ${originalQty})"
+                  class="w-full bg-green-600 text-white px-4 py-3 rounded-lg hover:bg-green-700 transition-colors font-semibold text-sm"
+                >
+                  Apply Return
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
   
   Swal.fire({
-    title: `${actionText.charAt(0).toUpperCase() + actionText.slice(1)} Return Request`,
-    text: `Are you sure you want to ${actionText} this return request?`,
-    icon: 'question',
-    showCancelButton: true,
-    confirmButtonText: actionText.charAt(0).toUpperCase() + actionText.slice(1),
-    confirmButtonColor: actionColor,
-    cancelButtonText: 'Cancel',
-    cancelButtonColor: '#6b7280'
-  }).then(result => {
-    if (result.isConfirmed) {
+          title: 'Manage Return Request',
+          html: content,
+          width: '900px',
+          showCloseButton: true,
+          showConfirmButton: true,
+          confirmButtonText: 'Cancel',
+          confirmButtonColor: '#6b7280',
+          customClass: { popup: 'text-left' },
+          didOpen: () => {
+            // Button is already wired in the HTML
+          }
+        });
+      } else {
+        Swal.fire('Error', 'Failed to load booking details', 'error');
+      }
+    })
+    .catch(error => { 
+      console.error('Error:', error); 
+      Swal.fire('Error', 'Failed to load booking details', 'error'); 
+    });
+}
+
+function applyReturn(bookingId, originalQty) {
+  const qtyInput = document.getElementById(`return-qty-${bookingId}`);
+  const markAsSelect = document.getElementById(`mark-as-${bookingId}`);
+  const returnTimeInput = document.getElementById(`return-time-${bookingId}`);
+  
+  if (!qtyInput || !markAsSelect || !returnTimeInput) {
+    Swal.fire('Error', 'Return controls are not available', 'error');
+    return;
+  }
+  
+  const returnQty = parseInt(qtyInput.value || '0', 10);
+  const maxQty = parseInt(qtyInput.getAttribute('max') || '0', 10);
+  const markStatus = markAsSelect.value || 'Returned';
+  const returnTime = returnTimeInput.value || '';
+  
+  if (!returnQty || returnQty < 1) {
+    Swal.fire('Invalid Quantity', 'Please enter a valid quantity to return.', 'warning');
+    return;
+  }
+  
+  if (returnQty > maxQty) {
+    Swal.fire('Quantity Too High', `You can return at most ${maxQty} item(s).`, 'warning');
+    return;
+  }
+  
+  if (!returnTime) {
+    Swal.fire('Invalid Time', 'Please enter a return time.', 'warning');
+    return;
+  }
+  
+  // Convert datetime-local to Y-m-d H:i:s format
+  // datetime-local format is YYYY-MM-DDTHH:mm, need to convert to YYYY-MM-DD HH:mm:ss
+  const returnTimeFormatted = returnTime.replace('T', ' ') + ':00';
+  
       const formData = new FormData();
       formData.append('booking_id', bookingId);
-      formData.append('return_qty', 1);
-      formData.append('mark_status', 'Returned');
+  formData.append('return_qty', returnQty);
+  formData.append('mark_status', markStatus);
       formData.append('booking_source', 'regular');
-      formData.append('return_status_action', action);
+  formData.append('return_status_action', 'completed');
+  formData.append('return_time', returnTimeFormatted);
       
       fetch('process_return.php', {
         method: 'POST',
@@ -539,18 +736,16 @@ function processReturn(bookingId, action) {
       })
       .then(data => {
         if (data && data.success) {
-          Swal.fire('Success', `Return request ${actionText}ed successfully`, 'success').then(() => {
+      Swal.fire('Success', 'Return processed successfully', 'success').then(() => {
             location.reload();
           });
         } else {
-          Swal.fire('Error', (data && data.message) || `Failed to ${actionText} return request`, 'error');
+      Swal.fire('Error', (data && data.message) || 'Failed to process return', 'error');
         }
       })
       .catch(error => {
         console.error('Error:', error);
-        Swal.fire('Error', `Failed to ${actionText} return request: ` + (error.message || 'Unknown error'), 'error');
-      });
-    }
+    Swal.fire('Error', 'Failed to process return: ' + (error.message || 'Unknown error'), 'error');
   });
 }
 

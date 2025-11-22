@@ -1359,48 +1359,7 @@ function viewEquipmentBooking(id) {
         const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
         // Decide when to show Return controls:
         // - showReturnButton: controls the modal's top-level 'Return' confirm button — show only when status is exactly 'approved'
-        // - showInlineReturn: controls the inline 'Apply Return' form inside the modal — only for approved bookings that are currently borrowed OR pending return
         const showReturnButton = statusNorm === 'approved';
-        const showInlineReturn = borrowedQty > 0 && statusNorm === 'approved' && (equipmentStatusNorm === 'borrowed' || equipmentStatusNorm === 'pending return');
-
-        // Show Pending Return badge if status is pending return
-        const pendingReturnBadge = equipmentStatusNorm === 'pending return' 
-          ? '<span class="px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700 ml-2">Pending Return - Awaiting Admin Verification</span>' 
-          : '';
-
-        const inlineReturnSection = showInlineReturn ? `
-          <div class="bg-white rounded-lg border border-gray-200 p-4 ${equipmentStatusNorm === 'pending return' ? 'border-yellow-300 bg-yellow-50' : ''}">
-            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
-              Return Items
-              ${pendingReturnBadge}
-            </h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <div>
-                <label class="block text-sm font-medium mb-1" for="inline-return-qty-${booking.id}">Quantity to return</label>
-                <input type="number" id="inline-return-qty-${booking.id}" min="1" max="${borrowedQty}" value="${borrowedQty}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
-                <p class="mt-1 text-xs text-gray-500">Borrowed: ${borrowedQty}</p>
-              </div>
-              <div>
-                <label class="block text-sm font-medium mb-1" for="inline-return-status-${booking.id}">Mark as</label>
-                <select id="inline-return-status-${booking.id}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500">
-                  <option value="Returned">Returned</option>
-                  <option value="Damaged">Damaged</option>
-                  <option value="Lost">Lost</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-sm font-medium mb-1" for="inline-return-time-${booking.id}">Return time</label>
-                <input type="datetime-local" id="inline-return-time-${booking.id}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" value="${(new Date()).toISOString().slice(0,16)}" />
-              </div>
-              <div class="flex items-end">
-                <button type="button" id="inline-return-submit-${booking.id}" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors w-full">
-                  Apply Return
-                </button>
-              </div>
-            </div>
-            <p class="mt-2 text-xs text-gray-500">Mark items as returned, damaged, or lost directly from this booking.</p>
-          </div>
-        ` : '';
 
         // build content
         let content = `
@@ -1444,7 +1403,6 @@ function viewEquipmentBooking(id) {
                 ` : ''}
               </div>
             </div>
-            ${inlineReturnSection}
           </div>
         `;
 
@@ -1457,18 +1415,7 @@ function viewEquipmentBooking(id) {
           showConfirmButton: !isHistory && showReturnButton,
           confirmButtonText: 'Return',
           customClass: { popup: 'text-left' },
-          preConfirm: () => { openReturnDialog(booking); return false; },
-          didOpen: () => {
-            try {
-              // Wire inline Apply Return button only if the inline return section is present
-              if (showInlineReturn) {
-                const btn = document.getElementById(`inline-return-submit-${booking.id}`);
-                if (btn) {
-                  btn.addEventListener('click', () => submitInlineReturn(booking.id));
-                }
-              }
-            } catch(e) { }
-          }
+          preConfirm: () => { openReturnDialog(booking); return false; }
         });
       } else {
         Swal.fire('Error', 'Failed to load booking details', 'error');
