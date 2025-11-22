@@ -4,38 +4,69 @@ require_once __DIR__ . '/../includes/db_connect.php';
 
 header('Content-Type: application/json');
 
-// Enable error reporting for debugging (remove in production)
-error_reporting(E_ALL);
-ini_set('display_errors', 0);
-ini_set('log_errors', 1);
+// Log incoming POST data for debugging
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
 }
 
-// Try to update ENUM if 'Pending Return' doesn't exist (one-time fix)
-try {
-    $checkEnum = $conn->query("SHOW COLUMNS FROM equipment_bookings WHERE Field = 'equipment_status'");
-    if ($checkEnum && $row = $checkEnum->fetch_assoc()) {
-        if (strpos($row['Type'], 'Pending Return') === false) {
-            $conn->query("ALTER TABLE `equipment_bookings` MODIFY COLUMN `equipment_status` ENUM('Borrowed','Returned','Lost','Damaged','Pending Return') NOT NULL");
-        }
-    }
-} catch (Exception $e) {
-    // Silently fail - ENUM might already be updated
-    error_log("ENUM update check failed: " . $e->getMessage());
-}
-
 $booking_id = intval($_POST['booking_id'] ?? 0);
-$return_qty = max(0, intval($_POST['return_qty'] ?? 0));
-$mark_status = $_POST['mark_status'] ?? 'Returned'; // Returned | Lost | Damaged
+$return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
+// Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI).
+$raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ''); // Returned | Lost | Damaged
+$mark_status = ucfirst(strtolower($raw_mark_status)); // Normalize to "Returned", "Damaged", "Lost"
 $booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
-$return_status_action = $_POST['return_status_action'] ?? ''; // 'completed' | 'rejected' - for admin processing return requests
 // optional return_time provided by admin (client) in 'Y-m-d H:i' or 'Y-m-d H:i:s'
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $return_time = null;
+
+// --- Conditional Validation ---
+if ($booking_id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
+    exit();
+}
+
+// Determine booking type to apply correct validation rules
+$booking_type_check = null;
+if ($booking_source === 'walkin') {
+    $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ?");
+    $stmt_check->bind_param('i', $booking_id);
+    $stmt_check->execute();
+    $stmt_check->bind_result($booking_type_check);
+    $stmt_check->fetch();
+    $stmt_check->close();
+    if ($booking_type_check === null) {
+        echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
+        exit();
+    }
+} else {
+    // Regular bookings are always for equipment
+    $booking_type_check = 'equipment';
+}
+
+// Add pre-validation logging as requested
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] PRE-VALIDATION: booking_id={$booking_id}, booking_type_check={$booking_type_check}, return_qty={$return_qty}, mark_status='{$mark_status}', raw_mark_status='{$raw_mark_status}'\n", FILE_APPEND | LOCK_EX);
+
+// For facility walk-ins, status is not required. Set a default to pass validation.
+if ($booking_type_check === 'facility') {
+    $mark_status = 'Returned'; // Default for facilities (not used in logic, but prevents validation failure)
+}
+
+// Apply validation based on booking type
+if ($booking_type_check === 'equipment') {
+    // Equipment returns require quantity and a valid status
+    if ($return_qty <= 0 || !in_array($mark_status, ['Returned', 'Damaged', 'Lost'])) {
+        $log_message = "Invalid equipment return input: booking_id=$booking_id, return_qty=$return_qty, mark_status=$mark_status";
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] " . $log_message . "\n", FILE_APPEND | LOCK_EX);
+        echo json_encode(['success' => false, 'message' => 'Invalid booking, quantity, or return type for equipment.']);
+        exit;
+    }
+}
+// For facilities, only a valid booking_id is needed, which is already checked. No further validation is required here.
+
 if ($return_time_raw !== '') {
     // try to parse and normalize
     $dt = date_create($return_time_raw);
@@ -47,18 +78,13 @@ if ($return_time_raw !== '') {
     }
 }
 
-if ($booking_id <= 0 || $return_qty <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Invalid booking or quantity']);
-    exit();
-}
-
 try {
     $conn->begin_transaction();
 
     $equipment_id = 0;
     $qty = 0;
     $equip_status = '';
-    $booking_type = '';
+    $booking_type = null; // Initialize to null
 
     $forced = false;
     if ($booking_source === 'walkin') {
@@ -66,7 +92,7 @@ try {
         $stmt = $conn->prepare("SELECT booking_type, item_id, COALESCE(quantity, 1) AS quantity, equipment_status FROM walkin_bookings WHERE id = ? FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
-        $stmt->bind_result($booking_type, $equipment_id, $qty, $equip_status);
+        $stmt->bind_result($booking_type, $equipment_id, $qty, $equip_status); // This populates $booking_type
         if (!$stmt->fetch()) {
             $stmt->close();
             throw new Exception('Return not allowed: walk-in booking not found.');
@@ -75,7 +101,7 @@ try {
 
         // If booking is equipment, ensure it's in borrowable state unless admin_force
         if (strtolower($booking_type) === 'equipment') {
-            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (status='Walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) LIMIT 1");
+            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (LOWER(status)='walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) LIMIT 1");
             $check->bind_param('i', $booking_id);
             $check->execute(); $cres = $check->get_result();
             if (!($cres && $cres->num_rows > 0)) {
@@ -90,12 +116,12 @@ try {
             $check->close();
         }
     } else {
-        // Load regular booking that is in a borrowable state or pending return
+        // Load regular booking that is in a borrowable state
         // Also check if the equipment itself is in Maintenance status
         $stmt = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status, e.status AS equip_status 
             FROM equipment_bookings eb 
             LEFT JOIN equipment e ON e.id = eb.equipment_id 
-            WHERE eb.id=? AND eb.status='Approved' AND (eb.equipment_status='Borrowed' OR eb.equipment_status='Pending Return') FOR UPDATE");
+            WHERE eb.id=? AND (eb.status='Approved' OR eb.status='Walk-in') AND eb.equipment_status='Borrowed' FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
         $equipment_maintenance_status = '';
@@ -179,6 +205,9 @@ try {
                 $stmt2->bind_param('ii', $apply_qty, $booking_id);
                 $stmt2->execute();
                 $stmt2->close();
+                if ($stmt2->affected_rows === 0 && !$admin_force) {
+                    throw new Exception('No rows were updated for walk-in equipment booking (partial). The booking might already be completed or in an unreturnable state.');
+                }
             } else {
                 // Full return/lost/damaged
                 $new_status = $mark_status === 'Returned' ? 'Returned' : $mark_status;
@@ -191,6 +220,9 @@ try {
                 }
                 $stmt3->execute();
                 $stmt3->close();
+                if ($stmt3->affected_rows === 0 && !$admin_force) {
+                    throw new Exception('No rows were updated for walk-in equipment booking (full). The booking might already be completed or in an unreturnable state.');
+                }
             }
         }
     } else {
@@ -201,30 +233,26 @@ try {
             $stmt2->bind_param('ii', $apply_qty, $booking_id);
             $stmt2->execute();
             $stmt2->close();
+            if ($stmt2->affected_rows === 0 && !$admin_force) {
+                throw new Exception('No rows were updated for partial return. The booking might already be fully returned or in an unreturnable state.');
+            }
+
         } else {
             // Full return/lost/damaged
-            // Determine returnStatus based on action
-            $new_return_status = 'completed';
-            if ($return_status_action === 'rejected') {
-                $new_return_status = 'rejected';
-            } elseif ($return_status_action === 'completed') {
-                $new_return_status = 'completed';
-            } elseif ($mark_status === 'Returned') {
-                // If admin is processing a return request, default to completed
-                // Otherwise, if it's a user-initiated return, it should already be 'requests'
-                $new_return_status = 'completed';
-            }
-            
+            $new_equip_status = $mark_status === 'Returned' ? 'Returned' : $mark_status;
             if ($return_time) {
                 // mark both equipment_status and the booking status so it no longer appears under Approved
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', returnStatus = ?, quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
-                $stmt3->bind_param('ssi', $new_return_status, $return_time, $booking_id);
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = ?, status = 'Returned', quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
+                $stmt3->bind_param('ssi', $new_equip_status, $return_time, $booking_id);
             } else {
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', returnStatus = ?, quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
-                $stmt3->bind_param('si', $new_return_status, $booking_id);
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = ?, status = 'Returned', quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
+                $stmt3->bind_param('si', $new_equip_status, $booking_id);
             }
             $stmt3->execute();
             $stmt3->close();
+            if ($stmt3->affected_rows === 0 && !$admin_force) {
+                throw new Exception('No rows were updated for full return. The booking might already be fully returned or in an unreturnable state.');
+            }
         }
     }
 
@@ -249,7 +277,7 @@ try {
         $logLines[] = "stmt3 exists after updates";
     }
     $logLines[] = "About to fetch new_status from DB";
-    if ($newBookingStatus !== null) $logLines[] = "DB booking_status={$newBookingStatus}";
+    if ($newBookingStatus !== null) $logLines[] = "DB booking_status=" . ($newBookingStatus ?: '');
     if ($newEquipmentStatus !== null) $logLines[] = "DB equipment_status={$newEquipmentStatus}";
     $log = implode("\n", $logLines) . "\n\n";
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
@@ -258,14 +286,6 @@ try {
     echo json_encode(['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
 } catch (Throwable $t) {
     if ($conn) $conn->rollback();
-    $errorMsg = $t->getMessage();
-    error_log("process_return.php error: " . $errorMsg . " | Trace: " . $t->getTraceAsString());
-    // Check if it's an ENUM error
-    if (strpos($errorMsg, 'enum') !== false || strpos($errorMsg, 'ENUM') !== false || strpos($errorMsg, 'Invalid') !== false) {
-        $errorMsg = "Database schema error: 'Pending Return' status not supported. Please run the migration script: admin/functions/update_equipment_status_enum.php";
-    }
-    echo json_encode(['success' => false, 'message' => $errorMsg, 'error_type' => 'database']);
+    echo json_encode(['success' => false, 'message' => $t->getMessage()]);
 }
 ?>
-
-

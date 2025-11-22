@@ -9,6 +9,36 @@ require_once __DIR__ . '/../../includes/db_connect.php';
 
 header('Content-Type: application/json');
 
+// Debug log candidates — try project uploads first, then system temp dir
+$debugLogCandidates = [
+    __DIR__ . '/../../uploads/return_debug.log',
+    rtrim(sys_get_temp_dir(), '\\/') . '/return_debug.log'
+];
+
+function write_return_debug($entry) {
+    global $debugLogCandidates;
+    foreach ($debugLogCandidates as $p) {
+        try {
+            @file_put_contents($p, $entry, FILE_APPEND);
+        } catch (Exception $_) {
+            // ignore
+        }
+    }
+}
+
+function prepare_or_error($conn, $sql) {
+    $stmt = prepare_or_error($conn, $sql);
+    if ($stmt === false) {
+        $dberr = $conn->error;
+        write_return_debug("[" . date('Y-m-d H:i:s') . "] Prepare failed: " . $dberr . " | SQL: " . $sql . " | POST: " . json_encode(
+            
+            $_POST
+        ) . "\n");
+        json_exit(['success' => false, 'message' => 'Database prepare error: ' . $dberr]);
+    }
+    return $stmt;
+}
+
 // Function to safely output JSON and exit
 function json_exit($data) {
     echo json_encode($data);
@@ -26,6 +56,8 @@ $return_qty = max(1, intval($_POST['return_qty'] ?? 0));
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, always 'Returned'
 $booking_source = $_POST['booking_source'] ?? 'regular'; // 'regular' or 'walkin'
+$booking_source = strtolower(trim($booking_source));
+$booking_source = str_replace('-', '', $booking_source); // accept 'walk-in' or 'walkin'
 
 if ($booking_id <= 0) {
     json_exit(['success' => false, 'message' => 'Invalid booking ID']);
@@ -51,7 +83,7 @@ if (!$return_time) {
 }
 
 // Get current user info to verify walk-in bookings
-$userInfoStmt = $conn->prepare("SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
+$userInfoStmt = prepare_or_error($conn, "SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
 $userInfoStmt->bind_param("s", $username);
 $userInfoStmt->execute();
 $userInfoResult = $userInfoStmt->get_result();
@@ -71,14 +103,14 @@ try {
     if ($isWalkin) {
         // Verify walk-in booking belongs to this user
         // Use case-insensitive matching for names and flexible status matching
-        $stmt = $conn->prepare("
+                $stmt = prepare_or_error($conn, "
             SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
             FROM walkin_bookings w
             WHERE w.id = ? 
               AND LOWER(TRIM(w.role)) = LOWER(TRIM(?))
               AND LOWER(TRIM(w.fname)) = LOWER(TRIM(?))
               AND LOWER(TRIM(w.lname)) = LOWER(TRIM(?))
-              AND w.booking_type = 'equipment'
+            AND LOWER(TRIM(w.booking_type)) = 'equipment'
               AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
               AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
             FOR UPDATE
@@ -90,11 +122,11 @@ try {
         if ($result->num_rows === 0) {
             $stmt->close();
             // Try without name matching as fallback (just check ID and status)
-            $fallbackStmt = $conn->prepare("
+            $fallbackStmt = prepare_or_error($conn, "
                 SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
                 FROM walkin_bookings w
-                WHERE w.id = ? 
-                  AND w.booking_type = 'equipment'
+                                WHERE w.id = ? 
+                                    AND LOWER(TRIM(w.booking_type)) = 'equipment'
                   AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
                   AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
                 FOR UPDATE
@@ -117,7 +149,7 @@ try {
         }
     } else {
         // Verify regular booking belongs to this user and is returnable
-        $stmt = $conn->prepare("
+                $stmt = prepare_or_error($conn, "
             SELECT b.id, b.user_id, b.equipment_id, b.quantity, b.status, b.equipment_status, u.username
             FROM equipment_bookings b
             JOIN users u ON b.user_id = u.id
@@ -133,11 +165,11 @@ try {
         if ($result->num_rows === 0) {
             $stmt->close();
             // Fallback: try walk-in booking if regular booking not found
-            $walkinStmt = $conn->prepare("
+                        $walkinStmt = prepare_or_error($conn, "
                 SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
                 FROM walkin_bookings w
-                WHERE w.id = ? 
-                  AND w.booking_type = 'equipment'
+                                WHERE w.id = ? 
+                                    AND LOWER(TRIM(w.booking_type)) = 'equipment'
                   AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
                   AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
                 FOR UPDATE
@@ -179,7 +211,7 @@ try {
         if ($return_qty < $borrowed_qty) {
             // Partial return: reduce quantity, set equipment_status to Pending Return
             $new_qty = $borrowed_qty - $return_qty;
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE walkin_bookings 
                 SET quantity = ?,
                     equipment_status = 'Pending Return',
@@ -189,7 +221,7 @@ try {
             $updateStmt->bind_param('isi', $new_qty, $return_time_for_walkin, $booking_id);
         } else {
             // Full return: set equipment_status to Pending Return, keep quantity
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE walkin_bookings 
                 SET equipment_status = 'Pending Return',
                     return_time = ?
@@ -215,7 +247,7 @@ try {
         if ($return_qty < $borrowed_qty) {
             // Partial return: reduce quantity, set status to Pending Return and returnStatus to requests
             $new_qty = $borrowed_qty - $return_qty;
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE equipment_bookings 
                 SET quantity = ?,
                     equipment_status = 'Pending Return',
@@ -228,10 +260,11 @@ try {
                     updated_at = NOW()
                 WHERE id = ?
             ");
-            $updateStmt->bind_param('isisisi', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+            // types: int(new_qty), string(return_time), int(return_qty), string(return_request_notes), int(original_quantity), int(id)
+            $updateStmt->bind_param('isisii', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
         } else {
             // Full return: set status to Pending Return and returnStatus to requests, keep quantity
-            $updateStmt = $conn->prepare("
+            $updateStmt = prepare_or_error($conn, "
                 UPDATE equipment_bookings 
                 SET equipment_status = 'Pending Return',
                     returnStatus = 'requests',
@@ -243,7 +276,8 @@ try {
                     updated_at = NOW()
                 WHERE id = ?
             ");
-            $updateStmt->bind_param('sissi', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+            // types: string(return_time), int(return_qty), string(return_request_notes), int(original_quantity), int(id)
+            $updateStmt->bind_param('sisii', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
         }
     }
     
@@ -260,6 +294,58 @@ try {
         } else {
             json_exit(['success' => false, 'message' => 'Failed to update booking: ' . $error]);
         }
+    }
+
+    // If this was a regular equipment update but no rows were affected, try walkin_bookings fallback
+    $affected = 0;
+    if (isset($updateStmt) && is_object($updateStmt)) {
+        $affected = $updateStmt->affected_rows;
+    }
+    // Close the prepared statement
+    if (isset($updateStmt) && is_object($updateStmt)) {
+        $updateStmt->close();
+    }
+
+    if (!$isWalkin && $affected === 0) {
+        // Try to apply the equivalent update to walkin_bookings (fallback)
+        try {
+            if ($return_qty < $borrowed_qty) {
+                $new_qty = $borrowed_qty - $return_qty;
+                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET quantity = ?, equipment_status = 'Pending Return', return_time = ? WHERE id = ?");
+                $fb->bind_param('isi', $new_qty, $return_time, $booking_id);
+            } else {
+                $fb = prepare_or_error($conn, "UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ? WHERE id = ?");
+                $fb->bind_param('si', $return_time, $booking_id);
+            }
+            if (!$fb) {
+                $dberr = $conn->error;
+                write_return_debug("[" . date('Y-m-d H:i:s') . "] Fallback prepare failed: " . $dberr . " | SQL: " . (isset($fb_sql) ? $fb_sql : 'n/a') . " | POST:" . json_encode($_POST) . "\n");
+                if (isset($fb) && is_object($fb)) $fb->close();
+                $conn->rollback();
+                json_exit(['success' => false, 'message' => 'Database error on fallback prepare: ' . $dberr]);
+            }
+            if ($fb->execute()) {
+                $fbAffected = $fb->affected_rows;
+                $fb->close();
+                if ($fbAffected > 0) {
+                    $conn->commit();
+                    json_exit(['success' => true, 'message' => ($return_qty < $borrowed_qty ? "Partial return request submitted ({$return_qty} of {$borrowed_qty} items). Waiting for admin verification." : 'Return request submitted. Waiting for admin verification.')]);
+                }
+            }
+            if ($fb && is_object($fb)) $fb->close();
+        } catch (Exception $ex) {
+            // log and continue to error below
+            write_return_debug("[" . date('Y-m-d H:i:s') . "] Fallback walkin update failed: " . $ex->getMessage() . " | POST:" . json_encode(
+                
+                
+                
+                
+                $_POST
+            ) . "\n");
+        }
+        // If we reached here, no fallback succeeded
+        $conn->rollback();
+        json_exit(['success' => false, 'message' => 'Failed to update booking in equipment_bookings and fallback to walkin_bookings also failed.']);
     }
     
     $updateStmt->close();
@@ -288,6 +374,13 @@ try {
     }
     // Log the actual error for debugging
     error_log("Return equipment error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
+        // Also write to a debug file for hosted environments where php error log isn't accessible
+        try {
+            $logEntry = "[" . date('Y-m-d H:i:s') . "] Exception: " . $e->getMessage() . " | POST: " . json_encode($_POST) . " | Trace: " . $e->getTraceAsString() . "\n";
+            write_return_debug($logEntry);
+        } catch (Exception $_) {
+            // ignore
+        }
     json_exit(['success' => false, 'message' => $errorMsg]);
 } catch (Error $e) {
     // Catch fatal errors
@@ -299,7 +392,15 @@ try {
         }
     }
     $errorMsg = $e->getMessage();
-    error_log("Return equipment fatal error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
-    json_exit(['success' => false, 'message' => 'An error occurred while processing your request. Please try again.']);
+    $trace = $e->getTraceAsString();
+    error_log("Return equipment fatal error: " . $errorMsg . " | Trace: " . $trace);
+    try {
+        $logEntry = "[" . date('Y-m-d H:i:s') . "] Fatal Error: " . $errorMsg . " | POST: " . json_encode($_POST) . " | Trace: " . $trace . "\n";
+        write_return_debug($logEntry);
+    } catch (Exception $_) {
+        // ignore
+    }
+    // Return detailed error for debugging (temporary)
+    json_exit(['success' => false, 'message' => $errorMsg, 'trace' => $trace]);
 }
 ?>

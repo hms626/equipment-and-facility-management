@@ -8,8 +8,8 @@ if (isset($_GET['id'])) {
                CONCAT(w.fname, ' ', IF(w.mname IS NOT NULL AND w.mname != '', CONCAT(LEFT(w.mname,1),'. '), ''), w.lname) AS requester,
                COALESCE(e.name, f.name) AS item_name
         FROM walkin_bookings w
-        LEFT JOIN equipment e ON w.item_id = e.id AND w.booking_type='Equipment'
-        LEFT JOIN facilities f ON w.item_id = f.id AND w.booking_type='Facility'
+        LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(TRIM(w.booking_type))='equipment'
+        LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(TRIM(w.booking_type))='facility'
     WHERE w.id = ?
     ";
     $stmt = $conn->prepare($sql);
