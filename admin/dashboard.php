@@ -178,30 +178,38 @@ $newBookingCount = count($pendingBookings);
 /* Ensure full height and width layout */
 html, body {
   height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
   overflow-x: hidden;
+  box-sizing: border-box;
 }
 
 body { 
   font-family: 'Poppins', sans-serif;
   display: block;
+  position: relative;
 }
 
 /* Main content fills remaining space */
 main {
   min-height: 100vh;
-  width: 100%;
+  width: 100% !important;
   box-sizing: border-box;
-  margin: 0;
+  margin: 0 !important;
+  padding: 1.25rem;
+  position: relative;
+  left: 0;
 }
 
 @media (min-width: 768px) {
   main {
-    width: calc(100% - 18rem); /* 100% minus sidebar width (72 = 18rem) */
-    margin-left: 18rem;
-    max-width: none;
+    width: calc(100vw - 18rem) !important; /* Use viewport width minus sidebar width */
+    margin-left: 18rem !important;
+    max-width: none !important;
+    padding: 1.25rem;
+    position: relative;
+    left: 0;
   }
 }
 
@@ -233,7 +241,7 @@ main {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="bg-gray-100 min-h-screen p-5 overflow-auto">
+<main class="bg-gray-100 min-h-screen overflow-auto">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
