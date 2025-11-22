@@ -6,6 +6,59 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
+// --- ADMIN ACTIONS: HANDLE RETURN COMPLETION & REJECTION ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_POST['booking_id'])) {
+    $action = $_POST['action'];
+    $booking_id = intval($_POST['booking_id']);
+
+    if ($booking_id <= 0) {
+        $_SESSION['error'] = 'Invalid booking id';
+        header('Location: manage_returns.php');
+        exit();
+    }
+
+    if ($action === 'complete') {
+        // Mark booking as returned/completed
+        $stmt = $conn->prepare("UPDATE equipment_bookings SET returned_at = NOW(), equipment_status = 'Returned', status = 'Completed', updated_at = NOW(), returnStatus = 'completed' WHERE id = ?");
+        $stmt->bind_param('i', $booking_id);
+        $ok = $stmt->execute();
+        $stmt->close();
+
+        if ($ok) {
+            $_SESSION['success'] = "Return processed for booking #{$booking_id}";
+        } else {
+            $_SESSION['error'] = "Failed to mark booking #{$booking_id} as returned";
+        }
+        header('Location: manage_returns.php');
+        exit();
+
+    } elseif ($action === 'reject') {
+        $reason = isset($_POST['reason']) ? trim($_POST['reason']) : '';
+        // Attempt to store rejection_reason if column exists
+        $updated = false;
+        $check = $conn->query("SHOW COLUMNS FROM equipment_bookings LIKE 'rejection_reason'");
+        if ($check && $check->num_rows > 0) {
+            $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), rejection_reason = ?, returnStatus = 'rejected' WHERE id = ?");
+            $stmt->bind_param('si', $reason, $booking_id);
+            $updated = $stmt->execute();
+            $stmt->close();
+        } else {
+            $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), returnStatus = 'rejected' WHERE id = ?");
+            $stmt->bind_param('i', $booking_id);
+            $updated = $stmt->execute();
+            $stmt->close();
+        }
+
+        if ($updated) {
+            $_SESSION['success'] = "Return rejected for booking #{$booking_id}";
+        } else {
+            $_SESSION['error'] = "Failed to reject return for booking #{$booking_id}";
+        }
+        header('Location: manage_returns.php');
+        exit();
+    }
+}
+
 // --- Pagination & Tab Handling ---
 $limit  = 10;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
@@ -159,9 +212,9 @@ $tabsConfig = [
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EFMS | Manage Returns</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manage Returns</title>
 <link rel="icon" type="image/png" href="../assets/logo.png">
 
 <script src="https://cdn.tailwindcss.com"></script>
