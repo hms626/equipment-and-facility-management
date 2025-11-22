@@ -140,7 +140,7 @@ $stmt->close();
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen">
+<div class="p-5">
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
@@ -1111,6 +1111,8 @@ Swal.fire({icon:'success',title:'Success',text:<?= json_encode($_SESSION['succes
 Swal.fire({icon:'error',title:'Action failed',text:<?= json_encode($_SESSION['error']) ?>});
 </script>
 <?php unset($_SESSION['error']); endif; ?>
-
+</div>
+  </div>
+</div>
 </body>
 </html>

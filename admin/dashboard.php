@@ -192,7 +192,7 @@ body { font-family: 'Poppins', sans-serif; }
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-5">
+<div class="p-5">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -768,5 +768,8 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
+</div>
+  </div>
+</div>
 </body>
 </html>
