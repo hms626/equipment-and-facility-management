@@ -136,28 +136,31 @@ $stmt->close();
     .modal-center { display: flex; align-items: center; justify-content: center; }
   </style>
 </head>
-<body class="flex bg-gray-100">
+<body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 p-6">
+<main class="flex-1 bg-gray-100 min-h-screen">
+  <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-2xl font-bold text-green-700">Manage Events</h1>
         <p class="text-gray-600 text-sm mt-1">Create, edit, and manage academic and non-academic events</p>
       </div>
-      <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-        </svg>
-        Refresh
-      </button>
+      <div class="flex items-center gap-3">
+        <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
     </div>
   </div>
 
   <!-- Filter and Search Section -->
-  <div class="bg-white rounded-lg shadow mb-5 p-5">
+  <div class="bg-white rounded-lg shadow mb-5 p-5 border border-gray-200">
     <div class="flex flex-col md:flex-row gap-4 items-center">
       <!-- Search Bar -->
       <div class="flex-1 w-full md:w-auto">
@@ -204,12 +207,14 @@ $stmt->close();
     </div>
   </div>
 
-  <div class="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
-    <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-4 py-2 flex items-center gap-3 z-10">
-      <div class="ml-auto flex items-center gap-2 text-sm">
-        <button onclick="openModal('add')" class="px-3 py-1.5 rounded-lg bg-green-600 text-white flex items-center gap-2 hover:bg-green-700 transition"><i data-lucide="plus" class="w-4 h-4"></i>Add Event</button>
+  <!-- Events Table -->
+  <div class="p-5">
+    <div class="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+      <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-4 py-2 flex items-center gap-3 z-10">
+        <div class="ml-auto flex items-center gap-2 text-sm">
+          <button onclick="openModal('add')" class="px-3 py-1.5 rounded-lg bg-green-600 text-white flex items-center gap-2 hover:bg-green-700 transition"><i data-lucide="plus" class="w-4 h-4"></i>Add Event</button>
+        </div>
       </div>
-    </div>
     <table class="w-full text-sm text-left border-collapse" id="eventsTable">
       <thead class="bg-gray-50 sticky top-[42px] z-10">
         <tr class="text-gray-700">
@@ -275,22 +280,22 @@ $stmt->close();
           </td>
           <td class="px-4 py-3">
             <div class="flex items-center gap-2">
-              <button onclick='viewEvent(<?= json_encode($row) ?>)' class="px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs hover:bg-blue-700 transition flex items-center gap-1">
+              <button onclick='viewEvent(<?= json_encode($row) ?>)' class="px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs hover:bg-blue-700 transition flex items-center gap-1 font-medium">
                 <i data-lucide="eye" class="w-3 h-3"></i> View
               </button>
               <div class="relative">
-                <button type="button" onclick="toggleManageMenu(this)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs hover:bg-gray-700 transition flex items-center gap-1">
+                <button type="button" onclick="toggleManageMenu(this)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs hover:bg-gray-700 transition flex items-center gap-1 font-medium">
                   <i data-lucide="settings" class="w-3 h-3"></i> Manage
                 </button>
-                <div class="hidden absolute right-0 mt-2 w-44 bg-white border border-gray-200 rounded-lg shadow-lg z-20 manage-menu">
-                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2" onclick='openModal("edit", <?= json_encode($row) ?>)'>
-                    <i data-lucide="edit" class="w-4 h-4"></i> Edit Event
+                <div class="hidden absolute right-0 mt-2 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-20 manage-menu">
+                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 transition-colors" onclick='openModal("edit", <?= json_encode($row) ?>)'>
+                    <i data-lucide="edit" class="w-4 h-4 text-gray-600"></i> <span>Edit Event</span>
                   </button>
-                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2" onclick='deleteEvent(<?= (int)$row['id'] ?>)'>
-                    <i data-lucide="trash-2" class="w-4 h-4"></i> Delete Event
+                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 transition-colors" onclick='deleteEvent(<?= (int)$row['id'] ?>)'>
+                    <i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i> <span>Delete Event</span>
                   </button>
-                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2" onclick='window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>
-                    <i data-lucide="download" class="w-4 h-4"></i> Export Info
+                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2 transition-colors" onclick='window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>
+                    <i data-lucide="download" class="w-4 h-4 text-blue-600"></i> <span>Export Info</span>
                   </button>
                 </div>
               </div>
@@ -300,6 +305,7 @@ $stmt->close();
       <?php endwhile; ?>
       </tbody>
     </table>
+    </div>
   </div>
 </main>
 
@@ -326,6 +332,11 @@ function toggleManageMenu(btn) {
     if (m !== menu) m.classList.add('hidden');
   });
   menu.classList.toggle('hidden');
+  
+  // Recreate icons after menu toggle
+  if (!menu.classList.contains('hidden')) {
+    lucide.createIcons();
+  }
   
   // Close on outside click
   function onDoc(e) {
