@@ -370,7 +370,7 @@
 
   <?php include '../sidebar.php'; ?>
 
-  <main class="flex-1 p-6">
+  <main class="flex-1 bg-gray-100 min-h-screen p-6">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
       <div class="flex items-center justify-between">

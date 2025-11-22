@@ -189,7 +189,7 @@ $stats = $stats_result->fetch_assoc();
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div class="flex items-center justify-between">
@@ -208,7 +208,7 @@ $stats = $stats_result->fetch_assoc();
     </div>
 
     <!-- Stats -->
-    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
         <?php
         $cards = [
             ['Total Equipment', $stats['total_count'], 'package', 'gray-400', ''],
@@ -230,8 +230,8 @@ $stats = $stats_result->fetch_assoc();
         }
         ?>
     </div>
-<!-- Filter -->
-    <div class="p-5 bg-white rounded-lg shadow mb-5 flex flex-wrap items-center gap-4">
+ <!-- Filter -->
+    <div class="bg-white rounded-lg shadow mb-6 p-5 flex flex-wrap items-center gap-4">
     <button onclick="applyFilter('Available')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
         <?= $status_filter === 'Available' ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Available</button>
     
@@ -255,7 +255,7 @@ $stats = $stats_result->fetch_assoc();
     </div>
 </div>
     <!-- Equipment Table (Redesigned) -->
-    <div class="p-5">
+    <div>
         <div class="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
             <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-4 py-2 flex items-center gap-3 z-10">
                 <input type="checkbox" id="selectAll" onchange="updateBulkActions()">
