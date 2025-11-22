@@ -555,7 +555,13 @@ function viewReturnBooking(id, bookingSource = 'regular') {
   const isWalkin = (bookingSource === 'walkin');
   const endpoint = isWalkin ? `functions/get_walkin_booking.php?id=${id}` : `functions/get_equipment_booking.php?id=${id}`;
   
-  fetch(endpoint)
+  fetch(endpoint, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      'Accept': 'application/json'
+    }
+  })
     .then(response => {
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -693,7 +699,13 @@ function manageReturnRequest(id, bookingSource = 'regular') {
   const isWalkin = (bookingSource === 'walkin');
   const endpoint = isWalkin ? `functions/get_walkin_booking.php?id=${id}` : `functions/get_equipment_booking.php?id=${id}`;
   
-  fetch(endpoint)
+  fetch(endpoint, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      'Accept': 'application/json'
+    }
+  })
     .then(response => {
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -900,6 +912,7 @@ function rejectReturnRequest(bookingId, bookingSource = 'regular') {
   // Reject return request - update directly via fetch
   fetch('functions/reject_return_request.php', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
     },
@@ -975,6 +988,7 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
   
   fetch('process_return.php', {
     method: 'POST',
+    credentials: 'same-origin',
     body: formData
   })
   .then(response => {
