@@ -348,6 +348,71 @@ if ($walkinFcHistoryStmt) {
     <button onclick="switchTab('facility')" id="tab-facility" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">Facilities</button>
     <button onclick="switchTab('history')" id="tab-history" class="px-4 py-2 rounded-lg text-sm font-semibold transition bg-gray-200 text-gray-700">History</button>
   </div>
+  
+  <script>
+  // Define switchTab immediately to ensure it's available
+  function switchTab(which){
+    const all = document.getElementById('table-all');
+    const eq = document.getElementById('table-equipment');
+    const fc = document.getElementById('table-facility');
+    const hist = document.getElementById('table-history');
+    const tall = document.getElementById('tab-all');
+    const teq = document.getElementById('tab-equipment');
+    const tfc = document.getElementById('tab-facility');
+    const thist = document.getElementById('tab-history');
+    
+    // Hide all tables
+    if (all) all.style.display = 'none';
+    if (eq) eq.style.display = 'none';
+    if (fc) fc.style.display = 'none';
+    if (hist) hist.style.display = 'none';
+    
+    // Reset all tab buttons
+    if (tall) {
+      tall.classList.remove('bg-green-700','text-white');
+      tall.classList.add('bg-gray-200','text-gray-700');
+    }
+    if (teq) {
+      teq.classList.remove('bg-green-700','text-white');
+      teq.classList.add('bg-gray-200','text-gray-700');
+    }
+    if (tfc) {
+      tfc.classList.remove('bg-green-700','text-white');
+      tfc.classList.add('bg-gray-200','text-gray-700');
+    }
+    if (thist) {
+      thist.classList.remove('bg-green-700','text-white');
+      thist.classList.add('bg-gray-200','text-gray-700');
+    }
+    
+    // Show selected table and activate tab
+    if (which === 'all') {
+      if (all) all.style.display = '';
+      if (tall) {
+        tall.classList.add('bg-green-700','text-white');
+        tall.classList.remove('bg-gray-200','text-gray-700');
+      }
+    } else if (which === 'equipment') {
+      if (eq) eq.style.display = '';
+      if (teq) {
+        teq.classList.add('bg-green-700','text-white');
+        teq.classList.remove('bg-gray-200','text-gray-700');
+      }
+    } else if (which === 'facility') {
+      if (fc) fc.style.display = '';
+      if (tfc) {
+        tfc.classList.add('bg-green-700','text-white');
+        tfc.classList.remove('bg-gray-200','text-gray-700');
+      }
+    } else if (which === 'history') {
+      if (hist) hist.style.display = '';
+      if (thist) {
+        thist.classList.add('bg-green-700','text-white');
+        thist.classList.remove('bg-gray-200','text-gray-700');
+      }
+    }
+  }
+  </script>
 
   <div class="bg-white rounded-2xl shadow-lg overflow-x-auto">
 
@@ -740,69 +805,6 @@ if ($walkinFcHistoryStmt) {
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 lucide.createIcons();
-
-// Define switchTab first to ensure it's available
-function switchTab(which){
-  const all = document.getElementById('table-all');
-  const eq = document.getElementById('table-equipment');
-  const fc = document.getElementById('table-facility');
-  const hist = document.getElementById('table-history');
-  const tall = document.getElementById('tab-all');
-  const teq = document.getElementById('tab-equipment');
-  const tfc = document.getElementById('tab-facility');
-  const thist = document.getElementById('tab-history');
-  
-  // Hide all tables
-  if (all) all.style.display = 'none';
-  if (eq) eq.style.display = 'none';
-  if (fc) fc.style.display = 'none';
-  if (hist) hist.style.display = 'none';
-  
-  // Reset all tab buttons
-  if (tall) {
-    tall.classList.remove('bg-green-700','text-white');
-    tall.classList.add('bg-gray-200','text-gray-700');
-  }
-  if (teq) {
-    teq.classList.remove('bg-green-700','text-white');
-    teq.classList.add('bg-gray-200','text-gray-700');
-  }
-  if (tfc) {
-    tfc.classList.remove('bg-green-700','text-white');
-    tfc.classList.add('bg-gray-200','text-gray-700');
-  }
-  if (thist) {
-    thist.classList.remove('bg-green-700','text-white');
-    thist.classList.add('bg-gray-200','text-gray-700');
-  }
-  
-  // Show selected table and activate tab
-  if (which === 'all') {
-    if (all) all.style.display = '';
-    if (tall) {
-      tall.classList.add('bg-green-700','text-white');
-      tall.classList.remove('bg-gray-200','text-gray-700');
-    }
-  } else if (which === 'equipment') {
-    if (eq) eq.style.display = '';
-    if (teq) {
-      teq.classList.add('bg-green-700','text-white');
-      teq.classList.remove('bg-gray-200','text-gray-700');
-    }
-  } else if (which === 'facility') {
-    if (fc) fc.style.display = '';
-    if (tfc) {
-      tfc.classList.add('bg-green-700','text-white');
-      tfc.classList.remove('bg-gray-200','text-gray-700');
-    }
-  } else if (which === 'history') {
-    if (hist) hist.style.display = '';
-    if (thist) {
-      thist.classList.add('bg-green-700','text-white');
-      thist.classList.remove('bg-gray-200','text-gray-700');
-    }
-  }
-}
 
 function viewBooking(id) {
   // Check if this is a walk-in booking by checking the booking_source in the table row
