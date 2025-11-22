@@ -229,7 +229,8 @@ try {
                     updated_at = NOW()
                 WHERE id = ?
             ");
-            $updateStmt->bind_param('isisisi', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+            // types: int(new_qty), string(return_time), int(return_qty), string(return_request_notes), int(original_quantity), int(id)
+            $updateStmt->bind_param('isisii', $new_qty, $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
         } else {
             // Full return: set status to Pending Return and returnStatus to requests, keep quantity
             $updateStmt = $conn->prepare("
@@ -244,7 +245,8 @@ try {
                     updated_at = NOW()
                 WHERE id = ?
             ");
-            $updateStmt->bind_param('sissi', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
+            // types: string(return_time), int(return_qty), string(return_request_notes), int(original_quantity), int(id)
+            $updateStmt->bind_param('sisii', $return_time, $return_qty, $return_request_notes, $borrowed_qty, $booking_id);
         }
     }
     
