@@ -628,6 +628,7 @@ function manageReturnRequest(id) {
                     <option value="Returned">Returned</option>
                     <option value="Damaged">Damaged</option>
                     <option value="Lost">Lost</option>
+                    <option value="Rejected">Rejected</option>
                   </select>
                 </div>
                 
@@ -644,7 +645,7 @@ function manageReturnRequest(id) {
                 </div>
                 
                 <p class="text-xs text-gray-600 italic">
-                  Mark items as returned, damaged, or lost directly from this booking.
+                  Mark items as returned, damaged, lost, or rejected directly from this booking.
                 </p>
                 
                 <button 
@@ -696,55 +697,144 @@ function applyReturn(bookingId, originalQty) {
   const maxQty = parseInt(qtyInput.getAttribute('max') || '0', 10);
   const markStatus = markAsSelect.value || 'Returned';
   const returnTime = returnTimeInput.value || '';
+  const isRejected = markStatus === 'Rejected';
   
-  if (!returnQty || returnQty < 1) {
-    Swal.fire('Invalid Quantity', 'Please enter a valid quantity to return.', 'warning');
-    return;
+  // For rejection, we don't need to validate quantity or time the same way
+  if (!isRejected) {
+    if (!returnQty || returnQty < 1) {
+      Swal.fire('Invalid Quantity', 'Please enter a valid quantity to return.', 'warning');
+      return;
+    }
+    
+    if (returnQty > maxQty) {
+      Swal.fire('Quantity Too High', `You can return at most ${maxQty} item(s).`, 'warning');
+      return;
+    }
+    
+    if (!returnTime) {
+      Swal.fire('Invalid Time', 'Please enter a return time.', 'warning');
+      return;
+    }
   }
   
-  if (returnQty > maxQty) {
-    Swal.fire('Quantity Too High', `You can return at most ${maxQty} item(s).`, 'warning');
-    return;
-  }
-  
-  if (!returnTime) {
-    Swal.fire('Invalid Time', 'Please enter a return time.', 'warning');
-    return;
-  }
-  
-  // Convert datetime-local to Y-m-d H:i:s format
+  // Convert datetime-local to Y-m-d H:i:s format if not rejected
   // datetime-local format is YYYY-MM-DDTHH:mm, need to convert to YYYY-MM-DD HH:mm:ss
-  const returnTimeFormatted = returnTime.replace('T', ' ') + ':00';
+  const returnTimeFormatted = isRejected ? '' : (returnTime.replace('T', ' ') + ':00');
   
-      const formData = new FormData();
-      formData.append('booking_id', bookingId);
+  // Show confirmation for rejection
+  if (isRejected) {
+    Swal.fire({
+      title: 'Reject Return Request',
+      text: 'Are you sure you want to reject this return request? The booking will remain borrowed.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Reject',
+      confirmButtonColor: '#dc2626',
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        rejectReturnRequest(bookingId);
+      }
+    });
+    return;
+  }
+  
+  // Process return (Returned, Damaged, or Lost)
+  processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, 'completed');
+}
+
+function rejectReturnRequest(bookingId) {
+  // Reject return request - update directly via fetch
+  fetch('functions/reject_return_request.php', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      booking_id: bookingId,
+      reason: 'Rejected from Manage Return Request modal'
+    })
+  })
+  .then(response => {
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    return response.json();
+  })
+  .then(data => {
+    if (data && data.success) {
+      Swal.fire('Success', 'Return request rejected successfully', 'success').then(() => {
+        location.reload();
+      });
+    } else {
+      Swal.fire('Error', (data && data.message) || 'Failed to reject return request', 'error');
+    }
+  })
+  .catch(error => {
+    console.error('Error:', error);
+    // Fallback: use form submission method
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'manage_returns.php';
+    form.style.display = 'none';
+    
+    const actionInput = document.createElement('input');
+    actionInput.type = 'hidden';
+    actionInput.name = 'action';
+    actionInput.value = 'reject';
+    form.appendChild(actionInput);
+    
+    const bookingIdInput = document.createElement('input');
+    bookingIdInput.type = 'hidden';
+    bookingIdInput.name = 'booking_id';
+    bookingIdInput.value = bookingId;
+    form.appendChild(bookingIdInput);
+    
+    const reasonInput = document.createElement('input');
+    reasonInput.type = 'hidden';
+    reasonInput.name = 'reason';
+    reasonInput.value = 'Rejected from Manage Return Request modal';
+    form.appendChild(reasonInput);
+    
+    document.body.appendChild(form);
+    form.submit();
+  });
+}
+
+function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction) {
+  const formData = new FormData();
+  formData.append('booking_id', bookingId);
   formData.append('return_qty', returnQty);
   formData.append('mark_status', markStatus);
-      formData.append('booking_source', 'regular');
-  formData.append('return_status_action', 'completed');
-  formData.append('return_time', returnTimeFormatted);
-      
-      fetch('process_return.php', {
-        method: 'POST',
-        body: formData
-      })
-      .then(response => {
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        return response.json();
-      })
-      .then(data => {
-        if (data && data.success) {
+  formData.append('booking_source', 'regular');
+  formData.append('return_status_action', returnStatusAction);
+  
+  if (returnTimeFormatted) {
+    formData.append('return_time', returnTimeFormatted);
+  }
+  
+  fetch('process_return.php', {
+    method: 'POST',
+    body: formData
+  })
+  .then(response => {
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    return response.json();
+  })
+  .then(data => {
+    if (data && data.success) {
       Swal.fire('Success', 'Return processed successfully', 'success').then(() => {
-            location.reload();
-          });
-        } else {
+        location.reload();
+      });
+    } else {
       Swal.fire('Error', (data && data.message) || 'Failed to process return', 'error');
-        }
-      })
-      .catch(error => {
-        console.error('Error:', error);
+    }
+  })
+  .catch(error => {
+    console.error('Error:', error);
     Swal.fire('Error', 'Failed to process return: ' + (error.message || 'Unknown error'), 'error');
   });
 }

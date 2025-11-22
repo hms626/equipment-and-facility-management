@@ -1411,11 +1411,8 @@ function viewEquipmentBooking(id) {
           html: content,
           width: '1000px',
           showCloseButton: true,
-          // Show the Return confirm button only when booking status is exactly 'Approved'
-          showConfirmButton: !isHistory && showReturnButton,
-          confirmButtonText: 'Return',
-          customClass: { popup: 'text-left' },
-          preConfirm: () => { openReturnDialog(booking); return false; }
+          showConfirmButton: false,
+          customClass: { popup: 'text-left' }
         });
       } else {
         Swal.fire('Error', 'Failed to load booking details', 'error');
