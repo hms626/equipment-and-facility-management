@@ -5,14 +5,52 @@ require_once __DIR__ . '/../includes/db_connect.php';
 header('Content-Type: application/json');
 
 // Log incoming POST data for debugging
-@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
+// Note: FormData sends as multipart/form-data, so $_POST should be populated
+$postData = [
+    'POST' => $_POST,
+    'raw_booking_id' => $_POST['booking_id'] ?? 'NOT_SET',
+    'raw_booking_id_type' => gettype($_POST['booking_id'] ?? null),
+    'REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
+    'CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
+    'POST_count' => count($_POST),
+    'POST_keys' => array_keys($_POST)
+];
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($postData) . "\n", FILE_APPEND | LOCK_EX);
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
 }
 
-$booking_id = intval($_POST['booking_id'] ?? 0);
+// Get booking_id - handle both string and integer inputs
+// FormData should populate $_POST automatically
+$raw_booking_id = $_POST['booking_id'] ?? null;
+
+// Debug: Log what we received
+if ($raw_booking_id === null) {
+    // Try $_REQUEST as fallback (though it shouldn't be needed for POST)
+    $raw_booking_id = $_REQUEST['booking_id'] ?? null;
+    if ($raw_booking_id !== null) {
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: booking_id found in $_REQUEST instead of $_POST\n", FILE_APPEND | LOCK_EX);
+    }
+}
+
+// Final check - if still null, log everything for debugging
+if ($raw_booking_id === null || $raw_booking_id === '' || $raw_booking_id === '0' || $raw_booking_id === 0) {
+    $debug_info = [
+        'POST' => $_POST,
+        'REQUEST' => $_REQUEST,
+        'SERVER_CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
+        'SERVER_REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
+        'raw_booking_id' => $raw_booking_id,
+        'POST_keys' => array_keys($_POST)
+    ];
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id is null, empty, or zero. Debug info: " . json_encode($debug_info) . "\n", FILE_APPEND | LOCK_EX);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
+    exit();
+}
+
+$booking_id = intval($raw_booking_id);
 $return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
 // Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI).
 $raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ''); // Returned | Lost | Damaged
@@ -25,18 +63,27 @@ $return_time = null;
 
 // --- Conditional Validation ---
 if ($booking_id <= 0) {
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id <= 0. raw='{$raw_booking_id}', intval={$booking_id}. POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
     exit();
 }
 
 // Determine booking type to apply correct validation rules
 $booking_type_check = null;
+$has_return_request = false;
 if ($booking_source === 'walkin') {
-    $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ?");
+    $stmt_check = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
     $stmt_check->bind_param('i', $booking_id);
     $stmt_check->execute();
-    $stmt_check->bind_result($booking_type_check);
-    $stmt_check->fetch();
+    $result_check = $stmt_check->get_result();
+    if ($result_check && $result_check->num_rows > 0) {
+        $row_check = $result_check->fetch_assoc();
+        $booking_type_check = $row_check['booking_type'] ?? null;
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Walk-in booking found. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
+    } else {
+        $booking_type_check = null;
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in database. booking_id={$booking_id}, booking_source={$booking_source}, query_error=" . ($stmt_check->error ?? 'none') . "\n", FILE_APPEND | LOCK_EX);
+    }
     $stmt_check->close();
     if ($booking_type_check === null) {
         echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
@@ -44,6 +91,20 @@ if ($booking_source === 'walkin') {
     }
 } else {
     // Regular bookings are always for equipment
+    // Check if booking exists and has a return request
+    $stmt_check = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
+    $stmt_check->bind_param('i', $booking_id);
+    $stmt_check->execute();
+    $check_result = $stmt_check->get_result();
+    if ($check_result && $check_result->num_rows > 0) {
+        $check_row = $check_result->fetch_assoc();
+        $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
+    } else {
+        $stmt_check->close();
+        echo json_encode(['success' => false, 'message' => 'Booking not found.']);
+        exit();
+    }
+    $stmt_check->close();
     $booking_type_check = 'equipment';
 }
 
@@ -89,39 +150,37 @@ try {
     $forced = false;
     if ($booking_source === 'walkin') {
         // Load walk-in booking (equipment or facility) and lock row
-        $stmt = $conn->prepare("SELECT booking_type, item_id, COALESCE(quantity, 1) AS quantity, equipment_status FROM walkin_bookings WHERE id = ? FOR UPDATE");
+        // Try to get equipment_status if column exists, otherwise use NULL
+        $stmt = $conn->prepare("SELECT booking_type, item_id, COALESCE(quantity, 1) AS quantity, 
+            COALESCE(equipment_status, '') AS equipment_status 
+            FROM walkin_bookings WHERE id = ? FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
-        $stmt->bind_result($booking_type, $equipment_id, $qty, $equip_status); // This populates $booking_type
-        if (!$stmt->fetch()) {
+        $result = $stmt->get_result();
+        if (!$result || $result->num_rows === 0) {
             $stmt->close();
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in process_return. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
             throw new Exception('Return not allowed: walk-in booking not found.');
         }
+        $row = $result->fetch_assoc();
+        $booking_type = $row['booking_type'] ?? null;
+        $equipment_id = $row['item_id'] ?? 0;
+        $qty = $row['quantity'] ?? 1;
+        $equip_status = $row['equipment_status'] ?? '';
         $stmt->close();
 
-        // If booking is equipment, ensure it's in borrowable state unless admin_force
-        if (strtolower($booking_type) === 'equipment') {
-            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (LOWER(status)='walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) LIMIT 1");
-            $check->bind_param('i', $booking_id);
-            $check->execute(); $cres = $check->get_result();
-            if (!($cres && $cres->num_rows > 0)) {
-                if (!$admin_force) {
-                    $diagQ = $conn->prepare("SELECT id, status, equipment_status, COALESCE(quantity,1) AS quantity, item_id FROM walkin_bookings WHERE id = ? LIMIT 1");
-                    $diagQ->bind_param('i', $booking_id);
-                    $diagQ->execute(); $r = $diagQ->get_result(); $row = $r ? $r->fetch_assoc() : null;
-                    $diag = $row ? json_encode(['table'=>'walkin_bookings','id'=>$row['id'],'status'=>$row['status'],'equipment_status'=>$row['equipment_status'],'quantity'=>$row['quantity'],'item_id'=>$row['item_id']]) : '';
-                    throw new Exception('Return not allowed: walk-in booking current state: ' . $diag);
-                }
-            }
-            $check->close();
-        }
+        // If booking is equipment, allow processing (we already verified it exists above)
+        // The booking was found, so we can proceed with the return
+        // Admin can process returns for any walk-in equipment booking that exists
     } else {
-        // Load regular booking that is in a borrowable state
+        // Load regular booking that is in a borrowable state or has a return request
         // Also check if the equipment itself is in Maintenance status
+        // Allow bookings with returnStatus='requests' to be processed
         $stmt = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status, e.status AS equip_status 
             FROM equipment_bookings eb 
             LEFT JOIN equipment e ON e.id = eb.equipment_id 
-            WHERE eb.id=? AND (eb.status='Approved' OR eb.status='Walk-in') AND eb.equipment_status='Borrowed' FOR UPDATE");
+            WHERE eb.id=? AND (eb.status='Approved' OR eb.status='Walk-in') 
+            AND (eb.equipment_status='Borrowed' OR eb.equipment_status IS NULL OR eb.equipment_status='' OR eb.returnStatus='requests') FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
         $equipment_maintenance_status = '';
@@ -129,11 +188,26 @@ try {
         if (!$stmt->fetch()) {
             $stmt->close();
             // Fetch current booking state for diagnostics and consider forced return
-            $info = $conn->prepare("SELECT id, status, equipment_status, quantity, equipment_id FROM equipment_bookings WHERE id = ? LIMIT 1");
+            $info = $conn->prepare("SELECT id, status, equipment_status, quantity, equipment_id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
             $info->bind_param('i', $booking_id);
             $info->execute(); $res = $info->get_result();
             if ($res && ($row = $res->fetch_assoc())) {
-                if ($admin_force) {
+                // Check if booking has a return request - allow processing even if status doesn't match exactly
+                if (isset($row['returnStatus']) && $row['returnStatus'] === 'requests') {
+                    // Booking has a return request, allow processing
+                    $info->close();
+                    $stmt2 = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status 
+                        FROM equipment_bookings eb 
+                        WHERE eb.id = ? FOR UPDATE");
+                    $stmt2->bind_param('i', $booking_id);
+                    $stmt2->execute();
+                    $stmt2->bind_result($equipment_id, $qty, $equip_status);
+                    if (!$stmt2->fetch()) {
+                        $stmt2->close();
+                        throw new Exception('Return not allowed: unable to lock booking for return request processing.');
+                    }
+                    $stmt2->close();
+                } elseif ($admin_force) {
                     $forced = true;
                     $info->close();
                     $stmt2 = $conn->prepare("SELECT eb.equipment_id, eb.quantity, eb.equipment_status 
@@ -148,13 +222,15 @@ try {
                     }
                     $stmt2->close();
                 } else {
-                    $diag = json_encode(['table'=>'equipment_bookings','id'=>$row['id'],'status'=>$row['status'],'equipment_status'=>$row['equipment_status'],'quantity'=>$row['quantity'],'equipment_id'=>$row['equipment_id']]);
+                    $diag = json_encode(['table'=>'equipment_bookings','id'=>$row['id'],'status'=>$row['status'],'equipment_status'=>$row['equipment_status'],'quantity'=>$row['quantity'],'equipment_id'=>$row['equipment_id'],'returnStatus'=>$row['returnStatus']??'']);
                     $info->close();
                     throw new Exception('Return not allowed: booking current state: ' . $diag);
                 }
+            } else {
+                // Booking not found
+                $info->close();
+                throw new Exception('Return not allowed: booking not found.');
             }
-            $info->close();
-            if (!$forced) throw new Exception('Return not allowed: booking not found or not borrowable.');
         }
         $stmt->close();
         

@@ -716,6 +716,21 @@ function manageReturnRequest(id, bookingSource = 'regular') {
       if (data && data.success) {
         const booking = data.booking;
         
+        // Validate booking has an ID
+        if (!booking || !booking.id) {
+          console.error('Booking data missing ID:', booking);
+          Swal.fire('Error', 'Booking data is invalid. Missing booking ID.', 'error');
+          return;
+        }
+        
+        // Ensure booking.id is a number
+        const bookingIdNum = parseInt(booking.id);
+        if (isNaN(bookingIdNum) || bookingIdNum <= 0) {
+          console.error('Invalid booking ID in response:', booking.id);
+          Swal.fire('Error', 'Invalid booking ID in response.', 'error');
+          return;
+        }
+        
         // Calculate original borrowed quantity
         const originalQty = booking.original_quantity || booking.quantity || 1;
         const currentQty = booking.quantity || 0;
@@ -728,14 +743,20 @@ function manageReturnRequest(id, bookingSource = 'regular') {
           requestedReturnDateTime = returnDate.toLocaleString();
         }
         
-        // Format current date/time for default
+        // Format current date/time for default (use local time, not UTC)
         const now = new Date();
-        const defaultDateTime = now.toISOString().slice(0, 16);
+        // Get local date/time components to avoid timezone issues
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const defaultDateTime = `${year}-${month}-${day}T${hours}:${minutes}`;
         
         const content = `
           <div class="text-left space-y-6">
             <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
-              <h3 class="text-xl font-bold text-green-800 mb-2">Equipment Booking #${booking.id}</h3>
+              <h3 class="text-xl font-bold text-green-800 mb-2">Equipment Booking #${bookingIdNum}</h3>
               <p class="text-green-700 text-sm">Equipment Reservation</p>
             </div>
             
@@ -743,7 +764,7 @@ function manageReturnRequest(id, bookingSource = 'regular') {
             <div class="bg-white rounded-lg border border-gray-200 p-4">
               <h4 class="font-semibold text-gray-800 mb-3">Equipment Booking Details</h4>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${bookingIdNum}</span></div>
                 <div class="flex justify-between"><span class="font-medium text-gray-600">Requester:</span><span class="text-gray-900">${booking.requester || 'Not specified'}</span></div>
                 <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || 'Not specified'}</span></div>
                 <div class="flex justify-between"><span class="font-medium text-gray-600">Original Borrowed:</span><span class="text-gray-900">${originalQty}</span></div>
@@ -767,12 +788,12 @@ function manageReturnRequest(id, bookingSource = 'regular') {
               
               <div class="space-y-4">
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-qty-${booking.id}">
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-qty-${bookingIdNum}">
                     Quantity to return:
                   </label>
                   <input 
                     type="number" 
-                    id="return-qty-${booking.id}" 
+                    id="return-qty-${bookingIdNum}" 
                     min="1" 
                     max="${originalQty}" 
                     value="${requestedQty}" 
@@ -782,11 +803,11 @@ function manageReturnRequest(id, bookingSource = 'regular') {
                 </div>
                 
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1" for="mark-as-${booking.id}">
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="mark-as-${bookingIdNum}">
                     Mark as:
                   </label>
                   <select 
-                    id="mark-as-${booking.id}" 
+                    id="mark-as-${bookingIdNum}" 
                     class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
                   >
                     <option value="Returned">Returned</option>
@@ -797,12 +818,12 @@ function manageReturnRequest(id, bookingSource = 'regular') {
                 </div>
                 
                 <div>
-                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-time-${booking.id}">
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-time-${bookingIdNum}">
                     Return time:
                   </label>
                   <input 
                     type="datetime-local" 
-                    id="return-time-${booking.id}" 
+                    id="return-time-${bookingIdNum}" 
                     value="${defaultDateTime}" 
                     class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
                   />
@@ -814,7 +835,7 @@ function manageReturnRequest(id, bookingSource = 'regular') {
                 
                 <button 
                   type="button"
-                  onclick="applyReturn(${booking.id}, ${originalQty}, '${isWalkin ? 'walkin' : 'regular'}')"
+                  onclick="applyReturn(${bookingIdNum}, ${originalQty}, '${isWalkin ? 'walkin' : 'regular'}')"
                   class="w-full bg-green-600 text-white px-4 py-3 rounded-lg hover:bg-green-700 transition-colors font-semibold text-sm"
                 >
                   Apply Return
@@ -848,11 +869,20 @@ function manageReturnRequest(id, bookingSource = 'regular') {
 }
 
 function applyReturn(bookingId, originalQty, bookingSource = 'regular') {
+  // Ensure bookingId is a valid number
+  bookingId = parseInt(bookingId);
+  if (!bookingId || bookingId <= 0 || isNaN(bookingId)) {
+    console.error('Invalid booking ID in applyReturn:', bookingId);
+    Swal.fire('Error', 'Invalid booking ID. Please try again.', 'error');
+    return;
+  }
+  
   const qtyInput = document.getElementById(`return-qty-${bookingId}`);
   const markAsSelect = document.getElementById(`mark-as-${bookingId}`);
   const returnTimeInput = document.getElementById(`return-time-${bookingId}`);
   
   if (!qtyInput || !markAsSelect || !returnTimeInput) {
+    console.error('Return controls not found for booking ID:', bookingId);
     Swal.fire('Error', 'Return controls are not available', 'error');
     return;
   }
@@ -975,15 +1005,39 @@ function rejectReturnRequest(bookingId, bookingSource = 'regular') {
 }
 
 function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction, bookingSource = 'regular') {
+  // Ensure bookingId is a valid number
+  bookingId = parseInt(bookingId);
+  if (!bookingId || bookingId <= 0 || isNaN(bookingId)) {
+    console.error('Invalid booking ID in processReturnRequest:', bookingId);
+    Swal.fire('Error', 'Invalid booking ID. Please try again.', 'error');
+    return;
+  }
+  
   const formData = new FormData();
-  formData.append('booking_id', bookingId);
-  formData.append('return_qty', returnQty);
+  formData.append('booking_id', bookingId.toString());
+  formData.append('return_qty', returnQty.toString());
   formData.append('mark_status', markStatus);
   formData.append('booking_source', bookingSource);
   formData.append('return_status_action', returnStatusAction);
   
   if (returnTimeFormatted) {
     formData.append('return_time', returnTimeFormatted);
+  }
+  
+  // Log what we're about to send
+  console.log('Sending return request:', {
+    booking_id: bookingId,
+    return_qty: returnQty,
+    mark_status: markStatus,
+    booking_source: bookingSource,
+    booking_id_type: typeof bookingId,
+    booking_id_string: String(bookingId)
+  });
+  
+  // Also log FormData contents (for debugging)
+  console.log('FormData contents:');
+  for (let pair of formData.entries()) {
+    console.log(pair[0] + ': ' + pair[1] + ' (type: ' + typeof pair[1] + ')');
   }
   
   fetch('process_return.php', {
