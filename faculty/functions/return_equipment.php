@@ -88,22 +88,24 @@ try {
     
     // Handle partial vs full return
     if ($return_qty < $borrowed_qty) {
-        // Partial return: reduce quantity, set status to Pending Return
+        // Partial return: reduce quantity, set status to Pending Return and returnStatus to requests
         $new_qty = $borrowed_qty - $return_qty;
         $updateStmt = $conn->prepare("
             UPDATE equipment_bookings 
             SET quantity = ?,
                 equipment_status = 'Pending Return',
+                returnStatus = 'requests',
                 return_time = ?,
                 updated_at = NOW()
             WHERE id = ?
         ");
         $updateStmt->bind_param('isi', $new_qty, $return_time, $booking_id);
     } else {
-        // Full return: set status to Pending Return, keep quantity
+        // Full return: set status to Pending Return and returnStatus to requests, keep quantity
         $updateStmt = $conn->prepare("
             UPDATE equipment_bookings 
             SET equipment_status = 'Pending Return',
+                returnStatus = 'requests',
                 return_time = ?,
                 updated_at = NOW()
             WHERE id = ?

@@ -32,6 +32,7 @@ $return_qty = max(0, intval($_POST['return_qty'] ?? 0));
 $mark_status = $_POST['mark_status'] ?? 'Returned'; // Returned | Lost | Damaged
 $booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
+$return_status_action = $_POST['return_status_action'] ?? ''; // 'completed' | 'rejected' - for admin processing return requests
 // optional return_time provided by admin (client) in 'Y-m-d H:i' or 'Y-m-d H:i:s'
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $return_time = null;
@@ -202,13 +203,25 @@ try {
             $stmt2->close();
         } else {
             // Full return/lost/damaged
+            // Determine returnStatus based on action
+            $new_return_status = 'completed';
+            if ($return_status_action === 'rejected') {
+                $new_return_status = 'rejected';
+            } elseif ($return_status_action === 'completed') {
+                $new_return_status = 'completed';
+            } elseif ($mark_status === 'Returned') {
+                // If admin is processing a return request, default to completed
+                // Otherwise, if it's a user-initiated return, it should already be 'requests'
+                $new_return_status = 'completed';
+            }
+            
             if ($return_time) {
                 // mark both equipment_status and the booking status so it no longer appears under Approved
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
-                $stmt3->bind_param('si', $return_time, $booking_id);
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', returnStatus = ?, quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
+                $stmt3->bind_param('ssi', $new_return_status, $return_time, $booking_id);
             } else {
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
-                $stmt3->bind_param('i', $booking_id);
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', returnStatus = ?, quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
+                $stmt3->bind_param('si', $new_return_status, $booking_id);
             }
             $stmt3->execute();
             $stmt3->close();

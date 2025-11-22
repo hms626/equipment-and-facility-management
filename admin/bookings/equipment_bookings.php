@@ -204,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             $eligiblePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
             $updateSql = "UPDATE equipment_bookings 
                          SET status = 'Approved', 
+                             returnStatus = 'borrowed',
                              approved_at = NOW(), 
                              updated_at = NOW() 
                          WHERE id IN ($eligiblePlaceholders)";
