@@ -81,10 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_
 $limit  = 10;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 
-$validTabs = ['borrowed', 'requests', 'completed', 'rejected', 'history'];
+$validTabs = ['borrowed', 'requests', 'overdue', 'completed', 'rejected', 'history'];
 $statusLabels = [
     'borrowed'  => 'Borrowed',
     'requests'  => 'Requests',
+    'overdue'   => 'Overdue',
     'completed' => 'Completed',
     'rejected'  => 'Rejected',
 ];
@@ -104,6 +105,7 @@ $requestedPage = $page;
 $statusCounts = [
     'borrowed'  => 0,
     'requests'  => 0,
+    'overdue'   => 0,
     'completed' => 0,
     'rejected'  => 0,
 ];
@@ -140,6 +142,36 @@ $completedCountSql = "SELECT COUNT(*) AS total FROM (
     WHERE booking_type = 'equipment'
     AND status = 'Completed'
 ) AS combined";
+$overdueCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE status = 'Approved' 
+    AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    AND quantity > 0
+    AND (
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+        OR (
+            (to_date IS NULL OR to_date = '0000-00-00')
+            AND from_date < CURDATE()
+            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+        )
+    )
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')
+    AND COALESCE(quantity, 1) > 0
+    AND (
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+        OR (
+            (to_date IS NULL OR to_date = '0000-00-00')
+            AND from_date < CURDATE()
+            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+        )
+    )
+) AS combined";
 $rejectedCountSql = "SELECT COUNT(*) AS total FROM (
     SELECT id FROM equipment_bookings 
     WHERE returnStatus = 'rejected'
@@ -160,12 +192,14 @@ $historyCountSql = "SELECT COUNT(*) AS total FROM (
 
 $borrowedRes = $conn->query($borrowedCountSql);
 $requestsRes = $conn->query($requestsCountSql);
+$overdueRes = $conn->query($overdueCountSql);
 $completedRes = $conn->query($completedCountSql);
 $rejectedRes = $conn->query($rejectedCountSql);
 $historyRes = $conn->query($historyCountSql);
 
 $statusCounts['borrowed'] = ($borrowedRes ? (int)($borrowedRes->fetch_assoc()['total'] ?? 0) : 0);
 $statusCounts['requests'] = ($requestsRes ? (int)($requestsRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['overdue'] = ($overdueRes ? (int)($overdueRes->fetch_assoc()['total'] ?? 0) : 0);
 $statusCounts['completed'] = ($completedRes ? (int)($completedRes->fetch_assoc()['total'] ?? 0) : 0);
 $statusCounts['rejected'] = ($rejectedRes ? (int)($rejectedRes->fetch_assoc()['total'] ?? 0) : 0);
 $historyCount = ($historyRes ? (int)($historyRes->fetch_assoc()['total'] ?? 0) : 0);
@@ -184,6 +218,31 @@ if ($currentTab === 'history') {
     $whereClauseCount = "WHERE status = 'Approved' 
         AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
         AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')";
+} elseif ($currentTab === 'overdue') {
+    $whereClause = "WHERE eb.status = 'Approved' 
+        AND (eb.returnStatus = 'borrowed' OR eb.returnStatus IS NULL OR eb.returnStatus = '')
+        AND (eb.equipment_status = 'Borrowed' OR eb.equipment_status IS NULL OR eb.equipment_status = '')
+        AND eb.quantity > 0
+        AND (
+            (eb.to_date IS NOT NULL AND eb.to_date <> '0000-00-00' AND eb.to_date < CURDATE())
+            OR (
+                (eb.to_date IS NULL OR eb.to_date = '0000-00-00')
+                AND eb.from_date < CURDATE()
+                AND (eb.end_time IS NULL OR eb.end_time = '00:00:00' OR TIME(NOW()) > eb.end_time)
+            )
+        )";
+    $whereClauseCount = "WHERE status = 'Approved' 
+        AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
+        AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+        AND quantity > 0
+        AND (
+            (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+            OR (
+                (to_date IS NULL OR to_date = '0000-00-00')
+                AND from_date < CURDATE()
+                AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+            )
+        )";
 } elseif ($currentTab === 'requests') {
     $whereClause = "WHERE eb.status = 'Approved' AND eb.returnStatus = 'requests'";
     $whereClauseCount = "WHERE status = 'Approved' AND returnStatus = 'requests'";
@@ -201,6 +260,15 @@ if ($currentTab === 'history') {
     $walkinWhereClause = "WHERE booking_type = 'equipment' AND (status = 'Completed' OR (status = 'Walk-in' AND equipment_status = 'Rejected'))";
 } elseif ($currentTab === 'borrowed') {
     $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')";
+} elseif ($currentTab === 'overdue') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00') AND COALESCE(quantity, 1) > 0 AND (
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+        OR (
+            (to_date IS NULL OR to_date = '0000-00-00')
+            AND from_date < CURDATE()
+            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+        )
+    )";
 } elseif ($currentTab === 'requests') {
     $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND equipment_status = 'Pending Return'";
 } elseif ($currentTab === 'completed') {
@@ -234,6 +302,15 @@ if ($currentTab === 'history') {
     $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND (w.status = 'Completed' OR (w.status = 'Walk-in' AND w.equipment_status = 'Rejected'))";
 } elseif ($currentTab === 'borrowed') {
     $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00')";
+} elseif ($currentTab === 'overdue') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00') AND COALESCE(w.quantity, 1) > 0 AND (
+        (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE())
+        OR (
+            (w.to_date IS NULL OR w.to_date = '0000-00-00')
+            AND w.from_date < CURDATE()
+            AND (w.end_time IS NULL OR w.end_time = '00:00:00' OR TIME(NOW()) > w.end_time)
+        )
+    )";
 } elseif ($currentTab === 'requests') {
     $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND w.equipment_status = 'Pending Return'";
 } elseif ($currentTab === 'completed') {
@@ -328,6 +405,11 @@ $tabsConfig = [
         'label' => 'Requests',
         'count' => $statusCounts['requests'],
         'icon'  => 'clock'
+    ],
+    'overdue' => [
+        'label' => 'Overdue',
+        'count' => $statusCounts['overdue'],
+        'icon'  => 'alert-triangle'
     ],
     'completed' => [
         'label' => 'Completed',

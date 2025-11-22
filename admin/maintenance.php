@@ -84,10 +84,6 @@ if ($status_filter) {
         $sql .= " AND COALESCE(x.damaged_count,0) > 0";
     } elseif ($status_filter === 'Lost') {
         $sql .= " AND COALESCE(x.lost_count,0) > 0";
-    } elseif ($status_filter === 'Overdue' || $status_filter === 'Returned') {
-        $sql .= " AND x.status = ?";
-        $params[] = $status_filter;
-        $types  .= "s";
     }
 }
 
@@ -109,9 +105,7 @@ $sql .= " ORDER BY
     CASE 
         WHEN COALESCE(x.damaged_count,0) > 0 THEN 1 
         WHEN COALESCE(x.lost_count,0) > 0 THEN 2 
-        WHEN x.status = 'Overdue' THEN 3 
-        WHEN x.status = 'Returned' THEN 4 
-        ELSE 5 
+        ELSE 3 
     END, x.name ASC";
 
 $stmt = $conn->prepare($sql);
@@ -210,27 +204,17 @@ $stats = $stats_result->fetch_assoc();
                     </svg>
                     Refresh
                 </button>
-                <button onclick="exportReport()" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition flex items-center gap-2">
-                    <i data-lucide="download" class="w-5 h-5"></i> Export Report
-                </button>
-                <button onclick="openBulkUpdateModal()" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800 transition flex items-center gap-2">
-                <i data-lucide="wrench" class="w-5 h-5"></i> Bulk Update
-            </button>
-            <button onclick="resetSelectedToAvailable()" class="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition flex items-center gap-2">
-                <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Reset to Available
-            </button>
         </div>
     </div>
 
     <!-- Stats -->
-    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <?php
         $cards = [
             ['Total Equipment', $stats['total_count'], 'package', 'gray-400', ''],
             ['Available', $stats['available_count'], 'check-circle', 'green-500', 'border-green-500'],
             ['Damaged', $stats['damaged_count'], 'alert-triangle', 'red-500', 'border-red-500'],
             ['Lost', $stats['lost_count'], 'search-x', 'orange-500', 'border-orange-500'],
-            ['Overdue', $stats['overdue_count'], 'clock', 'yellow-500', 'border-yellow-500'],
             ['Borrowed', $stats['borrowed_count'], 'package-check', 'blue-500', 'border-blue-500']
         ];
         foreach ($cards as $c) {
@@ -257,29 +241,26 @@ $stats = $stats_result->fetch_assoc();
     <button onclick="applyFilter('Lost')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
         <?= $status_filter === 'Lost' ? 'bg-orange-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Lost</button>
     
-    <button onclick="applyFilter('Overdue')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Overdue' ? 'bg-yellow-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Overdue</button>
-    
-    <button onclick="applyFilter('Returned')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
-        <?= $status_filter === 'Returned' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">Returned</button>
-    
     <button onclick="applyFilter('')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors 
         <?= $status_filter === '' ? 'bg-gray-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300' ?>">All</button>
     
-    <form method="GET" class="flex items-center gap-2">
-        <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="Search equipment..." class="border border-gray-300 rounded p-2 text-sm">
-        <button type="submit" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm">Apply</button>
-    </form>
+    <div class="flex-1 flex items-center gap-2">
+        <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400"></i>
+            <input type="text" id="searchInput" value="<?= htmlspecialchars($search) ?>" placeholder="Search equipment by name or description..." 
+                class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm transition-all">
+        </div>
+    </div>
 </div>
     <!-- Equipment Table (Redesigned) -->
     <div class="p-5">
         <div class="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
             <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-4 py-2 flex items-center gap-3 z-10">
-                <input type="checkbox" id="selectAll">
+                <input type="checkbox" id="selectAll" onchange="updateBulkActions()">
                 <div class="ml-auto flex items-center gap-2 text-sm">
-                    <button onclick="exportReport()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white flex items-center gap-2"><i data-lucide="download" class="w-4 h-4"></i>Export</button>
-                    <button onclick="openBulkUpdateModal()" class="px-3 py-1.5 rounded-lg bg-green-700 text-white flex items-center gap-2"><i data-lucide="wrench" class="w-4 h-4"></i>Bulk Update</button>
-                    <button onclick="resetSelectedToAvailable()" class="px-3 py-1.5 rounded-lg bg-gray-700 text-white flex items-center gap-2"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Reset</button>
+                    <button onclick="exportReport()" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white flex items-center gap-2 hover:bg-blue-700 transition"><i data-lucide="download" class="w-4 h-4"></i>Export</button>
+                    <button id="bulkUpdateBtn" onclick="openBulkUpdateModal()" disabled class="px-3 py-1.5 rounded-lg bg-gray-400 text-white flex items-center gap-2 cursor-not-allowed opacity-60" title="Please select equipment items first"><i data-lucide="wrench" class="w-4 h-4"></i>Bulk Update</button>
+                    <button id="resetBtn" onclick="resetSelectedToAvailable()" disabled class="px-3 py-1.5 rounded-lg bg-gray-400 text-white flex items-center gap-2 cursor-not-allowed opacity-60" title="Please select equipment items first"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Reset</button>
                 </div>
             </div>
             <table class="min-w-full text-sm">
@@ -308,7 +289,7 @@ $stats = $stats_result->fetch_assoc();
                     ?>
                     <tr class="border-t">
                         <td class="px-4 py-2 align-top sel-col">
-                            <input type="checkbox" class="equipment-checkbox" value="<?= (int)$row['id'] ?>" data-available="<?= (int)$row['available_total'] ?>" data-name="<?= htmlspecialchars($row['name']) ?>">
+                            <input type="checkbox" class="equipment-checkbox" value="<?= (int)$row['id'] ?>" data-available="<?= (int)$row['available_total'] ?>" data-name="<?= htmlspecialchars($row['name']) ?>" onchange="updateBulkActions()">
                         </td>
                         <td class="px-4 py-2">
                             <img src="uploads/<?= htmlspecialchars($row['image']) ?>" alt="<?= htmlspecialchars($row['name']) ?>" class="w-12 h-12 object-cover rounded">
@@ -351,8 +332,6 @@ $stats = $stats_result->fetch_assoc();
             <select name="new_status" class="w-full border rounded p-2 mb-4">
                 <option value="Damaged">Damaged</option>
                 <option value="Lost">Lost</option>
-                <option value="Overdue">Overdue</option>
-                <option value="Returned">Returned</option>
                 <option value="">Available</option>
             </select>
             <label class="block mb-2">Quantity to apply (per selected item)</label>
@@ -367,7 +346,11 @@ $stats = $stats_result->fetch_assoc();
 </div>
 
 <script>
+// Initialize icons
 lucide.createIcons();
+
+// Initialize bulk actions state
+updateBulkActions();
 
 // Filter function
 function applyFilter(status) {
@@ -406,41 +389,88 @@ function exportReport() {
 
 function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
     Swal.fire({
-        title: 'Update Equipment',
+        title: `<div class="flex items-center gap-2"><i data-lucide="settings" class="w-5 h-5 text-green-600"></i><span>Update Equipment</span></div>`,
         html: `
-            <div class="text-left text-sm mb-2">
-                <div class="font-semibold text-gray-800 mb-2 flex items-center gap-2"><i data-lucide="settings" class="w-4 h-4 text-gray-600"></i><span>${name}</span></div>
-                <div class="grid grid-cols-2 gap-2 text-xs">
-                    <div class="chip chip-qty">Quantity: <span class="font-semibold">${qty}</span></div>
-                    <div class="chip chip-available">Available: <span class="font-semibold">${available}</span></div>
-                    <div class="chip chip-damaged">Damaged: <span class="font-semibold">${damaged}</span></div>
-                    <div class="chip chip-lost">Lost: <span class="font-semibold">${lost}</span></div>
-                    <div class="chip chip-booked">Booked: <span class="font-semibold">${booked}</span></div>
+            <div class="text-left space-y-4">
+                <!-- Equipment Info Header -->
+                <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+                    <h3 class="font-bold text-green-800 text-lg mb-1">${name}</h3>
+                    <p class="text-green-700 text-sm">Equipment Details</p>
+                </div>
+                
+                <!-- Summary Cards -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-white rounded-lg border border-gray-200 p-3">
+                        <div class="text-xs text-gray-500 mb-1">Total Quantity</div>
+                        <div class="text-lg font-bold text-gray-800">${qty}</div>
+                    </div>
+                    <div class="bg-green-50 rounded-lg border border-green-200 p-3">
+                        <div class="text-xs text-green-600 mb-1">Available</div>
+                        <div class="text-lg font-bold text-green-700">${available}</div>
+                    </div>
+                    <div class="bg-red-50 rounded-lg border border-red-200 p-3">
+                        <div class="text-xs text-red-600 mb-1">Damaged</div>
+                        <div class="text-lg font-bold text-red-700">${damaged}</div>
+                    </div>
+                    <div class="bg-orange-50 rounded-lg border border-orange-200 p-3">
+                        <div class="text-xs text-orange-600 mb-1">Lost</div>
+                        <div class="text-lg font-bold text-orange-700">${lost}</div>
+                    </div>
+                    <div class="bg-blue-50 rounded-lg border border-blue-200 p-3 col-span-2">
+                        <div class="text-xs text-blue-600 mb-1">Currently Booked</div>
+                        <div class="text-lg font-bold text-blue-700">${booked}</div>
+                    </div>
+                </div>
+                
+                <!-- Update Form -->
+                <div class="bg-gray-50 rounded-lg p-4 space-y-4">
+                    <div>
+                      <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
+                        <i data-lucide="list-checks" class="w-4 h-4 text-gray-600"></i>
+                        <span>Condition</span>
+                      </label>
+                      <select id="status" class="w-full border border-gray-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-500 text-sm">
+                          <option value="">Available</option>
+                          <option value="Damaged">Damaged</option>
+                          <option value="Lost">Lost</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
+                        <i data-lucide="hash" class="w-4 h-4 text-gray-600"></i>
+                        <span>Quantity</span>
+                      </label>
+                      <input id="qty" type="number" min="1" value="1" max="${available}" 
+                        class="w-full border border-gray-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-500 text-sm" 
+                        placeholder="Quantity (max: ${available})" />
+                    </div>
+                    <div>
+                      <label class="block text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
+                        <i data-lucide="sticky-note" class="w-4 h-4 text-gray-600"></i>
+                        <span>Notes</span>
+                      </label>
+                      <textarea id="notes" rows="3" maxlength="500"
+                        class="w-full border border-gray-300 rounded-lg p-3 focus:outline-none focus:ring-2 focus:ring-green-500 text-sm resize-none" 
+                        placeholder="Reason or notes (max 500 characters)"></textarea>
+                      <div class="text-xs text-gray-500 mt-1 text-right"><span id="notesCount">0</span>/500</div>
+                    </div>
+                </div>
+                
+                <!-- Manage Returns Button -->
+                <div class="flex justify-center">
+                  <button type="button" id="manageReturnsBtn" class="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                    <i data-lucide="package-check" class="w-4 h-4"></i>
+                    <span>Manage Returns</span>
+                  </button>
                 </div>
             </div>
-            <div class="text-left">
-              <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="list-checks" class="inline w-4 h-4 mr-1"></i>Condition</label>
-              <select id="status" class="swal2-input" style="box-sizing:border-box">
-                  <option value="Damaged">Damaged</option>
-                  <option value="Lost">Lost</option>
-                  <option value="Returned">Under Repair</option>
-                  <option value="">Available</option>
-              </select>
-            </div>
-            <div class="text-left">
-              <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="hash" class="inline w-4 h-4 mr-1"></i>Quantity</label>
-              <input id="qty" type="number" min="1" value="1" max="${available}" class="swal2-input" style="box-sizing:border-box" placeholder="Quantity (max: ${available})" />
-            </div>
-            <div class="text-left">
-              <label class="block text-xs font-semibold text-gray-700 mb-1"><i data-lucide="sticky-note" class="inline w-4 h-4 mr-1"></i>Notes</label>
-              <textarea id="notes" class="swal2-textarea" style="box-sizing:border-box" placeholder="Reason or notes (max 500)"></textarea>
-            </div>
-            <div class="mt-2">
-              <button type=\"button\" id=\"manageReturnsBtn\" class=\"swal2-confirm swal2-styled\" style=\"background-color:#2563eb\">Manage Returns</button>
-            </div>
         `,
+        width: '600px',
         showCancelButton: true,
         confirmButtonText: 'Update',
+        confirmButtonColor: '#6F42C1',
+        cancelButtonText: 'Cancel',
+        cancelButtonColor: '#6b7280',
         customClass: { popup: 'update-equipment', title: 'update-equipment', confirmButton: 'update-equipment', cancelButton: 'update-equipment' },
         preConfirm: () => {
             const status = document.getElementById('status').value;
@@ -465,7 +495,19 @@ function openUpdateModal(id, name, qty, damaged, lost, booked, available) {
             Swal.fire('Updated!', '', 'success').then(() => location.reload());
         }
     });
-    setTimeout(() => attachReturnsHandler(id), 0);
+    setTimeout(() => {
+        attachReturnsHandler(id);
+        lucide.createIcons();
+        // Add notes counter
+        const notesField = document.getElementById('notes');
+        const notesCount = document.getElementById('notesCount');
+        if (notesField && notesCount) {
+            notesField.addEventListener('input', function() {
+                notesCount.textContent = this.value.length;
+            });
+            notesCount.textContent = notesField.value.length;
+        }
+    }, 100);
 }
 
 function openRepairModal(id, damaged, lost){
@@ -585,11 +627,74 @@ async function submitReturn(bookingId){
     Swal.fire('Error', data.message || 'Failed to process return', 'error');
   }
 }
-// Bulk update submit with checkbox selection
+// Update bulk action buttons based on checkbox selection
+function updateBulkActions() {
+    const checkboxes = document.querySelectorAll('.equipment-checkbox:checked');
+    const count = checkboxes.length;
+    const bulkUpdateBtn = document.getElementById('bulkUpdateBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const headerBulkUpdateBtn = document.getElementById('headerBulkUpdateBtn');
+    const headerResetBtn = document.getElementById('headerResetBtn');
+    const selectAll = document.getElementById('selectAll');
+    
+    // Update all bulk action buttons
+    [bulkUpdateBtn, resetBtn, headerBulkUpdateBtn, headerResetBtn].forEach(btn => {
+        if (btn) {
+            if (count > 0) {
+                btn.disabled = false;
+                btn.classList.remove('bg-gray-400', 'cursor-not-allowed', 'opacity-60');
+                btn.classList.add('bg-green-700', 'hover:bg-green-800', 'cursor-pointer');
+                if (btn.id.includes('Reset')) {
+                    btn.classList.remove('bg-green-700', 'hover:bg-green-800');
+                    btn.classList.add('bg-gray-700', 'hover:bg-gray-800');
+                }
+                btn.removeAttribute('title');
+            } else {
+                btn.disabled = true;
+                btn.classList.add('bg-gray-400', 'cursor-not-allowed', 'opacity-60');
+                btn.classList.remove('bg-green-700', 'hover:bg-green-800', 'bg-gray-700', 'hover:bg-gray-800', 'cursor-pointer');
+                btn.setAttribute('title', 'Please select equipment items first');
+            }
+        }
+    });
+    
+    // Update select all checkbox state
+    if (selectAll) {
+        const allCheckboxes = document.querySelectorAll('.equipment-checkbox');
+        selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+        selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+    }
+}
+
+// Select all checkbox handler
 document.getElementById('selectAll').addEventListener('change', function(e) {
     document.querySelectorAll('.equipment-checkbox').forEach(checkbox => {
         checkbox.checked = e.target.checked;
     });
+    updateBulkActions();
+});
+
+// Auto-search functionality
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', function(e) {
+    clearTimeout(searchTimeout);
+    const searchValue = e.target.value.trim();
+    
+    // Debounce search - wait 300ms after user stops typing
+    searchTimeout = setTimeout(() => {
+        const url = new URL(window.location.href);
+        if (searchValue) {
+            url.searchParams.set('search', searchValue);
+        } else {
+            url.searchParams.delete('search');
+        }
+        // Preserve status filter if exists
+        const status = url.searchParams.get('status');
+        if (status) {
+            url.searchParams.set('status', status);
+        }
+        window.location.href = url.toString();
+    }, 300);
 });
 
 document.getElementById('bulkUpdateForm').addEventListener('submit', function(e) {
