@@ -15,63 +15,62 @@ $username = $_SESSION['username'];
 $user_id = $_SESSION['user_id'] ?? null;
 
 // Fetch Equipment bookings for this user (student view) - Active bookings only
-// Combine equipment_bookings with walkin_bookings when walk-ins are linked to this user's id
-$eqSql = "\
-  (SELECT \
-    b.id AS booking_id,\
-    e.name AS item_name,\
-    b.created_at AS request_date,\
-    'system' AS booking_source,\
-    b.from_date AS scheduled_date,\
-    b.to_date,\
-    b.start_time,\
-    b.end_time,\
-    b.approved_at,\
-    b.returned_at,\
-    b.status,\
-    b.equipment_status,\
-    b.quantity,\
-    b.faculty_id,\
-    b.faculty_approved,\
-    CONCAT(\
-      fu.fname,\
-      ' ',\
-      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
-      fu.lname\
-    ) AS faculty_name\
-  FROM equipment_bookings b\
-  JOIN equipment e ON b.equipment_id = e.id\
-  JOIN users u ON b.user_id = u.id\
-  LEFT JOIN users fu ON b.faculty_id = fu.id\
-  WHERE u.username = ? \ \
-    AND (b.returned_at IS NULL OR b.returned_at = '')\
-    AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')\
-    AND (b.from_date >= CURDATE() OR (b.status = 'Approved' AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')))
-  )\
-  UNION ALL\
-  (SELECT \
-    w.id AS booking_id,\
-    COALESCE(e.name, '') AS item_name,\
-    w.created_at AS request_date,\
-    'walkin' AS booking_source,\
-    w.from_date AS scheduled_date,\
-    w.to_date,\
-    w.start_time,\
-    w.end_time,\
-    NULL AS approved_at,\
-    w.return_time AS returned_at,\
-    w.status,\
-    w.equipment_status,\
-    COALESCE(w.quantity,1) AS quantity,\
-    NULL AS faculty_id,\
-    NULL AS faculty_approved,\
-    NULL AS faculty_name\
-  FROM walkin_bookings w\
-  LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(w.booking_type)='equipment'\
-  WHERE w.user_id = ? AND LOWER(w.booking_type)='equipment' AND COALESCE(w.status,'') NOT IN ('Deleted','Completed','Canceled')\
-  )\
-  ORDER BY request_date DESC\
-";
+$eqSql = <<<'SQL'
+(SELECT
+  b.id AS booking_id,
+  e.name AS item_name,
+  b.created_at AS request_date,
+  'system' AS booking_source,
+  b.from_date AS scheduled_date,
+  b.to_date,
+  b.start_time,
+  b.end_time,
+  b.approved_at,
+  b.returned_at,
+  b.status,
+  b.equipment_status,
+  b.quantity,
+  b.faculty_id,
+  b.faculty_approved,
+  CONCAT(
+    fu.fname,
+    ' ',
+    IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+    fu.lname
+  ) AS faculty_name
+FROM equipment_bookings b
+JOIN equipment e ON b.equipment_id = e.id
+JOIN users u ON b.user_id = u.id
+LEFT JOIN users fu ON b.faculty_id = fu.id
+WHERE u.username = ?
+  AND (b.returned_at IS NULL OR b.returned_at = '')
+  AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
+  AND (b.from_date >= CURDATE() OR (b.status = 'Approved' AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')))
+)
+UNION ALL
+(SELECT
+  w.id AS booking_id,
+  COALESCE(e.name, '') AS item_name,
+  w.created_at AS request_date,
+  'walkin' AS booking_source,
+  w.from_date AS scheduled_date,
+  w.to_date,
+  w.start_time,
+  w.end_time,
+  NULL AS approved_at,
+  w.return_time AS returned_at,
+  w.status,
+  w.equipment_status,
+  COALESCE(w.quantity,1) AS quantity,
+  NULL AS faculty_id,
+  NULL AS faculty_approved,
+  NULL AS faculty_name
+FROM walkin_bookings w
+LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(w.booking_type)='equipment'
+WHERE w.user_id = ? AND LOWER(w.booking_type)='equipment' AND COALESCE(w.status,'') NOT IN ('Deleted','Completed','Canceled')
+)
+ORDER BY request_date DESC
+SQL;
 
 $eqStmt = $conn->prepare($eqSql);
 if (!$eqStmt) { die("Prepare failed: " . $conn->error); }
@@ -82,59 +81,59 @@ $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqStmt->close();
 
 // Fetch Equipment History (cancelled, rejected, returned, or past dates)
-$eqHistorySql = "\
-  (SELECT \
-    b.id AS booking_id,\
-    e.name AS item_name,\
-    b.created_at AS request_date,\
-    'system' AS booking_source,\
-    b.from_date AS scheduled_date,\
-    b.to_date,\
-    b.start_time,\
-    b.end_time,\
-    b.approved_at,\
-    b.returned_at,\
-    b.status,\
-    b.faculty_id,\
-    b.faculty_approved,\
-    CONCAT(\
-      fu.fname,\
-      ' ',\
-      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
-      fu.lname\
-    ) AS faculty_name\
-  FROM equipment_bookings b\
-  JOIN equipment e ON b.equipment_id = e.id\
-  JOIN users u ON b.user_id = u.id\
-  LEFT JOIN users fu ON b.faculty_id = fu.id\
-  WHERE u.username = ? AND (\
-    b.returned_at IS NOT NULL AND b.returned_at != '' OR\
-    b.status IN ('Cancelled', 'Rejected', 'Completed') OR\
-    b.from_date < CURDATE()\
-  )\
-  )\
-  UNION ALL\
-  (SELECT \
-    w.id AS booking_id,\
-    COALESCE(e.name, '') AS item_name,\
-    w.created_at AS request_date,\
-    'walkin' AS booking_source,\
-    w.from_date AS scheduled_date,\
-    w.to_date,\
-    w.start_time,\
-    w.end_time,\
-    NULL AS approved_at,\
-    w.return_time AS returned_at,\
-    w.status,\
-    NULL AS faculty_id,\
-    NULL AS faculty_approved,\
-    NULL AS faculty_name\
-  FROM walkin_bookings w\
-  LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(w.booking_type)='equipment'\
-  WHERE w.user_id = ? AND LOWER(w.booking_type)='equipment' AND (w.return_time IS NOT NULL AND w.return_time != '' OR COALESCE(w.status,'') IN ('Deleted','Completed','Canceled') OR w.from_date < CURDATE())\
-  )\
-  ORDER BY request_date DESC\
-";
+$eqHistorySql = <<<'SQL'
+(SELECT
+  b.id AS booking_id,
+  e.name AS item_name,
+  b.created_at AS request_date,
+  'system' AS booking_source,
+  b.from_date AS scheduled_date,
+  b.to_date,
+  b.start_time,
+  b.end_time,
+  b.approved_at,
+  b.returned_at,
+  b.status,
+  b.faculty_id,
+  b.faculty_approved,
+  CONCAT(
+    fu.fname,
+    ' ',
+    IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+    fu.lname
+  ) AS faculty_name
+FROM equipment_bookings b
+JOIN equipment e ON b.equipment_id = e.id
+JOIN users u ON b.user_id = u.id
+LEFT JOIN users fu ON b.faculty_id = fu.id
+WHERE u.username = ? AND (
+  b.returned_at IS NOT NULL AND b.returned_at != '' OR
+  b.status IN ('Cancelled', 'Rejected', 'Completed') OR
+  b.from_date < CURDATE()
+)
+)
+UNION ALL
+(SELECT
+  w.id AS booking_id,
+  COALESCE(e.name, '') AS item_name,
+  w.created_at AS request_date,
+  'walkin' AS booking_source,
+  w.from_date AS scheduled_date,
+  w.to_date,
+  w.start_time,
+  w.end_time,
+  NULL AS approved_at,
+  w.return_time AS returned_at,
+  w.status,
+  NULL AS faculty_id,
+  NULL AS faculty_approved,
+  NULL AS faculty_name
+FROM walkin_bookings w
+LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(w.booking_type)='equipment'
+WHERE w.user_id = ? AND LOWER(w.booking_type)='equipment' AND (w.return_time IS NOT NULL AND w.return_time != '' OR COALESCE(w.status,'') IN ('Deleted','Completed','Canceled') OR w.from_date < CURDATE())
+)
+ORDER BY request_date DESC
+SQL;
 
 $eqHistoryStmt = $conn->prepare($eqHistorySql);
 if (!$eqHistoryStmt) { die("Prepare failed: " . $conn->error); }
@@ -145,53 +144,53 @@ $equipmentHistory = $eqHistoryRes ? $eqHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqHistoryStmt->close();
 
 // Fetch Facility bookings for this user (student view) - Active bookings only
-$fcSql = "\
-  (SELECT \
-    b.id AS booking_id,\
-    f.name AS item_name,\
-    b.created_at AS request_date,\
-    b.from_date AS scheduled_date,\
-    b.to_date,\
-    b.start_time,\
-    b.end_time,\
-    b.approved_at,\
-    b.status,\
-    b.faculty_id,\
-    b.faculty_approved,\
-    CONCAT(\
-      fu.fname,\
-      ' ',\
-      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
-      fu.lname\
-    ) AS faculty_name\
-  FROM facility_bookings b\
-  JOIN facilities f ON b.facility_id = f.id\
-  JOIN users u ON b.user_id = u.id\
-  LEFT JOIN users fu ON b.faculty_id = fu.id\
-  WHERE u.username = ? \ \
-    AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')\
-    AND (b.from_date > CURDATE() OR (b.from_date = CURDATE() AND b.end_time > CURTIME()))\
-  )\
-  UNION ALL\
-  (SELECT \
-    w.id AS booking_id,\
-    COALESCE(f.name, '') AS item_name,\
-    w.created_at AS request_date,\
-    w.from_date AS scheduled_date,\
-    w.to_date,\
-    w.start_time,\
-    w.end_time,\
-    NULL AS approved_at,\
-    w.status,\
-    NULL AS faculty_id,\
-    NULL AS faculty_approved,\
-    NULL AS faculty_name\
-  FROM walkin_bookings w\
-  LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(w.booking_type)='facility'\
-  WHERE w.user_id = ? AND LOWER(w.booking_type)='facility' AND COALESCE(w.status,'') NOT IN ('Deleted','Completed','Canceled') AND (w.from_date > CURDATE() OR (w.from_date = CURDATE() AND w.end_time > CURTIME()))\
-  )\
-  ORDER BY request_date DESC\
-";
+$fcSql = <<<'SQL'
+(SELECT
+  b.id AS booking_id,
+  f.name AS item_name,
+  b.created_at AS request_date,
+  b.from_date AS scheduled_date,
+  b.to_date,
+  b.start_time,
+  b.end_time,
+  b.approved_at,
+  b.status,
+  b.faculty_id,
+  b.faculty_approved,
+  CONCAT(
+    fu.fname,
+    ' ',
+    IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+    fu.lname
+  ) AS faculty_name
+FROM facility_bookings b
+JOIN facilities f ON b.facility_id = f.id
+JOIN users u ON b.user_id = u.id
+LEFT JOIN users fu ON b.faculty_id = fu.id
+WHERE u.username = ?
+  AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
+  AND (b.from_date > CURDATE() OR (b.from_date = CURDATE() AND b.end_time > CURTIME()))
+)
+UNION ALL
+(SELECT
+  w.id AS booking_id,
+  COALESCE(f.name, '') AS item_name,
+  w.created_at AS request_date,
+  w.from_date AS scheduled_date,
+  w.to_date,
+  w.start_time,
+  w.end_time,
+  NULL AS approved_at,
+  w.status,
+  NULL AS faculty_id,
+  NULL AS faculty_approved,
+  NULL AS faculty_name
+FROM walkin_bookings w
+LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(w.booking_type)='facility'
+WHERE w.user_id = ? AND LOWER(w.booking_type)='facility' AND COALESCE(w.status,'') NOT IN ('Deleted','Completed','Canceled') AND (w.from_date > CURDATE() OR (w.from_date = CURDATE() AND w.end_time > CURTIME()))
+)
+ORDER BY request_date DESC
+SQL;
 
 $fcStmt = $conn->prepare($fcSql);
 if (!$fcStmt) { die("Prepare failed: " . $conn->error); }
@@ -202,54 +201,54 @@ $facilityBookings = $fcRes ? $fcRes->fetch_all(MYSQLI_ASSOC) : [];
 $fcStmt->close();
 
 // Fetch Facility History (cancelled, rejected, or past dates)
-$fcHistorySql = "\
-  (SELECT \
-    b.id AS booking_id,\
-    f.name AS item_name,\
-    b.created_at AS request_date,\
-    b.from_date AS scheduled_date,\
-    b.to_date,\
-    b.start_time,\
-    b.end_time,\
-    b.approved_at,\
-    b.status,\
-    b.faculty_id,\
-    b.faculty_approved,\
-    CONCAT(\
-      fu.fname,\
-      ' ',\
-      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
-      fu.lname\
-    ) AS faculty_name\
-  FROM facility_bookings b\
-  JOIN facilities f ON b.facility_id = f.id\
-  JOIN users u ON b.user_id = u.id\
-  LEFT JOIN users fu ON b.faculty_id = fu.id\
-  WHERE u.username = ? AND (\
-    b.status IN ('Cancelled', 'Rejected', 'Completed') OR\
-    (b.from_date < CURDATE() OR (b.from_date = CURDATE() AND b.end_time < CURTIME()))\
-  )\
-  )\
-  UNION ALL\
-  (SELECT \
-    w.id AS booking_id,\
-    COALESCE(f.name, '') AS item_name,\
-    w.created_at AS request_date,\
-    w.from_date AS scheduled_date,\
-    w.to_date,\
-    w.start_time,\
-    w.end_time,\
-    NULL AS approved_at,\
-    w.status,\
-    NULL AS faculty_id,\
-    NULL AS faculty_approved,\
-    NULL AS faculty_name\
-  FROM walkin_bookings w\
-  LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(w.booking_type)='facility'\
-  WHERE w.user_id = ? AND LOWER(w.booking_type)='facility' AND (COALESCE(w.status,'') IN ('Deleted','Completed','Canceled') OR (w.from_date < CURDATE() OR (w.from_date = CURDATE() AND w.end_time < CURTIME())))\
-  )\
-  ORDER BY request_date DESC\
-";
+$fcHistorySql = <<<'SQL'
+(SELECT
+  b.id AS booking_id,
+  f.name AS item_name,
+  b.created_at AS request_date,
+  b.from_date AS scheduled_date,
+  b.to_date,
+  b.start_time,
+  b.end_time,
+  b.approved_at,
+  b.status,
+  b.faculty_id,
+  b.faculty_approved,
+  CONCAT(
+    fu.fname,
+    ' ',
+    IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
+    fu.lname
+  ) AS faculty_name
+FROM facility_bookings b
+JOIN facilities f ON b.facility_id = f.id
+JOIN users u ON b.user_id = u.id
+LEFT JOIN users fu ON b.faculty_id = fu.id
+WHERE u.username = ? AND (
+  b.status IN ('Cancelled', 'Rejected', 'Completed') OR
+  (b.from_date < CURDATE() OR (b.from_date = CURDATE() AND b.end_time < CURTIME()))
+)
+)
+UNION ALL
+(SELECT
+  w.id AS booking_id,
+  COALESCE(f.name, '') AS item_name,
+  w.created_at AS request_date,
+  w.from_date AS scheduled_date,
+  w.to_date,
+  w.start_time,
+  w.end_time,
+  NULL AS approved_at,
+  w.status,
+  NULL AS faculty_id,
+  NULL AS faculty_approved,
+  NULL AS faculty_name
+FROM walkin_bookings w
+LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(w.booking_type)='facility'
+WHERE w.user_id = ? AND LOWER(w.booking_type)='facility' AND (COALESCE(w.status,'') IN ('Deleted','Completed','Canceled') OR (w.from_date < CURDATE() OR (w.from_date = CURDATE() AND w.end_time < CURTIME())))
+)
+ORDER BY request_date DESC
+SQL;
 
 $fcHistoryStmt = $conn->prepare($fcHistorySql);
 if (!$fcHistoryStmt) { die("Prepare failed: " . $conn->error); }
