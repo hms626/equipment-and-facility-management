@@ -501,6 +501,7 @@ if ($walkinFcHistoryStmt) {
                 $status_class = 'bg-red-100 text-red-700';
             }
             $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
@@ -526,6 +527,11 @@ if ($walkinFcHistoryStmt) {
                     Pending Return - Awaiting Verification
                   </span>
                 <?php endif; ?>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
               </div>
             </td>
             <td class="p-3">
@@ -535,10 +541,24 @@ if ($walkinFcHistoryStmt) {
                   View
                 </button>
                 <?php 
-                  // Show return button for approved bookings that are borrowed
+                  $bookingStatusLower = strtolower(trim($r['status'] ?? ''));
                   $equipmentStatus = strtolower(trim($r['equipment_status'] ?? ''));
-                  $bookingStatus = strtolower(trim($r['status'] ?? ''));
-                  if ($bookingStatus === 'approved' && ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '')): 
+                  // Show return button for approved bookings that are borrowed or pending return
+                  // Also support walk-in bookings
+                  $isWalkin = isset($r['booking_source']) && $r['booking_source'] === 'walkin';
+                  $canReturn = false;
+                  
+                  if ($isWalkin) {
+                    // Walk-in bookings can be returned if status is 'Walk-in' and equipment_status allows it
+                    $canReturn = ($bookingStatusLower === 'walk-in' || $bookingStatusLower === 'walkin') && 
+                                 ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '' || empty($equipmentStatus));
+                  } else {
+                    // Regular bookings need 'approved' status
+                    $canReturn = $bookingStatusLower === 'approved' && 
+                                 ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '' || empty($equipmentStatus));
+                  }
+                  
+                  if ($canReturn): 
                 ?>
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
@@ -548,7 +568,7 @@ if ($walkinFcHistoryStmt) {
                 <?php endif; ?>
                 <?php 
                   // Show cancel button for both pending and approved bookings
-                  if (in_array($bookingStatus, ['pending', 'approved'])): 
+                  if (in_array($bookingStatusLower, ['pending', 'approved'])): 
                 ?>
                   <button type="button"
                           class="px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm"

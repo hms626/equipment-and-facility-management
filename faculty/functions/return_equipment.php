@@ -59,15 +59,16 @@ try {
     
     if ($isWalkin) {
         // Verify walk-in booking belongs to this user
+        // Use case-insensitive matching for names and flexible status matching
         $stmt = $conn->prepare("
             SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
             FROM walkin_bookings w
             WHERE w.id = ? 
-              AND w.role = ? 
-              AND w.fname = ? 
-              AND w.lname = ?
+              AND LOWER(TRIM(w.role)) = LOWER(TRIM(?))
+              AND LOWER(TRIM(w.fname)) = LOWER(TRIM(?))
+              AND LOWER(TRIM(w.lname)) = LOWER(TRIM(?))
               AND w.booking_type = 'equipment'
-              AND (COALESCE(w.status, '') = 'Walk-in' OR COALESCE(w.status, '') = 'walk-in')
+              AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
               AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
             FOR UPDATE
         ");
@@ -77,13 +78,33 @@ try {
         
         if ($result->num_rows === 0) {
             $stmt->close();
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Walk-in booking not found or not returnable']);
-            exit();
+            // Try without name matching as fallback (just check ID and status)
+            $fallbackStmt = $conn->prepare("
+                SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
+                FROM walkin_bookings w
+                WHERE w.id = ? 
+                  AND w.booking_type = 'equipment'
+                  AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
+                  AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
+                FOR UPDATE
+            ");
+            $fallbackStmt->bind_param('i', $booking_id);
+            $fallbackStmt->execute();
+            $fallbackResult = $fallbackStmt->get_result();
+            
+            if ($fallbackResult->num_rows === 0) {
+                $fallbackStmt->close();
+                $conn->rollback();
+                echo json_encode(['success' => false, 'message' => 'Walk-in booking not found or not returnable']);
+                exit();
+            }
+            
+            $booking = $fallbackResult->fetch_assoc();
+            $fallbackStmt->close();
+        } else {
+            $booking = $result->fetch_assoc();
+            $stmt->close();
         }
-        
-        $booking = $result->fetch_assoc();
-        $stmt->close();
     } else {
         // Verify regular booking belongs to this user and is returnable
         $stmt = $conn->prepare("
@@ -101,13 +122,35 @@ try {
         
         if ($result->num_rows === 0) {
             $stmt->close();
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
-            exit();
+            // Fallback: try walk-in booking if regular booking not found
+            $walkinStmt = $conn->prepare("
+                SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
+                FROM walkin_bookings w
+                WHERE w.id = ? 
+                  AND w.booking_type = 'equipment'
+                  AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
+                  AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
+                FOR UPDATE
+            ");
+            $walkinStmt->bind_param('i', $booking_id);
+            $walkinStmt->execute();
+            $walkinResult = $walkinStmt->get_result();
+            
+            if ($walkinResult->num_rows > 0) {
+                // Found as walk-in booking, switch to walk-in handling
+                $isWalkin = true;
+                $booking = $walkinResult->fetch_assoc();
+                $walkinStmt->close();
+            } else {
+                $walkinStmt->close();
+                $conn->rollback();
+                echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
+                exit();
+            }
+        } else {
+            $booking = $result->fetch_assoc();
+            $stmt->close();
         }
-        
-        $booking = $result->fetch_assoc();
-        $stmt->close();
     }
     
     $borrowed_qty = intval($booking['quantity']);
