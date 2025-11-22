@@ -397,7 +397,12 @@ if ($walkinFcHistoryStmt) {
                 <?= $booking_type ?>
               </span>
             </td>
-            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3">
+              <div class="font-medium text-gray-900"><?php echo htmlspecialchars($r['item_name']); ?></div>
+              <?php if (isset($r['booking_source']) && $r['booking_source'] === 'walkin'): ?>
+                <div class="text-xs text-blue-600 font-semibold mt-1">Walk-in Booking</div>
+              <?php endif; ?>
+            </td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
               <div class="flex flex-col gap-1">
@@ -1131,7 +1136,7 @@ function cancelBooking(id, type) {
   });
 }
 
-function switchTab(which){
+window.switchTab = function(which){
   const all = document.getElementById('table-all');
   const eq = document.getElementById('table-equipment');
   const fc = document.getElementById('table-facility');
@@ -1191,7 +1196,7 @@ function switchTab(which){
       thist.classList.remove('bg-gray-200','text-gray-700');
     }
   }
-}
+};
 </script>
 </body>
 </html>
