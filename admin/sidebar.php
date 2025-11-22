@@ -245,8 +245,6 @@ if (strpos($currentDir, '/bookings') !== false) {
     </div>
     <div class="w-10"></div> <!-- Spacer for alignment -->
   </div>
-</div>
-</div>
 
 <!-- SweetAlert2 and Lucide -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

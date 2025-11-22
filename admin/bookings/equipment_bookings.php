@@ -507,7 +507,7 @@ $tabsConfig = [
 
 <?php include '../sidebar.php'; ?>
 
-<main class="flex-1 min-h-screen p-6 md:ml-72">
+<main class="flex-1 min-h-screen p-6">
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
@@ -800,6 +800,8 @@ $tabsConfig = [
     </a>
   </div>
 </main>
+</div>
+</div>
 
 <script>
 lucide.createIcons();
