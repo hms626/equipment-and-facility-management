@@ -1170,7 +1170,24 @@ async function returnEquipment(bookingId) {
       body: formData.toString()
     });
     
-    const result = await submitResponse.json();
+    // Check if response is OK
+    if (!submitResponse.ok) {
+      const errorText = await submitResponse.text();
+      console.error('Server error:', submitResponse.status, errorText);
+      Swal.fire('Error', `Server error (${submitResponse.status}). Please try again or contact support.`, 'error');
+      return;
+    }
+    
+    // Try to parse JSON
+    let result;
+    try {
+      const responseText = await submitResponse.text();
+      result = JSON.parse(responseText);
+    } catch (parseError) {
+      console.error('JSON parse error:', parseError);
+      Swal.fire('Error', 'Invalid response from server. Please try again or contact support.', 'error');
+      return;
+    }
     
     if (result.success) {
       Swal.fire({
@@ -1179,8 +1196,8 @@ async function returnEquipment(bookingId) {
         icon: 'success',
         confirmButtonColor: '#16a34a'
       }).then(() => {
-        // After submitting a return request, redirect admin/manager to review
-        window.location.href = '../admin/manage_returns.php';
+        // Reload the page to show updated booking status
+        window.location.reload();
       });
     } else {
       Swal.fire('Error', result.message || 'Failed to submit return request', 'error');
@@ -1188,7 +1205,7 @@ async function returnEquipment(bookingId) {
     
   } catch (error) {
     console.error('Error:', error);
-    Swal.fire('Error', 'Failed to process return request', 'error');
+    Swal.fire('Error', 'Failed to process return request: ' + (error.message || 'Unknown error'), 'error');
   }
 }
 

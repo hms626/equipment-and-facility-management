@@ -1,13 +1,23 @@
 <?php
+// Suppress warnings/notices that might break JSON output
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+
 session_start();
 require_once __DIR__ . '/../../includes/db_connect.php';
 
 header('Content-Type: application/json');
 
+// Function to safely output JSON and exit
+function json_exit($data) {
+    echo json_encode($data);
+    exit();
+}
+
 // Allow student or faculty to return their own equipment
 if (!isset($_SESSION['username']) || !in_array($_SESSION['role'], ['student', 'faculty'])) {
-    echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-    exit();
+    json_exit(['success' => false, 'message' => 'Unauthorized']);
 }
 
 $username = $_SESSION['username'];
@@ -18,13 +28,11 @@ $mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, alw
 $booking_source = $_POST['booking_source'] ?? 'regular'; // 'regular' or 'walkin'
 
 if ($booking_id <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Invalid booking ID']);
-    exit();
+    json_exit(['success' => false, 'message' => 'Invalid booking ID']);
 }
 
 if ($return_qty <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Invalid return quantity']);
-    exit();
+    json_exit(['success' => false, 'message' => 'Invalid return quantity']);
 }
 
 // Parse return time
@@ -95,8 +103,7 @@ try {
             if ($fallbackResult->num_rows === 0) {
                 $fallbackStmt->close();
                 $conn->rollback();
-                echo json_encode(['success' => false, 'message' => 'Walk-in booking not found or not returnable']);
-                exit();
+                json_exit(['success' => false, 'message' => 'Walk-in booking not found or not returnable']);
             }
             
             $booking = $fallbackResult->fetch_assoc();
@@ -144,8 +151,7 @@ try {
             } else {
                 $walkinStmt->close();
                 $conn->rollback();
-                echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
-                exit();
+                json_exit(['success' => false, 'message' => 'Booking not found or not returnable']);
             }
         } else {
             $booking = $result->fetch_assoc();
@@ -157,8 +163,7 @@ try {
     
     if ($return_qty > $borrowed_qty) {
         $conn->rollback();
-        echo json_encode(['success' => false, 'message' => "Cannot return more than borrowed quantity ({$borrowed_qty})"]);
-        exit();
+        json_exit(['success' => false, 'message' => "Cannot return more than borrowed quantity ({$borrowed_qty})"]);
     }
     
     // Get return request notes if provided
@@ -247,14 +252,13 @@ try {
         $conn->rollback();
         // Check if it's an ENUM error
         if (strpos($error, 'enum') !== false || strpos($error, 'ENUM') !== false) {
-            echo json_encode([
+            json_exit([
                 'success' => false, 
                 'message' => 'Database schema needs update. Please contact administrator to run: admin/functions/update_equipment_status_enum.php'
             ]);
         } else {
-            echo json_encode(['success' => false, 'message' => 'Failed to update booking: ' . $error]);
+            json_exit(['success' => false, 'message' => 'Failed to update booking: ' . $error]);
         }
-        exit();
     }
     
     $updateStmt->close();
@@ -264,17 +268,37 @@ try {
         ? "Partial return request submitted ({$return_qty} of {$borrowed_qty} items). Waiting for admin verification."
         : 'Return request submitted. Waiting for admin verification.';
     
-    echo json_encode([
+    json_exit([
         'success' => true, 
         'message' => $message
     ]);
     
 } catch (Exception $e) {
-    if ($conn) $conn->rollback();
+    if (isset($conn) && $conn) {
+        try {
+            $conn->rollback();
+        } catch (Exception $rollbackEx) {
+            // Ignore rollback errors
+        }
+    }
     $errorMsg = $e->getMessage();
     if (strpos($errorMsg, 'enum') !== false || strpos($errorMsg, 'ENUM') !== false) {
         $errorMsg = 'Database schema needs update. Please contact administrator.';
     }
-    echo json_encode(['success' => false, 'message' => $errorMsg]);
+    // Log the actual error for debugging
+    error_log("Return equipment error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
+    json_exit(['success' => false, 'message' => $errorMsg]);
+} catch (Error $e) {
+    // Catch fatal errors
+    if (isset($conn) && $conn) {
+        try {
+            $conn->rollback();
+        } catch (Exception $rollbackEx) {
+            // Ignore rollback errors
+        }
+    }
+    $errorMsg = $e->getMessage();
+    error_log("Return equipment fatal error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
+    json_exit(['success' => false, 'message' => 'An error occurred while processing your request. Please try again.']);
 }
 ?>
