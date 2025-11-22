@@ -26,6 +26,8 @@ $return_qty = max(1, intval($_POST['return_qty'] ?? 0));
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, always 'Returned'
 $booking_source = $_POST['booking_source'] ?? 'regular'; // 'regular' or 'walkin'
+$booking_source = strtolower(trim($booking_source));
+$booking_source = str_replace('-', '', $booking_source); // accept 'walk-in' or 'walkin'
 
 if ($booking_id <= 0) {
     json_exit(['success' => false, 'message' => 'Invalid booking ID']);
@@ -75,7 +77,7 @@ try {
               AND LOWER(TRIM(w.role)) = LOWER(TRIM(?))
               AND LOWER(TRIM(w.fname)) = LOWER(TRIM(?))
               AND LOWER(TRIM(w.lname)) = LOWER(TRIM(?))
-              AND w.booking_type = 'equipment'
+            AND LOWER(TRIM(w.booking_type)) = 'equipment'
               AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
               AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
             FOR UPDATE
@@ -90,8 +92,8 @@ try {
             $fallbackStmt = $conn->prepare("
                 SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
                 FROM walkin_bookings w
-                WHERE w.id = ? 
-                  AND w.booking_type = 'equipment'
+                                WHERE w.id = ? 
+                                    AND LOWER(TRIM(w.booking_type)) = 'equipment'
                   AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
                   AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
                 FOR UPDATE
@@ -133,8 +135,8 @@ try {
             $walkinStmt = $conn->prepare("
                 SELECT w.id, w.item_id, COALESCE(w.quantity, 1) AS quantity, w.status, w.equipment_status
                 FROM walkin_bookings w
-                WHERE w.id = ? 
-                  AND w.booking_type = 'equipment'
+                                WHERE w.id = ? 
+                                    AND LOWER(TRIM(w.booking_type)) = 'equipment'
                   AND (LOWER(TRIM(COALESCE(w.status, ''))) = 'walk-in' OR LOWER(TRIM(COALESCE(w.status, ''))) = 'walkin')
                   AND (w.equipment_status = 'Borrowed' OR w.equipment_status = 'Pending Return' OR w.equipment_status IS NULL OR w.equipment_status = '')
                 FOR UPDATE
