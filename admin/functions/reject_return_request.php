@@ -13,6 +13,7 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 // Get JSON input
 $input = json_decode(file_get_contents('php://input'), true);
 $booking_id = isset($input['booking_id']) ? intval($input['booking_id']) : 0;
+$booking_source = isset($input['booking_source']) ? $input['booking_source'] : 'regular'; // 'regular' or 'walkin'
 $reason = isset($input['reason']) ? trim($input['reason']) : '';
 
 if ($booking_id <= 0) {
@@ -21,16 +22,23 @@ if ($booking_id <= 0) {
 }
 
 try {
-    // Update booking to reject return request
-    // Set equipment_status to 'Borrowed' and returnStatus to 'rejected'
-    $check = $conn->query("SHOW COLUMNS FROM equipment_bookings LIKE 'rejection_reason'");
-    
-    if ($check && $check->num_rows > 0) {
-        $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), rejection_reason = ?, returnStatus = 'rejected' WHERE id = ?");
-        $stmt->bind_param('si', $reason, $booking_id);
-    } else {
-        $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), returnStatus = 'rejected' WHERE id = ?");
+    if ($booking_source === 'walkin') {
+        // Update walk-in booking to reject return request
+        // Set equipment_status to 'Borrowed' and clear return_time
+        $stmt = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Borrowed', return_time = NULL WHERE id = ? AND booking_type = 'equipment'");
         $stmt->bind_param('i', $booking_id);
+    } else {
+        // Update regular booking to reject return request
+        // Set equipment_status to 'Borrowed' and returnStatus to 'rejected'
+        $check = $conn->query("SHOW COLUMNS FROM equipment_bookings LIKE 'rejection_reason'");
+        
+        if ($check && $check->num_rows > 0) {
+            $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), rejection_reason = ?, returnStatus = 'rejected' WHERE id = ?");
+            $stmt->bind_param('si', $reason, $booking_id);
+        } else {
+            $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), returnStatus = 'rejected' WHERE id = ?");
+            $stmt->bind_param('i', $booking_id);
+        }
     }
     
     if ($stmt->execute()) {

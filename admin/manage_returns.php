@@ -10,6 +10,7 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_POST['booking_id'])) {
     $action = $_POST['action'];
     $booking_id = intval($_POST['booking_id']);
+    $booking_source = $_POST['booking_source'] ?? 'regular'; // 'regular' or 'walkin'
 
     if ($booking_id <= 0) {
         $_SESSION['error'] = 'Invalid booking id';
@@ -18,11 +19,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_
     }
 
     if ($action === 'complete') {
-        // Mark booking as returned/completed
-        $stmt = $conn->prepare("UPDATE equipment_bookings SET returned_at = NOW(), equipment_status = 'Returned', status = 'Completed', updated_at = NOW(), returnStatus = 'completed' WHERE id = ?");
-        $stmt->bind_param('i', $booking_id);
-        $ok = $stmt->execute();
-        $stmt->close();
+        if ($booking_source === 'walkin') {
+            // Mark walk-in booking as returned/completed
+            $stmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Completed', equipment_status = 'Returned', return_time = NOW() WHERE id = ? AND booking_type = 'equipment'");
+            $stmt->bind_param('i', $booking_id);
+            $ok = $stmt->execute();
+            $stmt->close();
+        } else {
+            // Mark regular booking as returned/completed
+            $stmt = $conn->prepare("UPDATE equipment_bookings SET returned_at = NOW(), equipment_status = 'Returned', status = 'Completed', updated_at = NOW(), returnStatus = 'completed' WHERE id = ?");
+            $stmt->bind_param('i', $booking_id);
+            $ok = $stmt->execute();
+            $stmt->close();
+        }
 
         if ($ok) {
             $_SESSION['success'] = "Return processed for booking #{$booking_id}";
@@ -34,19 +43,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_
 
     } elseif ($action === 'reject') {
         $reason = isset($_POST['reason']) ? trim($_POST['reason']) : '';
-        // Attempt to store rejection_reason if column exists
-        $updated = false;
-        $check = $conn->query("SHOW COLUMNS FROM equipment_bookings LIKE 'rejection_reason'");
-        if ($check && $check->num_rows > 0) {
-            $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), rejection_reason = ?, returnStatus = 'rejected' WHERE id = ?");
-            $stmt->bind_param('si', $reason, $booking_id);
-            $updated = $stmt->execute();
-            $stmt->close();
-        } else {
-            $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), returnStatus = 'rejected' WHERE id = ?");
+        
+        if ($booking_source === 'walkin') {
+            // Reject walk-in booking return
+            $stmt = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Borrowed', return_time = NULL WHERE id = ? AND booking_type = 'equipment'");
             $stmt->bind_param('i', $booking_id);
             $updated = $stmt->execute();
             $stmt->close();
+        } else {
+            // Reject regular booking return
+            $updated = false;
+            $check = $conn->query("SHOW COLUMNS FROM equipment_bookings LIKE 'rejection_reason'");
+            if ($check && $check->num_rows > 0) {
+                $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), rejection_reason = ?, returnStatus = 'rejected' WHERE id = ?");
+                $stmt->bind_param('si', $reason, $booking_id);
+                $updated = $stmt->execute();
+                $stmt->close();
+            } else {
+                $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), returnStatus = 'rejected' WHERE id = ?");
+                $stmt->bind_param('i', $booking_id);
+                $updated = $stmt->execute();
+                $stmt->close();
+            }
         }
 
         if ($updated) {
@@ -91,20 +109,54 @@ $statusCounts = [
 ];
 $historyCount = 0;
 
-// Count bookings by returnStatus
-$borrowedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings 
+// Count bookings by returnStatus (including walk-in bookings)
+$borrowedCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
     WHERE status = 'Approved' 
     AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
-    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')";
-$requestsCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings 
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')
+) AS combined";
+$requestsCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
     WHERE status = 'Approved' 
-    AND returnStatus = 'requests'";
-$completedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings 
-    WHERE returnStatus = 'completed'";
-$rejectedCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings 
-    WHERE returnStatus = 'rejected'";
-$historyCountSql = "SELECT COUNT(*) AS total FROM equipment_bookings 
-    WHERE returnStatus IN ('completed', 'rejected')";
+    AND returnStatus = 'requests'
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND equipment_status = 'Pending Return'
+) AS combined";
+$completedCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE returnStatus = 'completed'
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Completed'
+) AS combined";
+$rejectedCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE returnStatus = 'rejected'
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND equipment_status = 'Rejected'
+) AS combined";
+$historyCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE returnStatus IN ('completed', 'rejected')
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND (status = 'Completed' OR (status = 'Walk-in' AND equipment_status = 'Rejected'))
+) AS combined";
 
 $borrowedRes = $conn->query($borrowedCountSql);
 $requestsRes = $conn->query($requestsCountSql);
@@ -143,8 +195,25 @@ if ($currentTab === 'history') {
     $whereClauseCount = "WHERE returnStatus = 'rejected'";
 }
 
-// Count total rows for current filter
-$countSql = "SELECT COUNT(*) AS total FROM equipment_bookings {$whereClauseCount}";
+// Count total rows for current filter (including walk-in bookings)
+$walkinWhereClause = '';
+if ($currentTab === 'history') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND (status = 'Completed' OR (status = 'Walk-in' AND equipment_status = 'Rejected'))";
+} elseif ($currentTab === 'borrowed') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')";
+} elseif ($currentTab === 'requests') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND equipment_status = 'Pending Return'";
+} elseif ($currentTab === 'completed') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Completed'";
+} elseif ($currentTab === 'rejected') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND equipment_status = 'Rejected'";
+}
+
+$countSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings {$whereClauseCount}
+    UNION ALL
+    SELECT id FROM walkin_bookings {$walkinWhereClause}
+) AS combined";
 $countStmt = $conn->prepare($countSql);
 $countStmt->execute();
 $countStmt->bind_result($totalRows);
@@ -158,19 +227,88 @@ if ($page > $totalPages) {
 }
 $offset = ($page - 1) * $limit;
 
-// --- FETCH EQUIPMENT BOOKINGS WITH ITEM NAMES ---
+// --- FETCH EQUIPMENT BOOKINGS WITH ITEM NAMES (including walk-in bookings) ---
+// Build walk-in bookings query
+$walkinWhereClauseForFetch = '';
+if ($currentTab === 'history') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND (w.status = 'Completed' OR (w.status = 'Walk-in' AND w.equipment_status = 'Rejected'))";
+} elseif ($currentTab === 'borrowed') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00')";
+} elseif ($currentTab === 'requests') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND w.equipment_status = 'Pending Return'";
+} elseif ($currentTab === 'completed') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Completed'";
+} elseif ($currentTab === 'rejected') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND w.equipment_status = 'Rejected'";
+}
+
 $sql = "
-    SELECT eb.*,
-           CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
-           u.role,
-           u.department,
-           e.name AS item_name,
-           e.equipment_type
+    SELECT 
+        eb.id,
+        eb.equipment_id AS item_id,
+        eb.user_id,
+        eb.created_at,
+        eb.from_date,
+        eb.to_date,
+        eb.start_time,
+        eb.end_time,
+        eb.quantity,
+        eb.purpose,
+        eb.status,
+        eb.equipment_status,
+        eb.returnStatus,
+        eb.return_time,
+        eb.returned_at,
+        eb.approved_at,
+        eb.updated_at,
+        CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
+        u.role,
+        u.department,
+        e.name AS item_name,
+        e.equipment_type,
+        'regular' AS booking_source
     FROM equipment_bookings eb
     JOIN users u ON eb.user_id = u.id
     JOIN equipment e ON eb.equipment_id = e.id
     {$whereClause}
-    ORDER BY eb.created_at {$orderDirection}
+    
+    UNION ALL
+    
+    SELECT 
+        w.id,
+        w.item_id,
+        NULL AS user_id,
+        w.created_at,
+        w.from_date,
+        w.to_date,
+        w.start_time,
+        w.end_time,
+        w.quantity,
+        w.purpose,
+        w.status,
+        w.equipment_status,
+        CASE 
+            WHEN w.status = 'Completed' THEN 'completed'
+            WHEN w.equipment_status = 'Pending Return' THEN 'requests'
+            WHEN w.equipment_status = 'Rejected' THEN 'rejected'
+            WHEN w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') THEN 'borrowed'
+            ELSE 'borrowed'
+        END AS returnStatus,
+        w.return_time,
+        w.return_time AS returned_at,
+        NULL AS approved_at,
+        w.created_at AS updated_at,
+        CONCAT(w.fname, ' ', IF(w.mname IS NOT NULL AND w.mname != '', CONCAT(LEFT(w.mname,1),'. '), ''), w.lname) AS requester,
+        w.role,
+        w.department,
+        e2.name AS item_name,
+        e2.equipment_type,
+        'walkin' AS booking_source
+    FROM walkin_bookings w
+    LEFT JOIN equipment e2 ON w.item_id = e2.id AND w.booking_type = 'equipment'
+    {$walkinWhereClauseForFetch}
+    
+    ORDER BY created_at {$orderDirection}
     LIMIT ? OFFSET ?
 ";
 
@@ -303,6 +441,8 @@ $tabsConfig = [
         <?php
         else:
         while ($row = $result->fetch_assoc()):
+            $booking_source = !empty($row['booking_source']) ? $row['booking_source'] : 'regular';
+            $isWalkin = ($booking_source === 'walkin');
             $requester    = !empty($row['requester']) ? htmlspecialchars($row['requester']) : '-';
             $role         = !empty($row['role']) ? htmlspecialchars($row['role']) : '-';
             $department   = !empty($row['department']) ? htmlspecialchars($row['department']) : '-';
@@ -342,7 +482,12 @@ $tabsConfig = [
         ?>
 <tr class="hover:bg-gray-50">
   <td class="p-3 font-medium"><?= $counter ?></td>
-  <td class="p-3" title="<?= $requester ?>"><?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?></td>
+  <td class="p-3" title="<?= $requester ?>">
+    <?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?>
+    <?php if ($isWalkin): ?>
+      <span class="ml-2 px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">Walk-in</span>
+    <?php endif; ?>
+  </td>
   <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
   <td class="p-3"><?= $from_date ?></td>
   <td class="p-3">
@@ -360,14 +505,14 @@ $tabsConfig = [
   <td class="p-3">
     <div class="flex gap-2">
       <button
-        onclick="viewReturnBooking(<?= (int)$row['id'] ?>)"
+        onclick="viewReturnBooking(<?= (int)$row['id'] ?>, '<?= $booking_source ?>')"
         class="px-3 py-1 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 text-sm"
       >
         View
       </button>
       <?php if ($currentTab === 'requests'): ?>
       <button
-        onclick="manageReturnRequest(<?= (int)$row['id'] ?>)"
+        onclick="manageReturnRequest(<?= (int)$row['id'] ?>, '<?= $booking_source ?>')"
         class="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm"
       >
         Manage
@@ -400,14 +545,17 @@ $tabsConfig = [
 <script>
 lucide.createIcons();
 
-function viewReturnBooking(id) {
+function viewReturnBooking(id, bookingSource = 'regular') {
   if (!id || id <= 0) {
     console.error('Invalid booking ID:', id);
     Swal.fire('Error', 'Invalid booking ID', 'error');
     return;
   }
   
-  fetch(`functions/get_equipment_booking.php?id=${id}`)
+  const isWalkin = (bookingSource === 'walkin');
+  const endpoint = isWalkin ? `functions/get_walkin_booking.php?id=${id}` : `functions/get_equipment_booking.php?id=${id}`;
+  
+  fetch(endpoint)
     .then(response => {
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -417,6 +565,7 @@ function viewReturnBooking(id) {
     .then(data => {
       if (data && data.success) {
         const booking = data.booking;
+        const bookingSource = isWalkin ? 'walkin' : 'regular';
         const currentTab = document.body.dataset.currentTab || 'borrowed';
         const isRequestTab = currentTab === 'requests';
         
@@ -534,14 +683,17 @@ function viewReturnBooking(id) {
     });
 }
 
-function manageReturnRequest(id) {
+function manageReturnRequest(id, bookingSource = 'regular') {
   if (!id || id <= 0) {
     console.error('Invalid booking ID:', id);
     Swal.fire('Error', 'Invalid booking ID', 'error');
     return;
   }
   
-  fetch(`functions/get_equipment_booking.php?id=${id}`)
+  const isWalkin = (bookingSource === 'walkin');
+  const endpoint = isWalkin ? `functions/get_walkin_booking.php?id=${id}` : `functions/get_equipment_booking.php?id=${id}`;
+  
+  fetch(endpoint)
     .then(response => {
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -650,7 +802,7 @@ function manageReturnRequest(id) {
                 
                 <button 
                   type="button"
-                  onclick="applyReturn(${booking.id}, ${originalQty})"
+                  onclick="applyReturn(${booking.id}, ${originalQty}, '${isWalkin ? 'walkin' : 'regular'}')"
                   class="w-full bg-green-600 text-white px-4 py-3 rounded-lg hover:bg-green-700 transition-colors font-semibold text-sm"
                 >
                   Apply Return
@@ -683,7 +835,7 @@ function manageReturnRequest(id) {
     });
 }
 
-function applyReturn(bookingId, originalQty) {
+function applyReturn(bookingId, originalQty, bookingSource = 'regular') {
   const qtyInput = document.getElementById(`return-qty-${bookingId}`);
   const markAsSelect = document.getElementById(`mark-as-${bookingId}`);
   const returnTimeInput = document.getElementById(`return-time-${bookingId}`);
@@ -734,17 +886,17 @@ function applyReturn(bookingId, originalQty) {
       cancelButtonColor: '#6b7280'
     }).then((result) => {
       if (result.isConfirmed) {
-        rejectReturnRequest(bookingId);
+        rejectReturnRequest(bookingId, bookingSource);
       }
     });
     return;
   }
   
   // Process return (Returned, Damaged, or Lost)
-  processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, 'completed');
+  processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, 'completed', bookingSource);
 }
 
-function rejectReturnRequest(bookingId) {
+function rejectReturnRequest(bookingId, bookingSource = 'regular') {
   // Reject return request - update directly via fetch
   fetch('functions/reject_return_request.php', {
     method: 'POST',
@@ -753,6 +905,7 @@ function rejectReturnRequest(bookingId) {
     },
     body: JSON.stringify({
       booking_id: bookingId,
+      booking_source: bookingSource,
       reason: 'Rejected from Manage Return Request modal'
     })
   })
@@ -791,6 +944,12 @@ function rejectReturnRequest(bookingId) {
     bookingIdInput.value = bookingId;
     form.appendChild(bookingIdInput);
     
+    const bookingSourceInput = document.createElement('input');
+    bookingSourceInput.type = 'hidden';
+    bookingSourceInput.name = 'booking_source';
+    bookingSourceInput.value = bookingSource;
+    form.appendChild(bookingSourceInput);
+    
     const reasonInput = document.createElement('input');
     reasonInput.type = 'hidden';
     reasonInput.name = 'reason';
@@ -802,12 +961,12 @@ function rejectReturnRequest(bookingId) {
   });
 }
 
-function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction) {
+function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction, bookingSource = 'regular') {
   const formData = new FormData();
   formData.append('booking_id', bookingId);
   formData.append('return_qty', returnQty);
   formData.append('mark_status', markStatus);
-  formData.append('booking_source', 'regular');
+  formData.append('booking_source', bookingSource);
   formData.append('return_status_action', returnStatusAction);
   
   if (returnTimeFormatted) {
