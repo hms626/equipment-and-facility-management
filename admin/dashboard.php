@@ -192,7 +192,7 @@ body { font-family: 'Poppins', sans-serif; }
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 h-full overflow-y-auto p-5">
+<main class="flex-1 bg-gray-100 overflow-y-auto p-5 md:ml-72" style="height: 100vh;">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">

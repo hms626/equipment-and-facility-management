@@ -507,7 +507,7 @@ $tabsConfig = [
 
 <?php include '../sidebar.php'; ?>
 
-<main class="flex-1 h-full overflow-y-auto p-6">
+<main class="flex-1 overflow-y-auto p-6 md:ml-72" style="height: 100vh;">
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">

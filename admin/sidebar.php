@@ -12,7 +12,7 @@ if (strpos($currentDir, '/bookings') !== false) {
 }
 ?>
 
-<div class="flex h-screen bg-gray-50 overflow-hidden">
+<div>
 
   <!-- Mobile Overlay -->
   <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
