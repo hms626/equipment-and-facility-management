@@ -250,11 +250,22 @@ html, body {
 main#mainContent > * {
   max-width: 100% !important;
   width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 main#mainContent .grid {
   width: 100% !important;
   max-width: none !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+}
+
+/* Ensure grid children expand */
+main#mainContent .grid > * {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
 }
 
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
@@ -286,8 +297,8 @@ main#mainContent .grid {
 </div>
 
 <!-- Main Content Wrapper -->
-<div class="main-content-wrapper w-full md:ml-72">
-  <main class="bg-gray-100 min-h-screen overflow-auto" id="mainContent" style="width: 100%; margin: 0; padding: 1.25rem; box-sizing: border-box; max-width: none !important;">
+<div class="main-content-wrapper">
+  <main class="bg-gray-100 min-h-screen overflow-auto" id="mainContent">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -312,7 +323,7 @@ main#mainContent .grid {
 </div>
 
   <!-- Dashboard Grid: Events Left / Bookings Right -->
-  <div class="grid md:grid-cols-2 gap-6">
+  <div class="grid md:grid-cols-2 gap-6" style="width: 100%; max-width: none;">
 
     <!-- Events Column -->
     <div>
@@ -520,11 +531,13 @@ function updateMainWidth() {
       const viewportWidth = window.innerWidth;
       const calculatedWidth = viewportWidth - sidebarWidth;
       
-      // Set wrapper width
+      // Set wrapper width - use viewport width directly
       wrapper.style.setProperty('width', `${calculatedWidth}px`, 'important');
       wrapper.style.setProperty('margin-left', `${sidebarWidth}px`, 'important');
       wrapper.style.setProperty('margin-right', '0', 'important');
       wrapper.style.setProperty('max-width', 'none', 'important');
+      wrapper.style.setProperty('min-width', '0', 'important');
+      wrapper.style.setProperty('box-sizing', 'border-box', 'important');
       
       // Set main to 100% of wrapper
       main.style.setProperty('width', '100%', 'important');
@@ -532,17 +545,35 @@ function updateMainWidth() {
       main.style.setProperty('margin-right', '0', 'important');
       main.style.setProperty('max-width', 'none', 'important');
       main.style.setProperty('min-width', '0', 'important');
+      main.style.setProperty('box-sizing', 'border-box', 'important');
       
       // Also ensure all direct children can expand
       Array.from(main.children).forEach(child => {
         child.style.setProperty('max-width', '100%', 'important');
         child.style.setProperty('width', '100%', 'important');
+        child.style.setProperty('box-sizing', 'border-box', 'important');
       });
+      
+      // Ensure grid and its children expand
+      const grid = main.querySelector('.grid');
+      if (grid) {
+        grid.style.setProperty('width', '100%', 'important');
+        grid.style.setProperty('max-width', 'none', 'important');
+        grid.style.setProperty('min-width', '0', 'important');
+        grid.style.setProperty('box-sizing', 'border-box', 'important');
+        Array.from(grid.children).forEach(gridChild => {
+          gridChild.style.setProperty('width', '100%', 'important');
+          gridChild.style.setProperty('max-width', 'none', 'important');
+          gridChild.style.setProperty('min-width', '0', 'important');
+          gridChild.style.setProperty('box-sizing', 'border-box', 'important');
+        });
+      }
     } else {
       // Mobile: full width
       wrapper.style.setProperty('width', '100%', 'important');
       wrapper.style.setProperty('margin-left', '0', 'important');
       wrapper.style.setProperty('margin-right', '0', 'important');
+      wrapper.style.setProperty('max-width', 'none', 'important');
       
       main.style.setProperty('width', '100%', 'important');
       main.style.setProperty('margin-left', '0', 'important');
@@ -956,11 +987,20 @@ main#mainContent {
 main#mainContent > * {
   max-width: 100% !important;
   width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 main#mainContent .grid {
   width: 100% !important;
   max-width: none !important;
+  box-sizing: border-box !important;
+}
+
+/* Ensure grid children expand */
+main#mainContent .grid > * {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
 }
 
 @media (min-width: 768px) {
@@ -983,6 +1023,14 @@ main#mainContent .grid {
   main#mainContent .grid {
     width: 100% !important;
     max-width: none !important;
+    box-sizing: border-box !important;
+  }
+  
+  /* Ensure grid children expand */
+  main#mainContent .grid > * {
+    width: 100% !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
   }
 }
 </style>
