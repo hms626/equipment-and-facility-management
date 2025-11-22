@@ -11,13 +11,11 @@ if (strpos($currentDir, '/bookings') !== false) {
     $basePath = 'admin/';
 }
 ?>
-<div class="flex h-screen bg-gray-50 overflow-hidden">
+<!-- Mobile Overlay -->
+<div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
 
-  <!-- Mobile Overlay -->
-  <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
-
-  <!-- Sidebar -->
-  <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
+<!-- Sidebar -->
+<aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
     
     <!-- Modern Logo + User Profile with Enhanced Gradient Background -->
     <div class="gradient-bg p-6 shadow-xl relative overflow-hidden">
@@ -230,7 +228,6 @@ if (strpos($currentDir, '/bookings') !== false) {
       </div>
     </nav>
   </aside>
-</div>
 
 <!-- SweetAlert2 and Lucide -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

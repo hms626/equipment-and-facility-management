@@ -233,7 +233,7 @@ main {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="w-full bg-gray-100 min-h-screen p-5 overflow-auto">
+<main class="bg-gray-100 min-h-screen p-5 overflow-auto">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
