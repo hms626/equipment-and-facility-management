@@ -12,154 +12,248 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'student') {
 }
 
 $username = $_SESSION['username'];
+$user_id = $_SESSION['user_id'] ?? null;
 
 // Fetch Equipment bookings for this user (student view) - Active bookings only
-$eqStmt = $conn->prepare("
-    SELECT 
-        b.id AS booking_id,
-        e.name AS item_name,
-        b.created_at AS request_date,
-        b.from_date AS scheduled_date,
-        b.to_date,
-        b.start_time,
-        b.end_time,
-        b.approved_at,
-        b.returned_at,
-        b.status,
-        b.equipment_status,
-        b.quantity,
-        b.faculty_id,
-        b.faculty_approved,
-        CONCAT(
-            fu.fname,
-            ' ',
-            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
-            fu.lname
-        ) AS faculty_name
-    FROM equipment_bookings b
-    JOIN equipment e ON b.equipment_id = e.id
-    JOIN users u ON b.user_id = u.id
-    LEFT JOIN users fu ON b.faculty_id = fu.id
-    WHERE u.username = ? 
-      AND (b.returned_at IS NULL OR b.returned_at = '')
-      AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
-      AND (b.from_date >= CURDATE() OR (b.status = 'Approved' AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')))
-    ORDER BY b.created_at DESC
-");
+// Combine equipment_bookings with walkin_bookings when walk-ins are linked to this user's id
+$eqSql = "\
+  (SELECT \
+    b.id AS booking_id,\
+    e.name AS item_name,\
+    b.created_at AS request_date,\
+    'system' AS booking_source,\
+    b.from_date AS scheduled_date,\
+    b.to_date,\
+    b.start_time,\
+    b.end_time,\
+    b.approved_at,\
+    b.returned_at,\
+    b.status,\
+    b.equipment_status,\
+    b.quantity,\
+    b.faculty_id,\
+    b.faculty_approved,\
+    CONCAT(\
+      fu.fname,\
+      ' ',\
+      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
+      fu.lname\
+    ) AS faculty_name\
+  FROM equipment_bookings b\
+  JOIN equipment e ON b.equipment_id = e.id\
+  JOIN users u ON b.user_id = u.id\
+  LEFT JOIN users fu ON b.faculty_id = fu.id\
+  WHERE u.username = ? \ \
+    AND (b.returned_at IS NULL OR b.returned_at = '')\
+    AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')\
+    AND (b.from_date >= CURDATE() OR (b.status = 'Approved' AND (b.equipment_status = 'Borrowed' OR b.equipment_status = 'Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '')))
+  )\
+  UNION ALL\
+  (SELECT \
+    w.id AS booking_id,\
+    COALESCE(e.name, '') AS item_name,\
+    w.created_at AS request_date,\
+    'walkin' AS booking_source,\
+    w.from_date AS scheduled_date,\
+    w.to_date,\
+    w.start_time,\
+    w.end_time,\
+    NULL AS approved_at,\
+    w.return_time AS returned_at,\
+    w.status,\
+    w.equipment_status,\
+    COALESCE(w.quantity,1) AS quantity,\
+    NULL AS faculty_id,\
+    NULL AS faculty_approved,\
+    NULL AS faculty_name\
+  FROM walkin_bookings w\
+  LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(w.booking_type)='equipment'\
+  WHERE w.user_id = ? AND LOWER(w.booking_type)='equipment' AND COALESCE(w.status,'') NOT IN ('Deleted','Completed','Canceled')\
+  )\
+  ORDER BY request_date DESC\
+";
+
+$eqStmt = $conn->prepare($eqSql);
 if (!$eqStmt) { die("Prepare failed: " . $conn->error); }
-$eqStmt->bind_param("s", $username);
+$eqStmt->bind_param("si", $username, $user_id);
 $eqStmt->execute();
 $eqRes = $eqStmt->get_result();
 $equipmentBookings = $eqRes ? $eqRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqStmt->close();
 
 // Fetch Equipment History (cancelled, rejected, returned, or past dates)
-$eqHistoryStmt = $conn->prepare("
-    SELECT 
-        b.id AS booking_id,
-        e.name AS item_name,
-        b.created_at AS request_date,
-        b.from_date AS scheduled_date,
-        b.to_date,
-        b.start_time,
-        b.end_time,
-        b.approved_at,
-        b.returned_at,
-        b.status,
-        b.faculty_id,
-        b.faculty_approved,
-        CONCAT(
-            fu.fname,
-            ' ',
-            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
-            fu.lname
-        ) AS faculty_name
-    FROM equipment_bookings b
-    JOIN equipment e ON b.equipment_id = e.id
-    JOIN users u ON b.user_id = u.id
-    LEFT JOIN users fu ON b.faculty_id = fu.id
-    WHERE u.username = ? AND (
-        b.returned_at IS NOT NULL AND b.returned_at != '' OR
-        b.status IN ('Cancelled', 'Rejected', 'Completed') OR
-        b.from_date < CURDATE()
-    )
-    ORDER BY b.created_at DESC
-");
+$eqHistorySql = "\
+  (SELECT \
+    b.id AS booking_id,\
+    e.name AS item_name,\
+    b.created_at AS request_date,\
+    'system' AS booking_source,\
+    b.from_date AS scheduled_date,\
+    b.to_date,\
+    b.start_time,\
+    b.end_time,\
+    b.approved_at,\
+    b.returned_at,\
+    b.status,\
+    b.faculty_id,\
+    b.faculty_approved,\
+    CONCAT(\
+      fu.fname,\
+      ' ',\
+      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
+      fu.lname\
+    ) AS faculty_name\
+  FROM equipment_bookings b\
+  JOIN equipment e ON b.equipment_id = e.id\
+  JOIN users u ON b.user_id = u.id\
+  LEFT JOIN users fu ON b.faculty_id = fu.id\
+  WHERE u.username = ? AND (\
+    b.returned_at IS NOT NULL AND b.returned_at != '' OR\
+    b.status IN ('Cancelled', 'Rejected', 'Completed') OR\
+    b.from_date < CURDATE()\
+  )\
+  )\
+  UNION ALL\
+  (SELECT \
+    w.id AS booking_id,\
+    COALESCE(e.name, '') AS item_name,\
+    w.created_at AS request_date,\
+    'walkin' AS booking_source,\
+    w.from_date AS scheduled_date,\
+    w.to_date,\
+    w.start_time,\
+    w.end_time,\
+    NULL AS approved_at,\
+    w.return_time AS returned_at,\
+    w.status,\
+    NULL AS faculty_id,\
+    NULL AS faculty_approved,\
+    NULL AS faculty_name\
+  FROM walkin_bookings w\
+  LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(w.booking_type)='equipment'\
+  WHERE w.user_id = ? AND LOWER(w.booking_type)='equipment' AND (w.return_time IS NOT NULL AND w.return_time != '' OR COALESCE(w.status,'') IN ('Deleted','Completed','Canceled') OR w.from_date < CURDATE())\
+  )\
+  ORDER BY request_date DESC\
+";
+
+$eqHistoryStmt = $conn->prepare($eqHistorySql);
 if (!$eqHistoryStmt) { die("Prepare failed: " . $conn->error); }
-$eqHistoryStmt->bind_param("s", $username);
+$eqHistoryStmt->bind_param("si", $username, $user_id);
 $eqHistoryStmt->execute();
 $eqHistoryRes = $eqHistoryStmt->get_result();
 $equipmentHistory = $eqHistoryRes ? $eqHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
 $eqHistoryStmt->close();
 
 // Fetch Facility bookings for this user (student view) - Active bookings only
-$fcStmt = $conn->prepare("
-    SELECT 
-        b.id AS booking_id,
-        f.name AS item_name,
-        b.created_at AS request_date,
-        b.from_date AS scheduled_date,
-        b.to_date,
-        b.start_time,
-        b.end_time,
-        b.approved_at,
-        b.status,
-        b.faculty_id,
-        b.faculty_approved,
-        CONCAT(
-            fu.fname,
-            ' ',
-            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
-            fu.lname
-        ) AS faculty_name
-    FROM facility_bookings b
-    JOIN facilities f ON b.facility_id = f.id
-    JOIN users u ON b.user_id = u.id
-    LEFT JOIN users fu ON b.faculty_id = fu.id
-    WHERE u.username = ? 
-      AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')
-      AND (b.from_date > CURDATE() OR (b.from_date = CURDATE() AND b.end_time > CURTIME()))
-    ORDER BY b.created_at DESC
-");
+$fcSql = "\
+  (SELECT \
+    b.id AS booking_id,\
+    f.name AS item_name,\
+    b.created_at AS request_date,\
+    b.from_date AS scheduled_date,\
+    b.to_date,\
+    b.start_time,\
+    b.end_time,\
+    b.approved_at,\
+    b.status,\
+    b.faculty_id,\
+    b.faculty_approved,\
+    CONCAT(\
+      fu.fname,\
+      ' ',\
+      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
+      fu.lname\
+    ) AS faculty_name\
+  FROM facility_bookings b\
+  JOIN facilities f ON b.facility_id = f.id\
+  JOIN users u ON b.user_id = u.id\
+  LEFT JOIN users fu ON b.faculty_id = fu.id\
+  WHERE u.username = ? \ \
+    AND b.status NOT IN ('Cancelled', 'Rejected', 'Completed')\
+    AND (b.from_date > CURDATE() OR (b.from_date = CURDATE() AND b.end_time > CURTIME()))\
+  )\
+  UNION ALL\
+  (SELECT \
+    w.id AS booking_id,\
+    COALESCE(f.name, '') AS item_name,\
+    w.created_at AS request_date,\
+    w.from_date AS scheduled_date,\
+    w.to_date,\
+    w.start_time,\
+    w.end_time,\
+    NULL AS approved_at,\
+    w.status,\
+    NULL AS faculty_id,\
+    NULL AS faculty_approved,\
+    NULL AS faculty_name\
+  FROM walkin_bookings w\
+  LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(w.booking_type)='facility'\
+  WHERE w.user_id = ? AND LOWER(w.booking_type)='facility' AND COALESCE(w.status,'') NOT IN ('Deleted','Completed','Canceled') AND (w.from_date > CURDATE() OR (w.from_date = CURDATE() AND w.end_time > CURTIME()))\
+  )\
+  ORDER BY request_date DESC\
+";
+
+$fcStmt = $conn->prepare($fcSql);
 if (!$fcStmt) { die("Prepare failed: " . $conn->error); }
-$fcStmt->bind_param("s", $username);
+$fcStmt->bind_param("si", $username, $user_id);
 $fcStmt->execute();
 $fcRes = $fcStmt->get_result();
 $facilityBookings = $fcRes ? $fcRes->fetch_all(MYSQLI_ASSOC) : [];
 $fcStmt->close();
 
 // Fetch Facility History (cancelled, rejected, or past dates)
-$fcHistoryStmt = $conn->prepare("
-    SELECT 
-        b.id AS booking_id,
-        f.name AS item_name,
-        b.created_at AS request_date,
-        b.from_date AS scheduled_date,
-        b.to_date,
-        b.start_time,
-        b.end_time,
-        b.approved_at,
-        b.status,
-        b.faculty_id,
-        b.faculty_approved,
-        CONCAT(
-            fu.fname,
-            ' ',
-            IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),
-            fu.lname
-        ) AS faculty_name
-    FROM facility_bookings b
-    JOIN facilities f ON b.facility_id = f.id
-    JOIN users u ON b.user_id = u.id
-    LEFT JOIN users fu ON b.faculty_id = fu.id
-    WHERE u.username = ? AND (
-        b.status IN ('Cancelled', 'Rejected', 'Completed') OR
-        (b.from_date < CURDATE() OR (b.from_date = CURDATE() AND b.end_time < CURTIME()))
-    )
-    ORDER BY b.created_at DESC
-");
+$fcHistorySql = "\
+  (SELECT \
+    b.id AS booking_id,\
+    f.name AS item_name,\
+    b.created_at AS request_date,\
+    b.from_date AS scheduled_date,\
+    b.to_date,\
+    b.start_time,\
+    b.end_time,\
+    b.approved_at,\
+    b.status,\
+    b.faculty_id,\
+    b.faculty_approved,\
+    CONCAT(\
+      fu.fname,\
+      ' ',\
+      IF(fu.mname IS NOT NULL AND fu.mname != '', CONCAT(LEFT(fu.mname, 1), '. '), ''),\
+      fu.lname\
+    ) AS faculty_name\
+  FROM facility_bookings b\
+  JOIN facilities f ON b.facility_id = f.id\
+  JOIN users u ON b.user_id = u.id\
+  LEFT JOIN users fu ON b.faculty_id = fu.id\
+  WHERE u.username = ? AND (\
+    b.status IN ('Cancelled', 'Rejected', 'Completed') OR\
+    (b.from_date < CURDATE() OR (b.from_date = CURDATE() AND b.end_time < CURTIME()))\
+  )\
+  )\
+  UNION ALL\
+  (SELECT \
+    w.id AS booking_id,\
+    COALESCE(f.name, '') AS item_name,\
+    w.created_at AS request_date,\
+    w.from_date AS scheduled_date,\
+    w.to_date,\
+    w.start_time,\
+    w.end_time,\
+    NULL AS approved_at,\
+    w.status,\
+    NULL AS faculty_id,\
+    NULL AS faculty_approved,\
+    NULL AS faculty_name\
+  FROM walkin_bookings w\
+  LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(w.booking_type)='facility'\
+  WHERE w.user_id = ? AND LOWER(w.booking_type)='facility' AND (COALESCE(w.status,'') IN ('Deleted','Completed','Canceled') OR (w.from_date < CURDATE() OR (w.from_date = CURDATE() AND w.end_time < CURTIME())))\
+  )\
+  ORDER BY request_date DESC\
+";
+
+$fcHistoryStmt = $conn->prepare($fcHistorySql);
 if (!$fcHistoryStmt) { die("Prepare failed: " . $conn->error); }
-$fcHistoryStmt->bind_param("s", $username);
+$fcHistoryStmt->bind_param("si", $username, $user_id);
 $fcHistoryStmt->execute();
 $fcHistoryRes = $fcHistoryStmt->get_result();
 $facilityHistory = $fcHistoryRes ? $fcHistoryRes->fetch_all(MYSQLI_ASSOC) : [];
@@ -345,7 +439,7 @@ if (!function_exists('getFacultyStatusBadge')) {
             </td>
             <td class="p-3">
               <div class="flex gap-2">
-                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>, '<?= isset($r['booking_source']) ? $r['booking_source'] : 'system' ?>')" 
                         class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                   View
                 </button>
@@ -357,7 +451,7 @@ if (!function_exists('getFacultyStatusBadge')) {
                 ?>
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
-                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
+                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>, '<?= isset($r['booking_source']) ? $r['booking_source'] : 'system' ?>')">
                     Return
                   </button>
                 <?php 
@@ -439,7 +533,7 @@ if (!function_exists('getFacultyStatusBadge')) {
             </td>
             <td class="p-3">
               <div class="flex gap-2">
-                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>, '<?= isset($r['booking_source']) ? $r['booking_source'] : 'system' ?>')" 
                         class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                   View
                 </button>
@@ -449,9 +543,9 @@ if (!function_exists('getFacultyStatusBadge')) {
                   // Show return button for approved bookings that are borrowed or pending return
                   if ($bookingStatusLower === 'approved' && ($equipmentStatus === 'borrowed' || $equipmentStatus === 'pending return' || $equipmentStatus === '')): 
                 ?>
-                  <button type="button"
-                          class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
-                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
+                    <button type="button"
+                      class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
+                      onclick="returnEquipment(<?= (int)$r['booking_id'] ?>, '<?= isset($r['booking_source']) ? $r['booking_source'] : 'system' ?>')">
                     Return
                   </button>
                 <?php endif; ?>
@@ -524,7 +618,7 @@ if (!function_exists('getFacultyStatusBadge')) {
             </td>
             <td class="p-3">
               <div class="flex gap-2">
-                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+                <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>, '<?= isset($r['booking_source']) ? $r['booking_source'] : 'system' ?>')" 
                         class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                   View
                 </button>
@@ -612,7 +706,7 @@ if (!function_exists('getFacultyStatusBadge')) {
               </div>
             </td>
             <td class="p-3">
-              <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
+              <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>, '<?= isset($r['booking_source']) ? $r['booking_source'] : 'system' ?>')" 
                       class="px-3 py-1 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm">
                 View
               </button>
@@ -634,9 +728,10 @@ if (!function_exists('getFacultyStatusBadge')) {
 <script>
 lucide.createIcons();
 
-function viewBooking(id) {
+function viewBooking(id, bookingSource = 'system') {
   // Fetch booking details via AJAX
-  fetch(`functions/get_booking_details.php?id=${id}`)
+  const url = bookingSource === 'walkin' ? `../admin/functions/get_walkin_booking.php?id=${id}` : `functions/get_booking_details.php?id=${id}`;
+  fetch(url)
     .then(response => response.json())
     .then(data => {
       if (data.success) {
@@ -832,10 +927,11 @@ function viewBooking(id) {
     });
 }
 
-async function returnEquipment(bookingId) {
+async function returnEquipment(bookingId, bookingSource = 'system') {
   // Fetch booking details first
   try {
-    const response = await fetch(`functions/get_booking_details.php?id=${bookingId}`);
+    const detailsUrl = bookingSource === 'walkin' ? `../admin/functions/get_walkin_booking.php?id=${bookingId}` : `functions/get_booking_details.php?id=${bookingId}`;
+    const response = await fetch(detailsUrl);
     const data = await response.json();
     
     if (!data.success || !data.booking) {
@@ -939,7 +1035,8 @@ async function returnEquipment(bookingId) {
     formData.append('return_qty', formValues.return_qty);
     formData.append('return_time', formValues.return_time);
     formData.append('mark_status', formValues.mark_status);
-    
+    formData.append('booking_source', bookingSource === 'walkin' ? 'walkin' : 'regular');
+
     const submitResponse = await fetch('functions/return_equipment.php', {
       method: 'POST',
       headers: {
