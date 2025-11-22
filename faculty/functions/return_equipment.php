@@ -9,6 +9,22 @@ require_once __DIR__ . '/../../includes/db_connect.php';
 
 header('Content-Type: application/json');
 
+$debugLogCandidates = [
+    __DIR__ . '/../../uploads/return_debug.log',
+    rtrim(sys_get_temp_dir(), '\\/') . '/return_debug.log'
+];
+
+function write_return_debug($entry) {
+    global $debugLogCandidates;
+    foreach ($debugLogCandidates as $p) {
+        try {
+            @file_put_contents($p, $entry, FILE_APPEND);
+        } catch (Exception $_) {
+            // ignore
+        }
+    }
+}
+
 // Function to safely output JSON and exit
 function json_exit($data) {
     echo json_encode($data);
@@ -291,6 +307,13 @@ try {
     }
     // Log the actual error for debugging
     error_log("Return equipment error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
+    // Also write to a debug file for hosted environments where php error log isn't accessible
+    try {
+        $logEntry = "[" . date('Y-m-d H:i:s') . "] Exception: " . $e->getMessage() . " | POST: " . json_encode($_POST) . " | Trace: " . $e->getTraceAsString() . "\n";
+        write_return_debug($logEntry);
+    } catch (Exception $_) {
+        // ignore
+    }
     json_exit(['success' => false, 'message' => $errorMsg]);
 } catch (Error $e) {
     // Catch fatal errors
@@ -303,6 +326,12 @@ try {
     }
     $errorMsg = $e->getMessage();
     error_log("Return equipment fatal error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
+    try {
+        $logEntry = "[" . date('Y-m-d H:i:s') . "] Fatal Error: " . $e->getMessage() . " | POST: " . json_encode($_POST) . " | Trace: " . $e->getTraceAsString() . "\n";
+        write_return_debug($logEntry);
+    } catch (Exception $_) {
+        // ignore
+    }
     json_exit(['success' => false, 'message' => 'An error occurred while processing your request. Please try again.']);
 }
 ?>
