@@ -191,26 +191,41 @@ body {
   position: relative;
 }
 
-/* Main content fills remaining space */
-main {
-  min-height: 100vh;
+/* Main content fills remaining space - using more specific selector */
+body > main,
+body main,
+main#mainContent {
+  min-height: 100vh !important;
   width: 100% !important;
-  box-sizing: border-box;
+  box-sizing: border-box !important;
   margin: 0 !important;
-  padding: 1.25rem;
-  position: relative;
-  left: 0;
+  padding: 1.25rem !important;
+  position: relative !important;
+  left: 0 !important;
+  right: 0 !important;
+  flex: none !important;
 }
 
 @media (min-width: 768px) {
-  main {
+  body > main,
+  body main,
+  main#mainContent {
     width: calc(100vw - 18rem) !important; /* Use viewport width minus sidebar width */
     margin-left: 18rem !important;
+    margin-right: 0 !important;
     max-width: none !important;
-    padding: 1.25rem;
-    position: relative;
-    left: 0;
+    padding: 1.25rem !important;
+    position: relative !important;
+    left: 0 !important;
+    right: 0 !important;
+    flex: none !important;
   }
+}
+
+/* Ensure no parent containers constrain width */
+html, body {
+  overflow-x: hidden !important;
+  max-width: 100vw !important;
 }
 
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
@@ -241,7 +256,7 @@ main {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="bg-gray-100 min-h-screen overflow-auto">
+<main class="bg-gray-100 min-h-screen overflow-auto" id="mainContent" style="width: 100%; margin: 0; padding: 1.25rem; box-sizing: border-box;">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -461,6 +476,31 @@ main {
 </main>
 
 <script>
+// Force main content to fill remaining width
+function updateMainWidth() {
+  const main = document.getElementById('mainContent');
+  if (main) {
+    if (window.innerWidth >= 768) {
+      // Desktop: calc(100vw - 18rem)
+      const sidebarWidth = 18 * 16; // 18rem in pixels
+      main.style.width = `calc(100vw - ${sidebarWidth}px)`;
+      main.style.marginLeft = `${sidebarWidth}px`;
+      main.style.marginRight = '0';
+      main.style.maxWidth = 'none';
+    } else {
+      // Mobile: full width
+      main.style.width = '100%';
+      main.style.marginLeft = '0';
+      main.style.marginRight = '0';
+    }
+  }
+}
+
+// Run on load and resize
+updateMainWidth();
+window.addEventListener('resize', updateMainWidth);
+window.addEventListener('load', updateMainWidth);
+
 function updateDateTime() {
   const now = new Date();
   const options = { weekday:'long', year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' };
@@ -817,5 +857,25 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
+
+<!-- Critical CSS to ensure main content fills width - loaded last for highest priority -->
+<style>
+/* Force main content to fill remaining width - highest priority */
+main#mainContent {
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  max-width: none !important;
+}
+
+@media (min-width: 768px) {
+  main#mainContent {
+    width: calc(100vw - 18rem) !important;
+    margin-left: 18rem !important;
+    margin-right: 0 !important;
+    max-width: none !important;
+  }
+}
+</style>
 </body>
 </html>
