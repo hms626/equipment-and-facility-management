@@ -5,14 +5,28 @@ require_once __DIR__ . '/../includes/db_connect.php';
 header('Content-Type: application/json');
 
 // Log incoming POST data for debugging
-@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
+$postData = [
+    'POST' => $_POST,
+    'raw_booking_id' => $_POST['booking_id'] ?? 'NOT_SET',
+    'raw_booking_id_type' => gettype($_POST['booking_id'] ?? null),
+    'REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET'
+];
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($postData) . "\n", FILE_APPEND | LOCK_EX);
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
 }
 
-$booking_id = intval($_POST['booking_id'] ?? 0);
+// Get booking_id - handle both string and integer inputs
+$raw_booking_id = $_POST['booking_id'] ?? null;
+if ($raw_booking_id === null || $raw_booking_id === '') {
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id is null or empty. POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
+    exit();
+}
+
+$booking_id = intval($raw_booking_id);
 $return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
 // Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI).
 $raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ''); // Returned | Lost | Damaged
@@ -25,6 +39,7 @@ $return_time = null;
 
 // --- Conditional Validation ---
 if ($booking_id <= 0) {
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id <= 0. raw='{$raw_booking_id}', intval={$booking_id}. POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
     exit();
 }
@@ -33,13 +48,19 @@ if ($booking_id <= 0) {
 $booking_type_check = null;
 $has_return_request = false;
 if ($booking_source === 'walkin') {
-    $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ?");
+    $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
     $stmt_check->bind_param('i', $booking_id);
     $stmt_check->execute();
-    $stmt_check->bind_result($booking_type_check);
-    $stmt_check->fetch();
+    $result_check = $stmt_check->get_result();
+    if ($result_check && $result_check->num_rows > 0) {
+        $row_check = $result_check->fetch_assoc();
+        $booking_type_check = $row_check['booking_type'] ?? null;
+    } else {
+        $booking_type_check = null;
+    }
     $stmt_check->close();
     if ($booking_type_check === null) {
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found. booking_id={$booking_id}, booking_source={$booking_source}\n", FILE_APPEND | LOCK_EX);
         echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
         exit();
     }
@@ -114,9 +135,13 @@ try {
         }
         $stmt->close();
 
-        // If booking is equipment, ensure it's in borrowable state unless admin_force
+        // If booking is equipment, ensure it's in borrowable state or has a return request unless admin_force
         if (strtolower($booking_type) === 'equipment') {
-            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (LOWER(status)='walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) LIMIT 1");
+            // Allow bookings that are borrowed OR have a pending return request
+            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (
+                LOWER(status)='walk-in' OR 
+                (status IN ('Borrowed', 'Walk-in') AND (equipment_status='Borrowed' OR equipment_status='Pending Return' OR equipment_status IS NULL OR equipment_status=''))
+            ) LIMIT 1");
             $check->bind_param('i', $booking_id);
             $check->execute(); $cres = $check->get_result();
             if (!($cres && $cres->num_rows > 0)) {
