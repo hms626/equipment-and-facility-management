@@ -308,6 +308,7 @@
   main {
     min-height: 100vh;
     width: 100%;
+    flex: 1;
   }
 
   /* Tab Navigation Styling */
@@ -382,12 +383,12 @@
   <body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
 
   <!-- Flex container for sidebar and main content -->
-  <div class="flex min-h-screen">
+  <div class="flex min-h-screen w-full">
 
   <?php include '../sidebar.php'; ?>
 
   <!-- Main Content Area -->
-  <main class="flex-1 p-6 overflow-y-auto min-h-screen">
+  <main class="flex-1 p-6 overflow-y-auto min-h-screen md:ml-72 w-full">
 
   <!-- Enhanced Mobile Top Bar -->
   <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100 mb-4">
