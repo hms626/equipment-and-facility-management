@@ -98,11 +98,15 @@ FileETag None
     
     # EXCLUDE API endpoints and function files from URL rewriting
     # These files need to be accessed directly with .php extension
-    # Skip the redirect for function files, auth files, and API files
+    # Skip the redirect for function files, auth files, API files, and POST endpoints
     RewriteCond %{THE_REQUEST} \s/+([^?\s]*?)\.php[\s?] [NC]
     RewriteCond %{REQUEST_URI} !^/(admin|student|faculty)/functions/ [NC]
     RewriteCond %{REQUEST_URI} !^/auth/ [NC]
     RewriteCond %{REQUEST_URI} !^/api/ [NC]
+    # Exclude process_return.php and other POST endpoints from redirect (301 redirects convert POST to GET)
+    RewriteCond %{REQUEST_URI} !process_return\.php$ [NC]
+    # Don't redirect POST requests (they would be converted to GET)
+    RewriteCond %{REQUEST_METHOD} !POST [NC]
     RewriteRule ^ /%1? [R=301,L]
     
     # Remove .php extension from URL (internal rewrite)

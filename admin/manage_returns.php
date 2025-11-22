@@ -1040,25 +1040,49 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
     console.log(pair[0] + ': ' + pair[1] + ' (type: ' + typeof pair[1] + ')');
   }
   
-  // Use absolute path to ensure we're hitting the correct endpoint
-  const processReturnUrl = window.location.pathname.includes('/admin/') 
-    ? './process_return.php' 
-    : 'admin/process_return.php';
+  // Use absolute path - ensure we use the full .php extension
+  // manage_returns.php is in admin/, so process_return.php should be in the same directory
+  const currentPath = window.location.pathname;
+  const basePath = currentPath.substring(0, currentPath.lastIndexOf('/'));
+  // Force .php extension to avoid URL rewriting issues
+  const processReturnUrl = basePath + '/process_return.php';
   
+  console.log('=== FETCH DEBUG ===');
+  console.log('Current pathname:', currentPath);
+  console.log('Base path:', basePath);
   console.log('Fetching URL:', processReturnUrl);
-  console.log('Current pathname:', window.location.pathname);
+  console.log('FormData entries:', Array.from(formData.entries()));
+  console.log('==================');
+  
+  // Double-check the URL has .php extension
+  if (!processReturnUrl.endsWith('.php')) {
+    console.error('ERROR: URL does not end with .php:', processReturnUrl);
+  }
   
   fetch(processReturnUrl, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: {
-      'X-Requested-With': 'XMLHttpRequest'
-    },
+    cache: 'no-cache',
     body: formData
+    // Don't set Content-Type header - browser will set it automatically with boundary for FormData
   })
   .then(response => {
+    console.log('Response status:', response.status);
+    console.log('Response URL:', response.url);
+    console.log('Response type:', response.type);
+    
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      // Try to get error message from response
+      return response.text().then(text => {
+        console.error('Error response text:', text);
+        let errorData;
+        try {
+          errorData = JSON.parse(text);
+        } catch (e) {
+          errorData = { success: false, message: text || `HTTP error! status: ${response.status}` };
+        }
+        throw new Error(JSON.stringify(errorData));
+      });
     }
     return response.json();
   })
@@ -1078,9 +1102,25 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
       message: error.message,
       stack: error.stack,
       bookingId: bookingId,
-      bookingSource: bookingSource
+      bookingSource: bookingSource,
+      fetchUrl: processReturnUrl
     });
-    Swal.fire('Error', 'Failed to process return: ' + (error.message || 'Unknown error'), 'error');
+    
+    // Try to parse error message if it's JSON
+    let errorMessage = error.message || 'Unknown error';
+    try {
+      const errorObj = JSON.parse(error.message);
+      if (errorObj.message) {
+        errorMessage = errorObj.message;
+        if (errorObj.debug) {
+          console.error('Server debug info:', errorObj.debug);
+        }
+      }
+    } catch (e) {
+      // Not JSON, use as-is
+    }
+    
+    Swal.fire('Error', 'Failed to process return: ' + errorMessage, 'error');
   });
 }
 

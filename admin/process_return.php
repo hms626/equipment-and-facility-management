@@ -1,24 +1,26 @@
 <?php
-session_start();
-require_once __DIR__ . '/../includes/db_connect.php';
-
-header('Content-Type: application/json');
-
-// Ensure we only accept POST requests
+// Check HTTP method FIRST before doing anything else
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Wrong HTTP method. Received: " . ($_SERVER['REQUEST_METHOD'] ?? 'NOT_SET') . ", Expected: POST\n", FILE_APPEND | LOCK_EX);
+    header('Content-Type: application/json');
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Wrong HTTP method. Received: " . ($_SERVER['REQUEST_METHOD'] ?? 'NOT_SET') . ", Expected: POST. URI: " . ($_SERVER['REQUEST_URI'] ?? 'NOT_SET') . "\n", FILE_APPEND | LOCK_EX);
     echo json_encode([
         'success' => false, 
         'message' => 'Method not allowed. This endpoint only accepts POST requests.',
         'debug' => [
             'received_method' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
             'expected_method' => 'POST',
-            'request_uri' => $_SERVER['REQUEST_URI'] ?? 'NOT_SET'
+            'request_uri' => $_SERVER['REQUEST_URI'] ?? 'NOT_SET',
+            'script_name' => $_SERVER['SCRIPT_NAME'] ?? 'NOT_SET'
         ]
     ]);
     exit();
 }
+
+session_start();
+require_once __DIR__ . '/../includes/db_connect.php';
+
+header('Content-Type: application/json');
 
 // Log incoming POST data for debugging
 // Note: FormData sends as multipart/form-data, so $_POST should be populated
