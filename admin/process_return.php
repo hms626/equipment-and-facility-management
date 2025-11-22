@@ -47,6 +47,14 @@ if ($booking_source === 'walkin') {
     $booking_type_check = 'equipment';
 }
 
+// Add pre-validation logging as requested
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] PRE-VALIDATION: booking_id={$booking_id}, booking_type_check={$booking_type_check}, return_qty={$return_qty}, mark_status='{$mark_status}', raw_mark_status='{$raw_mark_status}'\n", FILE_APPEND | LOCK_EX);
+
+// For facility walk-ins, status is not required. Set a default to pass validation.
+if ($booking_type_check === 'facility') {
+    $mark_status = 'Returned'; // Default for facilities (not used in logic, but prevents validation failure)
+}
+
 // Apply validation based on booking type
 if ($booking_type_check === 'equipment') {
     // Equipment returns require quantity and a valid status
