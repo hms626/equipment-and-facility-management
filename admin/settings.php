@@ -92,11 +92,35 @@ $stmt->close();
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<style>
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+  min-height: 100vh;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+  margin: 0;
+}
+</style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
         <?php include 'sidebar.php'; ?>
         
-        <main class="flex-1 bg-gray-100 min-h-screen p-6">
+        <!-- Main Content Area -->
+        <main class="bg-gray-100 min-h-screen p-6 overflow-y-auto md:ml-72 w-full">
             <div class="max-w-4xl mx-auto">
                 <!-- Header Bar -->
                 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">

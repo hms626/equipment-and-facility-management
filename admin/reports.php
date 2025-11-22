@@ -490,13 +490,35 @@ try {
         height: 200%;
         background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
     }
+    /* Ensure full height and width layout */
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    body { 
+      display: block;
+    }
+
+    /* Main content fills remaining space */
+    main {
+      min-height: 100vh;
+      width: 100% !important;
+      max-width: 100% !important;
+      box-sizing: border-box;
+      margin: 0;
+    }
     </style>
     </head>
-    <body class="flex min-h-screen">
+    <body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
 
     <?php include 'sidebar.php'; ?>
 
-    <main class="flex-1 min-h-screen p-6" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
+    <!-- Main Content Area -->
+    <main class="min-h-screen p-6 overflow-y-auto md:ml-72 w-full" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
