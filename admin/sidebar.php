@@ -12,7 +12,7 @@ if (strpos($currentDir, '/bookings') !== false) {
 }
 ?>
 
-<div class="flex h-screen bg-gray-50 overflow-hidden">
+<div class="flex h-screen w-full bg-gray-50 overflow-hidden">
 
 <!-- Mobile Overlay -->
 <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
@@ -233,7 +233,7 @@ if (strpos($currentDir, '/bookings') !== false) {
 </aside>
 
 <!-- Main Content -->
-<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 flex flex-col h-full">
+<div class="flex-1 md:ml-72 w-full overflow-auto relative bg-gray-50 flex flex-col h-full">
   <!-- Enhanced Mobile Top Bar -->
   <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
     <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">

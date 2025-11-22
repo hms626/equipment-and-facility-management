@@ -503,7 +503,7 @@ $tabsConfig = [
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>body{font-family:'Poppins',sans-serif;}</style>
 </head>
-<body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
+<body class="bg-gray-50 flex min-h-screen w-full overflow-x-hidden" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include '../sidebar.php'; ?>
 

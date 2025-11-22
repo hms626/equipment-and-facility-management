@@ -188,7 +188,7 @@ body { font-family: 'Poppins', sans-serif; }
 .pulse-badge { animation: pulse 1.5s infinite; }
 </style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="bg-gray-50 flex min-h-screen w-full overflow-x-hidden">
 
 <?php include 'sidebar.php'; ?>
 

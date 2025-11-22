@@ -366,7 +366,7 @@
   .status-deleted { background-color: #fef2f2; color: #991b1b; }
   </style>
   </head>
-  <body class="bg-gray-50 flex min-h-screen">
+  <body class="bg-gray-50 flex min-h-screen w-full overflow-x-hidden">
 
   <?php include '../sidebar.php'; ?>
 
