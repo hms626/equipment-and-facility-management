@@ -550,7 +550,7 @@ if (!function_exists('getFacultyStatusBadge')) {
                 ?>
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
-                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
+                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>, '<?= $isWalkin ? 'walkin' : 'regular' ?>')">
                     Return
                   </button>
                 <?php 
@@ -660,10 +660,11 @@ if (!function_exists('getFacultyStatusBadge')) {
                   }
                   
                   if ($canReturn): 
+                    $isWalkin = isset($r['booking_source']) && $r['booking_source'] === 'walkin';
                 ?>
                   <button type="button"
                           class="px-3 py-1 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm"
-                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>)">
+                          onclick="returnEquipment(<?= (int)$r['booking_id'] ?>, '<?= $isWalkin ? 'walkin' : 'regular' ?>')">
                     Return
                   </button>
                 <?php endif; ?>
@@ -1076,21 +1077,63 @@ window.handleBookingView = function(booking) {
         });
 };
 
-window.returnEquipment = async function(bookingId) {
-  // Fetch booking details first - try regular booking, then walk-in
+window.returnEquipment = async function(bookingId, bookingSource = null) {
+  // Fetch booking details - use bookingSource if provided to avoid unnecessary 404s
   try {
-    let response = await fetch(`functions/get_booking_details.php?id=${bookingId}`);
-    let data = await response.json();
+    let data = null;
     let isWalkin = false;
     
-    if (!data.success || !data.booking) {
-      // Try walk-in booking
-      response = await fetch(`../admin/functions/get_walkin_booking.php?id=${bookingId}`);
-      data = await response.json();
-      isWalkin = data.success;
+    // If booking_source is provided, use it directly
+    if (bookingSource === 'walkin') {
+      isWalkin = true;
+      // Fetch walk-in booking directly
+      try {
+        const response = await fetch(`../admin/functions/get_walkin_booking.php?id=${bookingId}`);
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        data = await response.json();
+      } catch (fetchError) {
+        console.error('Error fetching walk-in booking:', fetchError);
+        Swal.fire('Error', 'Failed to load walk-in booking details', 'error');
+        return;
+      }
+    } else {
+      // Try regular booking first
+      try {
+        const response = await fetch(`functions/get_booking_details.php?id=${bookingId}`);
+        if (response.ok) {
+          data = await response.json();
+        } else if (response.status === 404) {
+          // If 404, try walk-in booking
+          const walkinResponse = await fetch(`../admin/functions/get_walkin_booking.php?id=${bookingId}`);
+          if (walkinResponse.ok) {
+            data = await walkinResponse.json();
+            isWalkin = data.success;
+          } else {
+            throw new Error('Booking not found');
+          }
+        } else {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+      } catch (fetchError) {
+        console.error('Error fetching booking:', fetchError);
+        // If regular booking fails, try walk-in as fallback
+        if (!data || !data.success) {
+          try {
+            const walkinResponse = await fetch(`../admin/functions/get_walkin_booking.php?id=${bookingId}`);
+            if (walkinResponse.ok) {
+              data = await walkinResponse.json();
+              isWalkin = data.success;
+            }
+          } catch (walkinError) {
+            console.error('Error fetching walk-in booking:', walkinError);
+          }
+        }
+      }
     }
     
-    if (!data.success || !data.booking) {
+    if (!data || !data.success || !data.booking) {
       Swal.fire('Error', 'Failed to load booking details', 'error');
       return;
     }
