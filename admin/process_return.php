@@ -225,7 +225,7 @@ try {
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
 
     $conn->commit();
-    echo json_encode(value: ['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
+    echo json_encode(['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
 } catch (Throwable $t) {
     if ($conn) $conn->rollback();
     echo json_encode(['success' => false, 'message' => $t->getMessage()]);
