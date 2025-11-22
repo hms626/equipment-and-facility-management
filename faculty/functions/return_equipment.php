@@ -15,7 +15,6 @@ $booking_id = intval($_POST['booking_id'] ?? 0);
 $return_qty = max(1, intval($_POST['return_qty'] ?? 0));
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, always 'Returned'
-$booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 
 if ($booking_id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID']);
@@ -41,77 +40,7 @@ if (!$return_time) {
 
 try {
     $conn->begin_transaction();
-
-    // If this is a walk-in booking, handle it separately against walkin_bookings
-    if ($booking_source === 'walkin') {
-        $user_id = $_SESSION['user_id'] ?? 0;
-        if (!$user_id) {
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-            exit();
-        }
-
-        $stmt = $conn->prepare("SELECT id, COALESCE(quantity,1) AS quantity, status, equipment_status, user_id FROM walkin_bookings WHERE id = ? FOR UPDATE");
-        $stmt->bind_param('i', $booking_id);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        if (!$res || $res->num_rows === 0) {
-            $stmt->close();
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Booking not found or not returnable']);
-            exit();
-        }
-        $booking = $res->fetch_assoc();
-        $stmt->close();
-
-        // Ensure this walk-in booking belongs to the current user
-        if (intval($booking['user_id']) !== intval($user_id)) {
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Unauthorized: booking does not belong to you']);
-            exit();
-        }
-
-        $borrowed_qty = intval($booking['quantity']);
-
-        // Simple state checks: allow if status is 'Walk-in' or (Borrowed and equipment_status='Borrowed') or already pending
-        $st = strtolower(trim($booking['status'] ?? ''));
-        $es = strtolower(trim($booking['equipment_status'] ?? ''));
-        if (!($st === 'walk-in' || ($st === 'borrowed' && $es === 'borrowed') || $es === 'pending return')) {
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Booking not in a returnable state']);
-            exit();
-        }
-
-        if ($return_qty > $borrowed_qty) {
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => "Cannot return more than borrowed quantity ({$borrowed_qty})"]);
-            exit();
-        }
-
-        // Normalize return time
-        $return_time = null;
-        if ($return_time_raw !== '') {
-            $dt = date_create($return_time_raw);
-            if ($dt) $return_time = $dt->format('Y-m-d H:i:s');
-        }
-        if (!$return_time) $return_time = date('Y-m-d H:i:s');
-
-        // Mark as pending return; admin will verify and apply the actual returned quantity
-        $updateStmt = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
-        $updateStmt->bind_param('si', $return_time, $booking_id);
-        if (!$updateStmt->execute()) {
-            $err = $updateStmt->error;
-            $updateStmt->close();
-            $conn->rollback();
-            echo json_encode(['success' => false, 'message' => 'Failed to update walk-in booking: ' . $err]);
-            exit();
-        }
-        $updateStmt->close();
-        $conn->commit();
-        echo json_encode(['success' => true, 'message' => $return_qty < $borrowed_qty ? "Partial return request submitted ({$return_qty} of {$borrowed_qty} items). Waiting for admin verification." : 'Return request submitted. Waiting for admin verification.']);
-        exit();
-    }
-
+    
     // Verify booking belongs to this user and is returnable (approved, not already fully returned)
     // Allow editing if status is already 'Pending Return'
     $stmt = $conn->prepare("

@@ -15,7 +15,6 @@ $booking_id = intval($_POST['booking_id'] ?? 0);
 $return_qty = max(1, intval($_POST['return_qty'] ?? 0));
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $mark_status = $_POST['mark_status'] ?? 'Returned'; // For students/faculty, always 'Returned'
-$booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 
 if ($booking_id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID']);
