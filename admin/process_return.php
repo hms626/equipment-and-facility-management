@@ -4,6 +4,9 @@ require_once __DIR__ . '/../includes/db_connect.php';
 
 header('Content-Type: application/json');
 
+// Log incoming POST data for debugging
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
+
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
@@ -39,7 +42,7 @@ try {
     $equipment_id = 0;
     $qty = 0;
     $equip_status = '';
-    $booking_type = '';
+    $booking_type = null; // Initialize to null
 
     $forced = false;
     if ($booking_source === 'walkin') {
@@ -47,7 +50,7 @@ try {
         $stmt = $conn->prepare("SELECT booking_type, item_id, COALESCE(quantity, 1) AS quantity, equipment_status FROM walkin_bookings WHERE id = ? FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
-        $stmt->bind_result($booking_type, $equipment_id, $qty, $equip_status);
+        $stmt->bind_result($booking_type, $equipment_id, $qty, $equip_status); // This populates $booking_type
         if (!$stmt->fetch()) {
             $stmt->close();
             throw new Exception('Return not allowed: walk-in booking not found.');
