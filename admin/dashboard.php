@@ -191,12 +191,15 @@ body {
   position: relative;
 }
 
-/* Main content wrapper */
+/* Main content wrapper - FORCE full width */
 .main-content-wrapper {
   width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
   box-sizing: border-box !important;
+  position: relative !important;
+  left: 0 !important;
+  right: 0 !important;
 }
 
 @media (min-width: 768px) {
@@ -205,6 +208,10 @@ body {
     margin-left: 18rem !important;
     margin-right: 0 !important;
     max-width: none !important;
+    min-width: 0 !important;
+    position: relative !important;
+    left: 0 !important;
+    right: 0 !important;
   }
 }
 
@@ -521,10 +528,15 @@ main#mainContent .grid > * {
 <script>
 // Force main content wrapper and main to fill remaining width
 function updateMainWidth() {
+  console.log('updateMainWidth called');
   const wrapper = document.querySelector('.main-content-wrapper');
   const main = document.getElementById('mainContent');
   
+  console.log('Wrapper found:', !!wrapper);
+  console.log('Main found:', !!main);
+  
   if (wrapper && main) {
+    console.log('Window width:', window.innerWidth);
     if (window.innerWidth >= 768) {
       // Desktop: calc(100vw - 18rem)
       const sidebarWidth = 18 * 16; // 18rem in pixels
@@ -532,12 +544,14 @@ function updateMainWidth() {
       const calculatedWidth = viewportWidth - sidebarWidth;
       
       // Set wrapper width - use viewport width directly
+      console.log('Setting wrapper width to:', calculatedWidth, 'px');
       wrapper.style.setProperty('width', `${calculatedWidth}px`, 'important');
       wrapper.style.setProperty('margin-left', `${sidebarWidth}px`, 'important');
       wrapper.style.setProperty('margin-right', '0', 'important');
       wrapper.style.setProperty('max-width', 'none', 'important');
       wrapper.style.setProperty('min-width', '0', 'important');
       wrapper.style.setProperty('box-sizing', 'border-box', 'important');
+      console.log('Wrapper computed width:', window.getComputedStyle(wrapper).width);
       
       // Set main to 100% of wrapper
       main.style.setProperty('width', '100%', 'important');
@@ -585,23 +599,38 @@ function updateMainWidth() {
 
 // Run on load and resize with proper timing
 function initMainWidth() {
+  console.log('initMainWidth called, readyState:', document.readyState);
   // Use requestAnimationFrame to ensure it runs after layout
   requestAnimationFrame(() => {
+    console.log('Running updateMainWidth in requestAnimationFrame');
     updateMainWidth();
     // Run again after a short delay to catch any late-loading styles
-    setTimeout(updateMainWidth, 100);
+    setTimeout(() => {
+      console.log('Running updateMainWidth after timeout');
+      updateMainWidth();
+    }, 100);
   });
 }
 
+// Run immediately
+console.log('Script loaded, initializing...');
+updateMainWidth();
+
 // Run on multiple events to ensure it works
 if (document.readyState === 'loading') {
+  console.log('Document still loading, adding DOMContentLoaded listener');
   document.addEventListener('DOMContentLoaded', initMainWidth);
 } else {
+  console.log('Document already loaded, calling initMainWidth');
   initMainWidth();
 }
 
-window.addEventListener('load', initMainWidth);
+window.addEventListener('load', () => {
+  console.log('Window load event fired');
+  initMainWidth();
+});
 window.addEventListener('resize', () => {
+  console.log('Window resize event fired');
   requestAnimationFrame(updateMainWidth);
 });
 
