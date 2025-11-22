@@ -485,7 +485,11 @@
               $start_time   = !empty($row['start_time']) && $row['start_time']!=='00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-';
               $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
               $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
+              $equipment_status = !empty($row['equipment_status']) ? htmlspecialchars($row['equipment_status']) : '';
               $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
+              
+              // Check if this is a pending return
+              $isPendingReturn = (strtolower(trim($equipment_status)) === 'pending return');
               
               // Format date and time display
               $dateTimeDisplay = '';
@@ -555,7 +559,12 @@
       <div class="text-xs text-gray-500"><?= $role ?> • <?= $department ?></div>
     </td>
     <td class="p-3">
-      <span class="<?= $statusClass ?>"><?= $status ?></span>
+      <div class="flex flex-col gap-1">
+        <span class="<?= $statusClass ?>"><?= $status ?></span>
+        <?php if ($isPendingReturn): ?>
+          <span class="px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Return - Awaiting Verification</span>
+        <?php endif; ?>
+      </div>
     </td>
     <td class="p-3">
       <div class="flex gap-2">

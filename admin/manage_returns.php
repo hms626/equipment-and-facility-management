@@ -1057,11 +1057,18 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
         location.reload();
       });
     } else {
+      console.error('Return processing error:', data);
       Swal.fire('Error', (data && data.message) || 'Failed to process return', 'error');
     }
   })
   .catch(error => {
-    console.error('Error:', error);
+    console.error('Fetch error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      bookingId: bookingId,
+      bookingSource: bookingSource
+    });
     Swal.fire('Error', 'Failed to process return: ' + (error.message || 'Unknown error'), 'error');
   });
 }
