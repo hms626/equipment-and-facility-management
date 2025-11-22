@@ -191,8 +191,25 @@ body {
   position: relative;
 }
 
+/* Main content wrapper */
+.main-content-wrapper {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+@media (min-width: 768px) {
+  .main-content-wrapper {
+    width: calc(100vw - 18rem) !important;
+    margin-left: 18rem !important;
+    margin-right: 0 !important;
+    max-width: none !important;
+  }
+}
+
 /* Main content fills remaining space - using more specific selector */
-body > main,
+body > div > main,
 body main,
 main#mainContent {
   min-height: 100vh !important;
@@ -204,14 +221,15 @@ main#mainContent {
   left: 0 !important;
   right: 0 !important;
   flex: none !important;
+  max-width: none !important;
 }
 
 @media (min-width: 768px) {
-  body > main,
+  body > div > main,
   body main,
   main#mainContent {
-    width: calc(100vw - 18rem) !important; /* Use viewport width minus sidebar width */
-    margin-left: 18rem !important;
+    width: 100% !important;
+    margin-left: 0 !important;
     margin-right: 0 !important;
     max-width: none !important;
     padding: 1.25rem !important;
@@ -226,6 +244,17 @@ main#mainContent {
 html, body {
   overflow-x: hidden !important;
   max-width: 100vw !important;
+}
+
+/* Ensure all content inside main can expand to full width */
+main#mainContent > * {
+  max-width: 100% !important;
+  width: 100% !important;
+}
+
+main#mainContent .grid {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
@@ -256,7 +285,9 @@ html, body {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="bg-gray-100 min-h-screen overflow-auto" id="mainContent" style="width: 100%; margin: 0; padding: 1.25rem; box-sizing: border-box;">
+<!-- Main Content Wrapper -->
+<div class="main-content-wrapper w-full md:ml-72">
+  <main class="bg-gray-100 min-h-screen overflow-auto" id="mainContent" style="width: 100%; margin: 0; padding: 1.25rem; box-sizing: border-box; max-width: none !important;">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -473,33 +504,75 @@ html, body {
   </div> <!-- end grid -->
   
 
-</main>
+  </main>
+</div> <!-- end main content wrapper -->
 
 <script>
-// Force main content to fill remaining width
+// Force main content wrapper and main to fill remaining width
 function updateMainWidth() {
+  const wrapper = document.querySelector('.main-content-wrapper');
   const main = document.getElementById('mainContent');
-  if (main) {
+  
+  if (wrapper && main) {
     if (window.innerWidth >= 768) {
       // Desktop: calc(100vw - 18rem)
       const sidebarWidth = 18 * 16; // 18rem in pixels
-      main.style.width = `calc(100vw - ${sidebarWidth}px)`;
-      main.style.marginLeft = `${sidebarWidth}px`;
-      main.style.marginRight = '0';
-      main.style.maxWidth = 'none';
+      const viewportWidth = window.innerWidth;
+      const calculatedWidth = viewportWidth - sidebarWidth;
+      
+      // Set wrapper width
+      wrapper.style.setProperty('width', `${calculatedWidth}px`, 'important');
+      wrapper.style.setProperty('margin-left', `${sidebarWidth}px`, 'important');
+      wrapper.style.setProperty('margin-right', '0', 'important');
+      wrapper.style.setProperty('max-width', 'none', 'important');
+      
+      // Set main to 100% of wrapper
+      main.style.setProperty('width', '100%', 'important');
+      main.style.setProperty('margin-left', '0', 'important');
+      main.style.setProperty('margin-right', '0', 'important');
+      main.style.setProperty('max-width', 'none', 'important');
+      main.style.setProperty('min-width', '0', 'important');
+      
+      // Also ensure all direct children can expand
+      Array.from(main.children).forEach(child => {
+        child.style.setProperty('max-width', '100%', 'important');
+        child.style.setProperty('width', '100%', 'important');
+      });
     } else {
       // Mobile: full width
-      main.style.width = '100%';
-      main.style.marginLeft = '0';
-      main.style.marginRight = '0';
+      wrapper.style.setProperty('width', '100%', 'important');
+      wrapper.style.setProperty('margin-left', '0', 'important');
+      wrapper.style.setProperty('margin-right', '0', 'important');
+      
+      main.style.setProperty('width', '100%', 'important');
+      main.style.setProperty('margin-left', '0', 'important');
+      main.style.setProperty('margin-right', '0', 'important');
+      main.style.setProperty('max-width', 'none', 'important');
     }
   }
 }
 
-// Run on load and resize
-updateMainWidth();
-window.addEventListener('resize', updateMainWidth);
-window.addEventListener('load', updateMainWidth);
+// Run on load and resize with proper timing
+function initMainWidth() {
+  // Use requestAnimationFrame to ensure it runs after layout
+  requestAnimationFrame(() => {
+    updateMainWidth();
+    // Run again after a short delay to catch any late-loading styles
+    setTimeout(updateMainWidth, 100);
+  });
+}
+
+// Run on multiple events to ensure it works
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initMainWidth);
+} else {
+  initMainWidth();
+}
+
+window.addEventListener('load', initMainWidth);
+window.addEventListener('resize', () => {
+  requestAnimationFrame(updateMainWidth);
+});
 
 function updateDateTime() {
   const now = new Date();
@@ -860,19 +933,55 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <!-- Critical CSS to ensure main content fills width - loaded last for highest priority -->
 <style>
-/* Force main content to fill remaining width - highest priority */
+/* Force main content wrapper to fill remaining width - highest priority */
+.main-content-wrapper {
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+
+/* Force main content to fill wrapper - highest priority */
 main#mainContent {
   width: 100% !important;
   margin-left: 0 !important;
   margin-right: 0 !important;
   max-width: none !important;
+  min-width: 0 !important;
+  flex-shrink: 1 !important;
+}
+
+/* Ensure all children expand */
+main#mainContent > * {
+  max-width: 100% !important;
+  width: 100% !important;
+}
+
+main#mainContent .grid {
+  width: 100% !important;
+  max-width: none !important;
 }
 
 @media (min-width: 768px) {
-  main#mainContent {
+  .main-content-wrapper {
     width: calc(100vw - 18rem) !important;
     margin-left: 18rem !important;
     margin-right: 0 !important;
+    max-width: none !important;
+  }
+  
+  main#mainContent {
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  
+  /* Ensure grid expands to full width */
+  main#mainContent .grid {
+    width: 100% !important;
     max-width: none !important;
   }
 }
