@@ -281,6 +281,51 @@ try {
             json_exit(['success' => false, 'message' => 'Failed to update booking: ' . $error]);
         }
     }
+
+    // If this was a regular equipment update but no rows were affected, try walkin_bookings fallback
+    $affected = 0;
+    if (isset($updateStmt) && is_object($updateStmt)) {
+        $affected = $updateStmt->affected_rows;
+    }
+    // Close the prepared statement
+    if (isset($updateStmt) && is_object($updateStmt)) {
+        $updateStmt->close();
+    }
+
+    if (!$isWalkin && $affected === 0) {
+        // Try to apply the equivalent update to walkin_bookings (fallback)
+        try {
+            if ($return_qty < $borrowed_qty) {
+                $new_qty = $borrowed_qty - $return_qty;
+                $fb = $conn->prepare("UPDATE walkin_bookings SET quantity = ?, equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
+                $fb->bind_param('isi', $new_qty, $return_time, $booking_id);
+            } else {
+                $fb = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
+                $fb->bind_param('si', $return_time, $booking_id);
+            }
+            if ($fb && $fb->execute()) {
+                $fbAffected = $fb->affected_rows;
+                $fb->close();
+                if ($fbAffected > 0) {
+                    $conn->commit();
+                    json_exit(['success' => true, 'message' => ($return_qty < $borrowed_qty ? "Partial return request submitted ({$return_qty} of {$borrowed_qty} items). Waiting for admin verification." : 'Return request submitted. Waiting for admin verification.')]);
+                }
+            }
+            if ($fb && is_object($fb)) $fb->close();
+        } catch (Exception $ex) {
+            // log and continue to error below
+            write_return_debug("[" . date('Y-m-d H:i:s') . "] Fallback walkin update failed: " . $ex->getMessage() . " | POST:" . json_encode(
+                
+                
+                
+                
+                $_POST
+            ) . "\n");
+        }
+        // If we reached here, no fallback succeeded
+        $conn->rollback();
+        json_exit(['success' => false, 'message' => 'Failed to update booking in equipment_bookings and fallback to walkin_bookings also failed.']);
+    }
     
     $updateStmt->close();
     $conn->commit();
