@@ -246,9 +246,11 @@ $stats = $stats_result->fetch_assoc();
     
     <div class="flex-1 flex items-center gap-2">
         <div class="relative flex-1 max-w-md">
-            <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none z-10"></i>
+            <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+                <i data-lucide="search" class="w-5 h-5 text-gray-400"></i>
+            </div>
             <input type="text" id="searchInput" value="<?= htmlspecialchars($search) ?>" placeholder="Search equipment by name or description..." 
-                class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm transition-all relative">
+                class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm transition-all">
         </div>
     </div>
 </div>

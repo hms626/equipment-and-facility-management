@@ -156,48 +156,69 @@ $stmt->close();
     </div>
   </div>
 
-  <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6">
-    <div class="flex flex-col md:flex-row gap-2 md:items-center w-full md:w-auto">
-      <div class="flex items-center gap-2 w-full md:w-72">
-        <input id="searchInput" type="text" placeholder="Search title or description" class="w-full border rounded-lg px-3 py-2" oninput="applyFilters()">
+  <!-- Filter and Search Section -->
+  <div class="bg-white rounded-lg shadow mb-5 p-5">
+    <div class="flex flex-col md:flex-row gap-4 items-center">
+      <!-- Search Bar -->
+      <div class="flex-1 w-full md:w-auto">
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+            <i data-lucide="search" class="w-5 h-5 text-gray-400"></i>
+          </div>
+          <input id="searchInput" type="text" placeholder="Search title or description..." 
+            class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent text-sm transition-all" 
+            oninput="applyFilters()">
+        </div>
       </div>
-      <select id="filterType" class="border rounded-lg px-3 py-2" onchange="applyFilters()">
-        <option value="">All types</option>
-        <option value="Academic">Academic</option>
-        <option value="Non-academic">Non-academic</option>
-      </select>
-      <select id="filterGrade" class="border rounded-lg px-3 py-2" onchange="applyFilters()">
-        <option value="">All levels</option>
-        <option value="K-12">K-12</option>
-        <option value="TED">TED</option>
-        <option value="All">All</option>
-      </select>
-      <select id="filterStatus" class="border rounded-lg px-3 py-2" onchange="applyFilters()">
-        <option value="">All status</option>
-        <option value="Upcoming">Upcoming</option>
-        <option value="Ongoing">Ongoing</option>
-        <option value="Completed">Completed</option>
-      </select>
-      <button onclick="openModal('add')" class="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800">+ Add Event</button>
+      
+      <!-- Category Filters -->
+      <div class="flex flex-wrap gap-2">
+        <select id="filterType" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" onchange="applyFilters()">
+          <option value="">All types</option>
+          <option value="Academic">Academic</option>
+          <option value="Non-academic">Non-academic</option>
+        </select>
+        <select id="filterGrade" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" onchange="applyFilters()">
+          <option value="">All levels</option>
+          <option value="K-12">K-12</option>
+          <option value="TED">TED</option>
+          <option value="All">All</option>
+        </select>
+      </div>
+    </div>
+    
+    <!-- Status Filter Buttons -->
+    <div class="mt-4 flex flex-wrap gap-2">
+      <button onclick="applyStatusFilter('')" id="statusAll" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-600 text-white hover:bg-gray-700">
+        All
+      </button>
+      <button onclick="applyStatusFilter('Upcoming')" id="statusUpcoming" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-200 text-gray-700 hover:bg-gray-300">
+        Upcoming
+      </button>
+      <button onclick="applyStatusFilter('Ongoing')" id="statusOngoing" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-200 text-gray-700 hover:bg-gray-300">
+        Ongoing
+      </button>
+      <button onclick="applyStatusFilter('Completed')" id="statusCompleted" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-200 text-gray-700 hover:bg-gray-300">
+        Completed
+      </button>
     </div>
   </div>
 
-  <div class="bg-white rounded-xl shadow p-4 overflow-x-auto">
-    <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-2 py-2 flex items-center gap-2 z-10">
+  <div class="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
+    <div class="sticky top-0 bg-white/90 backdrop-blur border-b px-4 py-2 flex items-center gap-3 z-10">
       <div class="ml-auto flex items-center gap-2 text-sm">
-        <button onclick="location.reload()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white flex items-center gap-2"><i data-lucide="refresh-cw" class="w-4 h-4"></i>Refresh</button>
-        <button onclick="openModal('add')" class="px-3 py-1.5 rounded-lg bg-green-600 text-white flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i>Add Event</button>
+        <button onclick="openModal('add')" class="px-3 py-1.5 rounded-lg bg-green-600 text-white flex items-center gap-2 hover:bg-green-700 transition"><i data-lucide="plus" class="w-4 h-4"></i>Add Event</button>
       </div>
     </div>
     <table class="w-full text-sm text-left border-collapse" id="eventsTable">
-      <thead class="sticky top-[42px] bg-gray-100 z-10">
-        <tr class="text-green-700">
-          <th class="px-4 py-2">Event Name</th>
-          <th class="px-4 py-2">Type</th>
-          <th class="px-4 py-2">Date Range</th>
-          <th class="px-4 py-2">Time Range</th>
-          <th class="px-4 py-2">Status</th>
-          <th class="px-4 py-2">Actions</th>
+      <thead class="bg-gray-50 sticky top-[42px] z-10">
+        <tr class="text-gray-700">
+          <th class="px-4 py-2 font-semibold">Event Name</th>
+          <th class="px-4 py-2 font-semibold">Type</th>
+          <th class="px-4 py-2 font-semibold">Date Range</th>
+          <th class="px-4 py-2 font-semibold">Time Range</th>
+          <th class="px-4 py-2 font-semibold">Status</th>
+          <th class="px-4 py-2 font-semibold">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -221,13 +242,13 @@ $stmt->close();
             else { $computedStatus = 'Ongoing'; }
           }
         ?>
-        <tr class="border-t" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . ($row['department'] ?? '') . ' ' . ($row['program'] ?? ''))) ?>">
-          <td class="px-4 py-2 font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($row['name']) ?>"><?= htmlspecialchars($row['name']) ?></td>
-          <td class="px-4 py-2">
+        <tr class="border-t hover:bg-gray-50 transition-colors" data-type="<?= htmlspecialchars($row['event_type']) ?>" data-grade="<?= htmlspecialchars($row['grade_level']) ?>" data-status="<?= htmlspecialchars($computedStatus) ?>" data-text="<?= htmlspecialchars(strtolower($row['name'] . ' ' . ($row['department'] ?? '') . ' ' . ($row['program'] ?? ''))) ?>">
+          <td class="px-4 py-3 font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($row['name']) ?>"><?= htmlspecialchars($row['name']) ?></td>
+          <td class="px-4 py-3">
             <?php $type = htmlspecialchars($row['event_type']); $typeCls = $type==='Academic' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'; ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $typeCls ?>"><?= $type ?></span>
           </td>
-          <td class="px-4 py-2">
+          <td class="px-4 py-3 text-gray-700">
             <?php
             if (!empty($row['date']) && $row['date'] != "0000-00-00") {
                 echo date("M d, Y", strtotime($row['date']));
@@ -238,28 +259,41 @@ $stmt->close();
             }
             ?>
           </td>
-          <td class="px-4 py-2" title="<?= htmlspecialchars(($row['start_time']?:'') . ' - ' . ($row['end_time']?:'')) ?>">
+          <td class="px-4 py-3 text-gray-700" title="<?= htmlspecialchars(($row['start_time']?:'') . ' - ' . ($row['end_time']?:'')) ?>">
             <?php
               $st = $row['start_time'] ? date("h:i A", strtotime($row['start_time'])) : '';
               $et = $row['end_time'] ? date("h:i A", strtotime($row['end_time'])) : '';
               echo ($st || $et) ? trim($st . ($et ? ' - ' . $et : '')) : 'N/A';
             ?>
           </td>
-          <td class="px-4 py-2">
+          <td class="px-4 py-3">
             <?php 
               $status = htmlspecialchars($computedStatus);
               $statusCls = $status==='Upcoming' ? 'bg-amber-100 text-amber-700' : ($status==='Ongoing' ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-700');
             ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
-          <td class="px-4 py-2 relative">
-            <button type="button" onclick="toggleEventActions(this)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs">Actions ▾</button>
-            <div class="hidden absolute z-10 mt-2 w-44 bg-white border rounded shadow actions-menu">
-              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='viewEvent(<?= json_encode($row) ?>)'>View Details</button>
-              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='openModal("edit", <?= json_encode($row) ?>)'>Edit Event</button>
-              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='deleteEvent(<?= (int)$row['id'] ?>)'>Delete Event</button>
-              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>Export Info</button>
-              <button class="w-full text-left px-3 py-2 hover:bg-gray-100" onclick='window.location.href="add_event.php?duplicate_id=<?= (int)$row['id'] ?>"'>Duplicate</button>
+          <td class="px-4 py-3">
+            <div class="flex items-center gap-2">
+              <button onclick='viewEvent(<?= json_encode($row) ?>)' class="px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs hover:bg-blue-700 transition flex items-center gap-1">
+                <i data-lucide="eye" class="w-3 h-3"></i> View
+              </button>
+              <div class="relative">
+                <button type="button" onclick="toggleManageMenu(this)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs hover:bg-gray-700 transition flex items-center gap-1">
+                  <i data-lucide="settings" class="w-3 h-3"></i> Manage
+                </button>
+                <div class="hidden absolute right-0 mt-2 w-44 bg-white border border-gray-200 rounded-lg shadow-lg z-20 manage-menu">
+                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2" onclick='openModal("edit", <?= json_encode($row) ?>)'>
+                    <i data-lucide="edit" class="w-4 h-4"></i> Edit Event
+                  </button>
+                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2" onclick='deleteEvent(<?= (int)$row['id'] ?>)'>
+                    <i data-lucide="trash-2" class="w-4 h-4"></i> Delete Event
+                  </button>
+                  <button class="w-full text-left px-4 py-2 text-sm hover:bg-gray-100 flex items-center gap-2" onclick='window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>
+                    <i data-lucide="download" class="w-4 h-4"></i> Export Info
+                  </button>
+                </div>
+              </div>
             </div>
           </td>
         </tr>
@@ -285,14 +319,29 @@ $stmt->close();
 .btn-secondary:hover{background:#d1d5db}
 </style>
 <script>
-function toggleEventActions(btn){
-  const wrap = btn.parentElement;
-  const menu = wrap.querySelector('.actions-menu');
-  document.querySelectorAll('.actions-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+function toggleManageMenu(btn) {
+  const menu = btn.parentElement.querySelector('.manage-menu');
+  // Close all other menus
+  document.querySelectorAll('.manage-menu').forEach(m => {
+    if (m !== menu) m.classList.add('hidden');
+  });
   menu.classList.toggle('hidden');
-  function onDoc(e){ if(!e.target.closest('.actions-menu') && !e.target.closest('button')){ menu.classList.add('hidden'); document.removeEventListener('click', onDoc); } }
-  setTimeout(()=>document.addEventListener('click', onDoc),0);
+  
+  // Close on outside click
+  function onDoc(e) {
+    if (!e.target.closest('.manage-menu') && !e.target.closest('button')) {
+      menu.classList.add('hidden');
+      document.removeEventListener('click', onDoc);
+    }
+  }
+  setTimeout(() => document.addEventListener('click', onDoc), 0);
 }
+
+// Initialize icons and status filter on page load
+document.addEventListener('DOMContentLoaded', function() {
+  lucide.createIcons();
+  applyStatusFilter(''); // Initialize with "All" selected
+});
 </script>
 
 <div id="eventModal" class="efms-modal-backdrop hidden">
@@ -857,11 +906,31 @@ document.getElementById('eventForm').addEventListener('submit',function(e){
   }
 });
 
+let currentStatusFilter = '';
+
+function applyStatusFilter(status) {
+  currentStatusFilter = status;
+  
+  // Update button styles
+  document.querySelectorAll('[id^="status"]').forEach(btn => {
+    btn.classList.remove('bg-gray-600', 'text-white', 'bg-gray-200', 'text-gray-700');
+    btn.classList.add('bg-gray-200', 'text-gray-700');
+  });
+  
+  const activeBtn = document.getElementById(status ? `status${status}` : 'statusAll');
+  if (activeBtn) {
+    activeBtn.classList.remove('bg-gray-200', 'text-gray-700');
+    activeBtn.classList.add('bg-gray-600', 'text-white');
+  }
+  
+  applyFilters();
+}
+
 function applyFilters(){
   const q=(document.getElementById('searchInput').value||'').trim().toLowerCase();
   const type=document.getElementById('filterType').value;
   const grade=document.getElementById('filterGrade').value;
-  const status=document.getElementById('filterStatus').value;
+  const status=currentStatusFilter;
   document.querySelectorAll('#eventsTable tbody tr').forEach(row=>{
     const rowText=row.getAttribute('data-text')||'';
     const rowType=row.getAttribute('data-type')||'';
