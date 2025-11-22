@@ -11,23 +11,56 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
-$equipment_id = intval($_GET['equipment_id'] ?? 0);
+// Simplified equipment_id parsing
+$equipment_id = 0;
+
+// Try GET first
+if (isset($_GET['equipment_id'])) {
+    $raw = $_GET['equipment_id'];
+    if (is_array($raw)) {
+        $raw = reset($raw);
+    }
+    $equipment_id = intval($raw);
+}
+
+// If still 0, try REQUEST
+if ($equipment_id <= 0 && isset($_REQUEST['equipment_id'])) {
+    $raw = $_REQUEST['equipment_id'];
+    if (is_array($raw)) {
+        $raw = reset($raw);
+    }
+    $equipment_id = intval($raw);
+}
+
+// Final validation
 if ($equipment_id <= 0) {
-    echo json_encode(['success' => false, 'message' => 'Invalid equipment id']);
+    http_response_code(400);
+    echo json_encode([
+        'success' => false, 
+        'message' => 'Invalid equipment id. Please provide a valid equipment ID.',
+        'debug' => [
+            'get' => $_GET['equipment_id'] ?? 'not set',
+            'request' => $_REQUEST['equipment_id'] ?? 'not set',
+            'parsed' => $equipment_id
+        ]
+    ]);
     exit();
 }
 
 $rows = [];
 
 // Get regular equipment bookings
-$stmt = $conn->prepare("SELECT b.id, b.user_id, b.quantity, b.from_date, b.to_date, b.start_time, b.end_time, u.fname, u.lname, u.username,
+// Include bookings that are Approved or Ongoing, and consider bookings where equipment_status may be NULL/empty or Pending Return
+// Overdue logic: 20-minute grace period after end_time or to_date
+$stmt = $conn->prepare("SELECT b.id, b.user_id, b.quantity, b.from_date, b.to_date, b.start_time, b.end_time, b.equipment_status, u.fname, u.lname, u.username,
     CASE WHEN (
         (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date < CURDATE())
-        OR ((b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND b.end_time < TIME(NOW()))
+        OR ((b.to_date IS NULL OR b.to_date='0000-00-00') AND b.from_date < CURDATE() AND ADDTIME(COALESCE(b.end_time, '23:59:59'), '00:20:00') < TIME(NOW()))
+        OR (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00' AND b.to_date = CURDATE() AND ADDTIME(COALESCE(b.end_time, '23:59:59'), '00:20:00') < TIME(NOW()))
     ) THEN 1 ELSE 0 END AS is_overdue,
     CASE WHEN (b.to_date IS NOT NULL AND b.to_date <> '0000-00-00') THEN DATEDIFF(CURDATE(), b.to_date) ELSE NULL END AS days_overdue,
     'regular' AS booking_source
-    FROM equipment_bookings b LEFT JOIN users u ON u.id=b.user_id WHERE b.equipment_id=? AND b.status='Approved' AND b.equipment_status='Borrowed' AND b.quantity > 0 ORDER BY b.from_date DESC, b.id DESC");
+    FROM equipment_bookings b LEFT JOIN users u ON u.id=b.user_id WHERE b.equipment_id=? AND b.status IN ('Approved','Ongoing') AND (b.equipment_status='Borrowed' OR b.equipment_status='Pending Return' OR b.equipment_status IS NULL OR b.equipment_status = '') AND b.quantity > 0 ORDER BY b.from_date DESC, b.id DESC");
 if ($stmt) {
     $stmt->bind_param('i', $equipment_id);
     $stmt->execute();
@@ -37,11 +70,13 @@ if ($stmt) {
 }
 
 // Get walk-in bookings for equipment
+// Overdue logic: 20-minute grace period after end_time or to_date
 $stmt2 = $conn->prepare("SELECT w.id, NULL AS user_id, COALESCE(w.quantity, 1) AS quantity, w.from_date, w.to_date, w.start_time, w.end_time, 
     w.fname, w.lname, CONCAT(w.fname, ' ', w.lname) AS username,
     CASE WHEN (
         (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE())
-        OR ((w.to_date IS NULL OR w.to_date='0000-00-00') AND w.from_date < CURDATE() AND w.end_time < TIME(NOW()))
+        OR ((w.to_date IS NULL OR w.to_date='0000-00-00') AND w.from_date < CURDATE() AND ADDTIME(COALESCE(w.end_time, '23:59:59'), '00:20:00') < TIME(NOW()))
+        OR (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date = CURDATE() AND ADDTIME(COALESCE(w.end_time, '23:59:59'), '00:20:00') < TIME(NOW()))
     ) THEN 1 ELSE 0 END AS is_overdue,
     CASE WHEN (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00') THEN DATEDIFF(CURDATE(), w.to_date) ELSE NULL END AS days_overdue,
     'walkin' AS booking_source

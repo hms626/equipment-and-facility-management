@@ -891,11 +891,43 @@ lucide.createIcons();
 // Attach event listeners to bulk action buttons - moved after function definition
 
 function viewFacilityBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   // Fetch booking details via AJAX
-  fetch(`get_facility_booking.php?id=${id}`)
+  // Ensure ID is a valid number
+  const bookingId = parseInt(id, 10);
+  if (isNaN(bookingId) || bookingId <= 0) {
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
+  // Use the same path structure as equipment bookings
+  const url = `../functions/get_facility_booking.php?id=${bookingId}`;
+  console.log('Fetching facility booking:', url, 'ID:', bookingId);
+  
+  fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-cache'
+  })
     .then(response => {
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        // Try to get error message from response
+        return response.text().then(text => {
+          let errorMsg = `HTTP error! status: ${response.status}`;
+          try {
+            const errorData = JSON.parse(text);
+            errorMsg = errorData.message || errorMsg;
+          } catch (e) {
+            // If not JSON, use the text or default message
+            if (text) errorMsg = text;
+          }
+          throw new Error(errorMsg);
+        });
       }
       return response.json();
     })
@@ -1106,7 +1138,16 @@ function viewFacilityBooking(id) {
     })
     .catch(error => {
       console.error('Error fetching booking:', error);
-      Swal.fire('Error', error.message || 'Failed to load booking details', 'error');
+      let errorMessage = error.message || 'Failed to load booking details';
+      // Provide more helpful error messages
+      if (errorMessage.includes('400')) {
+        errorMessage = 'Invalid booking ID or request format. Please try again.';
+      } else if (errorMessage.includes('401')) {
+        errorMessage = 'Session expired. Please refresh the page and log in again.';
+      } else if (errorMessage.includes('404')) {
+        errorMessage = 'Booking not found. It may have been deleted.';
+      }
+      Swal.fire('Error', errorMessage, 'error');
     });
 }
 

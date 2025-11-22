@@ -62,22 +62,38 @@ try {
         ORDER BY booking_count DESC";
     
     $equipmentStatusData = [];
+    // Aggregate booking counts per equipment across statuses so per-item top lists reflect total bookings
+    $equipmentTotals = [];
     $equipmentStatusResult = $conn->query($equipmentStatusSql);
     if ($equipmentStatusResult) {
         while ($row = $equipmentStatusResult->fetch_assoc()) {
             $equipmentStatusData[] = $row;
-            if ($row['equipment_type'] == 'Basic') {
-                $basicEquipmentTotal += $row['booking_count'];
-                if (!in_array($row['name'], array_column($basicTop, 'name')) && count($basicTop) < 5) {
-                    $basicTop[] = ['name' => $row['name'], 'total_booked' => $row['booking_count']];
-                }
+            $key = $row['name'];
+            if (!isset($equipmentTotals[$key])) {
+                $equipmentTotals[$key] = [
+                    'name' => $row['name'],
+                    'equipment_type' => $row['equipment_type'],
+                    'total_booked' => 0
+                ];
+            }
+            $equipmentTotals[$key]['total_booked'] += (int)$row['booking_count'];
+        }
+
+        // Compute totals and top lists from the aggregated equipment totals
+        foreach ($equipmentTotals as $item) {
+            if ($item['equipment_type'] == 'Basic') {
+                $basicEquipmentTotal += $item['total_booked'];
+                $basicTop[] = ['name' => $item['name'], 'total_booked' => $item['total_booked']];
             } else {
-                $advancedEquipmentTotal += $row['booking_count'];
-                if (!in_array($row['name'], array_column($advancedTop, 'name')) && count($advancedTop) < 5) {
-                    $advancedTop[] = ['name' => $row['name'], 'total_booked' => $row['booking_count']];
-                }
+                $advancedEquipmentTotal += $item['total_booked'];
+                $advancedTop[] = ['name' => $item['name'], 'total_booked' => $item['total_booked']];
             }
         }
+
+        usort($basicTop, function($a, $b) { return $b['total_booked'] - $a['total_booked']; });
+        usort($advancedTop, function($a, $b) { return $b['total_booked'] - $a['total_booked']; });
+        $basicTop = array_slice($basicTop, 0, 5);
+        $advancedTop = array_slice($advancedTop, 0, 5);
     }
 
     // 2. Facility Bookings with Status Breakdown (status-insensitive)
@@ -93,23 +109,31 @@ try {
         ORDER BY booking_count DESC";
     
     $facilityStatusData = [];
+    // Aggregate booking counts per floor across statuses
+    $facilityTotalsByFloor = [];
     $facilityTotalBookingsAcc = 0; // avoid double counting in totals
     $facilityStatusResult = $conn->query($facilityStatusSql);
     if ($facilityStatusResult) {
         while ($row = $facilityStatusResult->fetch_assoc()) {
             $facilityStatusData[] = $row;
             $facilityTotalBookingsAcc += (int)$row['booking_count'];
-            
-            // Track top floors
-            $floorKey = "Floor " . $row['floor'];
-            if (!in_array($floorKey, $floorLabels)) {
-                $floorLabels[] = $floorKey;
-                $floorData[] = $row['booking_count'];
-                if (count($floorTop) < 5) {
-                    $floorTop[] = ['floor' => $row['floor'], 'total_booked' => $row['booking_count']];
-                }
+            $floor = $row['floor'];
+            if (!isset($facilityTotalsByFloor[$floor])) {
+                $facilityTotalsByFloor[$floor] = ['floor' => $floor, 'total_booked' => 0];
             }
+            $facilityTotalsByFloor[$floor]['total_booked'] += (int)$row['booking_count'];
         }
+
+        // Build floor labels/data and top floors from aggregated totals
+        foreach ($facilityTotalsByFloor as $f) {
+            $floorKey = 'Floor ' . $f['floor'];
+            $floorLabels[] = $floorKey;
+            $floorData[] = $f['total_booked'];
+            $floorTop[] = ['floor' => $f['floor'], 'total_booked' => $f['total_booked']];
+        }
+
+        usort($floorTop, function($a, $b) { return $b['total_booked'] - $a['total_booked']; });
+        $floorTop = array_slice($floorTop, 0, 5);
     }
 
     // 3. Walk-in Bookings Integration
@@ -260,15 +284,37 @@ try {
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
     /* Prevent chart overlap on zoom by reserving space */
+    .analytics-card {
+        position: relative;
+        overflow: visible;
+        margin-bottom: 2rem;
+    }
     .analytics-card canvas{
         max-width:100% !important;
         height:auto !important;
         image-rendering: -webkit-optimize-contrast;
         image-rendering: crisp-edges;
         image-rendering: pixelated;
+        position: relative;
+        z-index: 1;
     }
-    .analytics-card .relative{min-height:240px;}
-    @media (min-width:1024px){.analytics-card .relative{min-height:260px;}}
+    .analytics-card .relative{
+        min-height:240px;
+        position: relative;
+        overflow: visible;
+    }
+    @media (min-width:1024px){
+        .analytics-card .relative{min-height:260px;}
+    }
+    /* Fix overlapping content */
+    .grid.grid-cols-1.lg\\:grid-cols-3 {
+        gap: 1.5rem;
+    }
+    .analytics-card h2,
+    .analytics-card p {
+        position: relative;
+        z-index: 2;
+    }
     
     /* Fix chart text rendering */
     canvas {
@@ -567,7 +613,7 @@ try {
             </div>
 
             <div class="mt-6 flex flex-col items-center space-y-6">
-                <div class="relative h-40 w-40">
+                <div class="relative h-48 w-48 flex-shrink-0">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -752,12 +798,26 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: true,
-            cutout: '70%',
+            maintainAspectRatio: false,
+            aspectRatio: 1,
+            cutout: '65%',
+            layout: {
+                padding: {
+                    top: 10,
+                    bottom: 10,
+                    left: 10,
+                    right: 10
+                }
+            },
             plugins: {
                 legend: { 
                     position: 'bottom',
-                    display: totalBookings > 0
+                    display: totalBookings > 0,
+                    labels: {
+                        padding: 15,
+                        boxWidth: 12,
+                        boxHeight: 12
+                    }
                 },
                 tooltip: {
                     enabled: totalBookings > 0,

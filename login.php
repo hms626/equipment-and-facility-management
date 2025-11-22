@@ -457,7 +457,6 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
             pattern="^[A-Z][0-9A-Za-z]+$"
             autocomplete="username"
             title="Use your ID only (e.g., R2023029811)">
-          <span class="px-3 py-3 rounded-xl bg-gray-100 border border-gray-300 text-gray-700 select-none">@feuroosevelt.edu.ph</span>
         </div>
         <div class="error-message" id="username-error"></div>
       </div>

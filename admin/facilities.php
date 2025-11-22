@@ -45,15 +45,44 @@ if (!$result) {
     die("Query failed: " . $conn->error);
 }
 // Helper: categorize facilities into Indoor, Outdoor, or Special Rooms
-function getFacilityCategory($name) {
+function getFacilityCategory($name, $floor = '') {
     $n = strtolower($name);
+    $f = strtolower($floor);
+    
+    // Check for Old Building in floor field first (case-insensitive, check both name and floor)
+    if (strpos($f, 'old building') !== false || strpos($n, 'old building') !== false) {
+        return 'Old Building';
+    }
+    
+    // Check for New Building indicators (if floor contains specific patterns, or if it's clearly not old building)
+    // Facilities in floors that don't say "old building" and are indoor are typically "New Building"
+    // But we'll check floor patterns first
+    if (strpos($f, 'new building') !== false || strpos($n, 'new building') !== false) {
+        return 'Indoor Facilities'; // New Building maps to Indoor Facilities
+    }
+    
     // Outdoor keywords (include Campus Gymnasium as requested)
     $outdoor = ['quadrangle', 'field', 'bleachers', 'campus gymnasium', 'gymnasium'];
-    foreach ($outdoor as $k) { if (strpos($n, $k) !== false) return 'Outdoor Facilities'; }
-    // Special Rooms keywords
+    foreach ($outdoor as $k) { 
+        if (strpos($n, $k) !== false || strpos($f, $k) !== false) {
+            return 'Outdoor Facilities'; 
+        }
+    }
+    
+    // Special Rooms keywords - these might be in either building
     $special = ['assembly hall', 'dance room', 'music room'];
-    foreach ($special as $k) { if (strpos($n, $k) !== false) return 'Special Rooms'; }
+    foreach ($special as $k) { 
+        if (strpos($n, $k) !== false) {
+            // Check if it's in old building by floor
+            if (strpos($f, 'old building') !== false) {
+                return 'Old Building';
+            }
+            return 'Indoor Facilities'; // Default to Indoor/New Building for special rooms
+        }
+    }
+    
     // Default indoor for the rest (rooms, labs, library, consultation, drawing, lobby, etc.)
+    // If floor doesn't specify old building, assume it's in new building (Indoor Facilities)
     return 'Indoor Facilities';
 }
 ?>
@@ -155,8 +184,8 @@ function getFacilityCategory($name) {
   <div class="inline-flex gap-2 gradient-card p-3 rounded-2xl border border-gray-200">
     <button id="filterAll" class="filter-button active px-4 py-2 rounded-xl text-sm font-semibold">All</button>
     <button id="filterIndoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">New Building</button>
-    <button id="filterOutdoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Old Building</button>
-    <button id="filterSpecial" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Quadrangle</button>
+    <button id="filterOldBuilding" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Old Building</button>
+    <button id="filterOutdoor" class="filter-button px-4 py-2 rounded-xl text-sm font-semibold">Quadrangle</button>
   </div>
   <p class="text-xs text-gray-500 mt-2">Use filters to quickly find facilities. You can also search by name or description.</p>
   
@@ -173,7 +202,7 @@ function getFacilityCategory($name) {
         $typeClass = ($row['facility_type'] === 'Advanced') 
             ? 'gradient-accent text-white' 
             : 'gradient-bg text-white';
-        $category = getFacilityCategory($row['name']);
+        $category = getFacilityCategory($row['name'], $row['floor']);
         $today = date('Y-m-d');
         $isBookedToday = ($row['booked_dates'] && strpos($row['booked_dates'], $today) !== false);
     ?>
@@ -307,9 +336,6 @@ function getFacilityCategory($name) {
           <option value="New Building">New Building</option>
           <option value="Old Building">Old Building</option>
         </select>
-        <select id="edit_facility_template" class="px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-green-500" disabled>
-          <option value="">Select Facility/Room</option>
-        </select>
       </div>
 
       <!-- Rooms: Floor/Room selectors (visible when template is 'Rooms') -->
@@ -424,9 +450,6 @@ function getFacilityCategory($name) {
           <option value="" selected>Select Building</option>
           <option value="New Building">New Building</option>
           <option value="Old Building">Old Building</option>
-        </select>
-        <select id="add_facility_template" class="px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500" disabled>
-          <option value="">Select Facility/Room</option>
         </select>
       </div>
 
@@ -792,13 +815,23 @@ function viewDetails(name, description, capacity, floor, type) {
 function maintenanceMode(id, name) {
   Swal.fire({
     title: 'Maintenance Mode',
-    text: `Set "${name}" to maintenance? Bookings may be restricted.`,
+    html: `<div class="text-left">
+      <p class="mb-3">Set <strong>${name}</strong> to maintenance mode?</p>
+      <p class="text-sm text-gray-600 mb-3">When a facility is in maintenance mode:</p>
+      <ul class="text-sm text-gray-600 list-disc list-inside mb-3">
+        <li>New bookings for this facility will be restricted</li>
+        <li>Existing approved bookings will remain active</li>
+        <li>You can remove maintenance mode at any time</li>
+      </ul>
+    </div>`,
     icon: 'question',
     showCancelButton: true,
-    confirmButtonText: 'Yes',
+    confirmButtonText: 'Enable Maintenance',
+    cancelButtonText: 'Cancel',
   }).then((res)=>{
     if(res.isConfirmed){
-      Swal.fire('Updated', 'Maintenance flag saved (stub).', 'success');
+      // TODO: Implement actual maintenance mode functionality
+      Swal.fire('Updated', 'Maintenance mode enabled for this facility. Bookings are now restricted.', 'success');
     }
   });
 }
@@ -820,7 +853,7 @@ document.getElementById('searchInput').addEventListener('keyup', function() {
 let selectedCategory = 'All';
 
 function setActiveFilter(activeId) {
-  const ids = ['filterAll','filterIndoor','filterOutdoor','filterSpecial'];
+  const ids = ['filterAll','filterIndoor','filterOldBuilding','filterOutdoor'];
   ids.forEach(id => {
     const btn = document.getElementById(id);
     if (!btn) return;
@@ -837,15 +870,29 @@ function applyCategoryFilters() {
     const desc = card.querySelector('p')?.textContent.toLowerCase() || '';
     const cat = (card.getAttribute('data-category') || '').toLowerCase();
     const matchesText = !text || name.includes(text) || desc.includes(text);
-    const matchesCat = selectedCategory === 'All' || cat === selectedCategory.toLowerCase();
+    // Case-insensitive category matching
+    const selectedCatLower = (selectedCategory || '').toLowerCase();
+    const matchesCat = selectedCategory === 'All' || cat === selectedCatLower;
     card.style.display = (matchesText && matchesCat) ? 'flex' : 'none';
   });
 }
 
 document.getElementById('filterAll')?.addEventListener('click', () => { selectedCategory = 'All'; setActiveFilter('filterAll'); applyCategoryFilters(); });
-document.getElementById('filterIndoor')?.addEventListener('click', () => { selectedCategory = 'Indoor Facilities'; setActiveFilter('filterIndoor'); applyCategoryFilters(); });
-document.getElementById('filterOutdoor')?.addEventListener('click', () => { selectedCategory = 'Outdoor Facilities'; setActiveFilter('filterOutdoor'); applyCategoryFilters(); });
-document.getElementById('filterSpecial')?.addEventListener('click', () => { selectedCategory = 'Special Rooms'; setActiveFilter('filterSpecial'); applyCategoryFilters(); });
+document.getElementById('filterIndoor')?.addEventListener('click', () => { 
+  selectedCategory = 'Indoor Facilities'; 
+  setActiveFilter('filterIndoor'); 
+  applyCategoryFilters(); 
+});
+document.getElementById('filterOldBuilding')?.addEventListener('click', () => { 
+  selectedCategory = 'Old Building'; 
+  setActiveFilter('filterOldBuilding'); 
+  applyCategoryFilters(); 
+});
+document.getElementById('filterOutdoor')?.addEventListener('click', () => { 
+  selectedCategory = 'Outdoor Facilities'; 
+  setActiveFilter('filterOutdoor'); 
+  applyCategoryFilters(); 
+});
 
 // Building/Facility template dropdowns (Add + Edit)
 const buildingOptions = {

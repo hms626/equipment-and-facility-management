@@ -204,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
             $eligiblePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
             $updateSql = "UPDATE equipment_bookings 
                          SET status = 'Approved', 
+                             returnStatus = 'borrowed',
                              approved_at = NOW(), 
                              updated_at = NOW() 
                          WHERE id IN ($eligiblePlaceholders)";
@@ -710,6 +711,15 @@ $tabsConfig = [
   <td class="p-3">
     <div class="flex flex-col gap-1">
       <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
+      <?php 
+        // Show Pending Return badge if equipment_status is Pending Return
+        $equipmentStatus = strtolower(trim($row['equipment_status'] ?? ''));
+        if ($equipmentStatus === 'pending return'): 
+      ?>
+        <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700">
+          Pending Return - Awaiting Verification
+        </span>
+      <?php endif; ?>
       <?php if (!empty($facultyLabelText)): ?>
         <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $facultyBadgeClass ?>">
           <?= htmlspecialchars($facultyLabelText) ?>
@@ -793,6 +803,78 @@ $tabsConfig = [
 
 <script>
 lucide.createIcons();
+
+// Define essential functions first to ensure they're available for inline onclick handlers
+function toggleSelectAll(checkbox) {
+  if (!checkbox) return;
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  const isChecked = checkbox.checked;
+  checkboxes.forEach(cb => {
+    cb.checked = isChecked;
+  });
+  updateBulkActions();
+}
+
+function updateBulkActions() {
+  const bulkBar = document.getElementById('bulkActionsBar');
+  const selectedCount = document.getElementById('selectedCount');
+  const selectAll = document.getElementById('selectAll');
+  
+  if (!bulkBar || !selectedCount) {
+    console.warn('Bulk actions bar or selected count element not found');
+    return;
+  }
+
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const count = checkboxes.length;
+  
+  // Get current tab from body dataset
+  const currentTab = document.body.dataset.currentTab || 'pending';
+  
+  // Hide all button groups first
+  const pendingActions = document.getElementById('bulkActionsPending');
+  const approvedActions = document.getElementById('bulkActionsApproved');
+  const rejectedActions = document.getElementById('bulkActionsRejected');
+  
+  if (pendingActions) pendingActions.classList.add('hidden');
+  if (approvedActions) approvedActions.classList.add('hidden');
+  if (rejectedActions) rejectedActions.classList.add('hidden');
+  
+  // Show appropriate button group based on current tab
+  if (count > 0) {
+    bulkBar.classList.remove('hidden');
+    selectedCount.textContent = `${count} selected`;
+    
+    if (currentTab === 'pending' && pendingActions) {
+      pendingActions.classList.remove('hidden');
+    } else if (currentTab === 'approved' && approvedActions) {
+      approvedActions.classList.remove('hidden');
+    } else if (currentTab === 'rejected' && rejectedActions) {
+      rejectedActions.classList.remove('hidden');
+    }
+  } else {
+    bulkBar.classList.add('hidden');
+  }
+  
+  // Update select all checkbox state
+  if (selectAll) {
+    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+    const allCount = allCheckboxes.length;
+    selectAll.checked = allCount > 0 && count === allCount;
+    selectAll.indeterminate = count > 0 && count < allCount;
+  }
+}
+
+function clearSelection() {
+  const selectAll = document.getElementById('selectAll');
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = false);
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
+  updateBulkActions();
+}
 
 // Define bulkAction function immediately to ensure it's available for onclick handlers
 function bulkAction(action) {
@@ -1184,9 +1266,20 @@ if (typeof window.bulkAction !== 'function') {
 }
 
 function viewEquipmentBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   // Use the same behavior as walk-in booking details (includes inline Return/Finish options)
   fetch(`../functions/get_equipment_booking.php?id=${id}`)
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
       if (data && data.success) {
         const booking = data.booking;
@@ -1263,40 +1356,10 @@ function viewEquipmentBooking(id) {
         const statusPillClass = statusClassMap[statusClassKey] || 'bg-red-100 text-red-700';
 
         const borrowedQty = parseInt(booking.quantity ?? '0', 10) || 0;
-        const statusNorm = (booking.status || '').toString().trim().toLowerCase();
         const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
-        const isReturnEligible = borrowedQty > 0 && statusNorm === 'approved' && equipmentStatusNorm === 'borrowed';
-
-        const inlineReturnSection = isReturnEligible ? `
-          <div class="bg-white rounded-lg border border-gray-200 p-4">
-            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Return Items</h4>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              <div>
-                <label class="block text-sm font-medium mb-1" for="inline-return-qty-${booking.id}">Quantity to return</label>
-                <input type="number" id="inline-return-qty-${booking.id}" min="1" max="${borrowedQty}" value="${borrowedQty}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
-                <p class="mt-1 text-xs text-gray-500">Borrowed: ${borrowedQty}</p>
-              </div>
-              <div>
-                <label class="block text-sm font-medium mb-1" for="inline-return-status-${booking.id}">Mark as</label>
-                <select id="inline-return-status-${booking.id}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500">
-                  <option value="Returned">Returned</option>
-                  <option value="Damaged">Damaged</option>
-                  <option value="Lost">Lost</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-sm font-medium mb-1" for="inline-return-time-${booking.id}">Return time</label>
-                <input type="datetime-local" id="inline-return-time-${booking.id}" class="w-full border rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-green-500" value="${(new Date()).toISOString().slice(0,16)}" />
-              </div>
-              <div class="flex items-end">
-                <button type="button" id="inline-return-submit-${booking.id}" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors w-full">
-                  Apply Return
-                </button>
-              </div>
-            </div>
-            <p class="mt-2 text-xs text-gray-500">Mark items as returned, damaged, or lost directly from this booking.</p>
-          </div>
-        ` : '';
+        // Decide when to show Return controls:
+        // - showReturnButton: controls the modal's top-level 'Return' confirm button — show only when status is exactly 'approved'
+        const showReturnButton = statusNorm === 'approved';
 
         // build content
         let content = `
@@ -1340,7 +1403,6 @@ function viewEquipmentBooking(id) {
                 ` : ''}
               </div>
             </div>
-            ${inlineReturnSection}
           </div>
         `;
 
@@ -1349,24 +1411,8 @@ function viewEquipmentBooking(id) {
           html: content,
           width: '1000px',
           showCloseButton: true,
-          showConfirmButton: !isHistory && !isReturnEligible,
-          confirmButtonText: 'Return',
-          customClass: { popup: 'text-left' },
-          preConfirm: () => { openReturnDialog(booking); return false; },
-          didOpen: () => {
-            try {
-              if (!isHistory && !isReturnEligible) {
-                const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
-                if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
-              }
-              if (isReturnEligible) {
-                const btn = document.getElementById(`inline-return-submit-${booking.id}`);
-                if (btn) {
-                  btn.addEventListener('click', () => submitInlineReturn(booking.id));
-                }
-              }
-            } catch(e) { }
-          }
+          showConfirmButton: false,
+          customClass: { popup: 'text-left' }
         });
       } else {
         Swal.fire('Error', 'Failed to load booking details', 'error');
@@ -1473,7 +1519,7 @@ function submitInlineReturn(bookingId) {
     body.append('return_time', timeInput.value);
   }
 
-  fetch('process_return.php', { method: 'POST', body })
+  fetch('../process_return.php', { method: 'POST', body })
     .then(res => res.json())
     .then(data => {
       if (data && data.success) {
@@ -1489,6 +1535,12 @@ function submitInlineReturn(bookingId) {
 }
 
 function confirmDelete(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   Swal.fire({
     title: 'Delete Booking',
     text: 'Are you sure you want to delete this booking? This action cannot be undone.',
@@ -1510,92 +1562,81 @@ function confirmDelete(id) {
   });
 }
 
-// Bulk delete functions
-function toggleSelectAll(checkbox) {
-  if (!checkbox) return;
-  const checkboxes = document.querySelectorAll('.booking-checkbox');
-  checkboxes.forEach(cb => cb.checked = checkbox.checked);
-  updateBulkActions();
-}
-
-function updateBulkActions() {
-  const bulkBar = document.getElementById('bulkActionsBar');
-  const selectedCount = document.getElementById('selectedCount');
-  const selectAll = document.getElementById('selectAll');
-  if (!bulkBar || !selectedCount) return;
-
-  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-  const count = checkboxes.length;
-  
-  // Get current tab from body dataset
-  const currentTab = document.body.dataset.currentTab || 'pending';
-  
-  // Hide all button groups first
-  const pendingActions = document.getElementById('bulkActionsPending');
-  const approvedActions = document.getElementById('bulkActionsApproved');
-  const rejectedActions = document.getElementById('bulkActionsRejected');
-  
-  if (pendingActions) pendingActions.classList.add('hidden');
-  if (approvedActions) approvedActions.classList.add('hidden');
-  if (rejectedActions) rejectedActions.classList.add('hidden');
-  
-  // Show appropriate button group based on current tab
-  if (count > 0) {
-    bulkBar.classList.remove('hidden');
-    selectedCount.textContent = `${count} selected`;
-    
-    if (currentTab === 'pending' && pendingActions) {
-      pendingActions.classList.remove('hidden');
-    } else if (currentTab === 'approved' && approvedActions) {
-      approvedActions.classList.remove('hidden');
-    } else if (currentTab === 'rejected' && rejectedActions) {
-      rejectedActions.classList.remove('hidden');
-    }
-  } else {
-    bulkBar.classList.add('hidden');
-  }
-  
-  // Update select all checkbox state
-  if (selectAll) {
-    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
-    selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
-    selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
-  }
-}
-
-function clearSelection() {
-  const selectAll = document.getElementById('selectAll');
-  const checkboxes = document.querySelectorAll('.booking-checkbox');
-  checkboxes.forEach(cb => cb.checked = false);
-  if (selectAll) {
-    selectAll.checked = false;
-    selectAll.indeterminate = false;
-  }
-  updateBulkActions();
-}
+// Functions moved to top of script for early availability
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
   // Initialize bulk actions bar visibility
   updateBulkActions();
   
-  // Verify buttons exist and have onclick handlers
+  // Attach event listeners to bulk action buttons (backup to inline onclick)
   const bulkApproveBtn = document.getElementById('bulkApproveBtn');
   const bulkRejectBtn = document.getElementById('bulkRejectBtn');
   const bulkCancelBtn = document.getElementById('bulkCancelBtn');
+  const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
   
   if (bulkApproveBtn) {
-    console.log('bulkApproveBtn found, onclick:', bulkApproveBtn.getAttribute('onclick'));
+    bulkApproveBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('approve');
+      }
+    });
   }
+  
   if (bulkRejectBtn) {
-    console.log('bulkRejectBtn found, onclick:', bulkRejectBtn.getAttribute('onclick'));
+    bulkRejectBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('reject');
+      }
+    });
   }
+  
   if (bulkCancelBtn) {
-    console.log('bulkCancelBtn found, onclick:', bulkCancelBtn.getAttribute('onclick'));
+    bulkCancelBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('cancel');
+      }
+    });
+  }
+  
+  if (bulkDeleteBtn) {
+    bulkDeleteBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('delete');
+      }
+    });
+  }
+  
+  // Ensure all checkboxes trigger updateBulkActions
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => {
+    cb.addEventListener('change', updateBulkActions);
+  });
+  
+  // Ensure select all checkbox works
+  const selectAll = document.getElementById('selectAll');
+  if (selectAll) {
+    selectAll.addEventListener('change', function(e) {
+      toggleSelectAll(e.target);
+    });
   }
 });
 
 function handleEquipmentAction(id, action) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   const actionConfig = {
     approve: {
       title: 'Approve Booking',
@@ -1614,7 +1655,10 @@ function handleEquipmentAction(id, action) {
   };
 
   const config = actionConfig[action];
-  if (!config) return;
+  if (!config) {
+    console.error('Invalid action:', action);
+    return;
+  }
 
   Swal.fire({
     title: config.title,
@@ -1643,6 +1687,12 @@ function handleEquipmentAction(id, action) {
 }
 
 function cancelEquipmentBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   Swal.fire({
     title: 'Cancel Booking',
     text: 'Are you sure you want to cancel this booking?',
@@ -1666,19 +1716,24 @@ function cancelEquipmentBooking(id) {
       method: 'POST',
       body: formData
     })
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
-      if (data.success) {
-        Swal.fire('Cancelled!', data.message, 'success').then(() => {
+      if (data && data.success) {
+        Swal.fire('Cancelled!', data.message || 'Booking cancelled successfully', 'success').then(() => {
           location.reload();
         });
       } else {
-        Swal.fire('Error', data.message, 'error');
+        Swal.fire('Error', (data && data.message) || 'Failed to cancel booking', 'error');
       }
     })
     .catch(error => {
       console.error('Error:', error);
-      Swal.fire('Error', 'Failed to cancel booking', 'error');
+      Swal.fire('Error', 'Failed to cancel booking: ' + (error.message || 'Unknown error'), 'error');
     });
   });
 }
