@@ -198,6 +198,20 @@ main {
 
 <?php include 'sidebar.php'; ?>
 
+<!-- Main Content -->
+<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50">
+  <!-- Enhanced Mobile Top Bar -->
+  <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
+    <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
+      <i data-lucide="menu" class="w-6 h-6"></i>
+    </button>
+    <div class="flex items-center gap-3">
+      <img src="../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
+      <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
+    </div>
+    <div class="w-10"></div> <!-- Spacer for alignment -->
+  </div>
+
 <main class="flex-1 min-h-screen p-6" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
 <!-- Header Bar -->
@@ -405,5 +419,7 @@ window.addEventListener('resize', () => {
 });
 </script>
 
+</main>
+</div>
 </body>
 </html>
