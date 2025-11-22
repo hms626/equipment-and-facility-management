@@ -303,7 +303,14 @@ try {
                 $fb = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Pending Return', return_time = ?, updated_at = NOW() WHERE id = ?");
                 $fb->bind_param('si', $return_time, $booking_id);
             }
-            if ($fb && $fb->execute()) {
+            if (!$fb) {
+                $dberr = $conn->error;
+                write_return_debug("[" . date('Y-m-d H:i:s') . "] Fallback prepare failed: " . $dberr . " | SQL: " . (isset($fb_sql) ? $fb_sql : 'n/a') . " | POST:" . json_encode($_POST) . "\n");
+                if (isset($fb) && is_object($fb)) $fb->close();
+                $conn->rollback();
+                json_exit(['success' => false, 'message' => 'Database error on fallback prepare: ' . $dberr]);
+            }
+            if ($fb->execute()) {
                 $fbAffected = $fb->affected_rows;
                 $fb->close();
                 if ($fbAffected > 0) {
