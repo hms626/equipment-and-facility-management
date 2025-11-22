@@ -1235,5 +1235,6 @@
   });
   <?php unset($_SESSION['alert']); endif; ?>
   </script>
+  </main>
   </body>
   </html>

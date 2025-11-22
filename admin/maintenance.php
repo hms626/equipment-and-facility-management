@@ -189,7 +189,7 @@ $stats = $stats_result->fetch_assoc();
 
 <?php include 'sidebar.php'; ?>
 
-<div class="p-5">
+<main class="flex-1 bg-gray-100 min-h-screen p-5">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div class="flex items-center justify-between">
@@ -781,8 +781,6 @@ function adjustCounters(id, qty, damaged, lost, booked){
   }).then(res=>{ if(res.isConfirmed){ location.reload(); }});
 }
 </script>
-</div>
-  </div>
-</div>
+</main>
 </body>
 </html>

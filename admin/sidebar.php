@@ -249,7 +249,8 @@ if (strpos($currentDir, '/bookings') !== false) {
       </div>
       <div class="w-10"></div> <!-- Spacer for alignment -->
     </div>
-    <!-- Page content goes here - each page should close this div (main content) and the outer wrapper div -->
+  </div>
+</div>
 
 <!-- Modern Custom Styles -->
 <style>
