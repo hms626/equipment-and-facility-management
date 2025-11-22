@@ -5,11 +5,15 @@ require_once __DIR__ . '/../includes/db_connect.php';
 header('Content-Type: application/json');
 
 // Log incoming POST data for debugging
+// Note: FormData sends as multipart/form-data, so $_POST should be populated
 $postData = [
     'POST' => $_POST,
     'raw_booking_id' => $_POST['booking_id'] ?? 'NOT_SET',
     'raw_booking_id_type' => gettype($_POST['booking_id'] ?? null),
-    'REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET'
+    'REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
+    'CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
+    'POST_count' => count($_POST),
+    'POST_keys' => array_keys($_POST)
 ];
 @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($postData) . "\n", FILE_APPEND | LOCK_EX);
 
@@ -19,9 +23,29 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 }
 
 // Get booking_id - handle both string and integer inputs
+// FormData should populate $_POST automatically
 $raw_booking_id = $_POST['booking_id'] ?? null;
-if ($raw_booking_id === null || $raw_booking_id === '') {
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id is null or empty. POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
+
+// Debug: Log what we received
+if ($raw_booking_id === null) {
+    // Try $_REQUEST as fallback (though it shouldn't be needed for POST)
+    $raw_booking_id = $_REQUEST['booking_id'] ?? null;
+    if ($raw_booking_id !== null) {
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: booking_id found in $_REQUEST instead of $_POST\n", FILE_APPEND | LOCK_EX);
+    }
+}
+
+// Final check - if still null, log everything for debugging
+if ($raw_booking_id === null || $raw_booking_id === '' || $raw_booking_id === '0' || $raw_booking_id === 0) {
+    $debug_info = [
+        'POST' => $_POST,
+        'REQUEST' => $_REQUEST,
+        'SERVER_CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
+        'SERVER_REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
+        'raw_booking_id' => $raw_booking_id,
+        'POST_keys' => array_keys($_POST)
+    ];
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id is null, empty, or zero. Debug info: " . json_encode($debug_info) . "\n", FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
     exit();
 }
@@ -48,19 +72,20 @@ if ($booking_id <= 0) {
 $booking_type_check = null;
 $has_return_request = false;
 if ($booking_source === 'walkin') {
-    $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
+    $stmt_check = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
     $stmt_check->bind_param('i', $booking_id);
     $stmt_check->execute();
     $result_check = $stmt_check->get_result();
     if ($result_check && $result_check->num_rows > 0) {
         $row_check = $result_check->fetch_assoc();
         $booking_type_check = $row_check['booking_type'] ?? null;
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Walk-in booking found. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
     } else {
         $booking_type_check = null;
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in database. booking_id={$booking_id}, booking_source={$booking_source}, query_error=" . ($stmt_check->error ?? 'none') . "\n", FILE_APPEND | LOCK_EX);
     }
     $stmt_check->close();
     if ($booking_type_check === null) {
-        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found. booking_id={$booking_id}, booking_source={$booking_source}\n", FILE_APPEND | LOCK_EX);
         echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
         exit();
     }

@@ -1011,12 +1011,21 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
     formData.append('return_time', returnTimeFormatted);
   }
   
+  // Log what we're about to send
   console.log('Sending return request:', {
     booking_id: bookingId,
     return_qty: returnQty,
     mark_status: markStatus,
-    booking_source: bookingSource
+    booking_source: bookingSource,
+    booking_id_type: typeof bookingId,
+    booking_id_string: String(bookingId)
   });
+  
+  // Also log FormData contents (for debugging)
+  console.log('FormData contents:');
+  for (let pair of formData.entries()) {
+    console.log(pair[0] + ': ' + pair[1] + ' (type: ' + typeof pair[1] + ')');
+  }
   
   fetch('process_return.php', {
     method: 'POST',
