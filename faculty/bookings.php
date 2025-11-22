@@ -919,7 +919,24 @@ async function returnEquipment(bookingId) {
     
     const booking = data.booking;
     booking.booking_source = isWalkin ? 'walkin' : 'regular';
-    const isPendingReturn = (booking.equipment_status || '').toLowerCase() === 'pending return';
+    
+    // For walk-in bookings, check if return_time is set but status is still 'Walk-in' (pending return)
+    // For regular bookings, check equipment_status
+    let isPendingReturn = false;
+    if (isWalkin) {
+      // Walk-in booking: pending return if return_time is set but status is still 'Walk-in'
+      const status = (booking.status || '').toLowerCase();
+      const hasReturnTime = booking.return_time && booking.return_time !== '0000-00-00 00:00:00' && booking.return_time !== '';
+      isPendingReturn = (status === 'walk-in' || status === 'walkin') && hasReturnTime;
+      // Also check if equipment_status exists and indicates pending return
+      if (!isPendingReturn && booking.equipment_status) {
+        isPendingReturn = (booking.equipment_status || '').toLowerCase() === 'pending return';
+      }
+    } else {
+      // Regular booking: check equipment_status
+      isPendingReturn = (booking.equipment_status || '').toLowerCase() === 'pending return';
+    }
+    
     const borrowedQty = parseInt(booking.quantity || 1, 10);
     const currentReturnTime = booking.return_time || '';
     
