@@ -371,13 +371,15 @@ try {
         }
     }
     $errorMsg = $e->getMessage();
-    error_log("Return equipment fatal error: " . $e->getMessage() . " | Trace: " . $e->getTraceAsString());
-        try {
-            $logEntry = "[" . date('Y-m-d H:i:s') . "] Fatal Error: " . $e->getMessage() . " | POST: " . json_encode($_POST) . " | Trace: " . $e->getTraceAsString() . "\n";
-            write_return_debug($logEntry);
-        } catch (Exception $_) {
-            // ignore
-        }
-    json_exit(['success' => false, 'message' => 'An error occurred while processing your request. Please try again.']);
+    $trace = $e->getTraceAsString();
+    error_log("Return equipment fatal error: " . $errorMsg . " | Trace: " . $trace);
+    try {
+        $logEntry = "[" . date('Y-m-d H:i:s') . "] Fatal Error: " . $errorMsg . " | POST: " . json_encode($_POST) . " | Trace: " . $trace . "\n";
+        write_return_debug($logEntry);
+    } catch (Exception $_) {
+        // ignore
+    }
+    // Return detailed error for debugging (temporary)
+    json_exit(['success' => false, 'message' => $errorMsg, 'trace' => $trace]);
 }
 ?>
