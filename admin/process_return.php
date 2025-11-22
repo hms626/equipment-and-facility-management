@@ -23,13 +23,37 @@ $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' ||
 $return_time_raw = trim($_POST['return_time'] ?? '');
 $return_time = null;
 
-// Stricter validation at the start
-if ($booking_id <= 0 || $return_qty <= 0 || !in_array($mark_status, ['Returned', 'Damaged', 'Lost'])) {
-    $log_message = "Invalid input: booking_id=$booking_id, return_qty=$return_qty, mark_status=$mark_status";
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] " . $log_message . "\n", FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => 'Invalid booking, quantity, or return type.']);
-    exit;
+// --- Conditional Validation ---
+if ($booking_id <= 0) {
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
+    exit();
 }
+
+// Determine booking type to apply correct validation rules
+$booking_type_check = null;
+if ($booking_source === 'walkin') {
+    $stmt_check = $conn->prepare("SELECT booking_type FROM walkin_bookings WHERE id = ?");
+    $stmt_check->bind_param('i', $booking_id);
+    $stmt_check->execute();
+    $stmt_check->bind_result($booking_type_check);
+    $stmt_check->fetch();
+    $stmt_check->close();
+} else {
+    // Regular bookings are always for equipment
+    $booking_type_check = 'equipment';
+}
+
+// Apply validation based on booking type
+if ($booking_type_check === 'equipment') {
+    // Equipment returns require quantity and a valid status
+    if ($return_qty <= 0 || !in_array($mark_status, ['Returned', 'Damaged', 'Lost'])) {
+        $log_message = "Invalid equipment return input: booking_id=$booking_id, return_qty=$return_qty, mark_status=$mark_status";
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] " . $log_message . "\n", FILE_APPEND | LOCK_EX);
+        echo json_encode(['success' => false, 'message' => 'Invalid booking, quantity, or return type for equipment.']);
+        exit;
+    }
+}
+// For facilities, only a valid booking_id is needed, which is already checked. No further validation is required here.
 
 if ($return_time_raw !== '') {
     // try to parse and normalize
