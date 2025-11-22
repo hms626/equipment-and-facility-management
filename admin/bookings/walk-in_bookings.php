@@ -672,6 +672,8 @@
           const statusNorm = (booking.status||'').toString().trim().toLowerCase();
           const isHistory = historyStatuses.includes(statusNorm);
           let condition = booking.equipment_status || 'Good';
+          const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
+          const isPendingReturn = equipmentStatusNorm === 'pending return';
           let returnTimeDisplay = 'N/A';
           let parsedReturnTime = null;
           if (booking.return_time && booking.return_time !== '0000-00-00 00:00:00') {
@@ -737,7 +739,7 @@
                     <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
                   </div>
                   <div>
-                    ${!isHistory ? `<button id="swal-return-inline" class="px-3 py-1 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium">${booking.booking_type && booking.booking_type.toLowerCase()==='facility' ? 'Finish Early' : 'Return'}</button>` : ''}
+                    <!-- Return buttons removed - returns should only be done in manage returns dashboard -->
                   </div>
                 </div>
               </div>
@@ -776,15 +778,17 @@
                         <span class="font-medium text-gray-600">Time Ended:</span>
                         <span class="text-gray-900">${ returnTimeDisplay || (dueDateTime ? dueDateTime.toLocaleString() : 'Not specified') }</span>
                       </div>
-                    ` : ( (booking.return_time || isHistory) ? `
+                    ` : ( (booking.return_time || isHistory || isPendingReturn) ? `
                       <div class="flex justify-between">
                         <span class="font-medium text-gray-600">Condition:</span>
-                        <span class="text-gray-900">${condition}</span>
+                        <span class="text-gray-900">${isPendingReturn ? 'Pending Return - Awaiting Verification' : condition}</span>
                       </div>
+                      ${booking.return_time ? `
                       <div class="flex justify-between">
                         <span class="font-medium text-gray-600">Return Time:</span>
                         <span class="text-gray-900">${ returnTimeDisplay } • ${ returnStatusLabel }</span>
                       </div>
+                      ` : ''}
                     ` : '' )}
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Type:</span>
@@ -794,7 +798,10 @@
                     </div>
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Status:</span>
-                      <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
+                      <div class="flex flex-col items-end gap-1">
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
+                        ${isPendingReturn ? '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Return - Awaiting Verification</span>' : ''}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -853,26 +860,10 @@
             html: content,
             width: '900px',
             showCloseButton: true,
-            showConfirmButton: true,
-            // If this booking is already in history, don't show a confirm button (no Return/Finish allowed)
-            showConfirmButton: !isHistory,
-            confirmButtonText: (booking.booking_type && booking.booking_type.toLowerCase()==='facility') ? 'Finish Early' : 'Return',
+            showConfirmButton: false,
+            // Returns should only be done in manage returns dashboard, not from view booking
             customClass: {
               popup: 'text-left'
-            },
-            preConfirm: () => {
-              // Open the return / finish-early dialog instead of closing
-              openReturnDialog(booking);
-              return false; // prevent default close
-            },
-            didOpen: () => {
-              // wire inline return button
-              try {
-                if (!isHistory) {
-                  const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
-                  if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
-                }
-              } catch(e) { /* ignore */ }
             }
           });
         } else {

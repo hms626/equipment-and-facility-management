@@ -71,41 +71,80 @@ if ($booking_id <= 0) {
 // Determine booking type to apply correct validation rules
 $booking_type_check = null;
 $has_return_request = false;
-if ($booking_source === 'walkin') {
-    $stmt_check = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
-    $stmt_check->bind_param('i', $booking_id);
-    $stmt_check->execute();
-    $result_check = $stmt_check->get_result();
-    if ($result_check && $result_check->num_rows > 0) {
-        $row_check = $result_check->fetch_assoc();
+
+// First, try to determine booking source if not explicitly set
+if (empty($booking_source) || $booking_source === 'regular') {
+    // Check both tables to determine booking source
+    $stmt_check_walkin = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
+    $stmt_check_walkin->bind_param('i', $booking_id);
+    $stmt_check_walkin->execute();
+    $result_walkin = $stmt_check_walkin->get_result();
+    
+    if ($result_walkin && $result_walkin->num_rows > 0) {
+        $booking_source = 'walkin';
+        $row_check = $result_walkin->fetch_assoc();
         $booking_type_check = $row_check['booking_type'] ?? null;
-        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Walk-in booking found. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Auto-detected walk-in booking. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
     } else {
-        $booking_type_check = null;
-        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in database. booking_id={$booking_id}, booking_source={$booking_source}, query_error=" . ($stmt_check->error ?? 'none') . "\n", FILE_APPEND | LOCK_EX);
+        // Check regular bookings
+        $stmt_check_regular = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
+        $stmt_check_regular->bind_param('i', $booking_id);
+        $stmt_check_regular->execute();
+        $result_regular = $stmt_check_regular->get_result();
+        
+        if ($result_regular && $result_regular->num_rows > 0) {
+            $booking_source = 'regular';
+            $check_row = $result_regular->fetch_assoc();
+            $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
+            $booking_type_check = 'equipment';
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Auto-detected regular booking. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
+        } else {
+            $stmt_check_walkin->close();
+            $stmt_check_regular->close();
+            echo json_encode(['success' => false, 'message' => 'Invalid booking ID: Booking not found in walk-in or regular bookings.']);
+            exit();
+        }
+        $stmt_check_regular->close();
     }
-    $stmt_check->close();
-    if ($booking_type_check === null) {
-        echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
-        exit();
-    }
+    $stmt_check_walkin->close();
 } else {
-    // Regular bookings are always for equipment
-    // Check if booking exists and has a return request
-    $stmt_check = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
-    $stmt_check->bind_param('i', $booking_id);
-    $stmt_check->execute();
-    $check_result = $stmt_check->get_result();
-    if ($check_result && $check_result->num_rows > 0) {
-        $check_row = $check_result->fetch_assoc();
-        $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
-    } else {
+    // Booking source is explicitly set
+    if ($booking_source === 'walkin') {
+        $stmt_check = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
+        $stmt_check->bind_param('i', $booking_id);
+        $stmt_check->execute();
+        $result_check = $stmt_check->get_result();
+        if ($result_check && $result_check->num_rows > 0) {
+            $row_check = $result_check->fetch_assoc();
+            $booking_type_check = $row_check['booking_type'] ?? null;
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Walk-in booking found. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
+        } else {
+            $booking_type_check = null;
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in database. booking_id={$booking_id}, booking_source={$booking_source}, query_error=" . ($stmt_check->error ?? 'none') . "\n", FILE_APPEND | LOCK_EX);
+        }
         $stmt_check->close();
-        echo json_encode(['success' => false, 'message' => 'Booking not found.']);
-        exit();
+        if ($booking_type_check === null) {
+            echo json_encode(['success' => false, 'message' => 'Invalid booking ID: Walk-in booking not found.']);
+            exit();
+        }
+    } else {
+        // Regular bookings are always for equipment
+        // Check if booking exists and has a return request
+        $stmt_check = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
+        $stmt_check->bind_param('i', $booking_id);
+        $stmt_check->execute();
+        $check_result = $stmt_check->get_result();
+        if ($check_result && $check_result->num_rows > 0) {
+            $check_row = $check_result->fetch_assoc();
+            $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
+            $booking_type_check = 'equipment';
+        } else {
+            $stmt_check->close();
+            echo json_encode(['success' => false, 'message' => 'Invalid booking ID: Regular booking not found.']);
+            exit();
+        }
+        $stmt_check->close();
     }
-    $stmt_check->close();
-    $booking_type_check = 'equipment';
 }
 
 // Add pre-validation logging as requested
