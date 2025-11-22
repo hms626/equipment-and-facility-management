@@ -188,11 +188,11 @@ body { font-family: 'Poppins', sans-serif; }
 .pulse-badge { animation: pulse 1.5s infinite; }
 </style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="bg-gray-50 flex h-screen overflow-hidden">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-5">
+<main class="flex-1 bg-gray-100 h-full overflow-y-auto p-5">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">

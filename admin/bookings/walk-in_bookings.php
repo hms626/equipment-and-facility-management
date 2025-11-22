@@ -366,11 +366,11 @@
   .status-deleted { background-color: #fef2f2; color: #991b1b; }
   </style>
   </head>
-  <body class="bg-gray-50 flex min-h-screen">
+  <body class="bg-gray-50 flex h-screen overflow-hidden">
 
   <?php include '../sidebar.php'; ?>
 
-  <main class="flex-1 p-6">
+  <main class="flex-1 h-full overflow-y-auto p-6">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
       <div class="flex items-center justify-between">
