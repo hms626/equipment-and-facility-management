@@ -212,23 +212,9 @@ main {
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
-<div class="flex h-screen bg-gray-50 overflow-hidden">
 <?php include 'sidebar.php'; ?>
-</div>
 
 <main class="flex-1 bg-gray-100 min-h-screen p-5">
-
-<!-- Enhanced Mobile Top Bar -->
-<div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100 mb-4">
-  <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
-    <i data-lucide="menu" class="w-6 h-6"></i>
-  </button>
-  <div class="flex items-center gap-3">
-    <img src="../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-    <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
-  </div>
-  <div class="w-10"></div> <!-- Spacer for alignment -->
-</div>
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">

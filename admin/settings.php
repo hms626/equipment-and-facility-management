@@ -116,11 +116,10 @@ main {
 }
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
+<body class="bg-gray-50 flex min-h-screen">
         <?php include 'sidebar.php'; ?>
         
-        <!-- Main Content Area -->
-        <main class="bg-gray-100 min-h-screen p-6 overflow-y-auto md:ml-72 w-full">
+        <main class="flex-1 bg-gray-100 min-h-screen p-6">
             <div class="max-w-4xl mx-auto">
                 <!-- Header Bar -->
                 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">

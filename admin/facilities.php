@@ -158,12 +158,11 @@ main {
 }
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
+<body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<!-- Main Content Area -->
-<main class="p-6 overflow-y-auto min-h-screen md:ml-72 w-full">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16"></div>

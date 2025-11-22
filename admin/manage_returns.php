@@ -466,12 +466,11 @@ main {
 }
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
+<body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include 'sidebar.php'; ?>
 
-<!-- Main Content Area -->
-<main class="p-6 overflow-y-auto min-h-screen md:ml-72 w-full">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">

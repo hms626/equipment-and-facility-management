@@ -228,12 +228,11 @@ main {
 }
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
+<body class="bg-gray-50 flex min-h-screen">
     
     <?php include 'sidebar.php'; ?>
 
-<!-- Main Content Area -->
-<main class="p-6 overflow-y-auto min-h-screen md:ml-72 w-full">
+<main class="flex-1 bg-gray-100 min-h-screen p-6">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <!-- Decorative background elements -->
