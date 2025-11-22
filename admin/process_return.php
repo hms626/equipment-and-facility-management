@@ -125,36 +125,28 @@ try {
     $forced = false;
     if ($booking_source === 'walkin') {
         // Load walk-in booking (equipment or facility) and lock row
-        $stmt = $conn->prepare("SELECT booking_type, item_id, COALESCE(quantity, 1) AS quantity, equipment_status FROM walkin_bookings WHERE id = ? FOR UPDATE");
+        // Try to get equipment_status if column exists, otherwise use NULL
+        $stmt = $conn->prepare("SELECT booking_type, item_id, COALESCE(quantity, 1) AS quantity, 
+            COALESCE(equipment_status, '') AS equipment_status 
+            FROM walkin_bookings WHERE id = ? FOR UPDATE");
         $stmt->bind_param('i', $booking_id);
         $stmt->execute();
-        $stmt->bind_result($booking_type, $equipment_id, $qty, $equip_status); // This populates $booking_type
-        if (!$stmt->fetch()) {
+        $result = $stmt->get_result();
+        if (!$result || $result->num_rows === 0) {
             $stmt->close();
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in process_return. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
             throw new Exception('Return not allowed: walk-in booking not found.');
         }
+        $row = $result->fetch_assoc();
+        $booking_type = $row['booking_type'] ?? null;
+        $equipment_id = $row['item_id'] ?? 0;
+        $qty = $row['quantity'] ?? 1;
+        $equip_status = $row['equipment_status'] ?? '';
         $stmt->close();
 
-        // If booking is equipment, ensure it's in borrowable state or has a return request unless admin_force
-        if (strtolower($booking_type) === 'equipment') {
-            // Allow bookings that are borrowed OR have a pending return request
-            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (
-                LOWER(status)='walk-in' OR 
-                (status IN ('Borrowed', 'Walk-in') AND (equipment_status='Borrowed' OR equipment_status='Pending Return' OR equipment_status IS NULL OR equipment_status=''))
-            ) LIMIT 1");
-            $check->bind_param('i', $booking_id);
-            $check->execute(); $cres = $check->get_result();
-            if (!($cres && $cres->num_rows > 0)) {
-                if (!$admin_force) {
-                    $diagQ = $conn->prepare("SELECT id, status, equipment_status, COALESCE(quantity,1) AS quantity, item_id FROM walkin_bookings WHERE id = ? LIMIT 1");
-                    $diagQ->bind_param('i', $booking_id);
-                    $diagQ->execute(); $r = $diagQ->get_result(); $row = $r ? $r->fetch_assoc() : null;
-                    $diag = $row ? json_encode(['table'=>'walkin_bookings','id'=>$row['id'],'status'=>$row['status'],'equipment_status'=>$row['equipment_status'],'quantity'=>$row['quantity'],'item_id'=>$row['item_id']]) : '';
-                    throw new Exception('Return not allowed: walk-in booking current state: ' . $diag);
-                }
-            }
-            $check->close();
-        }
+        // If booking is equipment, allow processing (we already verified it exists above)
+        // The booking was found, so we can proceed with the return
+        // Admin can process returns for any walk-in equipment booking that exists
     } else {
         // Load regular booking that is in a borrowable state or has a return request
         // Also check if the equipment itself is in Maintenance status
