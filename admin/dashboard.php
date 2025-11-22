@@ -180,9 +180,18 @@ html, body {
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
+}
+html {
+  height: 100%;
 }
 body { 
   min-height: 100vh;
+  display: block;
+}
+main {
+  min-height: 100vh !important;
+  width: 100%;
 }
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
 @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
@@ -200,7 +209,7 @@ body {
 
 <?php include 'sidebar.php'; ?>
 
-<main class="md:ml-72 bg-gray-100 min-h-screen p-5" style="min-height: calc(100vh - 0px);">
+<main class="md:ml-72 bg-gray-100 p-5">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">

@@ -626,9 +626,18 @@ html, body {
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
+}
+html {
+  height: 100%;
 }
 body { 
   min-height: 100vh;
+  display: block;
+}
+main {
+  min-height: 100vh !important;
+  width: 100%;
 }
 </style>
 </head>
@@ -636,7 +645,7 @@ body {
 
 <?php include '../sidebar.php'; ?>
 
-<main class="md:ml-72 min-h-screen p-6" style="min-height: calc(100vh - 0px);">
+<main class="md:ml-72 p-6">
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
