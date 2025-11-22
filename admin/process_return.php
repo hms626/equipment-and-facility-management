@@ -184,13 +184,14 @@ try {
             $stmt2->close();
         } else {
             // Full return/lost/damaged
+            $new_equip_status = $mark_status === 'Returned' ? 'Returned' : $mark_status;
             if ($return_time) {
                 // mark both equipment_status and the booking status so it no longer appears under Approved
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
-                $stmt3->bind_param('si', $return_time, $booking_id);
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = ?, status = 'Returned', quantity = 0, returned_at = ?, updated_at = NOW() WHERE id = ?");
+                $stmt3->bind_param('ssi', $new_equip_status, $return_time, $booking_id);
             } else {
-                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Returned', status = 'Returned', quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
-                $stmt3->bind_param('i', $booking_id);
+                $stmt3 = $conn->prepare("UPDATE equipment_bookings SET equipment_status = ?, status = 'Returned', quantity = 0, returned_at = NOW(), updated_at = NOW() WHERE id = ?");
+                $stmt3->bind_param('si', $new_equip_status, $booking_id);
             }
             $stmt3->execute();
             $stmt3->close();
@@ -218,7 +219,7 @@ try {
         $logLines[] = "stmt3 exists after updates";
     }
     $logLines[] = "About to fetch new_status from DB";
-    if ($newBookingStatus !== null) $logLines[] = "DB booking_status={$newBookingStatus}";
+    if ($newBookingStatus !== null) $logLines[] = "DB booking_status=" . ($newBookingStatus ?: '');
     if ($newEquipmentStatus !== null) $logLines[] = "DB equipment_status={$newEquipmentStatus}";
     $log = implode("\n", $logLines) . "\n\n";
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
@@ -230,5 +231,3 @@ try {
     echo json_encode(['success' => false, 'message' => $t->getMessage()]);
 }
 ?>
-
-
