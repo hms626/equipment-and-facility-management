@@ -175,20 +175,27 @@ $newBookingCount = count($pendingBookings);
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* Ensure full height layout */
+/* Ensure full height and width layout */
 html, body {
   height: 100%;
+  width: 100%;
   margin: 0;
   padding: 0;
+  overflow-x: hidden;
 }
 
-body { font-family: 'Poppins', sans-serif; }
+body { 
+  font-family: 'Poppins', sans-serif;
+  display: block;
+}
 
 /* Main content fills remaining space */
 main {
   min-height: 100vh;
-  width: 100%;
-  flex: 1;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+  margin: 0;
 }
 
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
@@ -205,13 +212,10 @@ main {
 </head>
 <body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
 
-<!-- Flex container for sidebar and main content -->
-<div class="flex min-h-screen w-full">
-
 <?php include 'sidebar.php'; ?>
 
 <!-- Main Content Area -->
-<main class="flex-1 bg-gray-100 p-5 overflow-y-auto min-h-screen md:ml-72 w-full">
+<main class="bg-gray-100 p-5 overflow-y-auto min-h-screen md:ml-72 w-full">
 
 <!-- Enhanced Mobile Top Bar -->
 <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100 mb-4">
@@ -441,8 +445,6 @@ main {
   
 
 </main>
-
-</div> <!-- end flex container -->
 
 <script>
 function updateDateTime() {
