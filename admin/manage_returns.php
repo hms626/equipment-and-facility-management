@@ -1040,9 +1040,20 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
     console.log(pair[0] + ': ' + pair[1] + ' (type: ' + typeof pair[1] + ')');
   }
   
-  fetch('process_return.php', {
+  // Use absolute path to ensure we're hitting the correct endpoint
+  const processReturnUrl = window.location.pathname.includes('/admin/') 
+    ? './process_return.php' 
+    : 'admin/process_return.php';
+  
+  console.log('Fetching URL:', processReturnUrl);
+  console.log('Current pathname:', window.location.pathname);
+  
+  fetch(processReturnUrl, {
     method: 'POST',
     credentials: 'same-origin',
+    headers: {
+      'X-Requested-With': 'XMLHttpRequest'
+    },
     body: formData
   })
   .then(response => {
