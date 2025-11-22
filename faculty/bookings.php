@@ -295,6 +295,18 @@ if ($walkinFcHistoryStmt) {
     $facilityHistory = array_merge($facilityHistory, $walkinFacilityHistory);
     $walkinFcHistoryStmt->close();
 }
+
+// Faculty don't need faculty approval, so return empty badge
+if (!function_exists('getFacultyStatusBadge')) {
+    function getFacultyStatusBadge(array $row): array
+    {
+        // Faculty users don't require faculty approval
+        return [
+            'class' => '',
+            'label' => ''
+        ];
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -453,6 +465,7 @@ if ($walkinFcHistoryStmt) {
                 $status_class = 'bg-red-100 text-red-700';
             }
             $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
@@ -487,6 +500,11 @@ if ($walkinFcHistoryStmt) {
                     endif;
                   }
                 ?>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
               </div>
             </td>
             <td class="p-3">
@@ -686,16 +704,29 @@ if ($walkinFcHistoryStmt) {
                 $status_class = 'bg-red-100 text-red-700';
             }
             $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
             <td class="p-3">#<?php echo str_pad($r['booking_id'], 6, '0', STR_PAD_LEFT); ?></td>
-            <td class="p-3"><?php echo htmlspecialchars($r['item_name']); ?></td>
+            <td class="p-3">
+              <div class="font-medium text-gray-900"><?php echo htmlspecialchars($r['item_name']); ?></div>
+              <?php if (isset($r['booking_source']) && $r['booking_source'] === 'walkin'): ?>
+                <div class="text-xs text-blue-600 font-semibold mt-1">Walk-in Booking</div>
+              <?php endif; ?>
+            </td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
-              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                <?php echo htmlspecialchars($display_status); ?>
-              </span>
+              <div class="flex flex-col gap-1">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                  <?php echo htmlspecialchars($display_status); ?>
+                </span>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
+              </div>
             </td>
             <td class="p-3">
               <div class="flex gap-2">
@@ -762,6 +793,7 @@ if ($walkinFcHistoryStmt) {
                 $status_class = 'bg-red-100 text-red-700';
             }
             $display_status = 'Booking - ' . ($status_lower === 'approved' ? 'Booked' : ucfirst($status_lower));
+            $faculty_badge = getFacultyStatusBadge($r);
           ?>
           <tr class="hover:bg-gray-50">
             <td class="p-3 font-medium"><?php echo $i++; ?></td>
@@ -779,9 +811,16 @@ if ($walkinFcHistoryStmt) {
             </td>
             <td class="p-3"><?php echo $date_time; ?></td>
             <td class="p-3">
-              <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
-                <?php echo htmlspecialchars($display_status); ?>
-              </span>
+              <div class="flex flex-col gap-1">
+                <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $status_class ?>">
+                  <?php echo htmlspecialchars($display_status); ?>
+                </span>
+                <?php if (!empty($faculty_badge['label'])): ?>
+                  <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $faculty_badge['class'] ?>">
+                    <?php echo htmlspecialchars($faculty_badge['label']); ?>
+                  </span>
+                <?php endif; ?>
+              </div>
             </td>
             <td class="p-3">
               <button onclick="viewBooking(<?= (int)$r['booking_id'] ?>)" 
