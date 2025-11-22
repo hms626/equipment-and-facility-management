@@ -175,7 +175,21 @@ $newBookingCount = count($pendingBookings);
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
+/* Ensure full height layout */
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
 body { font-family: 'Poppins', sans-serif; }
+
+/* Main content fills remaining space */
+main {
+  min-height: 100vh;
+  width: 100%;
+}
+
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
 @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
 
@@ -188,11 +202,27 @@ body { font-family: 'Poppins', sans-serif; }
 .pulse-badge { animation: pulse 1.5s infinite; }
 </style>
 </head>
-<body class="bg-gray-50 flex min-h-screen w-full overflow-x-hidden">
+<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden">
+
+<!-- Flex container for sidebar and main content -->
+<div class="flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 p-5 overflow-y-auto">
+<!-- Main Content Area -->
+<main class="flex-1 bg-gray-100 p-5 overflow-y-auto min-h-screen">
+
+<!-- Enhanced Mobile Top Bar -->
+<div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100 mb-4">
+  <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
+    <i data-lucide="menu" class="w-6 h-6"></i>
+  </button>
+  <div class="flex items-center gap-3">
+    <img src="../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
+    <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
+  </div>
+  <div class="w-10"></div> <!-- Spacer for alignment -->
+</div>
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -410,8 +440,8 @@ body { font-family: 'Poppins', sans-serif; }
   
 
 </main>
-</div>
-</div>
+
+</div> <!-- end flex container -->
 
 <script>
 function updateDateTime() {

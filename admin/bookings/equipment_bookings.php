@@ -501,14 +501,46 @@ $tabsConfig = [
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style>body{font-family:'Poppins',sans-serif;}</style>
+<style>
+/* Ensure full height layout */
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body { font-family: 'Poppins', sans-serif; }
+
+/* Main content fills remaining space */
+main {
+  min-height: 100vh;
+  width: 100%;
+}
+</style>
 </head>
-<body class="bg-gray-50 flex min-h-screen w-full overflow-x-hidden" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
+<body class="bg-gray-50 min-h-screen w-full overflow-x-hidden" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
+
+<!-- Flex container for sidebar and main content -->
+<div class="flex min-h-screen">
 
 <?php include '../sidebar.php'; ?>
 
-<main class="flex-1 p-6 overflow-y-auto">
-  <!-- Header Bar -->
+<!-- Main Content Area -->
+<main class="flex-1 p-6 overflow-y-auto min-h-screen">
+
+<!-- Enhanced Mobile Top Bar -->
+<div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100 mb-4">
+  <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
+    <i data-lucide="menu" class="w-6 h-6"></i>
+  </button>
+  <div class="flex items-center gap-3">
+    <img src="../../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
+    <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
+  </div>
+  <div class="w-10"></div> <!-- Spacer for alignment -->
+</div>
+
+    <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
       <div>
@@ -800,8 +832,8 @@ $tabsConfig = [
     </a>
   </div>
 </main>
-</div>
-</div>
+
+</div> <!-- end flex container -->
 
 <script>
 lucide.createIcons();
