@@ -14,12 +14,15 @@ $postData = [
     'CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
     'POST_count' => count($_POST),
     'POST_keys' => array_keys($_POST),
-    'booking_source' => $_POST['booking_source'] ?? 'NOT_SET'
+    'booking_source' => $_POST['booking_source'] ?? 'NOT_SET',
+    'session_username' => $_SESSION['username'] ?? 'NOT_SET',
+    'session_role' => $_SESSION['role'] ?? 'NOT_SET'
 ];
 @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST START =====\n", FILE_APPEND | LOCK_EX);
 @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($postData) . "\n", FILE_APPEND | LOCK_EX);
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Unauthorized access. Session: " . json_encode(['username' => $_SESSION['username'] ?? 'NOT_SET', 'role' => $_SESSION['role'] ?? 'NOT_SET']) . "\n", FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
 }
@@ -34,6 +37,18 @@ if ($raw_booking_id === null) {
     $raw_booking_id = $_REQUEST['booking_id'] ?? null;
     if ($raw_booking_id !== null) {
         @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: booking_id found in $_REQUEST instead of $_POST\n", FILE_APPEND | LOCK_EX);
+    } else {
+        // Try parsing raw input as multipart/form-data fallback
+        $raw_input = @file_get_contents('php://input');
+        if (!empty($raw_input)) {
+            // Try to parse multipart/form-data manually
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: Trying to parse raw input. Length: " . strlen($raw_input) . "\n", FILE_APPEND | LOCK_EX);
+            // Check if it contains booking_id
+            if (preg_match('/name="booking_id"[\\r\\n]+([0-9]+)/', $raw_input, $matches)) {
+                $raw_booking_id = $matches[1];
+                @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: Found booking_id in raw input: {$raw_booking_id}\n", FILE_APPEND | LOCK_EX);
+            }
+        }
     }
 }
 
@@ -45,28 +60,33 @@ if ($raw_booking_id === null || $raw_booking_id === '' || $raw_booking_id === '0
         'SERVER_CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
         'SERVER_REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
         'raw_booking_id' => $raw_booking_id,
-        'POST_keys' => array_keys($_POST)
+        'POST_keys' => array_keys($_POST),
+        'php_input' => @file_get_contents('php://input')
     ];
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id is null, empty, or zero. Debug info: " . json_encode($debug_info) . "\n", FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (ERROR - NO BOOKING ID) =====\n\n", FILE_APPEND | LOCK_EX);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.', 'debug' => $debug_info]);
     exit();
 }
 
 $booking_id = intval($raw_booking_id);
-$return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
+$return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : (isset($_REQUEST['return_qty']) ? intval($_REQUEST['return_qty']) : 0);
 // Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI).
-$raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ''); // Returned | Lost | Damaged
+$raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ($_REQUEST['mark_status'] ?? ($_REQUEST['return_type'] ?? ''))); // Returned | Lost | Damaged
 $mark_status = ucfirst(strtolower($raw_mark_status)); // Normalize to "Returned", "Damaged", "Lost"
-$booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
+$booking_source = $_POST['booking_source'] ?? ($_REQUEST['booking_source'] ?? 'regular'); // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
 // optional return_time provided by admin (client) in 'Y-m-d H:i' or 'Y-m-d H:i:s'
-$return_time_raw = trim($_POST['return_time'] ?? '');
+$return_time_raw = trim($_POST['return_time'] ?? ($_REQUEST['return_time'] ?? ''));
 $return_time = null;
+
+@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Parsed values: booking_id={$booking_id}, return_qty={$return_qty}, mark_status='{$mark_status}', booking_source='{$booking_source}'\n", FILE_APPEND | LOCK_EX);
 
 // --- Conditional Validation ---
 if ($booking_id <= 0) {
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id <= 0. raw='{$raw_booking_id}', intval={$booking_id}. POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
+    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (ERROR - INVALID BOOKING ID) =====\n\n", FILE_APPEND | LOCK_EX);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.', 'debug' => ['raw_booking_id' => $raw_booking_id, 'intval_booking_id' => $booking_id, 'POST' => $_POST]]);
     exit();
 }
 
