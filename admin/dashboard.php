@@ -585,6 +585,7 @@ document.addEventListener('DOMContentLoaded', function(){
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
 
+</div>
 
 <main class="flex-1 md:ml-72 bg-gray-100 min-h-screen p-5 overflow-auto">
 
