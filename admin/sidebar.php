@@ -233,7 +233,7 @@ if (strpos($currentDir, '/bookings') !== false) {
 </aside>
 
 <!-- Main Content -->
-<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50">
+<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 flex flex-col h-full">
   <!-- Enhanced Mobile Top Bar -->
   <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
     <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
