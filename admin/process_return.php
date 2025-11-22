@@ -14,7 +14,8 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
 
 $booking_id = intval($_POST['booking_id'] ?? 0);
 $return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
-$mark_status = $_POST['mark_status'] ?? ''; // Returned | Lost | Damaged
+$raw_mark_status = $_POST['mark_status'] ?? ''; // Returned | Lost | Damaged
+$mark_status = ucfirst(strtolower($raw_mark_status)); // Normalize to "Returned", "Damaged", "Lost"
 $booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
 // optional return_time provided by admin (client) in 'Y-m-d H:i' or 'Y-m-d H:i:s'
@@ -63,7 +64,7 @@ try {
 
         // If booking is equipment, ensure it's in borrowable state unless admin_force
         if (strtolower($booking_type) === 'equipment') {
-            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (status='Walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) LIMIT 1");
+            $check = $conn->prepare("SELECT id FROM walkin_bookings WHERE id = ? AND (LOWER(status)='walk-in' OR (status IN ('Borrowed') AND equipment_status='Borrowed')) LIMIT 1");
             $check->bind_param('i', $booking_id);
             $check->execute(); $cres = $check->get_result();
             if (!($cres && $cres->num_rows > 0)) {
@@ -160,6 +161,10 @@ try {
             @file_put_contents(__DIR__ . '/debug_log.txt', "[".date('Y-m-d H:i:s')."] Row after update: " . json_encode($rowAfter) . "\n", FILE_APPEND | LOCK_EX);
             $stmt3->close();
         } else {
+            if ($stmt3->affected_rows === 0 && !$admin_force) {
+                throw new Exception('No rows were updated for walk-in equipment booking. The booking might already be completed or in an unreturnable state.');
+            }
+
             // equipment (existing behavior)
             if ($apply_qty < $qty) {
                 // Partial return: reduce quantity; keep remaining borrowed
@@ -189,6 +194,10 @@ try {
             $stmt2->bind_param('ii', $apply_qty, $booking_id);
             $stmt2->execute();
             $stmt2->close();
+            if ($stmt2->affected_rows === 0 && !$admin_force) {
+                throw new Exception('No rows were updated for partial return. The booking might already be fully returned or in an unreturnable state.');
+            }
+
         } else {
             // Full return/lost/damaged
             $new_equip_status = $mark_status === 'Returned' ? 'Returned' : $mark_status;
@@ -202,6 +211,9 @@ try {
             }
             $stmt3->execute();
             $stmt3->close();
+            if ($stmt3->affected_rows === 0 && !$admin_force) {
+                throw new Exception('No rows were updated for full return. The booking might already be fully returned or in an unreturnable state.');
+            }
         }
     }
 
