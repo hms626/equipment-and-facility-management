@@ -97,7 +97,7 @@ $stmt->close();
         <?php include 'sidebar.php'; ?>
         
         <main class="flex-1 bg-gray-100 min-h-screen p-6">
-            <div class="w-full">
+            <div class="max-w-4xl mx-auto">
                 <!-- Header Bar -->
                 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
                     <div class="flex items-center justify-between">
@@ -120,7 +120,7 @@ $stmt->close();
                 </div>
                 <?php endif; ?>
 
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <!-- Profile Information Card -->
                     <div class="bg-white shadow-lg rounded-2xl p-6 border border-gray-200 hover:shadow-2xl transition duration-300">
                         <div class="flex items-center gap-3 mb-6">

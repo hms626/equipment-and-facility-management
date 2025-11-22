@@ -62,9 +62,9 @@ foreach ($roles as $role) {
     
     <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 bg-gray-100 min-h-screen">
     <!-- Header Bar -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 m-5 mb-0">
         <div class="flex items-center justify-between">
             <div>
                 <h1 class="text-2xl font-bold text-green-700">User Management</h1>

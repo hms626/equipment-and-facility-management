@@ -140,7 +140,7 @@ $stmt->close();
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 p-6">
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
       <div>
@@ -179,11 +179,11 @@ $stmt->close();
         <option value="Completed">Completed</option>
       </select>
     </div>
-    <div class="flex items-center gap-2">
-      <button onclick="filterByStatus('Upcoming')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-amber-100 text-amber-700 hover:bg-amber-200 border border-amber-300">Upcoming</button>
-      <button onclick="filterByStatus('Ongoing')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-green-100 text-green-700 hover:bg-green-200 border border-green-300">Ongoing</button>
-      <button onclick="filterByStatus('Completed')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300">Completed</button>
-      <button onclick="filterByStatus('')" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-200 text-gray-700 hover:bg-gray-300">All</button>
+    <div class="flex items-center gap-2 mt-3 md:mt-0">
+      <button onclick="filterByStatus('Upcoming')" id="btnUpcoming" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-amber-100 text-amber-700 border border-amber-300 hover:bg-amber-200">Upcoming</button>
+      <button onclick="filterByStatus('Ongoing')" id="btnOngoing" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-green-100 text-green-700 border border-green-300 hover:bg-green-200">Ongoing</button>
+      <button onclick="filterByStatus('Completed')" id="btnCompleted" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200">Completed</button>
+      <button onclick="filterByStatus('')" id="btnAll" class="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-gray-200 text-gray-700 border border-gray-300 hover:bg-gray-300">All</button>
     </div>
   </div>
 
@@ -257,26 +257,27 @@ $stmt->close();
             ?>
             <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold <?= $statusCls ?>"><?= $status ?></span>
           </td>
-          <td class="px-4 py-2">
-            <div class="flex items-center gap-2 relative">
-              <button type="button" onclick='viewEvent(<?= json_encode($row) ?>)' class="px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs hover:bg-blue-700 transition-colors flex items-center gap-1">
+          <td class="px-4 py-2 relative">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick='viewEvent(<?= json_encode($row) ?>)' class="px-3 py-1.5 rounded-md bg-blue-600 text-white text-xs hover:bg-blue-700 transition flex items-center gap-1">
                 <i data-lucide="eye" class="w-3 h-3"></i> View
               </button>
-              <div class="relative">
-                <button type="button" onclick="toggleManageMenu(this)" class="px-3 py-1.5 rounded-md bg-gray-800 text-white text-xs hover:bg-gray-700 transition-colors flex items-center gap-1">
-                  <i data-lucide="settings" class="w-3 h-3"></i> Manage
+              <button type="button" onclick="toggleManageMenu(this)" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs hover:bg-green-700 transition flex items-center gap-1">
+                <i data-lucide="settings" class="w-3 h-3"></i> Manage
+              </button>
+              <div class="hidden absolute z-10 mt-8 right-0 w-44 bg-white border rounded shadow-lg manage-menu">
+                <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='document.querySelectorAll(".manage-menu").forEach(m => m.classList.add("hidden")); openModal("edit", <?= json_encode($row) ?>)'>
+                  <i data-lucide="edit" class="w-4 h-4"></i> Edit Event
                 </button>
-                <div class="hidden absolute z-10 mt-1 right-0 w-44 bg-white border rounded-lg shadow-lg actions-menu">
-                  <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='openModal("edit", <?= json_encode($row) ?>)'>
-                    <i data-lucide="edit" class="w-4 h-4"></i> Edit Event
-                  </button>
-                  <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='deleteEvent(<?= (int)$row['id'] ?>)'>
-                    <i data-lucide="trash-2" class="w-4 h-4"></i> Delete Event
-                  </button>
-                  <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>
-                    <i data-lucide="download" class="w-4 h-4"></i> Export Info
-                  </button>
-                </div>
+                <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='document.querySelectorAll(".manage-menu").forEach(m => m.classList.add("hidden")); deleteEvent(<?= (int)$row['id'] ?>)'>
+                  <i data-lucide="trash-2" class="w-4 h-4"></i> Delete Event
+                </button>
+                <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='document.querySelectorAll(".manage-menu").forEach(m => m.classList.add("hidden")); window.location.href="generate_report.php?event_id=<?= (int)$row['id'] ?>"'>
+                  <i data-lucide="download" class="w-4 h-4"></i> Export Info
+                </button>
+                <button class="w-full text-left px-3 py-2 hover:bg-gray-100 flex items-center gap-2" onclick='document.querySelectorAll(".manage-menu").forEach(m => m.classList.add("hidden")); window.location.href="add_event.php?duplicate_id=<?= (int)$row['id'] ?>"'>
+                  <i data-lucide="copy" class="w-4 h-4"></i> Duplicate
+                </button>
               </div>
             </div>
           </td>
@@ -303,22 +304,46 @@ $stmt->close();
 .btn-secondary:hover{background:#d1d5db}
 </style>
 <script>
-function filterByStatus(status){
-  const filterStatus = document.getElementById('filterStatus');
-  if(filterStatus){
-    filterStatus.value = status;
-    applyFilters();
-  }
-}
-
 function toggleManageMenu(btn){
   const wrap = btn.parentElement;
-  const menu = wrap.querySelector('.actions-menu');
-  document.querySelectorAll('.actions-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+  const menu = wrap.querySelector('.manage-menu');
+  document.querySelectorAll('.manage-menu').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
   menu.classList.toggle('hidden');
-  function onDoc(e){ if(!e.target.closest('.actions-menu') && !e.target.closest('button')){ menu.classList.add('hidden'); document.removeEventListener('click', onDoc); } }
+  function onDoc(e){ if(!e.target.closest('.manage-menu') && !e.target.closest('button')){ menu.classList.add('hidden'); document.removeEventListener('click', onDoc); } }
   setTimeout(()=>document.addEventListener('click', onDoc),0);
-  lucide.createIcons();
+}
+
+function filterByStatus(status){
+  // Update filter dropdown
+  const filterStatus = document.getElementById('filterStatus');
+  if(filterStatus) filterStatus.value = status;
+  
+  // Update button states
+  document.getElementById('btnUpcoming').classList.remove('bg-amber-600', 'text-white');
+  document.getElementById('btnUpcoming').classList.add('bg-amber-100', 'text-amber-700', 'border-amber-300');
+  document.getElementById('btnOngoing').classList.remove('bg-green-600', 'text-white');
+  document.getElementById('btnOngoing').classList.add('bg-green-100', 'text-green-700', 'border-green-300');
+  document.getElementById('btnCompleted').classList.remove('bg-gray-600', 'text-white');
+  document.getElementById('btnCompleted').classList.add('bg-gray-100', 'text-gray-700', 'border-gray-300');
+  document.getElementById('btnAll').classList.remove('bg-gray-600', 'text-white');
+  document.getElementById('btnAll').classList.add('bg-gray-200', 'text-gray-700', 'border-gray-300');
+  
+  if(status === 'Upcoming'){
+    document.getElementById('btnUpcoming').classList.remove('bg-amber-100', 'text-amber-700', 'border-amber-300');
+    document.getElementById('btnUpcoming').classList.add('bg-amber-600', 'text-white');
+  } else if(status === 'Ongoing'){
+    document.getElementById('btnOngoing').classList.remove('bg-green-100', 'text-green-700', 'border-green-300');
+    document.getElementById('btnOngoing').classList.add('bg-green-600', 'text-white');
+  } else if(status === 'Completed'){
+    document.getElementById('btnCompleted').classList.remove('bg-gray-100', 'text-gray-700', 'border-gray-300');
+    document.getElementById('btnCompleted').classList.add('bg-gray-600', 'text-white');
+  } else {
+    document.getElementById('btnAll').classList.remove('bg-gray-200', 'text-gray-700', 'border-gray-300');
+    document.getElementById('btnAll').classList.add('bg-gray-600', 'text-white');
+  }
+  
+  // Apply filters
+  applyFilters();
 }
 </script>
 
@@ -535,15 +560,8 @@ function toggleManageMenu(btn){
 </div>
 
 <script>
-lucide.createIcons();
 const eventFacilitiesMap = <?= json_encode($eventFacilitiesMap) ?>;
 const eventEquipmentMap = <?= json_encode($eventEquipmentMap) ?>;
-
-// Initialize status button states on page load
-document.addEventListener('DOMContentLoaded', function(){
-  const currentStatus = document.getElementById('filterStatus').value || '';
-  updateStatusButtonStates(currentStatus);
-});
 
 const deptSel=document.getElementById('department');
 const programSel=document.getElementById('program');
@@ -907,32 +925,12 @@ function applyFilters(){
     const matchStatus=!status||rowStatus===status;
     row.style.display=(matchText&&matchType&&matchGrade&&matchStatus)?'':'none';
   });
-  // Update button states
-  updateStatusButtonStates(status);
 }
 
-function updateStatusButtonStates(activeStatus){
-  const buttons = document.querySelectorAll('[onclick^="filterByStatus"]');
-  buttons.forEach(btn => {
-    const match = btn.getAttribute('onclick').match(/filterByStatus\('([^']*)'\)/);
-    const btnStatus = match ? match[1] : '';
-    if(btnStatus === activeStatus){
-      btn.classList.remove('bg-amber-100', 'text-amber-700', 'bg-green-100', 'text-green-700', 'bg-gray-100', 'text-gray-700', 'bg-gray-200', 'text-gray-700');
-      btn.classList.add('bg-green-600', 'text-white');
-    } else {
-      btn.classList.remove('bg-green-600', 'text-white');
-      if(btnStatus === 'Upcoming'){
-        btn.classList.add('bg-amber-100', 'text-amber-700');
-      } else if(btnStatus === 'Ongoing'){
-        btn.classList.add('bg-green-100', 'text-green-700');
-      } else if(btnStatus === 'Completed'){
-        btn.classList.add('bg-gray-100', 'text-gray-700');
-      } else {
-        btn.classList.add('bg-gray-200', 'text-gray-700');
-      }
-    }
-  });
-}
+// Initialize icons after page load
+document.addEventListener('DOMContentLoaded', function(){
+  lucide.createIcons();
+});
 
 function viewEvent(event){
   let extras={};
@@ -1060,7 +1058,6 @@ function viewEvent(event){
       </div>
     `;
   Swal.fire({title:'Event Details',html:content,width:'900px',showCloseButton:true,showConfirmButton:false,customClass:{popup:'text-left'}});
-  lucide.createIcons();
 }
 
 function deleteEvent(id){

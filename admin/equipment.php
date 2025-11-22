@@ -211,7 +211,7 @@ if (!$result) {
     
     <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 min-h-screen p-6">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <!-- Decorative background elements -->

@@ -141,7 +141,7 @@ function getFacilityCategory($name, $floor = '') {
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-6">
+<main class="flex-1 min-h-screen p-6">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16"></div>
@@ -191,8 +191,12 @@ function getFacilityCategory($name, $floor = '') {
   
 </div>
 
-<!-- Facilities Grid -->
-<div id="facilitiesContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+<!-- Full Page Layout -->
+<div class="h-screen flex flex-col">
+
+<!-- Main Scrollable Content -->
+<main class="flex-1 overflow-y-auto bg-gray-100">
+  <div id="facilitiesContainer" class="px-6 pb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
     <?php while($row = $result->fetch_assoc()): 
         // Modern badge styling by type
         $typeClass = ($row['facility_type'] === 'Advanced') 
@@ -252,7 +256,8 @@ function getFacilityCategory($name, $floor = '') {
 
     </div>
     <?php endwhile; ?>
-</div>
+  </div>
+</main>
 
 <!-- Time Slot Booking Modal -->
 <div id="timeSlotModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden flex items-center justify-center z-50">
