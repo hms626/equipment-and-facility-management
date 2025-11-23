@@ -229,22 +229,6 @@ if (strpos($currentDir, '/bookings') !== false) {
     </nav>
   </aside>
 
-<!-- Main Content Wrapper -->
-<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 min-w-0">
-  <!-- Enhanced Mobile Top Bar -->
-  <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
-    <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
-      <i data-lucide="menu" class="w-6 h-6"></i>
-    </button>
-    <div class="flex items-center gap-3">
-      <img src="<?php echo $basePath; ?>../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-      <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
-    </div>
-    <div class="w-10"></div> <!-- Spacer for alignment -->
-  </div>
-  
-  <!-- Page content goes here - each page should close this div (main content) and the outer wrapper div -->
-
 <!-- SweetAlert2 and Lucide -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
