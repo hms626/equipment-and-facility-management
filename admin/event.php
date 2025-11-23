@@ -946,46 +946,22 @@ function applyFilters(){
   });
 }
 
-// Initialize icons after page load - ensure sidebar icons are also initialized
-function initializeAllIcons() {
-  if (typeof lucide !== 'undefined' && lucide.createIcons) {
-    lucide.createIcons();
-    return true;
-  }
-  return false;
-}
-
-function ensureAllIconsInitialized() {
-  let attempts = 0;
-  const maxAttempts = 20; // Try for up to 2 seconds
-  
-  const tryInit = () => {
-    if (initializeAllIcons() || attempts >= maxAttempts) {
-      // Re-initialize after a short delay to catch sidebar icons
-      setTimeout(() => {
-        if (typeof lucide !== 'undefined' && lucide.createIcons) {
-          lucide.createIcons();
-        }
-      }, 500);
-      return;
-    }
-    attempts++;
-    setTimeout(tryInit, 100);
-  };
-  
-  tryInit();
-}
-
+// Initialize icons after page load - sidebar handles its own icons, but we ensure page icons are initialized
 document.addEventListener('DOMContentLoaded', function(){
-  ensureAllIconsInitialized();
+  // Wait a bit for Lucide to be fully loaded, then initialize
+  setTimeout(() => {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons();
+    }
+  }, 200);
+  
+  // Also re-initialize after a longer delay to catch any dynamically added icons
+  setTimeout(() => {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons();
+    }
+  }, 800);
 });
-
-// Also initialize if DOM is already loaded
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', ensureAllIconsInitialized);
-} else {
-  ensureAllIconsInitialized();
-}
 
 function viewEvent(event){
   let extras={};

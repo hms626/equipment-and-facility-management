@@ -246,9 +246,24 @@ if (strpos($currentDir, '/bookings') !== false) {
   <!-- Page content goes here - each page should close this div (main content) and the outer wrapper div -->
 
 
-<!-- SweetAlert2 and Lucide -->
+<!-- SweetAlert2 and Lucide - Load early to ensure icons can be initialized -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
+<script>
+  // Ensure Lucide is loaded before any initialization attempts
+  (function() {
+    if (typeof lucide === 'undefined') {
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/lucide@latest';
+      script.onload = function() {
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons();
+        }
+      };
+      document.head.appendChild(script);
+    }
+  })();
+</script>
 
 <!-- Modern Custom Styles -->
 <style>
@@ -422,23 +437,40 @@ if (strpos($currentDir, '/bookings') !== false) {
     }
   }
 
-  // Enhanced Lucide icons initialization
+  // Enhanced Lucide icons initialization - ensure it runs after Lucide is loaded
   function initializeIcons() {
-    if (typeof lucide !== 'undefined' && lucide.createIcons) {
-      lucide.createIcons();
-      return true;
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      try {
+        lucide.createIcons();
+        return true;
+      } catch (e) {
+        console.error('Error initializing Lucide icons:', e);
+        return false;
+      }
     }
     return false;
   }
   
   function ensureIconsInitialized() {
     let attempts = 0;
-    const maxAttempts = 20; // Try for up to 2 seconds
+    const maxAttempts = 30; // Try for up to 3 seconds
     
     const tryInit = () => {
-      if (initializeIcons() || attempts >= maxAttempts) {
+      if (initializeIcons()) {
+        // Successfully initialized, also re-initialize after a delay to catch any missed icons
+        setTimeout(() => {
+          if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+            lucide.createIcons();
+          }
+        }, 300);
         return;
       }
+      
+      if (attempts >= maxAttempts) {
+        console.warn('Lucide icons initialization failed after maximum attempts');
+        return;
+      }
+      
       attempts++;
       setTimeout(tryInit, 100);
     };
@@ -446,16 +478,22 @@ if (strpos($currentDir, '/bookings') !== false) {
     tryInit();
   }
   
+  // Initialize icons when DOM is ready
+  function initIconsOnReady() {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', ensureIconsInitialized);
+    } else {
+      // DOM is already loaded
+      ensureIconsInitialized();
+    }
+  }
+  
+  // Start initialization
+  initIconsOnReady();
+  
+  // Also listen for DOMContentLoaded as a backup
   document.addEventListener('DOMContentLoaded', () => {
-    // Initialize icons with retry logic
     ensureIconsInitialized();
-    
-    // Also initialize after a short delay to catch any dynamically added icons
-    setTimeout(() => {
-      if (typeof lucide !== 'undefined' && lucide.createIcons) {
-        lucide.createIcons();
-      }
-    }, 500);
     
     // Add smooth loading animation for icons
     const icons = document.querySelectorAll('[data-lucide]');
@@ -477,12 +515,14 @@ if (strpos($currentDir, '/bookings') !== false) {
     });
   });
   
-  // Also initialize icons if DOM is already loaded
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', ensureIconsInitialized);
-  } else {
-    ensureIconsInitialized();
-  }
+  // Re-initialize icons after window load (in case of late-loading scripts)
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        lucide.createIcons();
+      }
+    }, 100);
+  });
 
   // Enhanced logout confirmation with modern styling
   (function(){
