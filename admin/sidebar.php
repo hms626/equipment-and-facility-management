@@ -423,8 +423,39 @@ if (strpos($currentDir, '/bookings') !== false) {
   }
 
   // Enhanced Lucide icons initialization
+  function initializeIcons() {
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      lucide.createIcons();
+      return true;
+    }
+    return false;
+  }
+  
+  function ensureIconsInitialized() {
+    let attempts = 0;
+    const maxAttempts = 20; // Try for up to 2 seconds
+    
+    const tryInit = () => {
+      if (initializeIcons() || attempts >= maxAttempts) {
+        return;
+      }
+      attempts++;
+      setTimeout(tryInit, 100);
+    };
+    
+    tryInit();
+  }
+  
   document.addEventListener('DOMContentLoaded', () => {
-    lucide.createIcons();
+    // Initialize icons with retry logic
+    ensureIconsInitialized();
+    
+    // Also initialize after a short delay to catch any dynamically added icons
+    setTimeout(() => {
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+    }, 500);
     
     // Add smooth loading animation for icons
     const icons = document.querySelectorAll('[data-lucide]');
@@ -445,6 +476,13 @@ if (strpos($currentDir, '/bookings') !== false) {
       }
     });
   });
+  
+  // Also initialize icons if DOM is already loaded
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureIconsInitialized);
+  } else {
+    ensureIconsInitialized();
+  }
 
   // Enhanced logout confirmation with modern styling
   (function(){
