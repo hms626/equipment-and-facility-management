@@ -335,13 +335,16 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
   /* Admin layout: sidebar is fixed, so main content uses full viewport width
-     with visual offset created by the fixed sidebar overlay. */
+     with visual offset created by the fixed sidebar overlay. Override all
+     margin and flex constraints that might limit width. */
   .admin-main {
-    width: 100% !important;
+    width: 100vw !important;
+    flex: none !important;
+    flex-grow: 0 !important;
     margin-left: 0 !important;
+    margin-right: 0 !important;
     box-sizing: border-box !important;
     overflow-x: hidden !important;
-    display: block !important;
   }
   /* Prevent the overall page from creating horizontal scroll on admin pages. */
   html, body {
