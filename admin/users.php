@@ -72,8 +72,6 @@ foreach ($roles as $role) {
   /* Main content fills remaining space */
   main {
     min-height: 100vh;
-    width: 100% !important;
-    max-width: 100% !important;
     box-sizing: border-box;
     margin: 0;
   }
