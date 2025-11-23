@@ -49,15 +49,14 @@ $statusSummary = [
 try {
     // === UNIFIED BOOKING DATA INTEGRATION ===
     
-    // 1. Equipment Bookings with Status Breakdown (status-insensitive)
+    // 1. Equipment Bookings with Status Breakdown (count all bookings regardless of status)
     $equipmentStatusSql = "SELECT 
         e.name,
         e.equipment_type,
-        eb.status,
+        COALESCE(eb.status, '') AS status,
         COUNT(eb.id) AS booking_count
         FROM equipment_bookings eb
         JOIN equipment e ON eb.equipment_id = e.id
-        WHERE LOWER(COALESCE(eb.status,'')) IN ('pending','approved','rejected','ongoing','completed')
         GROUP BY e.id, e.name, e.equipment_type, eb.status
         ORDER BY booking_count DESC";
     
@@ -96,15 +95,14 @@ try {
         $advancedTop = array_slice($advancedTop, 0, 5);
     }
 
-    // 2. Facility Bookings with Status Breakdown (status-insensitive)
+    // 2. Facility Bookings with Status Breakdown (count all bookings regardless of status)
     $facilityStatusSql = "SELECT 
         f.name,
         f.floor,
-        fb.status,
+        COALESCE(fb.status, '') AS status,
         COUNT(fb.id) AS booking_count
         FROM facility_bookings fb
         JOIN facilities f ON fb.facility_id = f.id
-        WHERE LOWER(COALESCE(fb.status,'')) IN ('pending','approved','rejected','ongoing','completed')
         GROUP BY f.id, f.name, f.floor, fb.status
         ORDER BY booking_count DESC";
     
@@ -164,7 +162,7 @@ try {
                         break;
                     }
                 }
-                if (!$found && count($basicTop) < 5) {
+                if (!$found) {
                     $basicTop[] = ['name' => $row['name'], 'total_booked' => $row['walkin_count']];
                 }
             } else {
@@ -177,11 +175,16 @@ try {
                         break;
                     }
                 }
-                if (!$found && count($advancedTop) < 5) {
+                if (!$found) {
                     $advancedTop[] = ['name' => $row['name'], 'total_booked' => $row['walkin_count']];
                 }
             }
         }
+        // Re-sort and re-slice after merging walk-ins to ensure top 5 are correct
+        usort($basicTop, function($a, $b) { return $b['total_booked'] - $a['total_booked']; });
+        usort($advancedTop, function($a, $b) { return $b['total_booked'] - $a['total_booked']; });
+        $basicTop = array_slice($basicTop, 0, 5);
+        $advancedTop = array_slice($advancedTop, 0, 5);
     }
     
     // Get walk-in facility bookings
@@ -212,7 +215,7 @@ try {
                         break;
                     }
                 }
-                if (!$found && count($floorTop) < 5) {
+                if (!$found) {
                     $floorTop[] = ['floor' => $row['floor'], 'total_booked' => $row['walkin_count']];
                 }
             } else {
@@ -230,30 +233,49 @@ try {
                 }
             }
         }
+        // Re-sort and re-slice after merging walk-ins to ensure top 5 are correct
+        usort($floorTop, function($a, $b) { return $b['total_booked'] - $a['total_booked']; });
+        $floorTop = array_slice($floorTop, 0, 5);
     }
     
-    // 4. Status Summary for Charts
+    // 4. Status Summary for Charts (include all statuses)
     $statusSummary = [
         'equipment' => [
-            'pending' => 0, 'approved' => 0, 'rejected' => 0, 'ongoing' => 0, 'completed' => 0, 'walkin' => $walkinEquipTotal
+            'pending' => 0, 'approved' => 0, 'rejected' => 0, 'ongoing' => 0, 'completed' => 0, 
+            'cancelled' => 0, 'returned' => 0, 'deleted' => 0, 'walkin' => $walkinEquipTotal,
+            'other' => 0  // For any other statuses not explicitly listed
         ],
         'facility' => [
-            'pending' => 0, 'approved' => 0, 'rejected' => 0, 'ongoing' => 0, 'completed' => 0, 'walkin' => $walkinFacTotal
+            'pending' => 0, 'approved' => 0, 'rejected' => 0, 'ongoing' => 0, 'completed' => 0,
+            'cancelled' => 0, 'returned' => 0, 'deleted' => 0, 'walkin' => $walkinFacTotal,
+            'other' => 0  // For any other statuses not explicitly listed
         ]
     ];
     
-    // Aggregate status counts
+    // Aggregate status counts (include all statuses)
     foreach ($equipmentStatusData as $item) {
-        $status = strtolower($item['status']);
+        $status = strtolower(trim($item['status']));
+        if (empty($status)) {
+            $status = 'pending'; // Treat empty/null as pending
+        }
         if (isset($statusSummary['equipment'][$status])) {
             $statusSummary['equipment'][$status] += $item['booking_count'];
+        } else {
+            // Add any other statuses to 'other' category
+            $statusSummary['equipment']['other'] += $item['booking_count'];
         }
     }
     
     foreach ($facilityStatusData as $item) {
-        $status = strtolower($item['status']);
+        $status = strtolower(trim($item['status']));
+        if (empty($status)) {
+            $status = 'pending'; // Treat empty/null as pending
+        }
         if (isset($statusSummary['facility'][$status])) {
             $statusSummary['facility'][$status] += $item['booking_count'];
+        } else {
+            // Add any other statuses to 'other' category
+            $statusSummary['facility']['other'] += $item['booking_count'];
         }
     }
 
@@ -772,7 +794,7 @@ try {
                     <canvas id="facilityDonut"></canvas>
                 </div>
                 <div class="w-full space-y-3">
-                    <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
+                    <?php $totalFacility = max(1, $totalFacilityBookings); ?>
                     <?php foreach ($topFloors as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
                         <div class="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm">
@@ -894,7 +916,18 @@ try {
                 $equipmentStatusLabels = [];
                 $equipmentStatusValues = [];
                 $equipmentStatusColors = [];
-                $statusColors = ['pending' => '#F59E0B', 'approved' => '#10B981', 'rejected' => '#EF4444', 'ongoing' => '#3B82F6', 'completed' => '#059669', 'walkin' => '#8B5CF6'];
+                $statusColors = [
+                    'pending' => '#F59E0B', 
+                    'approved' => '#10B981', 
+                    'rejected' => '#EF4444', 
+                    'ongoing' => '#3B82F6', 
+                    'completed' => '#059669', 
+                    'cancelled' => '#9CA3AF',
+                    'returned' => '#06B6D4',
+                    'deleted' => '#6B7280',
+                    'walkin' => '#8B5CF6',
+                    'other' => '#A78BFA'
+                ];
                 foreach ($statusSummary['equipment'] as $status => $count) {
                     if ($count > 0) {
                         $equipmentStatusLabels[] = ucfirst($status);
@@ -956,6 +989,18 @@ try {
                 $facilityStatusLabels = [];
                 $facilityStatusValues = [];
                 $facilityStatusColors = [];
+                $statusColors = [
+                    'pending' => '#F59E0B', 
+                    'approved' => '#10B981', 
+                    'rejected' => '#EF4444', 
+                    'ongoing' => '#3B82F6', 
+                    'completed' => '#059669', 
+                    'cancelled' => '#9CA3AF',
+                    'returned' => '#06B6D4',
+                    'deleted' => '#6B7280',
+                    'walkin' => '#8B5CF6',
+                    'other' => '#A78BFA'
+                ];
                 foreach ($statusSummary['facility'] as $status => $count) {
                     if ($count > 0) {
                         $facilityStatusLabels[] = ucfirst($status);
