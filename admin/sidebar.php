@@ -230,7 +230,7 @@ if (strpos($currentDir, '/bookings') !== false) {
   </aside>
 
 <!-- Main Content Wrapper -->
-<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 min-w-0">
+<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 min-w-0 admin-main">
   <!-- Enhanced Mobile Top Bar -->
   <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
     <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
@@ -333,6 +333,22 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-orange-100 { --tw-ring-color: rgb(255 237 213 / 0.8); }
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
+
+  /* Admin global overrides: allow main admin area to use full available width
+     This avoids many pages being artificially constrained by `max-w-*` and centered `mx-auto`.
+     Use cautiously; pages that need narrow centered content can keep explicit container classes
+     and will be adjusted per-page if desired. */
+  .admin-main .max-w-2xl, .admin-main .max-w-3xl, .admin-main .max-w-4xl,
+  .admin-main .max-w-5xl, .admin-main .max-w-6xl, .admin-main .max-w-lg,
+  .admin-main .max-w-md, .admin-main .max-w-sm, .admin-main .max-w-xs, .admin-main .max-w-xl {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .admin-main .mx-auto {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: 100% !important;
+  }
 </style>
 
 <script>
