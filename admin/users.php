@@ -284,10 +284,11 @@ foreach ($roles as $role) {
   </div>
 </div>
 
-<script>
-  const modal = document.getElementById('addUserModal');
-  const addBtn = document.getElementById('openAddUser');
-  function toggleModal(show) {
+</script>
+
+</div>
+</body>
+</html>
     if (show) {
       modal.classList.remove('hidden');
       modal.classList.add('flex');

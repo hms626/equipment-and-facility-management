@@ -667,10 +667,11 @@
     </div>
   </main>
 
-  <script>
-  lucide.createIcons();
+  </script>
 
-  // Attach event listeners to bulk action buttons - moved after function definition
+  </div>
+  </body>
+  </html>
 
   function viewWalkinBooking(id) {
     // Fetch booking details via AJAX

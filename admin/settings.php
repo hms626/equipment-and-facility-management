@@ -230,5 +230,6 @@ main {
 <script>
         lucide.createIcons();
     </script>
+</div>
 </body>
 </html>

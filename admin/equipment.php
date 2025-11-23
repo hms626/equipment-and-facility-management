@@ -1976,5 +1976,6 @@ Swal.fire({
 <?php unset($_SESSION['error']); endif; ?>
 
 </main>
+</div>
 </body>
 </html>

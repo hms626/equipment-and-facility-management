@@ -1111,5 +1111,6 @@ Swal.fire({icon:'error',title:'Action failed',text:<?= json_encode($_SESSION['er
 <?php unset($_SESSION['error']); endif; ?>
 
 </main>
+</div>
 </body>
 </html>

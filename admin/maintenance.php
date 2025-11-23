@@ -803,5 +803,6 @@ function adjustCounters(id, qty, damaged, lost, booked){
 }
 </script>
 </main>
+</div>
 </body>
 </html>

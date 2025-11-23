@@ -537,5 +537,6 @@ if ($log_type === 'maintenance') {
     }, 30000);
 </script>
 </main>
+</div>
 </body>
 </html>

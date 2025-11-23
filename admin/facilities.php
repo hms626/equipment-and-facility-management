@@ -1279,6 +1279,7 @@ Swal.fire({
 <?php unset($_SESSION['error']); endif; ?>
 
 
+</div>
 </body>
 </html>
 /

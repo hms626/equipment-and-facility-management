@@ -406,5 +406,6 @@ window.addEventListener('resize', () => {
 </script>
 
 </main>
+</div>
 </body>
 </html>

@@ -328,5 +328,6 @@ main {
 <?php endif; ?>
 
 </main>
+</div>
 </body>
 </html>

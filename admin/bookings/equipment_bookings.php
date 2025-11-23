@@ -1776,5 +1776,6 @@ Swal.fire({
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
 
+</div>
 </body>
 </html>
