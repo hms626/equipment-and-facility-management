@@ -103,6 +103,65 @@ function getActiveFailedAttemptsForIP($conn, $ip, $window = 3600) {
 }
 
 /**
+ * Get ACTIVE failed login attempts for a specific user (username or user_id)
+ * This excludes attempts that have been "cleared" by successful logins
+ */
+function getActiveFailedAttemptsForUser($conn, $user_id, $window = 3600) {
+    if ($user_id <= 0) {
+        return 0;
+    }
+    
+    $stmt = $conn->prepare("
+        SELECT COUNT(*) as failed_count 
+        FROM security_logs 
+        WHERE user_id = ? 
+        AND action IN ('login_failed', 'captcha_failed', 'invalid_input')
+        AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)
+        AND (details IS NULL OR details NOT LIKE '%[Cleared]%')
+    ");
+    
+    if (!$stmt) {
+        return 0;
+    }
+    
+    $stmt->bind_param("ii", $user_id, $window);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $row = $result->fetch_assoc();
+    $stmt->close();
+    
+    return (int)$row['failed_count'];
+}
+
+/**
+ * Get ACTIVE failed login attempts for a username (by searching details field)
+ * Used when user_id is not yet known (e.g., username not found)
+ */
+function getActiveFailedAttemptsForUsername($conn, $username, $window = 3600) {
+    $username_pattern = '%Username not found: ' . $username . '%';
+    $stmt = $conn->prepare("
+        SELECT COUNT(*) as failed_count 
+        FROM security_logs 
+        WHERE details LIKE ? 
+        AND action IN ('login_failed', 'captcha_failed', 'invalid_input')
+        AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)
+        AND (details IS NULL OR details NOT LIKE '%[Cleared]%')
+    ");
+    
+    if (!$stmt) {
+        return 0;
+    }
+    
+    $stmt->bind_param("si", $username_pattern, $window);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $row = $result->fetch_assoc();
+    $stmt->close();
+    
+    return (int)$row['failed_count'];
+}
+
+/**
  * Get failed login attempts for an IP address (legacy function)
  */
 function getFailedAttemptsForIP($conn, $ip, $window = 3600) {

@@ -45,13 +45,40 @@ if (isset($_GET['reset_captcha']) && $_GET['reset_captcha'] === '1') {
     exit();
 }
 
-// IMPROVED: CAPTCHA logic - show after 3 failed attempts instead of 2
-$failed_attempts_ip = getActiveFailedAttemptsForIP($conn, $client_ip);
+// IMPROVED: CAPTCHA logic - check user-specific failed attempts
+$show_captcha = false;
 $recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900); // 15 minutes
 
-// Show CAPTCHA if 3+ failed attempts AND no recent successful login
-if ($failed_attempts_ip >= 3 && !$recent_success) {
-    $show_captcha = true;
+// Check if there's a last attempted username in session
+if (isset($_SESSION['last_attempted_username']) && !empty($_SESSION['last_attempted_username'])) {
+    $last_username = $_SESSION['last_attempted_username'];
+    
+    // Try to get user_id for this username
+    $user_check = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+    if ($user_check) {
+        $user_check->bind_param("s", $last_username);
+        $user_check->execute();
+        $user_result = $user_check->get_result();
+        
+        if ($user_result->num_rows > 0) {
+            $user_row = $user_result->fetch_assoc();
+            $failed_attempts_user = getActiveFailedAttemptsForUser($conn, $user_row['id']);
+            
+            // Show CAPTCHA if 3+ failed attempts for this specific user AND no recent success
+            if ($failed_attempts_user >= 3 && !$recent_success) {
+                $show_captcha = true;
+            }
+        } else {
+            // Username not found, check by username pattern
+            $failed_attempts_username = getActiveFailedAttemptsForUsername($conn, $last_username);
+            
+            // Show CAPTCHA if 3+ failed attempts for this specific username AND no recent success
+            if ($failed_attempts_username >= 3 && !$recent_success) {
+                $show_captcha = true;
+            }
+        }
+        $user_check->close();
+    }
 }
 
 // Retrieve and sanitize login messages

@@ -104,31 +104,7 @@ if (!$username || !$password) {
     exit();
 }
 
-// IMPROVED: More reasonable CAPTCHA logic
-$failed_attempts_ip = getActiveFailedAttemptsForIP($conn, $client_ip);
-$recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900);
-
-// Show CAPTCHA after 3 failed attempts from same IP (instead of 2)
-if ($failed_attempts_ip >= 3 && !$recent_success) {
-    if (!isset($_POST['captcha_input']) || !isset($_POST['captcha_answer'])) {
-        $_SESSION['login_error'] = "Security verification required after multiple failed attempts";
-        header("Location: ../login.php");
-        exit();
-    }
-    
-    $captcha_input = validateAndSanitizeInput($_POST['captcha_input'], 'otp');
-    $captcha_answer = trim($_POST['captcha_answer']);
-    
-    if (!$captcha_input || !validateEnhancedCaptcha($captcha_input, $captcha_answer)) {
-        $_SESSION['login_error'] = "Invalid or expired CAPTCHA code";
-        logSecurityEvent($conn, 'captcha_failed', $client_ip, 0, 'CAPTCHA verification failed');
-        recordFailedAttempt($conn, $client_ip);
-        header("Location: ../login.php");
-        exit();
-    }
-}
-
-// Fetch user info
+// Fetch user info first to check user-specific failed attempts
 $stmt = $conn->prepare("
     SELECT id, password, role, fname, mname, lname, email, failed_attempts, 
            account_status, last_login_ip, login_attempts_today, created_at,
@@ -150,6 +126,33 @@ $stmt->execute();
 $result = $stmt->get_result();
 
 if ($result->num_rows === 0) {
+    // Store attempted username in session for CAPTCHA checking
+    $_SESSION['last_attempted_username'] = $username;
+    
+    // Check user-specific failed attempts for CAPTCHA
+    $failed_attempts_username = getActiveFailedAttemptsForUsername($conn, $username);
+    $recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900);
+    
+    // Show CAPTCHA after 3 failed attempts for this specific username
+    if ($failed_attempts_username >= 3 && !$recent_success) {
+        if (!isset($_POST['captcha_input']) || !isset($_POST['captcha_answer'])) {
+            $_SESSION['login_error'] = "Security verification required after multiple failed attempts";
+            header("Location: ../login.php");
+            exit();
+        }
+        
+        $captcha_input = validateAndSanitizeInput($_POST['captcha_input'], 'otp');
+        $captcha_answer = trim($_POST['captcha_answer']);
+        
+        if (!$captcha_input || !validateEnhancedCaptcha($captcha_input, $captcha_answer)) {
+            $_SESSION['login_error'] = "Invalid or expired CAPTCHA code";
+            logSecurityEvent($conn, 'captcha_failed', $client_ip, 0, 'CAPTCHA verification failed for username: ' . $username);
+            recordFailedAttempt($conn, $client_ip);
+            header("Location: ../login.php");
+            exit();
+        }
+    }
+    
     $_SESSION['login_error'] = "Invalid credentials";
     recordFailedAttempt($conn, $client_ip);
     logSecurityEvent($conn, 'login_failed', $client_ip, 0, 'Username not found: ' . $username);
@@ -160,6 +163,33 @@ if ($result->num_rows === 0) {
 
 $user = $result->fetch_assoc();
 $stmt->close();
+
+// Store attempted username in session for CAPTCHA checking
+$_SESSION['last_attempted_username'] = $username;
+
+// IMPROVED: Check user-specific failed attempts for CAPTCHA (not IP-based)
+$failed_attempts_user = getActiveFailedAttemptsForUser($conn, $user['id']);
+$recent_success = hasRecentSuccessfulLogin($conn, $client_ip, 900);
+
+// Show CAPTCHA after 3 failed attempts for this specific user
+if ($failed_attempts_user >= 3 && !$recent_success) {
+    if (!isset($_POST['captcha_input']) || !isset($_POST['captcha_answer'])) {
+        $_SESSION['login_error'] = "Security verification required after multiple failed attempts";
+        header("Location: ../login.php");
+        exit();
+    }
+    
+    $captcha_input = validateAndSanitizeInput($_POST['captcha_input'], 'otp');
+    $captcha_answer = trim($_POST['captcha_answer']);
+    
+    if (!$captcha_input || !validateEnhancedCaptcha($captcha_input, $captcha_answer)) {
+        $_SESSION['login_error'] = "Invalid or expired CAPTCHA code";
+        logSecurityEvent($conn, 'captcha_failed', $client_ip, $user['id'], 'CAPTCHA verification failed');
+        recordFailedAttempt($conn, $client_ip);
+        header("Location: ../login.php");
+        exit();
+    }
+}
 
 // Check if account is locked
 if ($user['account_status'] === 'locked') {
@@ -248,6 +278,9 @@ if (!$password_valid) {
     $updateStmt->execute();
     $updateStmt->close();
     
+    // Store attempted username in session for CAPTCHA checking
+    $_SESSION['last_attempted_username'] = $username;
+    
     // Record failed attempt for IP
     recordFailedAttempt($conn, $client_ip);
     
@@ -270,10 +303,11 @@ if (!$password_valid) {
 // Password is correct - proceed with login
 clearFailedAttemptsForIP($conn, $client_ip);
 
-// Clear CAPTCHA session data
+// Clear CAPTCHA session data and attempted username
 unset($_SESSION['captcha_answer']);
 unset($_SESSION['captcha_generated_at']);
 unset($_SESSION['captcha_attempts']);
+unset($_SESSION['last_attempted_username']);
 
 // Check if user has email for OTP
 if (empty($user['email'])) {
@@ -362,10 +396,11 @@ function completeLogin($conn, $user, $client_ip, $with_otp = true) {
     
     clearFailedAttemptsForIP($conn, $client_ip);
     
-    // Clear CAPTCHA session data
+    // Clear CAPTCHA session data and attempted username
     unset($_SESSION['captcha_answer']);
     unset($_SESSION['captcha_generated_at']);
     unset($_SESSION['captcha_attempts']);
+    unset($_SESSION['last_attempted_username']);
     
     session_regenerate_id(true);
     
