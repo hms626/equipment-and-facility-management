@@ -175,104 +175,8 @@ $newBookingCount = count($pendingBookings);
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* Ensure full height and width layout */
-html, body {
-  height: 100%;
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow-x: hidden;
-  box-sizing: border-box;
-}
-
 body { 
   font-family: 'Poppins', sans-serif;
-  display: block;
-  position: relative;
-}
-
-/* Main content wrapper - FORCE full width */
-.main-content-wrapper {
-  width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  box-sizing: border-box !important;
-  position: relative !important;
-  left: 0 !important;
-  right: 0 !important;
-}
-
-@media (min-width: 768px) {
-  .main-content-wrapper {
-    width: calc(100vw - 18rem) !important;
-    margin-left: 18rem !important;
-    margin-right: 0 !important;
-    max-width: none !important;
-    min-width: 0 !important;
-    position: relative !important;
-    left: 0 !important;
-    right: 0 !important;
-  }
-}
-
-/* Main content fills remaining space - using more specific selector */
-body > div > main,
-body main,
-main#mainContent {
-  min-height: 100vh !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-  margin: 0 !important;
-  padding: 1.25rem !important;
-  position: relative !important;
-  left: 0 !important;
-  right: 0 !important;
-  flex: none !important;
-  max-width: none !important;
-}
-
-@media (min-width: 768px) {
-  body > div > main,
-  body main,
-  main#mainContent {
-    width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    max-width: none !important;
-    padding: 1.25rem !important;
-    position: relative !important;
-    left: 0 !important;
-    right: 0 !important;
-    flex: none !important;
-  }
-}
-
-/* Ensure no parent containers constrain width */
-html, body {
-  overflow-x: hidden !important;
-  max-width: 100vw !important;
-}
-
-/* Ensure all content inside main can expand to full width */
-main#mainContent > * {
-  max-width: 100% !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-}
-
-main#mainContent .grid {
-  width: 100% !important;
-  max-width: none !important;
-  box-sizing: border-box !important;
-  min-width: 0 !important;
-}
-
-/* Ensure grid children expand */
-main#mainContent .grid > * {
-  width: 100% !important;
-  max-width: none !important;
-  box-sizing: border-box !important;
-  min-width: 0 !important;
 }
 
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
@@ -291,21 +195,7 @@ main#mainContent .grid > * {
 
 <?php include 'sidebar.php'; ?>
 
-<!-- Enhanced Mobile Top Bar -->
-<div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
-  <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
-    <i data-lucide="menu" class="w-6 h-6"></i>
-  </button>
-  <div class="flex items-center gap-3">
-    <img src="../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-    <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
-  </div>
-  <div class="w-10"></div> <!-- Spacer for alignment -->
-</div>
-
-<!-- Main Content Wrapper -->
-<div class="main-content-wrapper">
-  <main class="bg-gray-100 min-h-screen overflow-auto" id="mainContent">
+<div class="p-5">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -522,118 +412,10 @@ main#mainContent .grid > * {
   </div> <!-- end grid -->
   
 
-  </main>
-</div> <!-- end main content wrapper -->
+</div> <!-- end page content div -->
+</div> <!-- end sidebar wrapper div -->
 
 <script>
-// Force main content wrapper and main to fill remaining width
-function updateMainWidth() {
-  console.log('updateMainWidth called');
-  const wrapper = document.querySelector('.main-content-wrapper');
-  const main = document.getElementById('mainContent');
-  
-  console.log('Wrapper found:', !!wrapper);
-  console.log('Main found:', !!main);
-  
-  if (wrapper && main) {
-    console.log('Window width:', window.innerWidth);
-    if (window.innerWidth >= 768) {
-      // Desktop: calc(100vw - 18rem)
-      const sidebarWidth = 18 * 16; // 18rem in pixels
-      const viewportWidth = window.innerWidth;
-      const calculatedWidth = viewportWidth - sidebarWidth;
-      
-      // Set wrapper width - use viewport width directly
-      console.log('Setting wrapper width to:', calculatedWidth, 'px');
-      wrapper.style.setProperty('width', `${calculatedWidth}px`, 'important');
-      wrapper.style.setProperty('margin-left', `${sidebarWidth}px`, 'important');
-      wrapper.style.setProperty('margin-right', '0', 'important');
-      wrapper.style.setProperty('max-width', 'none', 'important');
-      wrapper.style.setProperty('min-width', '0', 'important');
-      wrapper.style.setProperty('box-sizing', 'border-box', 'important');
-      console.log('Wrapper computed width:', window.getComputedStyle(wrapper).width);
-      
-      // Set main to 100% of wrapper
-      main.style.setProperty('width', '100%', 'important');
-      main.style.setProperty('margin-left', '0', 'important');
-      main.style.setProperty('margin-right', '0', 'important');
-      main.style.setProperty('max-width', 'none', 'important');
-      main.style.setProperty('min-width', '0', 'important');
-      main.style.setProperty('box-sizing', 'border-box', 'important');
-      
-      // Also ensure all direct children can expand
-      Array.from(main.children).forEach(child => {
-        child.style.setProperty('max-width', '100%', 'important');
-        child.style.setProperty('width', '100%', 'important');
-        child.style.setProperty('box-sizing', 'border-box', 'important');
-      });
-      
-      // Ensure grid and its children expand
-      const grid = main.querySelector('.grid');
-      if (grid) {
-        grid.style.setProperty('width', '100%', 'important');
-        grid.style.setProperty('max-width', 'none', 'important');
-        grid.style.setProperty('min-width', '0', 'important');
-        grid.style.setProperty('box-sizing', 'border-box', 'important');
-        Array.from(grid.children).forEach(gridChild => {
-          gridChild.style.setProperty('width', '100%', 'important');
-          gridChild.style.setProperty('max-width', 'none', 'important');
-          gridChild.style.setProperty('min-width', '0', 'important');
-          gridChild.style.setProperty('box-sizing', 'border-box', 'important');
-        });
-      }
-    } else {
-      // Mobile: full width
-      wrapper.style.setProperty('width', '100%', 'important');
-      wrapper.style.setProperty('margin-left', '0', 'important');
-      wrapper.style.setProperty('margin-right', '0', 'important');
-      wrapper.style.setProperty('max-width', 'none', 'important');
-      
-      main.style.setProperty('width', '100%', 'important');
-      main.style.setProperty('margin-left', '0', 'important');
-      main.style.setProperty('margin-right', '0', 'important');
-      main.style.setProperty('max-width', 'none', 'important');
-    }
-  }
-}
-
-// Run on load and resize with proper timing
-function initMainWidth() {
-  console.log('initMainWidth called, readyState:', document.readyState);
-  // Use requestAnimationFrame to ensure it runs after layout
-  requestAnimationFrame(() => {
-    console.log('Running updateMainWidth in requestAnimationFrame');
-    updateMainWidth();
-    // Run again after a short delay to catch any late-loading styles
-    setTimeout(() => {
-      console.log('Running updateMainWidth after timeout');
-      updateMainWidth();
-    }, 100);
-  });
-}
-
-// Run immediately
-console.log('Script loaded, initializing...');
-updateMainWidth();
-
-// Run on multiple events to ensure it works
-if (document.readyState === 'loading') {
-  console.log('Document still loading, adding DOMContentLoaded listener');
-  document.addEventListener('DOMContentLoaded', initMainWidth);
-} else {
-  console.log('Document already loaded, calling initMainWidth');
-  initMainWidth();
-}
-
-window.addEventListener('load', () => {
-  console.log('Window load event fired');
-  initMainWidth();
-});
-window.addEventListener('resize', () => {
-  console.log('Window resize event fired');
-  requestAnimationFrame(updateMainWidth);
-});
-
 function updateDateTime() {
   const now = new Date();
   const options = { weekday:'long', year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit' };
@@ -991,77 +773,5 @@ document.addEventListener('DOMContentLoaded', function(){
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
 
-<!-- Critical CSS to ensure main content fills width - loaded last for highest priority -->
-<style>
-/* Force main content wrapper to fill remaining width - highest priority */
-.main-content-wrapper {
-  width: 100% !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-  max-width: none !important;
-  box-sizing: border-box !important;
-}
-
-/* Force main content to fill wrapper - highest priority */
-main#mainContent {
-  width: 100% !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-  max-width: none !important;
-  min-width: 0 !important;
-  flex-shrink: 1 !important;
-}
-
-/* Ensure all children expand */
-main#mainContent > * {
-  max-width: 100% !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-}
-
-main#mainContent .grid {
-  width: 100% !important;
-  max-width: none !important;
-  box-sizing: border-box !important;
-}
-
-/* Ensure grid children expand */
-main#mainContent .grid > * {
-  width: 100% !important;
-  max-width: none !important;
-  box-sizing: border-box !important;
-}
-
-@media (min-width: 768px) {
-  .main-content-wrapper {
-    width: calc(100vw - 18rem) !important;
-    margin-left: 18rem !important;
-    margin-right: 0 !important;
-    max-width: none !important;
-  }
-  
-  main#mainContent {
-    width: 100% !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    max-width: none !important;
-    min-width: 0 !important;
-  }
-  
-  /* Ensure grid expands to full width */
-  main#mainContent .grid {
-    width: 100% !important;
-    max-width: none !important;
-    box-sizing: border-box !important;
-  }
-  
-  /* Ensure grid children expand */
-  main#mainContent .grid > * {
-    width: 100% !important;
-    max-width: none !important;
-    box-sizing: border-box !important;
-  }
-}
-</style>
 </body>
 </html>
