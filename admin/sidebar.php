@@ -334,26 +334,14 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
-  /* Admin layout: keep sidebar offset but allow inner containers to maintain their
-     intended max-widths (so centered content doesn't become overly compressed). */
+  /* Admin layout: sidebar is fixed, so main content uses full viewport width
+     with visual offset created by the fixed sidebar overlay. */
   .admin-main {
-    /* Use padding to offset the fixed sidebar so the main area remains full-bleed
-       and not constrained by margin calculations. This avoids an unexpectedly
-       narrow content column while keeping the visual offset. */
+    width: 100% !important;
     margin-left: 0 !important;
-    padding-left: 18rem !important; /* sidebar width (w-72) */
-    min-width: 0 !important;
     box-sizing: border-box !important;
-  }
-  /* Prevent horizontal overflow from decorative/absolute elements so admin
-     content uses the full viewport and doesn't create a large blank area. */
-  .admin-main {
     overflow-x: hidden !important;
-  }
-  /* Ensure the admin main area doesn't get unintentionally constrained by
-     other rules; allow it to size automatically within the viewport. */
-  .admin-main {
-    width: auto !important;
+    display: block !important;
   }
   /* Prevent the overall page from creating horizontal scroll on admin pages. */
   html, body {
