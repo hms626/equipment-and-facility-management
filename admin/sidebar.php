@@ -334,33 +334,33 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
-  /* Fix body to properly flex and allow admin-main to grow */
-  body {
-    display: flex !important;
-    flex-wrap: nowrap !important;
+  /* Fix the outer wrapper div that contains sidebar + main-content */
+  body > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
   }
   
-  /* Admin layout: make main area flex-1 to fill available space after fixed sidebar */
+  /* Admin layout: make main area expand to fill available width */
   .admin-main {
+    width: 100% !important;
     flex: 1 !important;
-    min-width: 0 !important;
-    width: auto !important;
-    overflow-x: hidden !important;
+    overflow: auto !important;
     display: flex !important;
     flex-direction: column !important;
   }
-  /* Ensure direct children of admin-main expand to full width and height */
-  .admin-main > div {
+  
+  /* Main content area inside admin-main should use full width */
+  .admin-main > main,
+  .admin-main > div[style*="relative"] {
     width: 100% !important;
-    flex: 1 !important;
+    min-width: 0 !important;
   }
-  /* Mobile top bar should not flex */
-  .admin-main > .flex.items-center.justify-between {
-    flex: none !important;
-  }
-  /* Prevent the overall page from creating horizontal scroll on admin pages. */
-  html {
+  
+  /* Prevent horizontal scroll */
+  html, body {
     overflow-x: hidden !important;
+    width: 100% !important;
   }
 
   /* Avoid forcing inner max-width/mx-auto utilities to full width; let pages opt-in
