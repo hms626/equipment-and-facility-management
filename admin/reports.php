@@ -303,17 +303,37 @@ try {
         position: relative;
         overflow: visible;
     }
+    /* Ensure all donut charts are the same size and aligned */
+    .analytics-card .relative[class*="h-56"],
+    .analytics-card .relative.h-56 {
+        height: 14rem !important;
+        width: 14rem !important;
+        min-height: 14rem !important;
+        min-width: 14rem !important;
+        max-height: 14rem !important;
+        max-width: 14rem !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
     @media (min-width:1024px){
         .analytics-card .relative{min-height:260px;}
     }
     /* Fix overlapping content */
     .grid.grid-cols-1.lg\\:grid-cols-3 {
         gap: 1.5rem;
+        align-items: start;
     }
     .analytics-card h2,
     .analytics-card p {
         position: relative;
         z-index: 2;
+    }
+    
+    /* Ensure all donut charts align at the top */
+    .analytics-card {
+        display: flex;
+        flex-direction: column;
     }
     
     /* Fix chart text rendering */
@@ -459,6 +479,15 @@ try {
         font-weight: bold;
         font-size: 1.5rem;
         color: #1f2937;
+    }
+    
+    /* Ensure center text is visible */
+    .analytics-card .relative .absolute {
+        z-index: 10 !important;
+    }
+    
+    .analytics-card .relative .absolute div {
+        text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
     }
     .analytics-card { 
         background: rgba(255, 255, 255, 0.95);
@@ -632,12 +661,12 @@ try {
             </div>
 
             <div class="mt-8 flex flex-col items-center space-y-6">
-                <div class="relative h-48 w-48 flex-shrink-0">
+                <div class="relative h-56 w-56 flex-shrink-0 mx-auto">
                     <canvas id="bookingDistributionDonut"></canvas>
-                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style="z-index: 10;">
                         <?php if ($totalBookings > 0): ?>
-                            <div class="text-xl font-bold text-gray-800 animate-fade-in"><?= $totalBookings ?></div>
-                            <div class="text-xs text-gray-500 uppercase tracking-wide">Total Bookings</div>
+                            <div class="text-2xl font-bold animate-fade-in" style="color: #111827 !important; text-shadow: 0 2px 4px rgba(255, 255, 255, 0.9);"><?= $totalBookings ?></div>
+                            <div class="text-xs font-semibold uppercase tracking-wide mt-1" style="color: #374151 !important; text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);">Total Bookings</div>
                         <?php else: ?>
                             <div class="zero-state animate-pulse-subtle">
                                 <svg class="zero-state-icon text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -709,8 +738,8 @@ try {
                 </span>
             </div>
 
-            <div class="mt-8 flex flex-col items-center space-y-8">
-                <div class="relative mx-auto h-56 w-56">
+            <div class="mt-8 flex flex-col items-center space-y-6">
+                <div class="relative mx-auto h-56 w-56 flex-shrink-0">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
                 <div class="w-full space-y-4">
@@ -753,7 +782,7 @@ try {
             </div>
 
             <div class="mt-8 flex flex-col items-center space-y-6">
-                <div class="relative mx-auto h-56 w-56">
+                <div class="relative mx-auto h-56 w-56 flex-shrink-0">
                     <canvas id="facilityDonut"></canvas>
                 </div>
                 <div class="w-full space-y-3">
@@ -817,15 +846,15 @@ try {
         },
         options: {
             responsive: true,
-            maintainAspectRatio: false,
+            maintainAspectRatio: true,
             aspectRatio: 1,
             cutout: '65%',
             layout: {
                 padding: {
-                    top: 15,
-                    bottom: 15,
-                    left: 15,
-                    right: 15
+                    top: 10,
+                    bottom: 10,
+                    left: 10,
+                    right: 10
                 }
             },
             plugins: {
@@ -881,12 +910,22 @@ try {
         options: {
             responsive: true,
             maintainAspectRatio: true,
+            aspectRatio: 1,
+            cutout: '65%',
             animation: { animateRotate: true, animateScale: true },
+            layout: {
+                padding: {
+                    top: 10,
+                    bottom: 10,
+                    left: 10,
+                    right: 10
+                }
+            },
             plugins: {
                 legend: { 
                     position: 'bottom',
                     labels: {
-                        padding: 20,
+                        padding: 15,
                         boxWidth: 12,
                         boxHeight: 12,
                         font: {
@@ -932,12 +971,22 @@ try {
         options: {
             responsive: true,
             maintainAspectRatio: true,
+            aspectRatio: 1,
+            cutout: '65%',
             animation: { animateRotate: true, animateScale: true },
+            layout: {
+                padding: {
+                    top: 10,
+                    bottom: 10,
+                    left: 10,
+                    right: 10
+                }
+            },
             plugins: {
                 legend: { 
                     position: 'bottom',
                     labels: {
-                        padding: 20,
+                        padding: 15,
                         boxWidth: 12,
                         boxHeight: 12,
                         font: {
