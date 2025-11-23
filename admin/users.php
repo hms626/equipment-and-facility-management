@@ -282,21 +282,23 @@ foreach ($roles as $role) {
   </div>
 </div>
 
-</script>
-
-</div>
-</body>
-</html>
+<script>
+  // Add User Modal
+  const addUserModal = document.getElementById('addUserModal');
+  const addBtn = document.getElementById('openAddUser');
+  function toggleModal(show) {
     if (show) {
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
+      addUserModal.classList.remove('hidden');
+      addUserModal.classList.add('flex');
     } else {
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
+      addUserModal.classList.add('hidden');
+      addUserModal.classList.remove('flex');
     }
   }
 
-  addBtn.addEventListener('click', () => toggleModal(true));
+  if (addBtn) {
+    addBtn.addEventListener('click', () => toggleModal(true));
+  }
 
   // Bulk Import Modal
   const bulkImportModal = document.getElementById('bulkImportModal');
@@ -772,7 +774,30 @@ document.addEventListener('click', function(e){
 <!-- Lucide icons script at the bottom of your page -->
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>
-    lucide.createIcons();
+  // Initialize Lucide icons - ensure it runs after script is loaded
+  function initLucideIcons() {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons();
+    } else {
+      // Retry if not loaded yet
+      setTimeout(initLucideIcons, 100);
+    }
+  }
+  
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLucideIcons);
+  } else {
+    initLucideIcons();
+  }
+  
+  // Also re-initialize after window load
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        lucide.createIcons();
+      }
+    }, 100);
+  });
 </script>
 
 
@@ -1096,5 +1121,6 @@ document.getElementById('eu-save').addEventListener('click', function(){
 
 
 </main>
+</div> <!-- Close sidebar wrapper div -->
 </body>
 </html>
