@@ -334,40 +334,16 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
-  /* Admin global overrides: allow main admin area to use full available width
-     This avoids many pages being artificially constrained by `max-w-*` and centered `mx-auto`.
-     Use cautiously; pages that need narrow centered content can keep explicit container classes
-     and will be adjusted per-page if desired. */
-  .admin-main .max-w-2xl, .admin-main .max-w-3xl, .admin-main .max-w-4xl,
-  .admin-main .max-w-5xl, .admin-main .max-w-6xl, .admin-main .max-w-lg,
-  .admin-main .max-w-md, .admin-main .max-w-sm, .admin-main .max-w-xs, .admin-main .max-w-xl {
-    max-width: 100% !important;
-    width: 100% !important;
-  }
-  .admin-main .mx-auto {
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    width: 100% !important;
-  }
-  /* Catch Tailwind breakpoint-prefixed classes and any class containing "max-w-" or "mx-auto" */
-  .admin-main [class*="max-w-"] {
-    max-width: 100% !important;
-    width: 100% !important;
-  }
-  .admin-main [class*="mx-auto"] {
-    margin-left: 0 !important;
-    margin-right: 0 !important;
-    width: 100% !important;
-  }
-  /* Stronger layout enforcement: ensure admin main uses remaining width beside the 18rem sidebar (w-72)
-     and falls back to full width on small screens. This prevents other utilities from constraining
-     the main content to a narrow centered column. */
+  /* Admin layout: keep sidebar offset but allow inner containers to maintain their
+     intended max-widths (so centered content doesn't become overly compressed). */
   .admin-main {
     margin-left: 18rem !important; /* sidebar width (w-72) */
-    width: calc(100% - 18rem) !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
   }
+
+  /* Avoid forcing inner max-width/mx-auto utilities to full width; let pages opt-in
+     to full-bleed layouts per-page. This preserves original `.container-*` sizes. */
   @media (max-width: 768px) {
     .admin-main {
       margin-left: 0 !important;
