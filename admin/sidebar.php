@@ -470,24 +470,39 @@ if (strpos($currentDir, '/bookings') !== false) {
   }
 
   // Enhanced Lucide icons initialization - ensure it runs after Lucide is loaded
+  let iconsInitialized = false;
   function initializeIcons() {
     if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
       try {
-        // Initialize all icons
-        lucide.createIcons();
+        // Only initialize if not already done to prevent conflicts
+        if (!iconsInitialized) {
+          // Initialize all icons
+          lucide.createIcons();
+          iconsInitialized = true;
+        }
         
-        // Specifically target sidebar icons as a fallback
+        // Ensure sidebar icons are visible
         const sidebar = document.getElementById('sidebar');
         if (sidebar) {
           const sidebarIcons = sidebar.querySelectorAll('[data-lucide]');
           sidebarIcons.forEach(icon => {
-            // Force re-initialization of sidebar icons
+            // Check if icon needs initialization
             if (icon && !icon.querySelector('svg')) {
               const iconName = icon.getAttribute('data-lucide');
               if (iconName && typeof lucide.createIcons === 'function') {
                 lucide.createIcons(icon);
               }
             }
+            // Ensure icon and its SVG are visible
+            const svg = icon.querySelector('svg');
+            if (svg) {
+              svg.style.opacity = '1';
+              svg.style.visibility = 'visible';
+              svg.style.display = '';
+            }
+            icon.style.opacity = '1';
+            icon.style.visibility = 'visible';
+            icon.style.display = '';
           });
         }
         
@@ -506,10 +521,24 @@ if (strpos($currentDir, '/bookings') !== false) {
     
     const tryInit = () => {
       if (initializeIcons()) {
-        // Successfully initialized, also re-initialize after a delay to catch any missed icons
+        // Successfully initialized, check for any missed icons after a delay
         setTimeout(() => {
-          if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-            lucide.createIcons();
+          const sidebar = document.getElementById('sidebar');
+          if (sidebar) {
+            const missedIcons = sidebar.querySelectorAll('[data-lucide]:not(:has(svg))');
+            if (missedIcons.length > 0 && typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+              lucide.createIcons();
+              // Ensure all icons are visible
+              missedIcons.forEach(icon => {
+                const svg = icon.querySelector('svg');
+                if (svg) {
+                  svg.style.opacity = '1';
+                  svg.style.visibility = 'visible';
+                }
+                icon.style.opacity = '1';
+                icon.style.visibility = 'visible';
+              });
+            }
           }
         }, 300);
         return;
@@ -548,17 +577,23 @@ if (strpos($currentDir, '/bookings') !== false) {
     setTimeout(() => {
       ensureIconsInitialized();
       
-      // Add smooth loading animation for icons
-      const icons = document.querySelectorAll('[data-lucide]');
-      icons.forEach((icon, index) => {
-        setTimeout(() => {
+      // Ensure icons remain visible (don't animate opacity as it causes them to disappear)
+      setTimeout(() => {
+        const icons = document.querySelectorAll('#sidebar [data-lucide]');
+        icons.forEach(icon => {
+          const svg = icon.querySelector('svg');
+          if (svg) {
+            // Ensure SVG is visible
+            svg.style.opacity = '1';
+            svg.style.visibility = 'visible';
+            svg.style.display = '';
+          }
+          // Also ensure the icon container is visible
           icon.style.opacity = '1';
-          icon.style.transform = 'scale(1)';
-        }, index * 50);
-        icon.style.opacity = '0';
-        icon.style.transform = 'scale(0.8)';
-        icon.style.transition = 'all 0.3s ease';
-      });
+          icon.style.visibility = 'visible';
+          icon.style.display = '';
+        });
+      }, 100);
       
       // Auto-open active dropdown on page load
       document.querySelectorAll('.max-h-40').forEach(dropdown => {
@@ -573,15 +608,44 @@ if (strpos($currentDir, '/bookings') !== false) {
   window.addEventListener('load', () => {
     setTimeout(() => {
       if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-        lucide.createIcons();
+        // Only initialize missed icons
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar) {
+          const missedIcons = sidebar.querySelectorAll('[data-lucide]:not(:has(svg))');
+          if (missedIcons.length > 0) {
+            lucide.createIcons();
+            // Ensure all icons are visible
+            missedIcons.forEach(icon => {
+              const svg = icon.querySelector('svg');
+              if (svg) {
+                svg.style.opacity = '1';
+                svg.style.visibility = 'visible';
+              }
+              icon.style.opacity = '1';
+              icon.style.visibility = 'visible';
+            });
+          }
+        }
       }
     }, 300);
   });
   
-  // Also re-initialize after a longer delay as final fallback
+  // Final check to ensure all icons are visible
   setTimeout(() => {
-    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-      lucide.createIcons();
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar) {
+      const allIcons = sidebar.querySelectorAll('[data-lucide]');
+      allIcons.forEach(icon => {
+        const svg = icon.querySelector('svg');
+        if (svg) {
+          svg.style.opacity = '1';
+          svg.style.visibility = 'visible';
+          svg.style.display = '';
+        }
+        icon.style.opacity = '1';
+        icon.style.visibility = 'visible';
+        icon.style.display = '';
+      });
     }
   }, 1000);
 
