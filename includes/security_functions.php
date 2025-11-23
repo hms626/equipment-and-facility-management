@@ -140,8 +140,8 @@ function hasRecentSuccessfulLogin($conn, $ip, $window = 300) {
 function recordFailedAttempt($conn, $ip) {
     $failed_attempts = getActiveFailedAttemptsForIP($conn, $ip, 3600); // Last hour
     
-    // Block IP after 15 failed attempts in 1 hour
-    if ($failed_attempts >= 15) {
+    // Block IP after 10 failed attempts in 1 hour
+    if ($failed_attempts >= 10) {
         blockIP($conn, $ip, 1800); // Block for 30 minutes
     }
 }
