@@ -79,6 +79,18 @@ try {
             }
         }
 
+        // Duplicate guard: same user/facility/date/start/end within last 120 seconds
+        $dup = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+        $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+        $dup->bind_param('iisss', $user_id, $facility_id, $from_date, $s5, $e5);
+        $dup->execute();
+        $dupRes = $dup->get_result();
+        if ($r = $dupRes->fetch_assoc()) {
+            echo json_encode(['success' => true, 'message' => 'Duplicate detected — existing booking used', 'booking_id' => (int)$r['id']]);
+            exit;
+        }
+        $dup->close();
+
         // Check overlapping bookings
     $sql = "SELECT start_time, end_time, from_date, to_date
         FROM facility_bookings
@@ -186,6 +198,18 @@ try {
                 throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
             }
         }
+
+        // Duplicate guard: same user/facility/date range/start/end within last 120 seconds
+        $dup = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+        $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+        $dup->bind_param('iissss', $user_id, $facility_id, $from, $to, $s5, $e5);
+        $dup->execute();
+        $dupRes = $dup->get_result();
+        if ($r = $dupRes->fetch_assoc()) {
+            echo json_encode(['success' => true, 'message' => 'Duplicate detected — existing booking used', 'booking_id' => (int)$r['id']]);
+            exit;
+        }
+        $dup->close();
 
             $stmt = $conn->prepare("
                 INSERT INTO facility_bookings 

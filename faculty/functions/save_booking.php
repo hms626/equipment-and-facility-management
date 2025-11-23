@@ -130,6 +130,18 @@ try {
 
     $to_date = $from_date; // ensure to_date is populated for single-day bookings
 
+        // Duplicate guard: same user/equipment/date/start/end/quantity within last 120 seconds
+        $dup = $conn->prepare("SELECT id FROM equipment_bookings WHERE user_id=? AND equipment_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND quantity=? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+        $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+        $dup->bind_param('iissssi', $user_id, $equipment_id, $from_date, $to_date, $s5, $e5, $quantity);
+        $dup->execute();
+        $dupRes = $dup->get_result();
+        if ($r = $dupRes->fetch_assoc()) {
+            echo json_encode(['success' => true, 'message' => 'Duplicate detected — existing booking used', 'booking_id' => (int)$r['id']]);
+            exit;
+        }
+        $dup->close();
+
         // Quantity-based availability (single day) — perform checks and insert inside a transaction with row-locking
         $date_from = $from_date; $date_to = $from_date; $time_start = $start_time; $time_end = $end_time;
 
@@ -300,6 +312,18 @@ try {
             $startDT = strtotime($from_date . ' ' . $start_time);
             if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
         }
+
+        // Duplicate guard: same user/equipment/date range/start/end/quantity within last 120 seconds
+        $dup = $conn->prepare("SELECT id FROM equipment_bookings WHERE user_id=? AND equipment_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND quantity=? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+        $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+        $dup->bind_param('iissssi', $user_id, $equipment_id, $from_date, $to_date, $s5, $e5, $quantity);
+        $dup->execute();
+        $dupRes = $dup->get_result();
+        if ($r = $dupRes->fetch_assoc()) {
+            echo json_encode(['success' => true, 'message' => 'Duplicate detected — existing booking used', 'booking_id' => (int)$r['id']]);
+            exit;
+        }
+        $dup->close();
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 

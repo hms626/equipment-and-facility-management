@@ -96,10 +96,18 @@ if ($type === 'single' && $from_date) {
     }
 }
 
-// Small duplicate guard: same user/facility/date/start/end within last 120 seconds
-$dup = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
-$s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
-$dup->bind_param('iisss', $user_id, $facility_id, $from_date, $s5, $e5);
+// Duplicate guard: same user/facility/date/start/end within last 120 seconds
+// Handle both single and range bookings
+if ($type === 'single') {
+    $dup = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+    $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+    $dup->bind_param('iissss', $user_id, $facility_id, $from_date, $to_date, $s5, $e5);
+} else {
+    // Range booking duplicate check
+    $dup = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+    $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+    $dup->bind_param('iissss', $user_id, $facility_id, $from_date, $to_date, $s5, $e5);
+}
 $dup->execute();
 $dupRes = $dup->get_result();
 if ($r = $dupRes->fetch_assoc()) {

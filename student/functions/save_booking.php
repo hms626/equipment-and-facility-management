@@ -134,6 +134,18 @@ try {
 
     $to_date = $from_date; // ensure to_date is populated for single-day bookings
 
+        // Duplicate guard: same user/equipment/date/start/end/quantity within last 120 seconds
+        $dup = $conn->prepare("SELECT id FROM equipment_bookings WHERE user_id=? AND equipment_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND quantity=? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+        $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+        $dup->bind_param('iissssi', $user_id, $equipment_id, $from_date, $to_date, $s5, $e5, $quantity);
+        $dup->execute();
+        $dupRes = $dup->get_result();
+        if ($r = $dupRes->fetch_assoc()) {
+            echo json_encode(['success' => true, 'message' => 'Duplicate detected — existing booking used', 'booking_id' => (int)$r['id']]);
+            exit;
+        }
+        $dup->close();
+
         // ✅ Quantity-based availability check
         // 1) Get total stock for this equipment
         $stock = 0;
@@ -258,6 +270,18 @@ try {
             $startDT = strtotime($from_date . ' ' . $start_time);
             if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 1 hour before start time');
         }
+
+        // Duplicate guard: same user/equipment/date range/start/end/quantity within last 120 seconds
+        $dup = $conn->prepare("SELECT id FROM equipment_bookings WHERE user_id=? AND equipment_id=? AND from_date=? AND to_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND quantity=? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
+        $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);
+        $dup->bind_param('iissssi', $user_id, $equipment_id, $from_date, $to_date, $s5, $e5, $quantity);
+        $dup->execute();
+        $dupRes = $dup->get_result();
+        if ($r = $dupRes->fetch_assoc()) {
+            echo json_encode(['success' => true, 'message' => 'Duplicate detected — existing booking used', 'booking_id' => (int)$r['id']]);
+            exit;
+        }
+        $dup->close();
 
         // ✅ Quantity-based availability for date range
         // 1) Get stock
