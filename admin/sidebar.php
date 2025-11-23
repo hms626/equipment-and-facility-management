@@ -334,35 +334,51 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
-  /* Body is flex container - sidebar is position fixed so doesn't take flex space */
+  /* Ensure full page layout */
+  html, body {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-x: hidden !important;
+  }
+  
   body {
     display: flex !important;
-    width: 100vw !important;
-    max-width: 100vw !important;
-    overflow-x: hidden !important;
+    flex-wrap: nowrap !important;
+    min-height: 100vh !important;
   }
   
-  /* Admin-main must expand to fill ALL remaining space (calc to prevent overflow) */
+  /* Sidebar is position fixed, so doesn't affect flex layout */
+  aside#sidebar {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    height: 100vh !important;
+    width: 18rem !important;
+    z-index: 50 !important;
+  }
+  
+  /* Admin-main takes remaining space after fixed sidebar */
   .admin-main {
-    width: calc(100vw - 0px) !important;
-    width: 100% !important;
-    flex: 1 1 auto !important;
-    overflow-x: hidden !important;
+    margin-left: 18rem !important;
+    width: calc(100% - 18rem) !important;
+    flex: 0 0 auto !important;
     overflow-y: auto !important;
-    display: block !important;
+    overflow-x: hidden !important;
   }
   
-  /* Main tag inside admin-main - ensure it takes full width */
+  /* Main content fills admin-main */
   .admin-main > main {
     width: 100% !important;
     max-width: 100% !important;
-    margin: 0 !important;
-    padding: 1.5rem !important;
   }
   
-  /* Remove any width constraints from Tailwind classes */
-  .admin-main > main.w-full {
-    width: 100% !important;
+  /* Mobile: hide left margin when sidebar is hidden */
+  @media (max-width: 768px) {
+    .admin-main {
+      margin-left: 0 !important;
+      width: 100% !important;
+    }
   }
 
   /* Avoid forcing inner max-width/mx-auto utilities to full width; let pages opt-in
