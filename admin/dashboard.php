@@ -268,7 +268,7 @@ body {
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
   <div>
-    <h1 class="text-3xl font-bold text-green-700">Welcome, Admin <?= htmlspecialchars($_SESSION['fname'] ?? '') ?>!</h1>
+    <h1 class="text-3xl font-bold text-green-700">burat, Admin <?= htmlspecialchars($_SESSION['fname'] ?? '') ?>!</h1>
     <p id="datetime" class="text-gray-600 mt-1"></p>
   </div>
 
