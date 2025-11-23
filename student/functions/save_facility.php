@@ -108,52 +108,24 @@ if ($r = $dupRes->fetch_assoc()) {
 }
 $dup->close();
 
-// Overlap check - for range bookings, check each day individually
-if ($type === 'range' && $from_date && $to_date) {
-    $from_dt = new DateTime($from_date);
-    $to_dt = new DateTime($to_date);
-    $currentDate = clone $from_dt;
-    
-    while ($currentDate <= $to_dt) {
-        $day_date = $currentDate->format('Y-m-d');
-        $slot_start = $day_date . ' ' . ($start_time ?: '00:00:00');
-        $slot_end   = $day_date . ' ' . ($end_time   ?: '23:59:59');
-        
-        $over = $conn->prepare(
-            "SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) LIMIT 1"
-        );
-        $over->bind_param('iss', $facility_id, $slot_start, $slot_end);
-        $over->execute();
-        $overRes = $over->get_result();
-        if ($overRes->fetch_assoc()) {
-            $over->close();
-            echo json_encode(['success' => false, 'message' => 'Selected time overlaps with an existing approved booking on ' . $day_date]);
-            exit;
-        }
-        $over->close();
-        
-        $currentDate->add(new DateInterval('P1D')); // Move to next day
-    }
-}
+// Overlap check using continuous datetime interval semantics so multi-day ranges behave like continuous bookings
+$slot_start = $from_date . ' ' . ($start_time ?: '00:00:00');
+$slot_end   = $to_date   . ' ' . ($end_time   ?: '23:59:59');
 
-// Single overlap check for single-day bookings
-if ($type === 'single') {
-    $slot_start = $from_date . ' ' . ($start_time ?: '00:00:00');
-    $slot_end   = ($to_date ?: $from_date) . ' ' . ($end_time ?: '23:59:59');
-    $over = $conn->prepare(
-        "SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) LIMIT 1"
-    );
-    $over->bind_param('iss', $facility_id, $slot_start, $slot_end);
-    $over->execute();
-    $overRes = $over->get_result();
-    if ($overRes->fetch_assoc()) {
-        echo json_encode(['success' => false, 'message' => 'Selected time overlaps with an existing approved booking']);
-        exit;
-    }
-    $over->close();
+$over = $conn->prepare(
+    "SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) LIMIT 1"
+);
+$over->bind_param('iss', $facility_id, $slot_start, $slot_end);
+$over->execute();
+$overRes = $over->get_result();
+if ($overRes->fetch_assoc()) {
+    echo json_encode(['success' => false, 'message' => 'Selected time overlaps with an existing approved booking']);
+    exit;
 }
+$over->close();
 
-// Insert single booking record (for both single and range)
+// Insert booking
+// Insert booking (supporting multi-day to_date)
 $ins = $conn->prepare(
     "INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
 );

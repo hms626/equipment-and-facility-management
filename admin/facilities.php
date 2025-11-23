@@ -103,75 +103,6 @@ function getFacilityCategory($name, $floor = '') {
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-
-<script>
-// Define functions early in the head so they're available when buttons are rendered
-// Time Slot Modal Variables
-let currentItemId = null;
-let currentItemType = null;
-let currentItemName = '';
-
-function getTodayLocalISO() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
-
-// Define openTimeSlotModal early so it's available for onclick handlers
-function openTimeSlotModal(itemId, itemName, itemType) {
-    try {
-        currentItemId = itemId;
-        currentItemName = itemName;
-        currentItemType = itemType;
-        
-        const modalItemName = document.getElementById('modalItemName');
-        const slotDatePicker = document.getElementById('slotDatePicker');
-        const timeSlotModal = document.getElementById('timeSlotModal');
-        
-        if (!timeSlotModal) {
-            console.error('timeSlotModal element not found');
-            alert('Modal not found. Please refresh the page.');
-            return;
-        }
-        
-        if (modalItemName) modalItemName.textContent = itemName;
-        if (slotDatePicker) {
-            // Always use real-time today's date
-            const todayStr = getTodayLocalISO();
-            slotDatePicker.value = todayStr;
-            slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
-        }
-        
-        if (typeof generateTimeSlots === 'function') {
-            generateTimeSlots();
-        }
-        if (typeof loadBookedSlots === 'function') {
-            loadBookedSlots();
-        }
-        
-        timeSlotModal.classList.remove('hidden');
-    } catch (error) {
-        console.error('Error in openTimeSlotModal:', error);
-        alert('An error occurred. Please check the console for details.');
-    }
-}
-
-function closeTimeSlotModal() {
-    const timeSlotModal = document.getElementById('timeSlotModal');
-    if (timeSlotModal) {
-        timeSlotModal.classList.add('hidden');
-    }
-    currentItemId = null;
-    currentItemType = null;
-    currentItemName = '';
-}
-
-// Make functions globally accessible immediately
-window.openTimeSlotModal = openTimeSlotModal;
-window.closeTimeSlotModal = closeTimeSlotModal;
-</script>
 <style>
   body { font-family: 'Inter', sans-serif; }
   /* Theme variables (green ↔ yellow) */
@@ -295,8 +226,7 @@ main {
       <div class="relative h-56">
         <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
              alt="<?= htmlspecialchars($row['name']) ?>" 
-             class="w-full h-full object-cover rounded-t-3xl"
-             onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'300\'%3E%3Crect fill=\'%23e5e7eb\' width=\'400\' height=\'300\'/%3E%3Ctext fill=\'%239ca3af\' font-family=\'sans-serif\' font-size=\'18\' x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dominant-baseline=\'middle\'%3ENo Image%3C/text%3E%3C/svg%3E';">
+             class="w-full h-full object-cover rounded-t-3xl">
         <div class="absolute top-3 left-3 bg-white bg-opacity-80 text-gray-800 text-xs font-semibold px-2 py-1 rounded-full shadow">
           Floor: <?= htmlspecialchars($row['floor']) ?>
         </div>
@@ -318,7 +248,7 @@ main {
         <div class="mt-auto flex flex-col sm:flex-row gap-2 relative">
           <button class="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-sm text-white"
                   style="background-color:#2563eb;"
-                  onclick="if(typeof openTimeSlotModal === 'function') { openTimeSlotModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', 'facility'); } else { console.error('openTimeSlotModal not defined'); alert('Please refresh the page.'); }">
+                  onclick="openTimeSlotModal(<?= $row['id'] ?>, '<?= htmlspecialchars($row['name'], ENT_QUOTES) ?>', 'facility')">
             <i data-lucide="clock" class="w-4 h-4"></i> View Booking
           </button>
 
@@ -645,7 +575,6 @@ function viewAvailability(name, bookedDates) {
         alert(`${name} is fully available!`);
     }
 }
-
 </script>
 
 let currentFacility = '';
@@ -894,29 +823,14 @@ function confirmDelete(id) {
     const t = e.target.closest('.manage-trigger');
     if (!t) return;
     e.preventDefault();
-    e.stopPropagation();
     closeAll();
     let items = [];
-    try { 
-      const menuData = t.getAttribute('data-menu');
-      if (!menuData) {
-        console.error('No data-menu attribute found on manage button');
-        return;
-      }
-      items = JSON.parse(menuData).items || []; 
-    } catch(err){
-      console.error('Error parsing data-menu:', err);
-      return;
-    }
-    if (items.length === 0) {
-      console.error('No menu items found');
-      return;
-    }
+    try { items = JSON.parse(t.getAttribute('data-menu')).items || []; } catch(_){}
     const m = build(items);
     document.body.appendChild(backdrop());
     positionAt(t, m);
-    window.addEventListener('resize', ()=>positionAt(t,m), { once: true });
-    window.addEventListener('scroll', closeAll, { once: true, passive: true });
+    addEventListener('resize', ()=>positionAt(t,m), { once: true });
+    addEventListener('scroll', closeAll, { once: true, passive: true });
   });
 })();
 
@@ -1145,6 +1059,57 @@ function wireRooms(modalId, templateId, floorNumId, roomNumId, nameInputSelector
 wireRooms('addFacilityModal', 'add_facility_template', 'add_floor_num', 'add_room_num', 'input[name="name"]', 'select[name="floor"]');
 wireRooms('editFacilityModal', 'edit_facility_template', 'edit_floor_num', 'edit_room_num', '#edit_name', '#edit_floor');
 
+// Time Slot Modal Variables
+let currentItemId = null;
+let currentItemType = null;
+let currentItemName = '';
+
+function getTodayLocalISO() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function openTimeSlotModal(itemId, itemName, itemType) {
+    currentItemId = itemId;
+    currentItemName = itemName;
+    currentItemType = itemType;
+    
+    const modalItemName = document.getElementById('modalItemName');
+    const slotDatePicker = document.getElementById('slotDatePicker');
+    const timeSlotModal = document.getElementById('timeSlotModal');
+    
+    if (modalItemName) modalItemName.textContent = itemName;
+    if (slotDatePicker) {
+        // Always use real-time today's date
+        const todayStr = getTodayLocalISO();
+        slotDatePicker.value = todayStr;
+        slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
+    }
+    
+    generateTimeSlots();
+    loadBookedSlots();
+    
+    if (timeSlotModal) {
+        timeSlotModal.classList.remove('hidden');
+    } else {
+        console.error('timeSlotModal element not found');
+        alert('Modal not found. Please refresh the page.');
+    }
+}
+
+function closeTimeSlotModal() {
+    const timeSlotModal = document.getElementById('timeSlotModal');
+    if (timeSlotModal) {
+        timeSlotModal.classList.add('hidden');
+    }
+    currentItemId = null;
+    currentItemType = null;
+    currentItemName = '';
+}
+
 function parseSlotDate(selectedDate, timeLabel) {
     if (!selectedDate) return null;
     const [time, meridian] = timeLabel.split(' ');
@@ -1305,11 +1270,6 @@ document.addEventListener('DOMContentLoaded', function() {
             loadBookedSlots();
         });
     }
-    
-    // Re-initialize Lucide icons after DOM is ready
-    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-        lucide.createIcons();
-    }
 });
 </script>
 
@@ -1341,5 +1301,8 @@ Swal.fire({
 </script>
 <?php unset($_SESSION['error']); endif; ?>
 
+
+</div>
 </body>
 </html>
+/
