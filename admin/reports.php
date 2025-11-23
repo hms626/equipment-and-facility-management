@@ -464,7 +464,7 @@ try {
         background: rgba(255, 255, 255, 0.95);
         backdrop-filter: blur(10px);
         border-radius: 1rem;
-        padding: 1.75rem;
+        padding: 2rem;
         box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
         border: 1px solid rgba(255, 255, 255, 0.3);
         transition: all 0.3s ease;
@@ -614,7 +614,7 @@ try {
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
         <!-- Booking Distribution Donut -->
         <div class="analytics-card relative">
@@ -631,8 +631,8 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 flex flex-col items-center space-y-6">
-                <div class="relative h-48 w-48 flex-shrink-0">
+            <div class="mt-8 flex flex-col items-center space-y-8">
+                <div class="relative h-44 w-44 flex-shrink-0">
                     <canvas id="bookingDistributionDonut"></canvas>
                     <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <?php if ($totalBookings > 0): ?>
@@ -649,8 +649,8 @@ try {
                         <?php endif; ?>
                     </div>
                 </div>
-                <div class="w-full space-y-3">
-                    <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
+                <div class="w-full space-y-4">
+                    <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-5 shadow-sm">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
                                 <span class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
@@ -665,12 +665,12 @@ try {
                             </div>
                             <span class="text-sm font-semibold text-emerald-600 bg-emerald-500/10 px-3 py-1 rounded-full"><?= $equipmentRate ?>%</span>
                         </div>
-                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100">
+                        <div class="mt-4 h-2 overflow-hidden rounded-full bg-emerald-100">
                             <div class="h-full rounded-full bg-emerald-500" style="width: <?= min(100, $equipmentRate) ?>%"></div>
                         </div>
                     </div>
 
-                    <div class="rounded-2xl border border-green-100 bg-gradient-to-r from-green-50 to-white p-4 shadow-sm">
+                    <div class="rounded-2xl border border-green-100 bg-gradient-to-r from-green-50 to-white p-5 shadow-sm">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-3">
                                 <span class="flex h-9 w-9 items-center justify-center rounded-full bg-green-500/10 text-green-600">
@@ -685,7 +685,7 @@ try {
                             </div>
                             <span class="text-sm font-semibold text-blue-600 bg-blue-500/10 px-3 py-1 rounded-full"><?= $facilityRate ?>%</span>
                         </div>
-                        <div class="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
+                        <div class="mt-4 h-2 overflow-hidden rounded-full bg-blue-100">
                             <div class="h-full rounded-full bg-blue-500" style="width: <?= min(100, $facilityRate) ?>%"></div>
                         </div>
                     </div>
@@ -709,15 +709,15 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-56 w-56">
+            <div class="mt-8 grid gap-8 items-center lg:grid-cols-[minmax(0,200px)_1fr]">
+                <div class="relative mx-auto h-52 w-52">
                     <canvas id="equipmentDonut"></canvas>
                 </div>
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <?php $totalEquipment = max(1, $totalEquipmentBookings); ?>
                     <?php foreach ($topEquipment as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalEquipment) * 100, 1); ?>
-                        <div class="rounded-2xl border border-emerald-100 bg-white p-3 shadow-sm">
+                        <div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3">
                                     <span class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 font-semibold">#<?= $index + 1 ?></span>
@@ -728,7 +728,7 @@ try {
                                 </div>
                                 <span class="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full">Trending</span>
                             </div>
-                            <div class="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100">
+                            <div class="mt-4 h-2 overflow-hidden rounded-full bg-emerald-100">
                                 <div class="h-full rounded-full bg-emerald-500" style="width: <?= min(100, $percent) ?>%"></div>
                             </div>
                         </div>
@@ -752,15 +752,15 @@ try {
                 </span>
             </div>
 
-            <div class="mt-6 grid gap-6 items-center lg:grid-cols-[minmax(0,220px)_1fr]">
-                <div class="relative mx-auto h-56 w-56">
+            <div class="mt-8 grid gap-8 items-center lg:grid-cols-[minmax(0,200px)_1fr]">
+                <div class="relative mx-auto h-52 w-52">
                     <canvas id="facilityDonut"></canvas>
                 </div>
-                <div class="space-y-3">
+                <div class="space-y-4">
                     <?php $totalFacility = max(1, $advancedFacilityTotal); ?>
                     <?php foreach ($topFloors as $index => $item): ?>
                         <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
-                        <div class="rounded-2xl border border-blue-100 bg-white p-3 shadow-sm">
+                        <div class="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3">
                                     <span class="flex h-8 w-8 items-center justify-center rounded-full bg-blue-500/10 text-blue-600 font-semibold">#<?= $index + 1 ?></span>
@@ -771,7 +771,7 @@ try {
                                 </div>
                                 <span class="text-xs font-semibold text-blue-600 bg-blue-500/10 px-2.5 py-1 rounded-full">High usage</span>
                             </div>
-                            <div class="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
+                            <div class="mt-4 h-2 overflow-hidden rounded-full bg-blue-100">
                                 <div class="h-full rounded-full bg-blue-500" style="width: <?= min(100, $percent) ?>%"></div>
                             </div>
                         </div>
@@ -822,10 +822,10 @@ try {
             cutout: '65%',
             layout: {
                 padding: {
-                    top: 10,
-                    bottom: 10,
-                    left: 10,
-                    right: 10
+                    top: 15,
+                    bottom: 15,
+                    left: 15,
+                    right: 15
                 }
             },
             plugins: {
@@ -833,9 +833,12 @@ try {
                     position: 'bottom',
                     display: totalBookings > 0,
                     labels: {
-                        padding: 15,
+                        padding: 20,
                         boxWidth: 12,
-                        boxHeight: 12
+                        boxHeight: 12,
+                        font: {
+                            size: 11
+                        }
                     }
                 },
                 tooltip: {
@@ -880,7 +883,17 @@ try {
             maintainAspectRatio: true,
             animation: { animateRotate: true, animateScale: true },
             plugins: {
-                legend: { position: 'bottom' },
+                legend: { 
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        boxWidth: 12,
+                        boxHeight: 12,
+                        font: {
+                            size: 11
+                        }
+                    }
+                },
                 tooltip: {
                     callbacks: {
                         label: function(ctx) {
@@ -921,7 +934,17 @@ try {
             maintainAspectRatio: true,
             animation: { animateRotate: true, animateScale: true },
             plugins: {
-                legend: { position: 'bottom' },
+                legend: { 
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        boxWidth: 12,
+                        boxHeight: 12,
+                        font: {
+                            size: 11
+                        }
+                    }
+                },
                 tooltip: {
                     callbacks: {
                         label: function(ctx) {
