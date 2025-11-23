@@ -108,20 +108,14 @@ if ($r = $dupRes->fetch_assoc()) {
 }
 $dup->close();
 
-// ✅ For range bookings, create separate booking for each day
+// Overlap check - for range bookings, check each day individually
 if ($type === 'range' && $from_date && $to_date) {
     $from_dt = new DateTime($from_date);
     $to_dt = new DateTime($to_date);
     $currentDate = clone $from_dt;
     
-    $ins = $conn->prepare(
-        "INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
-    );
-    
     while ($currentDate <= $to_dt) {
         $day_date = $currentDate->format('Y-m-d');
-        
-        // Check overlap for this specific day
         $slot_start = $day_date . ' ' . ($start_time ?: '00:00:00');
         $slot_end   = $day_date . ' ' . ($end_time   ?: '23:59:59');
         
@@ -138,24 +132,17 @@ if ($type === 'range' && $from_date && $to_date) {
         }
         $over->close();
         
-        // Insert booking for this day (to_date same as from_date for single-day booking)
-        $ins->bind_param('iiisssss', $user_id, $facility_id, $faculty_id, $day_date, $day_date, $start_time, $end_time, $purpose);
-        if (!$ins->execute()) {
-            echo json_encode(['success' => false, 'message' => 'Database error for ' . $day_date . ': ' . $ins->error]);
-            exit;
-        }
-        
         $currentDate->add(new DateInterval('P1D')); // Move to next day
     }
-    $ins->close();
-    $newId = $conn->insert_id; // Get the last inserted ID
-} else {
-    // Single-day booking
+}
+
+// Single overlap check for single-day bookings
+if ($type === 'single') {
+    $slot_start = $from_date . ' ' . ($start_time ?: '00:00:00');
+    $slot_end   = ($to_date ?: $from_date) . ' ' . ($end_time ?: '23:59:59');
     $over = $conn->prepare(
         "SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) LIMIT 1"
     );
-    $slot_start = $from_date . ' ' . ($start_time ?: '00:00:00');
-    $slot_end   = ($to_date ?: $from_date) . ' ' . ($end_time ?: '23:59:59');
     $over->bind_param('iss', $facility_id, $slot_start, $slot_end);
     $over->execute();
     $overRes = $over->get_result();
@@ -164,18 +151,18 @@ if ($type === 'range' && $from_date && $to_date) {
         exit;
     }
     $over->close();
-
-    // Insert booking
-    $ins = $conn->prepare(
-        "INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
-    );
-    $ins->bind_param('iiisssss', $user_id, $facility_id, $faculty_id, $from_date, $to_date, $start_time, $end_time, $purpose);
-    if (!$ins->execute()) {
-        echo json_encode(['success' => false, 'message' => 'Database error: ' . $ins->error]);
-        exit;
-    }
-    $newId = $conn->insert_id;
 }
+
+// Insert single booking record (for both single and range)
+$ins = $conn->prepare(
+    "INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
+);
+$ins->bind_param('iiisssss', $user_id, $facility_id, $faculty_id, $from_date, $to_date, $start_time, $end_time, $purpose);
+if (!$ins->execute()) {
+    echo json_encode(['success' => false, 'message' => 'Database error: ' . $ins->error]);
+    exit;
+}
+$newId = $conn->insert_id;
 
 // Log minimal debug to admin debug_log
 @file_put_contents(__DIR__ . '/../../admin/debug_log.txt', date('c') . " | facility_booking_inserted | id={$newId} | user={$user_id} | facility={$facility_id} | from={$from_date} {$start_time}-{$end_time} | status=Pending | faculty_id={$faculty_id}\n", FILE_APPEND);

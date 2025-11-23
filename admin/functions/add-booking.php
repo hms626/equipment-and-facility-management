@@ -292,15 +292,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Begin transaction and lock potential overlapping rows to avoid race conditions
     $conn->begin_transaction();
     try {
-      // Note: Overlap checking is now done per-day in the loop below
-        // ✅ For multi-day bookings, create separate booking for each day
+      // Check availability/overlap for each day in the range (but create single booking record)
         $start_dt = new DateTime($start_date);
         $end_dt = new DateTime($end_date);
         $currentDate = clone $start_dt;
-        
-        $stmt = $conn->prepare("INSERT INTO walkin_bookings 
-          (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,quantity,status)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
         
         while ($currentDate <= $end_dt) {
           $day_date = $currentDate->format('Y-m-d');
@@ -408,32 +403,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $checkWalkin->close();
           }
           
-          // Insert booking for this day (to_date same as from_date for single-day booking)
-          $stmt->bind_param(
-            "ssssssissssssis",
-            $role, $fname, $mname, $lname, $department, $booking_type_db, $item_id, $purpose, $start_time, $end_time, $day_date, $day_date, $return_time, $quantity, $statusToSet
-          );
-
-          if (!$stmt->execute()) {
-            $conn->rollback();
-            $_SESSION['alert'] = ['type'=>'error','message'=>"Error inserting booking for {$day_date}: " . $stmt->error];
-            header("Location: ../bookings/walk-in_bookings.php");
-            exit();
-          }
-          
           $currentDate->add(new DateInterval('P1D')); // Move to next day
         }
-        $stmt->close();
+        
+        // Insert single booking record for the entire range
+        $stmt = $conn->prepare("INSERT INTO walkin_bookings 
+          (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,quantity,status)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        $stmt->bind_param(
+          "ssssssissssssis",
+          $role, $fname, $mname, $lname, $department, $booking_type_db, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $quantity, $statusToSet
+        );
 
-        // All bookings inserted successfully
-        $walkin_booking_id = $conn->insert_id; // Get the last inserted ID
-        
-        // Walk-in bookings should ONLY be stored in walkin_bookings table
-        // They should NOT appear in equipment_bookings or facility_bookings tables
-        // This prevents duplication in the equipment/facility booking dashboards
-        
-        // commit transaction after successful insert
-        $conn->commit();
+        if ($stmt->execute()) {
+          $walkin_booking_id = $conn->insert_id;
+          
+          // Walk-in bookings should ONLY be stored in walkin_bookings table
+          // They should NOT appear in equipment_bookings or facility_bookings tables
+          // This prevents duplication in the equipment/facility booking dashboards
+          
+          // commit transaction after successful insert
+          $conn->commit();
+          
+          $stmt->close();
         
         // Send email notification in background (flush output first)
         if ($user_id > 0) {
@@ -560,6 +552,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
         header("Location: ../bookings/walk-in_bookings.php");
         exit();
+        } else {
+          $conn->rollback();
+          $errors[] = "Error: " . $stmt->error;
+        }
       } catch (Exception $ex) {
         // ensure rollback on exception
         $conn->rollback();

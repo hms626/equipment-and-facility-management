@@ -187,18 +187,10 @@ try {
             }
         }
 
-        // ✅ Create separate booking for each day in the range
+        // Check overlap for each day in the range
         $currentDate = clone $start;
-        $stmt = $conn->prepare("
-            INSERT INTO facility_bookings 
-                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        
         while ($currentDate <= $end) {
             $day_date = $currentDate->format('Y-m-d');
-            
-            // Check overlap for this specific day
             $slot_start = $day_date . ' ' . ($start_time ?: '00:00:00');
             $slot_end   = $day_date . ' ' . ($end_time   ?: '23:59:59');
             
@@ -230,15 +222,16 @@ try {
             }
             $checkWalkin->close();
             
-            // Insert booking for this day (to_date same as from_date for single-day booking)
-            $stmt->bind_param("iissssss", $user_id, $facility_id, $day_date, $day_date, $start_time, $end_time, $purpose, $status);
-            if (!$stmt->execute()) {
-                throw new Exception("Database insert failed for {$day_date}: " . $stmt->error);
-            }
-            
             $currentDate->add(new DateInterval('P1D')); // Move to next day
         }
-        $stmt->close();
+
+        // Insert single booking record for the entire range
+        $stmt = $conn->prepare("
+            INSERT INTO facility_bookings 
+                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->bind_param("iissssss", $user_id, $facility_id, $from, $to, $start_time, $end_time, $purpose, $status);
 
     } else {
         throw new Exception('Invalid booking type');

@@ -259,7 +259,8 @@ try {
             if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 1 hour before start time');
         }
 
-        // ✅ Get stock
+        // ✅ Quantity-based availability for date range - check each day individually
+        // 1) Get stock
         $stock = 0;
         $qStock = $conn->prepare("SELECT quantity FROM equipment WHERE id=? LIMIT 1");
         $qStock->bind_param("i", $equipment_id);
@@ -269,18 +270,10 @@ try {
         $qStock->close();
         if ((int)$stock <= 0) throw new Exception('No stock configured for this equipment');
 
-        // ✅ Create separate booking for each day in the range
+        // Check availability for each day in the range
         $currentDate = clone $from_dt;
-        $stmt = $conn->prepare("
-            INSERT INTO equipment_bookings 
-            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        
         while ($currentDate <= $to_dt) {
             $day_date = $currentDate->format('Y-m-d');
-            
-            // Check availability for this specific day
             $slot_start = $day_date . ' ' . $start_time;
             $slot_end   = $day_date . ' ' . $end_time;
 
@@ -347,20 +340,26 @@ try {
             if ($quantity > $available) {
                 throw new Exception('Not enough stock available for ' . $day_date . '. Available: ' . $available);
             }
-
-            // Insert booking for this day (to_date same as from_date for single-day booking)
-            $stmt->bind_param("iissssissis", $equipment_id, $user_id, $day_date, $day_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
-            if (!$stmt->execute()) {
-                throw new Exception("Database insert failed for {$day_date}: " . $stmt->error);
-            }
             
             $currentDate->add(new DateInterval('P1D')); // Move to next day
         }
-        $stmt->close();
+
+        // Insert single booking record for the entire range
+        $stmt = $conn->prepare("
+            INSERT INTO equipment_bookings 
+            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
 
     } else {
         throw new Exception("Invalid booking type");
     }
+
+    if (!$stmt->execute()) {
+        throw new Exception("Database insert failed: " . $stmt->error);
+    }
+    $stmt->close();
 
     // ✅ Fetch user info
     $userQuery = $conn->prepare("SELECT fname, mname, lname, email FROM users WHERE id = ? LIMIT 1");
