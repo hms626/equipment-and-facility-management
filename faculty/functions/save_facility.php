@@ -187,21 +187,61 @@ try {
             }
         }
 
-            $stmt = $conn->prepare("
-                INSERT INTO facility_bookings 
-                    (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-            $stmt->bind_param("iissssss", $user_id, $facility_id, $from, $to, $start_time, $end_time, $purpose, $status);
+        // ✅ Create separate booking for each day in the range
+        $currentDate = clone $start;
+        $stmt = $conn->prepare("
+            INSERT INTO facility_bookings 
+                (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        
+        while ($currentDate <= $end) {
+            $day_date = $currentDate->format('Y-m-d');
+            
+            // Check overlap for this specific day
+            $slot_start = $day_date . ' ' . ($start_time ?: '00:00:00');
+            $slot_end   = $day_date . ' ' . ($end_time   ?: '23:59:59');
+            
+            // Check for overlapping approved bookings
+            $checkOverlap = $conn->prepare(
+                "SELECT id FROM facility_bookings WHERE facility_id=? AND status='Approved' AND NOT (TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?) LIMIT 1"
+            );
+            $checkOverlap->bind_param('iss', $facility_id, $slot_start, $slot_end);
+            $checkOverlap->execute();
+            $overlapRes = $checkOverlap->get_result();
+            if ($overlapRes->fetch_assoc()) {
+                $checkOverlap->close();
+                throw new Exception("Selected time overlaps with an existing approved booking on {$day_date}");
+            }
+            $checkOverlap->close();
+            
+            // Check for overlapping walk-in bookings
+            $checkWalkin = $conn->prepare(
+                "SELECT id FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?)"
+            );
+            $checkWalkin->bind_param('iss', $facility_id, $day_date, $day_date);
+            $checkWalkin->execute();
+            $walkinRes = $checkWalkin->get_result();
+            while ($w = $walkinRes->fetch_assoc()) {
+                if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
+                    $checkWalkin->close();
+                    throw new Exception("Selected time overlaps with an existing walk-in booking ({$w['start_time']} - {$w['end_time']}) on {$day_date}");
+                }
+            }
+            $checkWalkin->close();
+            
+            // Insert booking for this day (to_date same as from_date for single-day booking)
+            $stmt->bind_param("iissssss", $user_id, $facility_id, $day_date, $day_date, $start_time, $end_time, $purpose, $status);
+            if (!$stmt->execute()) {
+                throw new Exception("Database insert failed for {$day_date}: " . $stmt->error);
+            }
+            
+            $currentDate->add(new DateInterval('P1D')); // Move to next day
+        }
+        $stmt->close();
 
     } else {
         throw new Exception('Invalid booking type');
-    }
-
-    if (!isset($alreadyInserted) || !$alreadyInserted) {
-        if (!$stmt->execute()) {
-            throw new Exception($stmt->error);
-        }
     }
 
     // Fetch user info for email

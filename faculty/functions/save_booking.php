@@ -301,23 +301,111 @@ try {
             if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
         }
 
+        // ✅ Get stock with damaged/lost counts
+        $qStock = $conn->prepare("SELECT quantity, COALESCE(damaged_count,0) AS damaged_count, COALESCE(lost_count,0) AS lost_count FROM equipment WHERE id=? LIMIT 1");
+        $qStock->bind_param("i", $equipment_id);
+        $qStock->execute();
+        $qStockRes = $qStock->get_result();
+        if (!$qStockRes || !($stockRow = $qStockRes->fetch_assoc())) {
+            throw new Exception('No stock configured for this equipment');
+        }
+        $stock = (int)$stockRow['quantity'];
+        $damaged_count = (int)$stockRow['damaged_count'];
+        $lost_count = (int)$stockRow['lost_count'];
+        $qStock->close();
+        if ($stock <= 0) throw new Exception('No stock configured for this equipment');
+
+        // ✅ Create separate booking for each day in the range
+        $currentDate = clone $from_dt;
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
             (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+        
+        while ($currentDate <= $to_dt) {
+            $day_date = $currentDate->format('Y-m-d');
+            
+            // Check availability for this specific day
+            $slot_start = $day_date . ' ' . $start_time;
+            $slot_end   = $day_date . ' ' . $end_time;
+
+            // events
+            $eventSum = 0;
+            $sqlEvents = "
+                    SELECT COALESCE(SUM(ee.quantity),0) AS total
+                    FROM event_equipment ee
+                    JOIN event ev ON ev.id = ee.event_id
+                    WHERE ee.equipment_id = ?
+                        AND NOT (
+                            TIMESTAMP(COALESCE(NULLIF(ev.date_to,'0000-00-00'), ev.date_from), COALESCE(ev.end_time,'23:59:59')) <= ?
+                            OR TIMESTAMP(ev.date_from, COALESCE(ev.start_time,'00:00:00')) >= ?
+                        )
+            ";
+            $stEv = $conn->prepare($sqlEvents);
+            $stEv->bind_param('iss', $equipment_id, $slot_start, $slot_end);
+            $stEv->execute();
+            $resEv = $stEv->get_result();
+            if ($resEv && ($row = $resEv->fetch_assoc())) { $eventSum = (int)$row['total']; }
+            $stEv->close();
+
+            // bookings
+            $bookSum = 0;
+            $sqlBk = "
+                    SELECT COALESCE(SUM(b.quantity),0) AS total
+                    FROM equipment_bookings b
+                    WHERE b.equipment_id=?
+                        AND b.status = 'Approved'
+                        AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
+                        AND NOT (
+                            TIMESTAMP(COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date), COALESCE(b.end_time,'23:59:59')) <= ?
+                            OR TIMESTAMP(b.from_date, COALESCE(b.start_time,'00:00:00')) >= ?
+                        )
+            ";
+            $stBk = $conn->prepare($sqlBk);
+            $stBk->bind_param('iss', $equipment_id, $slot_start, $slot_end);
+            $stBk->execute();
+            $resBk = $stBk->get_result();
+            if ($resBk && ($row2 = $resBk->fetch_assoc())) { $bookSum = (int)$row2['total']; }
+            $stBk->close();
+
+            // walk-ins
+            $walkinSum = 0;
+            $sqlWi = "
+                    SELECT COALESCE(SUM(COALESCE(w.quantity,1)),0) AS total
+                    FROM walkin_bookings w
+                    WHERE w.booking_type='equipment' AND w.item_id=?
+                        AND COALESCE(w.status,'') IN ('Walk-in','Borrowed')
+                        AND NOT (
+                            TIMESTAMP(COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date), COALESCE(w.end_time,'23:59:59')) <= ?
+                            OR TIMESTAMP(w.from_date, COALESCE(w.start_time,'00:00:00')) >= ?
+                        )
+            ";
+            $stWi = $conn->prepare($sqlWi);
+            $stWi->bind_param('iss', $equipment_id, $slot_start, $slot_end);
+            $stWi->execute();
+            $resWi = $stWi->get_result();
+            if ($resWi && ($row3 = $resWi->fetch_assoc())) { $walkinSum = (int)$row3['total']; }
+            $stWi->close();
+
+            $alreadyBooked = $eventSum + $bookSum + $walkinSum;
+            $available = max(0, (int)$stock - ($damaged_count + $lost_count) - $alreadyBooked);
+            if ($quantity > $available) {
+                throw new Exception('Not enough stock available for ' . $day_date . '. Available: ' . $available);
+            }
+
+            // Insert booking for this day (to_date same as from_date for single-day booking)
+            $stmt->bind_param("iissssissis", $equipment_id, $user_id, $day_date, $day_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+            if (!$stmt->execute()) {
+                throw new Exception("Database insert failed for {$day_date}: " . $stmt->error);
+            }
+            
+            $currentDate->add(new DateInterval('P1D')); // Move to next day
+        }
+        $stmt->close();
 
     } else {
         throw new Exception("Invalid booking type");
-    }
-
-    // If the insert was already executed inside a transaction (single-day flow), skip re-executing
-    if (empty($insertedInTransaction)) {
-        if (!$stmt->execute()) {
-            throw new Exception("Database insert failed: " . $stmt->error);
-        }
-        $stmt->close();
     }
 
     // ✅ Fetch user info

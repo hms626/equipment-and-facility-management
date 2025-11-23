@@ -292,122 +292,216 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Begin transaction and lock potential overlapping rows to avoid race conditions
     $conn->begin_transaction();
     try {
-      // Lock facility_bookings rows that overlap the requested date range
-      $lockFacSql = "SELECT id, start_time, end_time FROM facility_bookings WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
-      $lockFacStmt = $conn->prepare($lockFacSql);
-      $lockFacStmt->bind_param('iss', $item_id, $start_date, $start_date);
-      $lockFacStmt->execute();
-      $lockFacRes = $lockFacStmt->get_result();
-      while ($r = $lockFacRes->fetch_assoc()) {
-          if (!(strtotime($end_time) <= strtotime($r['start_time']) || strtotime($start_time) >= strtotime($r['end_time']))) {
-            $errors[] = "Selected time overlaps with an existing approved booking ({$r['start_time']} - {$r['end_time']})";
-            break;
-          }
-      }
-      $lockFacStmt->close();
-
-      if (empty($errors)) {
-        // Lock existing active walkin_bookings for the same item/date range
-        $lockWiSql = "SELECT id, start_time, end_time FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE";
-        $lockWiStmt = $conn->prepare($lockWiSql);
-        $lockWiStmt->bind_param('iss', $item_id, $start_date, $start_date);
-        $lockWiStmt->execute();
-        $lockWiRes = $lockWiStmt->get_result();
-        while ($w = $lockWiRes->fetch_assoc()) {
-          if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
-            $errors[] = "Selected time overlaps with an existing booking ({$w['start_time']} - {$w['end_time']})";
-            break;
-          }
-        }
-        $lockWiStmt->close();
-      }
-
-      if (empty($errors)) {
+      // Note: Overlap checking is now done per-day in the loop below
+        // ✅ For multi-day bookings, create separate booking for each day
+        $start_dt = new DateTime($start_date);
+        $end_dt = new DateTime($end_date);
+        $currentDate = clone $start_dt;
+        
         $stmt = $conn->prepare("INSERT INTO walkin_bookings 
           (role,fname,mname,lname,department,booking_type,item_id,purpose,start_time,end_time,from_date,to_date,return_time,quantity,status)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-        $stmt->bind_param(
-          "ssssssissssssis",
-          $role, $fname, $mname, $lname, $department, $booking_type_db, $item_id, $purpose, $start_time, $end_time, $start_date, $end_date, $return_time, $quantity, $statusToSet
-        );
-
-        if ($stmt->execute()) {
-          $walkin_booking_id = $conn->insert_id;
+        
+        while ($currentDate <= $end_dt) {
+          $day_date = $currentDate->format('Y-m-d');
           
-          // Walk-in bookings should ONLY be stored in walkin_bookings table
-          // They should NOT appear in equipment_bookings or facility_bookings tables
-          // This prevents duplication in the equipment/facility booking dashboards
-          
-          // commit transaction after successful insert
-          $conn->commit();
-          
-          // Send email notification in background (flush output first)
-          if ($user_id > 0) {
-            // Fetch user email
-            $userEmailStmt = $conn->prepare("SELECT email, fname, mname, lname FROM users WHERE id = ? LIMIT 1");
-            $userEmailStmt->bind_param("i", $user_id);
-            $userEmailStmt->execute();
-            $userEmailResult = $userEmailStmt->get_result();
-            $userEmailData = $userEmailResult->fetch_assoc();
-            $userEmailStmt->close();
+          // For equipment, check availability for this specific day
+          if ($type === 'Equipment') {
+            $slot_start = $day_date . ' ' . $start_time;
+            $slot_end   = $day_date . ' ' . $end_time;
             
-            if ($userEmailData && !empty($userEmailData['email'])) {
-              // Send email notification
-              try {
-                $userEmail = $userEmailData['email'];
-                $userName = trim($userEmailData['fname'] . ' ' . (!empty($userEmailData['mname']) ? $userEmailData['mname'] . ' ' : '') . $userEmailData['lname']);
-                
-                // Get item name (facility or equipment)
-                $itemNameStmt = $conn->prepare("SELECT name FROM " . ($booking_type_db === 'facility' ? 'facilities' : 'equipment') . " WHERE id = ? LIMIT 1");
-                $itemNameStmt->bind_param("i", $item_id);
-                $itemNameStmt->execute();
-                $itemNameResult = $itemNameStmt->get_result();
-                $itemNameData = $itemNameResult->fetch_assoc();
-                $itemNameStmt->close();
-                $itemName = $itemNameData['name'] ?? ($booking_type_db === 'facility' ? 'Facility' : 'Equipment');
-                
-                // Format date and time for email
-                $dateDisplay = date("F j, Y", strtotime($start_date));
-                if ($end_date && $end_date !== $start_date) {
-                  $dateDisplay .= ' - ' . date("F j, Y", strtotime($end_date));
-                }
-                $timeDisplay = date("h:i A", strtotime($start_time)) . ' - ' . date("h:i A", strtotime($end_time));
-                
-                // Build quantity row for equipment bookings
-                $quantityRow = '';
-                if ($booking_type_db === 'equipment') {
-                  $quantityRow = "
-                            <tr>
-                                <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Quantity:</strong></td>
-                                <td style='border: 1px solid #ddd;'>{$quantity}</td>
-                            </tr>";
-                }
-                
-                $mail = new PHPMailer(true);
-                $mail->isSMTP();
-                $mail->Host       = 'smtp.gmail.com';
-                $mail->SMTPAuth   = true;
-                $mail->Username   = 'feuroosevelt.efms@gmail.com';
-                $mail->Password   = 'hmma evqz itgx ofur';
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                $mail->Port       = 587;
-                
-                $mail->setFrom('feuroosevelt.efms@gmail.com', 'EFMS System');
-                $mail->addAddress($userEmail, $userName);
-                
-                $mail->isHTML(true);
-                $mail->Subject = "Walk-in Booking Confirmation - EFMS";
-                
-                // Try to attach logo if it exists
-                $logoPath = __DIR__ . '/logo.png';
-                if (file_exists($logoPath)) {
-                  $mail->addEmbeddedImage($logoPath, 'efms_logo');
-                  $logoHtml = '<img src="cid:efms_logo" alt="EFMS Logo" width="120" style="display: block; margin: 0 auto;">';
-                } else {
-                  $logoHtml = '<h1 style="color: #ffffff; font-size: 24px; margin: 10px 0 0 0;">EFMS</h1>';
-                }
-                
-                $mail->Body = "
+            // events
+            $eventSum = 0;
+            $sqlEvents = "SELECT COALESCE(SUM(ee.quantity),0) AS total FROM event_equipment ee JOIN event e ON e.id=ee.event_id
+                          WHERE ee.equipment_id=? AND NOT (COALESCE(NULLIF(e.date_to,'0000-00-00'), e.date_from) < ? OR e.date_from > ?)
+                          AND ((e.start_time IS NOT NULL AND e.end_time IS NOT NULL AND NOT (e.end_time<=? OR e.start_time>=?)) OR (e.start_time IS NULL OR e.end_time IS NULL))";
+            $se = $conn->prepare($sqlEvents); 
+            $se->bind_param('issss',$item_id,$day_date,$day_date,$start_time,$end_time); 
+            $se->execute();
+            $re = $se->get_result(); 
+            if ($re && ($r=$re->fetch_assoc())) $eventSum = (int)$r['total']; 
+            $se->close();
+
+            // bookings
+            $bookSum = 0;
+            $sqlBk = "SELECT COALESCE(SUM(quantity),0) AS total FROM equipment_bookings b 
+                      WHERE b.equipment_id=? 
+                      AND b.status = 'Approved' 
+                      AND (b.purpose IS NULL OR b.purpose NOT LIKE 'Event:%')
+                      AND NOT (COALESCE(NULLIF(b.to_date,'0000-00-00'), b.from_date) < ? OR b.from_date > ?) 
+                      AND NOT (b.end_time<=? OR b.start_time>=?)";
+            $sb = $conn->prepare($sqlBk); 
+            $sb->bind_param('issss',$item_id,$day_date,$day_date,$start_time,$end_time); 
+            $sb->execute();
+            $rb = $sb->get_result(); 
+            if ($rb && ($r2=$rb->fetch_assoc())) $bookSum = (int)$r2['total']; 
+            $sb->close();
+
+            // walk-ins existing
+            $wiSum = 0;
+            $sqlWi = "SELECT COALESCE(SUM(COALESCE(quantity,1)),0) AS total FROM walkin_bookings w WHERE w.booking_type='equipment' AND w.item_id=?
+                      AND COALESCE(w.status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(w.to_date,'0000-00-00'), w.from_date) < ? OR w.from_date > ?)
+                      AND NOT (w.end_time<=? OR w.start_time>=?)";
+            $sw = $conn->prepare($sqlWi); 
+            $sw->bind_param('issss',$item_id,$day_date,$day_date,$start_time,$end_time); 
+            $sw->execute();
+            $rw = $sw->get_result(); 
+            if ($rw && ($r3=$rw->fetch_assoc())) $wiSum = (int)$r3['total']; 
+            $sw->close();
+
+            $available = max(0, (int)$stock - ($damaged_count + $lost_count) - ($eventSum + $bookSum + $wiSum));
+            if ($available <= 0) {
+              $conn->rollback();
+              $_SESSION['alert'] = ['type'=>'error','message'=>'Not enough stock available for ' . $day_date . '. Available: ' . $available];
+              header("Location: ../bookings/walk-in_bookings.php");
+              exit();
+            }
+            
+            $max_allowed = min($tierCap, $available);
+            if ($quantity > $max_allowed) {
+              $conn->rollback();
+              $_SESSION['alert'] = ['type'=>'error','message'=>"Requested quantity ({$quantity}) exceeds the allowed maximum of {$max_allowed} for {$day_date}. Available: {$available}, Tier cap: {$tierCap}."];
+              header("Location: ../bookings/walk-in_bookings.php");
+              exit();
+            }
+          }
+          
+          // For facilities, check overlap for this specific day
+          if ($type === 'Facility') {
+            $slot_start = $day_date . ' ' . $start_time;
+            $slot_end   = $day_date . ' ' . $end_time;
+            
+            // Check for overlapping approved bookings
+            $checkOverlap = $conn->prepare(
+              "SELECT id, start_time, end_time FROM facility_bookings WHERE facility_id = ? AND status='Approved' AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE"
+            );
+            $checkOverlap->bind_param('iss', $item_id, $day_date, $day_date);
+            $checkOverlap->execute();
+            $overlapRes = $checkOverlap->get_result();
+            while ($r = $overlapRes->fetch_assoc()) {
+              if (!(strtotime($end_time) <= strtotime($r['start_time']) || strtotime($start_time) >= strtotime($r['end_time']))) {
+                $checkOverlap->close();
+                $conn->rollback();
+                $_SESSION['alert'] = ['type'=>'error','message'=>"Selected time overlaps with an existing approved booking ({$r['start_time']} - {$r['end_time']}) on {$day_date}"];
+                header("Location: ../bookings/walk-in_bookings.php");
+                exit();
+              }
+            }
+            $checkOverlap->close();
+            
+            // Check for overlapping walk-in bookings
+            $checkWalkin = $conn->prepare(
+              "SELECT id, start_time, end_time FROM walkin_bookings WHERE LOWER(booking_type) = 'facility' AND item_id = ? AND COALESCE(status,'') IN ('Walk-in','Borrowed') AND NOT (COALESCE(NULLIF(to_date,'0000-00-00'), from_date) < ? OR from_date > ?) FOR UPDATE"
+            );
+            $checkWalkin->bind_param('iss', $item_id, $day_date, $day_date);
+            $checkWalkin->execute();
+            $walkinRes = $checkWalkin->get_result();
+            while ($w = $walkinRes->fetch_assoc()) {
+              if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
+                $checkWalkin->close();
+                $conn->rollback();
+                $_SESSION['alert'] = ['type'=>'error','message'=>"Selected time overlaps with an existing booking ({$w['start_time']} - {$w['end_time']}) on {$day_date}"];
+                header("Location: ../bookings/walk-in_bookings.php");
+                exit();
+              }
+            }
+            $checkWalkin->close();
+          }
+          
+          // Insert booking for this day (to_date same as from_date for single-day booking)
+          $stmt->bind_param(
+            "ssssssissssssis",
+            $role, $fname, $mname, $lname, $department, $booking_type_db, $item_id, $purpose, $start_time, $end_time, $day_date, $day_date, $return_time, $quantity, $statusToSet
+          );
+
+          if (!$stmt->execute()) {
+            $conn->rollback();
+            $_SESSION['alert'] = ['type'=>'error','message'=>"Error inserting booking for {$day_date}: " . $stmt->error];
+            header("Location: ../bookings/walk-in_bookings.php");
+            exit();
+          }
+          
+          $currentDate->add(new DateInterval('P1D')); // Move to next day
+        }
+        $stmt->close();
+
+        // All bookings inserted successfully
+        $walkin_booking_id = $conn->insert_id; // Get the last inserted ID
+        
+        // Walk-in bookings should ONLY be stored in walkin_bookings table
+        // They should NOT appear in equipment_bookings or facility_bookings tables
+        // This prevents duplication in the equipment/facility booking dashboards
+        
+        // commit transaction after successful insert
+        $conn->commit();
+        
+        // Send email notification in background (flush output first)
+        if ($user_id > 0) {
+          // Fetch user email
+          $userEmailStmt = $conn->prepare("SELECT email, fname, mname, lname FROM users WHERE id = ? LIMIT 1");
+          $userEmailStmt->bind_param("i", $user_id);
+          $userEmailStmt->execute();
+          $userEmailResult = $userEmailStmt->get_result();
+          $userEmailData = $userEmailResult->fetch_assoc();
+          $userEmailStmt->close();
+          
+          if ($userEmailData && !empty($userEmailData['email'])) {
+            // Send email notification
+            try {
+              $userEmail = $userEmailData['email'];
+              $userName = trim($userEmailData['fname'] . ' ' . (!empty($userEmailData['mname']) ? $userEmailData['mname'] . ' ' : '') . $userEmailData['lname']);
+              
+              // Get item name (facility or equipment)
+              $itemNameStmt = $conn->prepare("SELECT name FROM " . ($booking_type_db === 'facility' ? 'facilities' : 'equipment') . " WHERE id = ? LIMIT 1");
+              $itemNameStmt->bind_param("i", $item_id);
+              $itemNameStmt->execute();
+              $itemNameResult = $itemNameStmt->get_result();
+              $itemNameData = $itemNameResult->fetch_assoc();
+              $itemNameStmt->close();
+              $itemName = $itemNameData['name'] ?? ($booking_type_db === 'facility' ? 'Facility' : 'Equipment');
+              
+              // Format date and time for email (show range for multi-day bookings)
+              $dateDisplay = date("F j, Y", strtotime($start_date));
+              if ($end_date && $end_date !== $start_date) {
+                $dateDisplay .= ' - ' . date("F j, Y", strtotime($end_date)) . ' (each day)';
+              }
+              $timeDisplay = date("h:i A", strtotime($start_time)) . ' - ' . date("h:i A", strtotime($end_time));
+              
+              // Build quantity row for equipment bookings
+              $quantityRow = '';
+              if ($booking_type_db === 'equipment') {
+                $quantityRow = "
+                          <tr>
+                              <td style='background-color: #f9f9f9; border: 1px solid #ddd;'><strong>Quantity:</strong></td>
+                              <td style='border: 1px solid #ddd;'>{$quantity}</td>
+                          </tr>";
+              }
+              
+              $mail = new PHPMailer(true);
+              $mail->isSMTP();
+              $mail->Host       = 'smtp.gmail.com';
+              $mail->SMTPAuth   = true;
+              $mail->Username   = 'feuroosevelt.efms@gmail.com';
+              $mail->Password   = 'hmma evqz itgx ofur';
+              $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+              $mail->Port       = 587;
+              
+              $mail->setFrom('feuroosevelt.efms@gmail.com', 'EFMS System');
+              $mail->addAddress($userEmail, $userName);
+              
+              $mail->isHTML(true);
+              $mail->Subject = "Walk-in Booking Confirmation - EFMS";
+              
+              // Try to attach logo if it exists
+              $logoPath = __DIR__ . '/logo.png';
+              if (file_exists($logoPath)) {
+                $mail->addEmbeddedImage($logoPath, 'efms_logo');
+                $logoHtml = '<img src="cid:efms_logo" alt="EFMS Logo" width="120" style="display: block; margin: 0 auto;">';
+              } else {
+                $logoHtml = '<h1 style="color: #ffffff; font-size: 24px; margin: 10px 0 0 0;">EFMS</h1>';
+              }
+              
+              $mail->Body = "
 <table width='100%' cellpadding='0' cellspacing='0' style='font-family: Arial, sans-serif; background-color: #f4f4f4; padding: 20px;'>
     <tr>
         <td align='center'>
@@ -454,38 +548,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </tr>
 </table>
 ";
-                
-                $mail->send();
-              } catch (Exception $e) {
-                $errorMsg = isset($mail) ? $mail->ErrorInfo : $e->getMessage();
-                error_log("Mailer Error for walk-in booking {$walkin_booking_id}: {$errorMsg}");
-              }
+              
+              $mail->send();
+            } catch (Exception $e) {
+              $errorMsg = isset($mail) ? $mail->ErrorInfo : $e->getMessage();
+              error_log("Mailer Error for walk-in booking {$walkin_booking_id}: {$errorMsg}");
             }
           }
-          
-          $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
-          header("Location: ../bookings/walk-in_bookings.php");
-          exit();
-        } else {
-          $conn->rollback();
-          $errors[] = "Error: " . $stmt->error;
         }
-        $stmt->close();
-      } else {
-        // conflict detected during locked check -> rollback
-        $conn->rollback();
-      }
-    } catch (Exception $ex) {
-      // ensure rollback on exception
-      $conn->rollback();
-      $errors[] = 'An internal error occurred while checking availability.';
-    }
-    }
-
-    if (!empty($errors)) {
-        $_SESSION['alert'] = ['type'=>'error','message'=>implode("<br>", $errors)];
+        
+        $_SESSION['alert'] = ['type'=>'success','message'=>'Walk-in booking added successfully!'];
         header("Location: ../bookings/walk-in_bookings.php");
         exit();
+      } catch (Exception $ex) {
+        // ensure rollback on exception
+        $conn->rollback();
+        $errors[] = 'An internal error occurred while checking availability.';
+      }
+
+      if (!empty($errors)) {
+          $_SESSION['alert'] = ['type'=>'error','message'=>implode("<br>", $errors)];
+          header("Location: ../bookings/walk-in_bookings.php");
+          exit();
+      }
     }
 }
 
