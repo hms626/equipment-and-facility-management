@@ -210,7 +210,7 @@ main {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="flex-1 md:ml-72 min-h-screen p-5 overflow-auto" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
+<main class="flex-1 md:ml-72 min-h-screen p-6 overflow-auto" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
 <!-- Header Bar -->
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">

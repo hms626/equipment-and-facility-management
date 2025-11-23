@@ -173,7 +173,7 @@ main {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="flex-1 md:ml-72 bg-gray-100 min-h-screen p-5 overflow-auto">
+<main class="flex-1 md:ml-72 bg-gray-100 min-h-screen p-6 overflow-auto">
 
 <!-- Screen Header -->
 <div class="flex items-center mb-6 no-print">
