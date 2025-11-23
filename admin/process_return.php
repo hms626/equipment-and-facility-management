@@ -1,22 +1,4 @@
 <?php
-// Check HTTP method FIRST before doing anything else
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    header('Content-Type: application/json');
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Wrong HTTP method. Received: " . ($_SERVER['REQUEST_METHOD'] ?? 'NOT_SET') . ", Expected: POST. URI: " . ($_SERVER['REQUEST_URI'] ?? 'NOT_SET') . "\n", FILE_APPEND | LOCK_EX);
-    echo json_encode([
-        'success' => false, 
-        'message' => 'Method not allowed. This endpoint only accepts POST requests.',
-        'debug' => [
-            'received_method' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
-            'expected_method' => 'POST',
-            'request_uri' => $_SERVER['REQUEST_URI'] ?? 'NOT_SET',
-            'script_name' => $_SERVER['SCRIPT_NAME'] ?? 'NOT_SET'
-        ]
-    ]);
-    exit();
-}
-
 session_start();
 require_once __DIR__ . '/../includes/db_connect.php';
 
@@ -31,16 +13,11 @@ $postData = [
     'REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
     'CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
     'POST_count' => count($_POST),
-    'POST_keys' => array_keys($_POST),
-    'booking_source' => $_POST['booking_source'] ?? 'NOT_SET',
-    'session_username' => $_SESSION['username'] ?? 'NOT_SET',
-    'session_role' => $_SESSION['role'] ?? 'NOT_SET'
+    'POST_keys' => array_keys($_POST)
 ];
-@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST START =====\n", FILE_APPEND | LOCK_EX);
 @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Return POST: " . json_encode($postData) . "\n", FILE_APPEND | LOCK_EX);
 
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Unauthorized access. Session: " . json_encode(['username' => $_SESSION['username'] ?? 'NOT_SET', 'role' => $_SESSION['role'] ?? 'NOT_SET']) . "\n", FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => false, 'message' => 'Unauthorized']);
     exit();
 }
@@ -55,18 +32,6 @@ if ($raw_booking_id === null) {
     $raw_booking_id = $_REQUEST['booking_id'] ?? null;
     if ($raw_booking_id !== null) {
         @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: booking_id found in $_REQUEST instead of $_POST\n", FILE_APPEND | LOCK_EX);
-    } else {
-        // Try parsing raw input as multipart/form-data fallback
-        $raw_input = @file_get_contents('php://input');
-        if (!empty($raw_input)) {
-            // Try to parse multipart/form-data manually
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: Trying to parse raw input. Length: " . strlen($raw_input) . "\n", FILE_APPEND | LOCK_EX);
-            // Check if it contains booking_id
-            if (preg_match('/name="booking_id"[\\r\\n]+([0-9]+)/', $raw_input, $matches)) {
-                $raw_booking_id = $matches[1];
-                @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INFO: Found booking_id in raw input: {$raw_booking_id}\n", FILE_APPEND | LOCK_EX);
-            }
-        }
     }
 }
 
@@ -78,148 +43,69 @@ if ($raw_booking_id === null || $raw_booking_id === '' || $raw_booking_id === '0
         'SERVER_CONTENT_TYPE' => $_SERVER['CONTENT_TYPE'] ?? 'NOT_SET',
         'SERVER_REQUEST_METHOD' => $_SERVER['REQUEST_METHOD'] ?? 'NOT_SET',
         'raw_booking_id' => $raw_booking_id,
-        'POST_keys' => array_keys($_POST),
-        'php_input' => @file_get_contents('php://input')
+        'POST_keys' => array_keys($_POST)
     ];
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id is null, empty, or zero. Debug info: " . json_encode($debug_info) . "\n", FILE_APPEND | LOCK_EX);
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (ERROR - NO BOOKING ID) =====\n\n", FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.', 'debug' => $debug_info]);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
     exit();
 }
 
 $booking_id = intval($raw_booking_id);
-$return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : (isset($_REQUEST['return_qty']) ? intval($_REQUEST['return_qty']) : 0);
+$return_qty = isset($_POST['return_qty']) ? intval($_POST['return_qty']) : 0;
 // Accept 'mark_status' (from admin UI) or 'return_type' (from student/faculty UI).
-$raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ($_REQUEST['mark_status'] ?? ($_REQUEST['return_type'] ?? ''))); // Returned | Lost | Damaged
+$raw_mark_status = $_POST['mark_status'] ?? ($_POST['return_type'] ?? ''); // Returned | Lost | Damaged
 $mark_status = ucfirst(strtolower($raw_mark_status)); // Normalize to "Returned", "Damaged", "Lost"
-$booking_source = $_POST['booking_source'] ?? ($_REQUEST['booking_source'] ?? 'regular'); // regular | walkin
+$booking_source = $_POST['booking_source'] ?? 'regular'; // regular | walkin
 $admin_force = isset($_POST['admin_force']) && ($_POST['admin_force'] === '1' || $_POST['admin_force'] === 'true');
 // optional return_time provided by admin (client) in 'Y-m-d H:i' or 'Y-m-d H:i:s'
-$return_time_raw = trim($_POST['return_time'] ?? ($_REQUEST['return_time'] ?? ''));
+$return_time_raw = trim($_POST['return_time'] ?? '');
 $return_time = null;
-
-@file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Parsed values: booking_id={$booking_id}, return_qty={$return_qty}, mark_status='{$mark_status}', booking_source='{$booking_source}'\n", FILE_APPEND | LOCK_EX);
 
 // --- Conditional Validation ---
 if ($booking_id <= 0) {
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: booking_id <= 0. raw='{$raw_booking_id}', intval={$booking_id}. POST: " . json_encode($_POST) . "\n", FILE_APPEND | LOCK_EX);
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (ERROR - INVALID BOOKING ID) =====\n\n", FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.', 'debug' => ['raw_booking_id' => $raw_booking_id, 'intval_booking_id' => $booking_id, 'POST' => $_POST]]);
+    echo json_encode(['success' => false, 'message' => 'Invalid booking ID.']);
     exit();
 }
 
 // Determine booking type to apply correct validation rules
 $booking_type_check = null;
 $has_return_request = false;
-
-// First, try to determine booking source if not explicitly set
-if (empty($booking_source) || $booking_source === 'regular') {
-    // Check both tables to determine booking source
-    $stmt_check_walkin = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
-    $stmt_check_walkin->bind_param('i', $booking_id);
-    $stmt_check_walkin->execute();
-    $result_walkin = $stmt_check_walkin->get_result();
-    
-    if ($result_walkin && $result_walkin->num_rows > 0) {
-        $booking_source = 'walkin';
-        $row_check = $result_walkin->fetch_assoc();
+if ($booking_source === 'walkin') {
+    $stmt_check = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
+    $stmt_check->bind_param('i', $booking_id);
+    $stmt_check->execute();
+    $result_check = $stmt_check->get_result();
+    if ($result_check && $result_check->num_rows > 0) {
+        $row_check = $result_check->fetch_assoc();
         $booking_type_check = $row_check['booking_type'] ?? null;
-        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Auto-detected walk-in booking. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Walk-in booking found. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
     } else {
-        // Check regular bookings
-        $stmt_check_regular = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
-        $stmt_check_regular->bind_param('i', $booking_id);
-        $stmt_check_regular->execute();
-        $result_regular = $stmt_check_regular->get_result();
-        
-        if ($result_regular && $result_regular->num_rows > 0) {
-            $booking_source = 'regular';
-            $check_row = $result_regular->fetch_assoc();
-            $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
-            $booking_type_check = 'equipment';
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Auto-detected regular booking. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
-        } else {
-            $stmt_check_walkin->close();
-            $stmt_check_regular->close();
-            $error_msg = "Invalid booking ID: Booking {$booking_id} not found in walk-in or regular bookings.";
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: {$error_msg}\n", FILE_APPEND | LOCK_EX);
-            echo json_encode(['success' => false, 'message' => $error_msg, 'debug' => ['booking_id' => $booking_id, 'booking_source' => $booking_source]]);
-            exit();
-        }
-        $stmt_check_regular->close();
+        $booking_type_check = null;
+        @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found in database. booking_id={$booking_id}, booking_source={$booking_source}, query_error=" . ($stmt_check->error ?? 'none') . "\n", FILE_APPEND | LOCK_EX);
     }
-    $stmt_check_walkin->close();
+    $stmt_check->close();
+    if ($booking_type_check === null) {
+        echo json_encode(['success' => false, 'message' => 'Walk-in booking not found.']);
+        exit();
+    }
 } else {
-    // Booking source is explicitly set - but still check both tables as fallback
-    if ($booking_source === 'walkin') {
-        $stmt_check = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
-        $stmt_check->bind_param('i', $booking_id);
-        $stmt_check->execute();
-        $result_check = $stmt_check->get_result();
-        if ($result_check && $result_check->num_rows > 0) {
-            $row_check = $result_check->fetch_assoc();
-            $booking_type_check = $row_check['booking_type'] ?? null;
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Walk-in booking found. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
-        } else {
-            $booking_type_check = null;
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: Walk-in booking not found. Trying regular bookings as fallback. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
-            // Fallback: check regular bookings
-            $stmt_check_regular = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
-            $stmt_check_regular->bind_param('i', $booking_id);
-            $stmt_check_regular->execute();
-            $result_regular = $stmt_check_regular->get_result();
-            if ($result_regular && $result_regular->num_rows > 0) {
-                $booking_source = 'regular';
-                $check_row = $result_regular->fetch_assoc();
-                $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
-                $booking_type_check = 'equipment';
-                @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Found in regular bookings instead. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
-            } else {
-                $stmt_check_regular->close();
-                echo json_encode(['success' => false, 'message' => 'Invalid booking ID: Booking not found in walk-in or regular bookings.']);
-                exit();
-            }
-            $stmt_check_regular->close();
-        }
-        $stmt_check->close();
-        if ($booking_type_check === null && $booking_source === 'walkin') {
-            echo json_encode(['success' => false, 'message' => 'Invalid booking ID: Walk-in booking not found.']);
-            exit();
-        }
+    // Regular bookings are always for equipment
+    // Check if booking exists and has a return request
+    $stmt_check = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
+    $stmt_check->bind_param('i', $booking_id);
+    $stmt_check->execute();
+    $check_result = $stmt_check->get_result();
+    if ($check_result && $check_result->num_rows > 0) {
+        $check_row = $check_result->fetch_assoc();
+        $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
     } else {
-        // Regular bookings - check equipment_bookings first, then walk-in as fallback
-        $stmt_check = $conn->prepare("SELECT id, returnStatus FROM equipment_bookings WHERE id = ? LIMIT 1");
-        $stmt_check->bind_param('i', $booking_id);
-        $stmt_check->execute();
-        $check_result = $stmt_check->get_result();
-        if ($check_result && $check_result->num_rows > 0) {
-            $check_row = $check_result->fetch_assoc();
-            $has_return_request = (isset($check_row['returnStatus']) && $check_row['returnStatus'] === 'requests');
-            $booking_type_check = 'equipment';
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Regular booking found. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
-        } else {
-            // Fallback: check walk-in bookings
-            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Regular booking not found. Trying walk-in bookings as fallback. booking_id={$booking_id}\n", FILE_APPEND | LOCK_EX);
-            $stmt_check_walkin = $conn->prepare("SELECT id, booking_type FROM walkin_bookings WHERE id = ? LIMIT 1");
-            $stmt_check_walkin->bind_param('i', $booking_id);
-            $stmt_check_walkin->execute();
-            $result_walkin = $stmt_check_walkin->get_result();
-            if ($result_walkin && $result_walkin->num_rows > 0) {
-                $booking_source = 'walkin';
-                $row_check = $result_walkin->fetch_assoc();
-                $booking_type_check = $row_check['booking_type'] ?? null;
-                @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Found in walk-in bookings instead. booking_id={$booking_id}, booking_type={$booking_type_check}\n", FILE_APPEND | LOCK_EX);
-            } else {
-                $stmt_check_walkin->close();
-                $error_msg = "Invalid booking ID: Booking {$booking_id} not found in regular or walk-in bookings.";
-                @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ERROR: {$error_msg}\n", FILE_APPEND | LOCK_EX);
-                echo json_encode(['success' => false, 'message' => $error_msg, 'debug' => ['booking_id' => $booking_id, 'booking_source' => $booking_source]]);
-                exit();
-            }
-            $stmt_check_walkin->close();
-        }
         $stmt_check->close();
+        echo json_encode(['success' => false, 'message' => 'Booking not found.']);
+        exit();
     }
+    $stmt_check->close();
+    $booking_type_check = 'equipment';
 }
 
 // Add pre-validation logging as requested
@@ -473,15 +359,9 @@ try {
     @file_put_contents(__DIR__ . '/debug_log.txt', $log, FILE_APPEND | LOCK_EX);
 
     $conn->commit();
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] SUCCESS: Return processed. booking_id={$booking_id}, booking_source={$booking_source}, applied={$apply_qty}\n", FILE_APPEND | LOCK_EX);
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (SUCCESS) =====\n\n", FILE_APPEND | LOCK_EX);
     echo json_encode(['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
 } catch (Throwable $t) {
     if ($conn) $conn->rollback();
-    $error_msg = $t->getMessage();
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] EXCEPTION: {$error_msg}\n", FILE_APPEND | LOCK_EX);
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Stack trace: " . $t->getTraceAsString() . "\n", FILE_APPEND | LOCK_EX);
-    @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (ERROR) =====\n\n", FILE_APPEND | LOCK_EX);
-    echo json_encode(['success' => false, 'message' => $error_msg, 'debug' => ['booking_id' => $booking_id ?? 'NOT_SET', 'booking_source' => $booking_source ?? 'NOT_SET']]);
+    echo json_encode(['success' => false, 'message' => $t->getMessage()]);
 }
 ?>

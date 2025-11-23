@@ -620,36 +620,14 @@ $statusClasses = [
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style>
-/* Ensure full height and width layout */
-html, body {
-  height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-}
-
-body { 
-  font-family: 'Poppins', sans-serif;
-  display: block;
-}
-
-/* Main content fills remaining space */
-main {
-  min-height: 100vh;
-  box-sizing: border-box;
-  margin: 0;
-}
-</style>
+<style>body{font-family:'Poppins',sans-serif;}</style>
 </head>
 <body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include '../sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen p-6 w-full">
-
-    <!-- Header Bar -->
+<main class="flex-1 p-6">
+  <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
       <div>
@@ -1689,6 +1667,5 @@ Swal.fire({
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
 
-</div>
 </body>
 </html>

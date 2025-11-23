@@ -295,26 +295,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
-  /* Ensure full height and width layout */
-  html, body {
-    height: 100%;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    overflow-x: hidden;
-  }
-
-  body { 
-    font-family: 'Poppins', sans-serif;
-    display: block;
-  }
-
-  /* Main content fills remaining space */
-  main {
-    min-height: 100vh;
-    box-sizing: border-box;
-    margin: 0;
-  }
+  body { font-family: 'Poppins', sans-serif; }
 
   /* Tab Navigation Styling */
   .tab-nav {
@@ -389,8 +370,7 @@
 
   <?php include '../sidebar.php'; ?>
 
-  <main class="bg-gray-100 min-h-screen p-6 w-full">
-
+  <main class="flex-1 p-6">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
       <div class="flex items-center justify-between">
@@ -505,11 +485,7 @@
               $start_time   = !empty($row['start_time']) && $row['start_time']!=='00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-';
               $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
               $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
-              $equipment_status = !empty($row['equipment_status']) ? htmlspecialchars($row['equipment_status']) : '';
               $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
-              
-              // Check if this is a pending return
-              $isPendingReturn = (strtolower(trim($equipment_status)) === 'pending return');
               
               // Format date and time display
               $dateTimeDisplay = '';
@@ -579,12 +555,7 @@
       <div class="text-xs text-gray-500"><?= $role ?> • <?= $department ?></div>
     </td>
     <td class="p-3">
-      <div class="flex flex-col gap-1">
-        <span class="<?= $statusClass ?>"><?= $status ?></span>
-        <?php if ($isPendingReturn): ?>
-          <span class="px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Return - Awaiting Verification</span>
-        <?php endif; ?>
-      </div>
+      <span class="<?= $statusClass ?>"><?= $status ?></span>
     </td>
     <td class="p-3">
       <div class="flex gap-2">
@@ -665,11 +636,10 @@
     </div>
   </main>
 
-  </script>
+  <script>
+  lucide.createIcons();
 
-  </div>
-  </body>
-  </html>
+  // Attach event listeners to bulk action buttons - moved after function definition
 
   function viewWalkinBooking(id) {
     // Fetch booking details via AJAX
@@ -702,8 +672,6 @@
           const statusNorm = (booking.status||'').toString().trim().toLowerCase();
           const isHistory = historyStatuses.includes(statusNorm);
           let condition = booking.equipment_status || 'Good';
-          const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
-          const isPendingReturn = equipmentStatusNorm === 'pending return';
           let returnTimeDisplay = 'N/A';
           let parsedReturnTime = null;
           if (booking.return_time && booking.return_time !== '0000-00-00 00:00:00') {
@@ -769,7 +737,7 @@
                     <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
                   </div>
                   <div>
-                    <!-- Return buttons removed - returns should only be done in manage returns dashboard -->
+                    ${!isHistory ? `<button id="swal-return-inline" class="px-3 py-1 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium">${booking.booking_type && booking.booking_type.toLowerCase()==='facility' ? 'Finish Early' : 'Return'}</button>` : ''}
                   </div>
                 </div>
               </div>
@@ -808,17 +776,15 @@
                         <span class="font-medium text-gray-600">Time Ended:</span>
                         <span class="text-gray-900">${ returnTimeDisplay || (dueDateTime ? dueDateTime.toLocaleString() : 'Not specified') }</span>
                       </div>
-                    ` : ( (booking.return_time || isHistory || isPendingReturn) ? `
+                    ` : ( (booking.return_time || isHistory) ? `
                       <div class="flex justify-between">
                         <span class="font-medium text-gray-600">Condition:</span>
-                        <span class="text-gray-900">${isPendingReturn ? 'Pending Return - Awaiting Verification' : condition}</span>
+                        <span class="text-gray-900">${condition}</span>
                       </div>
-                      ${booking.return_time ? `
                       <div class="flex justify-between">
                         <span class="font-medium text-gray-600">Return Time:</span>
                         <span class="text-gray-900">${ returnTimeDisplay } • ${ returnStatusLabel }</span>
                       </div>
-                      ` : ''}
                     ` : '' )}
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Type:</span>
@@ -828,10 +794,7 @@
                     </div>
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Status:</span>
-                      <div class="flex flex-col items-end gap-1">
-                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
-                        ${isPendingReturn ? '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Return - Awaiting Verification</span>' : ''}
-                      </div>
+                      <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
                     </div>
                   </div>
                 </div>
@@ -890,10 +853,26 @@
             html: content,
             width: '900px',
             showCloseButton: true,
-            showConfirmButton: false,
-            // Returns should only be done in manage returns dashboard, not from view booking
+            showConfirmButton: true,
+            // If this booking is already in history, don't show a confirm button (no Return/Finish allowed)
+            showConfirmButton: !isHistory,
+            confirmButtonText: (booking.booking_type && booking.booking_type.toLowerCase()==='facility') ? 'Finish Early' : 'Return',
             customClass: {
               popup: 'text-left'
+            },
+            preConfirm: () => {
+              // Open the return / finish-early dialog instead of closing
+              openReturnDialog(booking);
+              return false; // prevent default close
+            },
+            didOpen: () => {
+              // wire inline return button
+              try {
+                if (!isHistory) {
+                  const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
+                  if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
+                }
+              } catch(e) { /* ignore */ }
             }
           });
         } else {
@@ -1256,6 +1235,5 @@
   });
   <?php unset($_SESSION['alert']); endif; ?>
   </script>
-  </main>
   </body>
   </html>

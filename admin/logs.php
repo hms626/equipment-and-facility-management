@@ -139,32 +139,13 @@ $locked_accounts = $conn->query("
     .security-info { border-left: 4px solid #2563eb; }
     .tab-active { background-color: #16a34a; color: white; }
     .tab-inactive { background-color: #e5e7eb; color: #374151; }
-/* Ensure full height and width layout */
-html, body {
-  height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-}
-
-body { 
-  display: block;
-}
-
-/* Main content fills remaining space */
-main {
-    min-height: 100vh;
-    box-sizing: border-box;
-    margin: 0;
-}
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen p-5 w-full">
+<main class="flex-1 bg-gray-100 min-h-screen p-5">
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div class="flex items-center justify-between">
@@ -534,7 +515,5 @@ if ($log_type === 'maintenance') {
         // Could implement AJAX refresh for stats only
     }, 30000);
 </script>
-</main>
-</div>
 </body>
 </html>

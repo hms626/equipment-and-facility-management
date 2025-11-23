@@ -135,32 +135,13 @@ function getFacilityCategory($name, $floor = '') {
   .dark .dm-card { background-color: #111827; border-color: #1f2937; }
   .dark .dm-text { color: #e5e7eb; }
   .dark .dm-muted { color: #9ca3af; }
-/* Ensure full height and width layout */
-html, body {
-  height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-}
-
-body { 
-  display: block;
-}
-
-/* Main content fills remaining space */
-main {
-  min-height: 100vh;
-  box-sizing: border-box;
-  margin: 0;
-}
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen p-6 w-full">
+<main class="flex-1 min-h-screen p-6">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16"></div>
@@ -210,6 +191,11 @@ main {
   
 </div>
 
+<!-- Full Page Layout -->
+<div class="h-screen flex flex-col">
+
+<!-- Main Scrollable Content -->
+<main class="flex-1 overflow-y-auto bg-gray-100">
   <div id="facilitiesContainer" class="px-6 pb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
     <?php while($row = $result->fetch_assoc()): 
         // Modern badge styling by type
@@ -1277,7 +1263,6 @@ Swal.fire({
 <?php unset($_SESSION['error']); endif; ?>
 
 
-</div>
 </body>
 </html>
 /

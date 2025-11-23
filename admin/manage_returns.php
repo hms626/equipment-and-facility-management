@@ -81,11 +81,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_
 $limit  = 10;
 $page   = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
 
-$validTabs = ['borrowed', 'requests', 'overdue', 'completed', 'rejected', 'history'];
+$validTabs = ['borrowed', 'requests', 'completed', 'rejected', 'history'];
 $statusLabels = [
     'borrowed'  => 'Borrowed',
     'requests'  => 'Requests',
-    'overdue'   => 'Overdue',
     'completed' => 'Completed',
     'rejected'  => 'Rejected',
 ];
@@ -105,7 +104,6 @@ $requestedPage = $page;
 $statusCounts = [
     'borrowed'  => 0,
     'requests'  => 0,
-    'overdue'   => 0,
     'completed' => 0,
     'rejected'  => 0,
 ];
@@ -142,36 +140,6 @@ $completedCountSql = "SELECT COUNT(*) AS total FROM (
     WHERE booking_type = 'equipment'
     AND status = 'Completed'
 ) AS combined";
-$overdueCountSql = "SELECT COUNT(*) AS total FROM (
-    SELECT id FROM equipment_bookings 
-    WHERE status = 'Approved' 
-    AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
-    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
-    AND quantity > 0
-    AND (
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-        OR (
-            (to_date IS NULL OR to_date = '0000-00-00')
-            AND from_date < CURDATE()
-            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
-        )
-    )
-    UNION ALL
-    SELECT id FROM walkin_bookings 
-    WHERE booking_type = 'equipment'
-    AND status = 'Walk-in'
-    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
-    AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')
-    AND COALESCE(quantity, 1) > 0
-    AND (
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-        OR (
-            (to_date IS NULL OR to_date = '0000-00-00')
-            AND from_date < CURDATE()
-            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
-        )
-    )
-) AS combined";
 $rejectedCountSql = "SELECT COUNT(*) AS total FROM (
     SELECT id FROM equipment_bookings 
     WHERE returnStatus = 'rejected'
@@ -192,14 +160,12 @@ $historyCountSql = "SELECT COUNT(*) AS total FROM (
 
 $borrowedRes = $conn->query($borrowedCountSql);
 $requestsRes = $conn->query($requestsCountSql);
-$overdueRes = $conn->query($overdueCountSql);
 $completedRes = $conn->query($completedCountSql);
 $rejectedRes = $conn->query($rejectedCountSql);
 $historyRes = $conn->query($historyCountSql);
 
 $statusCounts['borrowed'] = ($borrowedRes ? (int)($borrowedRes->fetch_assoc()['total'] ?? 0) : 0);
 $statusCounts['requests'] = ($requestsRes ? (int)($requestsRes->fetch_assoc()['total'] ?? 0) : 0);
-$statusCounts['overdue'] = ($overdueRes ? (int)($overdueRes->fetch_assoc()['total'] ?? 0) : 0);
 $statusCounts['completed'] = ($completedRes ? (int)($completedRes->fetch_assoc()['total'] ?? 0) : 0);
 $statusCounts['rejected'] = ($rejectedRes ? (int)($rejectedRes->fetch_assoc()['total'] ?? 0) : 0);
 $historyCount = ($historyRes ? (int)($historyRes->fetch_assoc()['total'] ?? 0) : 0);
@@ -218,31 +184,6 @@ if ($currentTab === 'history') {
     $whereClauseCount = "WHERE status = 'Approved' 
         AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
         AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')";
-} elseif ($currentTab === 'overdue') {
-    $whereClause = "WHERE eb.status = 'Approved' 
-        AND (eb.returnStatus = 'borrowed' OR eb.returnStatus IS NULL OR eb.returnStatus = '')
-        AND (eb.equipment_status = 'Borrowed' OR eb.equipment_status IS NULL OR eb.equipment_status = '')
-        AND eb.quantity > 0
-        AND (
-            (eb.to_date IS NOT NULL AND eb.to_date <> '0000-00-00' AND eb.to_date < CURDATE())
-            OR (
-                (eb.to_date IS NULL OR eb.to_date = '0000-00-00')
-                AND eb.from_date < CURDATE()
-                AND (eb.end_time IS NULL OR eb.end_time = '00:00:00' OR TIME(NOW()) > eb.end_time)
-            )
-        )";
-    $whereClauseCount = "WHERE status = 'Approved' 
-        AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
-        AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
-        AND quantity > 0
-        AND (
-            (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-            OR (
-                (to_date IS NULL OR to_date = '0000-00-00')
-                AND from_date < CURDATE()
-                AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
-            )
-        )";
 } elseif ($currentTab === 'requests') {
     $whereClause = "WHERE eb.status = 'Approved' AND eb.returnStatus = 'requests'";
     $whereClauseCount = "WHERE status = 'Approved' AND returnStatus = 'requests'";
@@ -260,15 +201,6 @@ if ($currentTab === 'history') {
     $walkinWhereClause = "WHERE booking_type = 'equipment' AND (status = 'Completed' OR (status = 'Walk-in' AND equipment_status = 'Rejected'))";
 } elseif ($currentTab === 'borrowed') {
     $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')";
-} elseif ($currentTab === 'overdue') {
-    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00') AND COALESCE(quantity, 1) > 0 AND (
-        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
-        OR (
-            (to_date IS NULL OR to_date = '0000-00-00')
-            AND from_date < CURDATE()
-            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
-        )
-    )";
 } elseif ($currentTab === 'requests') {
     $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND equipment_status = 'Pending Return'";
 } elseif ($currentTab === 'completed') {
@@ -302,15 +234,6 @@ if ($currentTab === 'history') {
     $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND (w.status = 'Completed' OR (w.status = 'Walk-in' AND w.equipment_status = 'Rejected'))";
 } elseif ($currentTab === 'borrowed') {
     $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00')";
-} elseif ($currentTab === 'overdue') {
-    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00') AND COALESCE(w.quantity, 1) > 0 AND (
-        (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE())
-        OR (
-            (w.to_date IS NULL OR w.to_date = '0000-00-00')
-            AND w.from_date < CURDATE()
-            AND (w.end_time IS NULL OR w.end_time = '00:00:00' OR TIME(NOW()) > w.end_time)
-        )
-    )";
 } elseif ($currentTab === 'requests') {
     $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND w.equipment_status = 'Pending Return'";
 } elseif ($currentTab === 'completed') {
@@ -406,11 +329,6 @@ $tabsConfig = [
         'count' => $statusCounts['requests'],
         'icon'  => 'clock'
     ],
-    'overdue' => [
-        'label' => 'Overdue',
-        'count' => $statusCounts['overdue'],
-        'icon'  => 'alert-triangle'
-    ],
     'completed' => [
         'label' => 'Completed',
         'count' => $statusCounts['completed'],
@@ -441,34 +359,13 @@ $tabsConfig = [
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style>
-/* Ensure full height and width layout */
-html, body {
-  height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-}
-
-body { 
-  font-family: 'Poppins', sans-serif;
-  display: block;
-}
-
-/* Main content fills remaining space */
-main {
-  min-height: 100vh;
-  box-sizing: border-box;
-  margin: 0;
-}
-</style>
+<style>body{font-family:'Poppins',sans-serif;}</style>
 </head>
 <body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen p-6 w-full">
+<main class="flex-1 p-6">
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
@@ -748,7 +645,7 @@ function viewReturnBooking(id, bookingSource = 'regular') {
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Time:</span><span class="text-gray-900">${timeDisplay || 'Not specified'}</span></div>
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Borrowed quantity:</span><span class="text-gray-900">${originalQty}</span></div>
                   <div class="flex justify-between"><span class="font-medium text-gray-600">Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">${booking.status || 'Not specified'}</span></div>
-                  <div class="flex justify-between"><span class="font-medium text-gray-600">Return Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.returnStatus === 'borrowed' ? 'bg-blue-100 text-blue-700' : booking.returnStatus === 'requests' ? 'bg-yellow-100 text-yellow-700' : booking.returnStatus === 'completed' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${booking.returnStatus === 'requests' ? 'Pending Return - Awaiting Verification' : ((booking.returnStatus || 'borrowed').charAt(0).toUpperCase() + (booking.returnStatus || 'borrowed').slice(1))}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Return Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.returnStatus === 'borrowed' ? 'bg-blue-100 text-blue-700' : booking.returnStatus === 'requests' ? 'bg-yellow-100 text-yellow-700' : booking.returnStatus === 'completed' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${(booking.returnStatus || 'borrowed').charAt(0).toUpperCase() + (booking.returnStatus || 'borrowed').slice(1)}</span></div>
                 </div>
               </div>
               <div class="bg-white rounded-lg border border-gray-200 p-4">
@@ -1143,49 +1040,14 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
     console.log(pair[0] + ': ' + pair[1] + ' (type: ' + typeof pair[1] + ')');
   }
   
-  // Use absolute path - ensure we use the full .php extension
-  // manage_returns.php is in admin/, so process_return.php should be in the same directory
-  const currentPath = window.location.pathname;
-  const basePath = currentPath.substring(0, currentPath.lastIndexOf('/'));
-  // Force .php extension to avoid URL rewriting issues
-  const processReturnUrl = basePath + '/process_return.php';
-  
-  console.log('=== FETCH DEBUG ===');
-  console.log('Current pathname:', currentPath);
-  console.log('Base path:', basePath);
-  console.log('Fetching URL:', processReturnUrl);
-  console.log('FormData entries:', Array.from(formData.entries()));
-  console.log('==================');
-  
-  // Double-check the URL has .php extension
-  if (!processReturnUrl.endsWith('.php')) {
-    console.error('ERROR: URL does not end with .php:', processReturnUrl);
-  }
-  
-  fetch(processReturnUrl, {
+  fetch('process_return.php', {
     method: 'POST',
     credentials: 'same-origin',
-    cache: 'no-cache',
     body: formData
-    // Don't set Content-Type header - browser will set it automatically with boundary for FormData
   })
   .then(response => {
-    console.log('Response status:', response.status);
-    console.log('Response URL:', response.url);
-    console.log('Response type:', response.type);
-    
     if (!response.ok) {
-      // Try to get error message from response
-      return response.text().then(text => {
-        console.error('Error response text:', text);
-        let errorData;
-        try {
-          errorData = JSON.parse(text);
-        } catch (e) {
-          errorData = { success: false, message: text || `HTTP error! status: ${response.status}` };
-        }
-        throw new Error(JSON.stringify(errorData));
-      });
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
     return response.json();
   })
@@ -1195,35 +1057,12 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
         location.reload();
       });
     } else {
-      console.error('Return processing error:', data);
       Swal.fire('Error', (data && data.message) || 'Failed to process return', 'error');
     }
   })
   .catch(error => {
-    console.error('Fetch error:', error);
-    console.error('Error details:', {
-      message: error.message,
-      stack: error.stack,
-      bookingId: bookingId,
-      bookingSource: bookingSource,
-      fetchUrl: processReturnUrl
-    });
-    
-    // Try to parse error message if it's JSON
-    let errorMessage = error.message || 'Unknown error';
-    try {
-      const errorObj = JSON.parse(error.message);
-      if (errorObj.message) {
-        errorMessage = errorObj.message;
-        if (errorObj.debug) {
-          console.error('Server debug info:', errorObj.debug);
-        }
-      }
-    } catch (e) {
-      // Not JSON, use as-is
-    }
-    
-    Swal.fire('Error', 'Failed to process return: ' + errorMessage, 'error');
+    console.error('Error:', error);
+    Swal.fire('Error', 'Failed to process return: ' + (error.message || 'Unknown error'), 'error');
   });
 }
 
@@ -1241,6 +1080,5 @@ Swal.fire({
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
 
-</div>
 </body>
 </html>
