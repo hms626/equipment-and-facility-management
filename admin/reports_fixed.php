@@ -169,14 +169,34 @@ body { font-family: 'Poppins', sans-serif; background: linear-gradient(135deg, #
     height: 200%;
     background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
 }
+
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+    min-height: 100vh;
+    box-sizing: border-box;
+    margin: 0;
+}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
-<body class="flex min-h-screen">
+<body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 min-h-screen p-6" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
+<main class="min-h-screen p-6 w-full" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
 <!-- Header Bar -->
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
@@ -383,5 +403,7 @@ window.addEventListener('resize', () => {
 });
 </script>
 
+</main>
+</div>
 </body>
 </html>

@@ -92,11 +92,32 @@ $stmt->close();
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<style>
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+    min-height: 100vh;
+    box-sizing: border-box;
+    margin: 0;
+}
+</style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
-        <?php include 'sidebar.php'; ?>
-        
-        <main class="flex-1 bg-gray-100 min-h-screen p-6">
+                <?php include 'sidebar.php'; ?>
+
+                <main class="bg-gray-100 min-h-screen p-6 w-full">
             <div class="max-w-4xl mx-auto">
                 <!-- Header Bar -->
                 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
@@ -201,11 +222,12 @@ $stmt->close();
                         </form>
                     </div>
                 </div>
-            </div>
+        </div>
         </main>
 
-    <script>
+<script>
         lucide.createIcons();
     </script>
+</div>
 </body>
 </html>
