@@ -359,6 +359,21 @@ if (strpos($currentDir, '/bookings') !== false) {
     margin-right: 0 !important;
     width: 100% !important;
   }
+  /* Stronger layout enforcement: ensure admin main uses remaining width beside the 18rem sidebar (w-72)
+     and falls back to full width on small screens. This prevents other utilities from constraining
+     the main content to a narrow centered column. */
+  .admin-main {
+    margin-left: 18rem !important; /* sidebar width (w-72) */
+    width: calc(100% - 18rem) !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  @media (max-width: 768px) {
+    .admin-main {
+      margin-left: 0 !important;
+      width: 100% !important;
+    }
+  }
 </style>
 
 <script>
