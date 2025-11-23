@@ -437,6 +437,131 @@ date_default_timezone_set('Asia/Manila');
     </div>
   </section>
 
+<section id="events" class="bg-background position-relative"
+>
+  <div class="container my-5">
+    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
+    <div class="row g-4 justify-content-center">
+      <?php
+        $today = date('Y-m-d');
+        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image, extras
+                FROM event 
+                WHERE event_type = 'Non-academic' AND status = 'Upcoming'
+                  AND (
+                    (date IS NOT NULL AND date <> '0000-00-00' AND date >= '$today')
+                    OR (
+                      (date IS NULL OR date = '0000-00-00')
+                      AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= '$today'
+                    )
+                  )
+                ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC 
+                LIMIT 9";
+        $result = $conn->query($sql);
+
+        if ($result && $result->num_rows > 0):
+          $nowDt = new DateTime('now');
+          while($row = $result->fetch_assoc()):
+            // PHP safeguard: skip past events using end datetime
+            $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
+              ? $row['date']
+              : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
+            $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
+            if (preg_match('/^\\d{2}:\\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
+            $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
+            if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
+            if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
+            if ($endDt < $nowDt) { continue; }
+            // Handle date
+            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
+              $eventDate = date("M d, Y", strtotime($row['date']));
+              $dateForBadge = $row['date'];
+            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
+              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
+              $dateForBadge = $row['date_from'];
+            } else {
+              $eventDate = "Date to be announced";
+              $dateForBadge = null;
+            }
+
+            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
+
+            // Normalize image path for portability (local/Hostinger)
+            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
+            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
+      ?>
+        <div class="col-lg-4 col-md-6 col-sm-12">
+          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
+            <div class="position-relative">
+              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
+                <img src="<?= htmlspecialchars($eventImage) ?>" 
+                     class="card-img-top img-fluid" 
+                     style="height: 220px; object-fit: cover;" 
+                     alt="Event Image">
+              <?php else: ?>
+                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
+                  <span>No image available</span>
+                </div>
+              <?php endif; ?>
+
+              <!-- Date Badge -->
+              <div class="position-absolute top-0 end-0 m-2">
+                <?php if ($dateForBadge): ?>
+                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
+                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
+                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
+                  </div>
+                <?php else: ?>
+                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
+                    <small>TBA</small>
+                  </div>
+                <?php endif; ?>
+              </div>
+            </div>
+
+            <div class="card-body p-4">
+              <small class="text-muted d-block mb-1">
+                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
+              </small>
+              <h5 class="card-title text-dark fw-bold mb-2">
+                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
+                  <?= htmlspecialchars($row['name']) ?>
+                </a>
+              </h5>
+              <?php 
+                // Get card subtitle from extras, fallback to description
+                $cardSubtitle = '';
+                if (!empty($row['extras'])) {
+                  $extras = json_decode($row['extras'], true);
+                  $cardSubtitle = $extras['card_subtitle'] ?? '';
+                }
+                $displayText = !empty($cardSubtitle) ? $cardSubtitle : $row['description'];
+              ?>
+              <?php if (!empty($displayText)): ?>
+                <p class="card-text text-muted small mb-0" 
+                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
+                  <?= htmlspecialchars($displayText) ?>
+                </p>
+              <?php endif; ?>
+              <div class="mt-3 d-flex justify-content-end">
+                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      <?php
+          endwhile;
+        else:
+      ?>
+        <div class="col-12 text-center py-5">
+          <h4 class="text-muted">No upcoming events at this time.</h4>
+          <p class="text-muted">Please check back soon for exciting updates!</p>
+        </div>
+      <?php endif; ?>
+    </div>
+  </div>
+</section>
+
   <section id="features" class="z-1">
     <div class="container">
       <h2 class="display-5 d-block d-lg-none text-center fw-semibold">Our Features</h2>
@@ -708,131 +833,6 @@ date_default_timezone_set('Asia/Manila');
       </div>
     </div>
   </section>
-
-<section id="events" class="bg-background position-relative"
->
-  <div class="container my-5">
-    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
-    <div class="row g-4 justify-content-center">
-      <?php
-        $today = date('Y-m-d');
-        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image, extras
-                FROM event 
-                WHERE event_type = 'Non-academic' AND status = 'Upcoming'
-                  AND (
-                    (date IS NOT NULL AND date <> '0000-00-00' AND date >= '$today')
-                    OR (
-                      (date IS NULL OR date = '0000-00-00')
-                      AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= '$today'
-                    )
-                  )
-                ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC 
-                LIMIT 9";
-        $result = $conn->query($sql);
-
-        if ($result && $result->num_rows > 0):
-          $nowDt = new DateTime('now');
-          while($row = $result->fetch_assoc()):
-            // PHP safeguard: skip past events using end datetime
-            $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
-              ? $row['date']
-              : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
-            $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
-            if (preg_match('/^\\d{2}:\\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
-            $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
-            if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
-            if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
-            if ($endDt < $nowDt) { continue; }
-            // Handle date
-            if (!empty($row['date']) && $row['date'] != "0000-00-00") {
-              $eventDate = date("M d, Y", strtotime($row['date']));
-              $dateForBadge = $row['date'];
-            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
-              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
-              $dateForBadge = $row['date_from'];
-            } else {
-              $eventDate = "Date to be announced";
-              $dateForBadge = null;
-            }
-
-            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
-
-            // Normalize image path for portability (local/Hostinger)
-            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
-            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
-      ?>
-        <div class="col-lg-4 col-md-6 col-sm-12">
-          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
-            <div class="position-relative">
-              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
-                <img src="<?= htmlspecialchars($eventImage) ?>" 
-                     class="card-img-top img-fluid" 
-                     style="height: 220px; object-fit: cover;" 
-                     alt="Event Image">
-              <?php else: ?>
-                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
-                  <span>No image available</span>
-                </div>
-              <?php endif; ?>
-
-              <!-- Date Badge -->
-              <div class="position-absolute top-0 end-0 m-2">
-                <?php if ($dateForBadge): ?>
-                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
-                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
-                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
-                  </div>
-                <?php else: ?>
-                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
-                    <small>TBA</small>
-                  </div>
-                <?php endif; ?>
-              </div>
-            </div>
-
-            <div class="card-body p-4">
-              <small class="text-muted d-block mb-1">
-                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
-              </small>
-              <h5 class="card-title text-dark fw-bold mb-2">
-                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
-                  <?= htmlspecialchars($row['name']) ?>
-                </a>
-              </h5>
-              <?php 
-                // Get card subtitle from extras, fallback to description
-                $cardSubtitle = '';
-                if (!empty($row['extras'])) {
-                  $extras = json_decode($row['extras'], true);
-                  $cardSubtitle = $extras['card_subtitle'] ?? '';
-                }
-                $displayText = !empty($cardSubtitle) ? $cardSubtitle : $row['description'];
-              ?>
-              <?php if (!empty($displayText)): ?>
-                <p class="card-text text-muted small mb-0" 
-                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
-                  <?= htmlspecialchars($displayText) ?>
-                </p>
-              <?php endif; ?>
-              <div class="mt-3 d-flex justify-content-end">
-                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      <?php
-          endwhile;
-        else:
-      ?>
-        <div class="col-12 text-center py-5">
-          <h4 class="text-muted">No upcoming events at this time.</h4>
-          <p class="text-muted">Please check back soon for exciting updates!</p>
-        </div>
-      <?php endif; ?>
-    </div>
-  </div>
-</section>
 
 <!-- Optional Hover Effect -->
 <style>
