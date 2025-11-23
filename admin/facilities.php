@@ -226,7 +226,8 @@ main {
       <div class="relative h-56">
         <img src="uploads/<?= htmlspecialchars($row['image']) ?>" 
              alt="<?= htmlspecialchars($row['name']) ?>" 
-             class="w-full h-full object-cover rounded-t-3xl">
+             class="w-full h-full object-cover rounded-t-3xl"
+             onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'400\' height=\'300\'%3E%3Crect fill=\'%23e5e7eb\' width=\'400\' height=\'300\'/%3E%3Ctext fill=\'%239ca3af\' font-family=\'sans-serif\' font-size=\'18\' x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dominant-baseline=\'middle\'%3ENo Image%3C/text%3E%3C/svg%3E';">
         <div class="absolute top-3 left-3 bg-white bg-opacity-80 text-gray-800 text-xs font-semibold px-2 py-1 rounded-full shadow">
           Floor: <?= htmlspecialchars($row['floor']) ?>
         </div>
@@ -529,6 +530,56 @@ main {
 </div>
 
 <script>
+// Define openTimeSlotModal early to ensure it's available for onclick handlers
+let currentItemId = null;
+let currentItemType = null;
+let currentItemName = '';
+
+function getTodayLocalISO() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function openTimeSlotModal(itemId, itemName, itemType) {
+    currentItemId = itemId;
+    currentItemName = itemName;
+    currentItemType = itemType;
+    
+    const modalItemName = document.getElementById('modalItemName');
+    const slotDatePicker = document.getElementById('slotDatePicker');
+    const timeSlotModal = document.getElementById('timeSlotModal');
+    
+    if (modalItemName) modalItemName.textContent = itemName;
+    if (slotDatePicker) {
+        const todayStr = getTodayLocalISO();
+        slotDatePicker.value = todayStr;
+        slotDatePicker.setAttribute('min', todayStr);
+    }
+    
+    if (typeof generateTimeSlots === 'function') generateTimeSlots();
+    if (typeof loadBookedSlots === 'function') loadBookedSlots();
+    
+    if (timeSlotModal) {
+        timeSlotModal.classList.remove('hidden');
+    } else {
+        console.error('timeSlotModal element not found');
+        alert('Modal not found. Please refresh the page.');
+    }
+}
+
+function closeTimeSlotModal() {
+    const timeSlotModal = document.getElementById('timeSlotModal');
+    if (timeSlotModal) {
+        timeSlotModal.classList.add('hidden');
+    }
+    currentItemId = null;
+    currentItemType = null;
+    currentItemName = '';
+}
+
 function openModal() {
   document.getElementById('addFacilityModal').classList.remove('hidden');
   document.getElementById('addFacilityModal').classList.add('flex');
@@ -804,34 +855,72 @@ function confirmDelete(id) {
       menu.appendChild(btn);
     });
     document.body.appendChild(menu);
-    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    // Re-initialize Lucide icons for the new menu
+    setTimeout(() => {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
         window.lucide.createIcons();
-    }
+      }
+    }, 10);
     requestAnimationFrame(()=>{ menu.style.opacity='1'; menu.style.transform='scale(1)'; });
     return menu;
   }
   function handle(it){
     const [a,b,c,d,e,f,g] = it.args || [];
     switch(it.action){
-      case 'view_fac': return viewDetails(a,b,c,d,e);
-      case 'edit_fac': return openEditModal(a,b,c,d,e,f,g);
-      case 'maint': return maintenanceMode(a,b);
-      case 'del_fac': return confirmDelete(a);
+      case 'view_fac': 
+        if (typeof viewDetails === 'function') return viewDetails(a,b,c,d,e);
+        break;
+      case 'edit_fac': 
+        if (typeof openEditModal === 'function') return openEditModal(a,b,c,d,e,f,g);
+        break;
+      case 'maint': 
+        if (typeof maintenanceMode === 'function') return maintenanceMode(a,b);
+        break;
+      case 'del_fac': 
+        if (typeof confirmDelete === 'function') return confirmDelete(a);
+        break;
     }
   }
-  document.addEventListener('click', (e)=>{
-    const t = e.target.closest('.manage-trigger');
-    if (!t) return;
-    e.preventDefault();
-    closeAll();
-    let items = [];
-    try { items = JSON.parse(t.getAttribute('data-menu')).items || []; } catch(_){}
-    const m = build(items);
-    document.body.appendChild(backdrop());
-    positionAt(t, m);
-    addEventListener('resize', ()=>positionAt(t,m), { once: true });
-    addEventListener('scroll', closeAll, { once: true, passive: true });
-  });
+  
+  // Initialize popover system when DOM is ready
+  function initPopover() {
+    document.addEventListener('click', (e)=>{
+      const t = e.target.closest('.manage-trigger');
+      if (!t) {
+        // Close popover if clicking outside
+        if (!e.target.closest('.floating-popover')) {
+          closeAll();
+        }
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      closeAll();
+      let items = [];
+      try { 
+        const menuData = t.getAttribute('data-menu');
+        if (menuData) {
+          const parsed = JSON.parse(menuData);
+          items = parsed.items || [];
+        }
+      } catch(err){
+        console.error('Error parsing menu data:', err);
+      }
+      if (items.length > 0) {
+        const m = build(items);
+        document.body.appendChild(backdrop());
+        positionAt(t, m);
+        window.addEventListener('resize', ()=>positionAt(t,m), { once: true });
+        window.addEventListener('scroll', closeAll, { once: true, passive: true });
+      }
+    });
+  }
+  
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPopover);
+  } else {
+    initPopover();
+  }
 })();
 
 function viewDetails(name, description, capacity, floor, type) {
@@ -872,19 +961,25 @@ function maintenanceMode(id, name) {
   });
 }
 
-document.getElementById('searchInput').addEventListener('keyup', function() {
-    let query = this.value.trim();
+// Search input event listener
+const searchInput = document.getElementById('searchInput');
+if (searchInput) {
+    searchInput.addEventListener('keyup', function() {
+        let query = this.value.trim();
 
-    fetch('functions/search_facilities.php?q=' + encodeURIComponent(query))
-        .then(response => response.text())
-        .then(data => {
-            document.getElementById('facilitiesContainer').innerHTML = data;
-            // re-render icons after search
-            if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-                lucide.createIcons();
-            }
-        });
-});
+        fetch('functions/search_facilities.php?q=' + encodeURIComponent(query))
+            .then(response => response.text())
+            .then(data => {
+                document.getElementById('facilitiesContainer').innerHTML = data;
+                // re-render icons after search
+                if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+                    lucide.createIcons();
+                }
+                // Re-setup category filters after search updates content
+                setupCategoryFilters();
+            });
+    });
+}
 
 // Theme button removed per new design
 
@@ -916,22 +1011,52 @@ function applyCategoryFilters() {
   });
 }
 
-document.getElementById('filterAll')?.addEventListener('click', () => { selectedCategory = 'All'; setActiveFilter('filterAll'); applyCategoryFilters(); });
-document.getElementById('filterIndoor')?.addEventListener('click', () => { 
-  selectedCategory = 'Indoor Facilities'; 
-  setActiveFilter('filterIndoor'); 
-  applyCategoryFilters(); 
-});
-document.getElementById('filterOldBuilding')?.addEventListener('click', () => { 
-  selectedCategory = 'Old Building'; 
-  setActiveFilter('filterOldBuilding'); 
-  applyCategoryFilters(); 
-});
-document.getElementById('filterOutdoor')?.addEventListener('click', () => { 
-  selectedCategory = 'Outdoor Facilities'; 
-  setActiveFilter('filterOutdoor'); 
-  applyCategoryFilters(); 
-});
+// Category filter button event listeners - ensure they're set up after DOM is ready
+function setupCategoryFilters() {
+  const filterAll = document.getElementById('filterAll');
+  const filterIndoor = document.getElementById('filterIndoor');
+  const filterOldBuilding = document.getElementById('filterOldBuilding');
+  const filterOutdoor = document.getElementById('filterOutdoor');
+  
+  if (filterAll) {
+    filterAll.addEventListener('click', () => { 
+      selectedCategory = 'All'; 
+      setActiveFilter('filterAll'); 
+      applyCategoryFilters(); 
+    });
+  }
+  
+  if (filterIndoor) {
+    filterIndoor.addEventListener('click', () => { 
+      selectedCategory = 'Indoor Facilities'; 
+      setActiveFilter('filterIndoor'); 
+      applyCategoryFilters(); 
+    });
+  }
+  
+  if (filterOldBuilding) {
+    filterOldBuilding.addEventListener('click', () => { 
+      selectedCategory = 'Old Building'; 
+      setActiveFilter('filterOldBuilding'); 
+      applyCategoryFilters(); 
+    });
+  }
+  
+  if (filterOutdoor) {
+    filterOutdoor.addEventListener('click', () => { 
+      selectedCategory = 'Outdoor Facilities'; 
+      setActiveFilter('filterOutdoor'); 
+      applyCategoryFilters(); 
+    });
+  }
+}
+
+// Set up filters when DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupCategoryFilters);
+} else {
+  setupCategoryFilters();
+}
 
 // Building/Facility template dropdowns (Add + Edit)
 const buildingOptions = {
@@ -1059,56 +1184,8 @@ function wireRooms(modalId, templateId, floorNumId, roomNumId, nameInputSelector
 wireRooms('addFacilityModal', 'add_facility_template', 'add_floor_num', 'add_room_num', 'input[name="name"]', 'select[name="floor"]');
 wireRooms('editFacilityModal', 'edit_facility_template', 'edit_floor_num', 'edit_room_num', '#edit_name', '#edit_floor');
 
-// Time Slot Modal Variables
-let currentItemId = null;
-let currentItemType = null;
-let currentItemName = '';
-
-function getTodayLocalISO() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
-
-function openTimeSlotModal(itemId, itemName, itemType) {
-    currentItemId = itemId;
-    currentItemName = itemName;
-    currentItemType = itemType;
-    
-    const modalItemName = document.getElementById('modalItemName');
-    const slotDatePicker = document.getElementById('slotDatePicker');
-    const timeSlotModal = document.getElementById('timeSlotModal');
-    
-    if (modalItemName) modalItemName.textContent = itemName;
-    if (slotDatePicker) {
-        // Always use real-time today's date
-        const todayStr = getTodayLocalISO();
-        slotDatePicker.value = todayStr;
-        slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
-    }
-    
-    generateTimeSlots();
-    loadBookedSlots();
-    
-    if (timeSlotModal) {
-        timeSlotModal.classList.remove('hidden');
-    } else {
-        console.error('timeSlotModal element not found');
-        alert('Modal not found. Please refresh the page.');
-    }
-}
-
-function closeTimeSlotModal() {
-    const timeSlotModal = document.getElementById('timeSlotModal');
-    if (timeSlotModal) {
-        timeSlotModal.classList.add('hidden');
-    }
-    currentItemId = null;
-    currentItemType = null;
-    currentItemName = '';
-}
+// Time Slot Modal Variables - already defined above, keeping for reference
+// Functions openTimeSlotModal and closeTimeSlotModal are defined in the earlier script tag
 
 function parseSlotDate(selectedDate, timeLabel) {
     if (!selectedDate) return null;
@@ -1257,7 +1334,7 @@ async function fetchUpcomingBookedSlots(itemId, itemType) {
 }
 
 // Date picker change event
-document.addEventListener('DOMContentLoaded', function() {
+function setupDatePicker() {
     const datePicker = document.getElementById('slotDatePicker');
     if (datePicker) {
         // Ensure date picker always starts with today's date (real-time) when page loads
@@ -1266,11 +1343,17 @@ document.addEventListener('DOMContentLoaded', function() {
         datePicker.setAttribute('min', todayStr);
         
         datePicker.addEventListener('change', function() {
-            generateTimeSlots();
-            loadBookedSlots();
+            if (typeof generateTimeSlots === 'function') generateTimeSlots();
+            if (typeof loadBookedSlots === 'function') loadBookedSlots();
         });
     }
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupDatePicker);
+} else {
+    setupDatePicker();
+}
 </script>
 
 <?php if (isset($_SESSION['success'])): ?>
