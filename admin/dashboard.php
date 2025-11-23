@@ -190,56 +190,70 @@ body {
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
 .pulse-badge { animation: pulse 1.5s infinite; }
 
-/* Section container styling */
-.dashboard-section {
+/* Dashboard Card Container - Enhanced Visual Hierarchy */
+.dashboard-card {
   background: white;
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  border-radius: 1rem;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   border: 1px solid #e5e7eb;
-  padding: 1.5rem;
+  padding: 1.75rem;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-/* Consistent section header styling */
-.section-header {
+.dashboard-card:hover {
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  border-color: #d1d5db;
+}
+
+/* Card Header Styling */
+.dashboard-card h2 {
   font-size: 1.5rem;
   font-weight: 600;
   color: #1f2937;
-  margin-bottom: 1.5rem;
+  margin: 0;
 }
 
-/* Empty state styling */
-.empty-state {
-  padding: 3rem 0;
+/* Empty State Container - Enhanced Styling */
+.empty-state-container {
+  padding: 3.5rem 2rem;
   text-align: center;
+  background: linear-gradient(to bottom, #f9fafb, #ffffff);
+  border-radius: 0.75rem;
+  border: 2px dashed #e5e7eb;
+  margin: 1rem 0;
 }
 
 .empty-state-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 4rem;
-  height: 4rem;
+  width: 4.5rem;
+  height: 4.5rem;
   border-radius: 9999px;
-  background-color: #f3f4f6;
-  margin-bottom: 1rem;
+  background: linear-gradient(135deg, #f3f4f6 0%, #e5e7eb 100%);
+  margin: 0 auto 1.25rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 
 .empty-state-icon svg {
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   color: #9ca3af;
 }
 
 .empty-state-message {
-  color: #4b5563;
-  font-weight: 500;
-  font-size: 1rem;
+  color: #374151;
+  font-weight: 600;
+  font-size: 1.125rem;
+  margin: 0;
+  line-height: 1.5;
 }
 
 .empty-state-submessage {
   color: #6b7280;
-  font-size: 0.875rem;
-  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+  margin-top: 0.5rem;
+  line-height: 1.5;
 }
 </style>
 </head>
@@ -272,13 +286,13 @@ body {
   </div>
 </div>
 
-  <!-- Dashboard Grid: Events Left / Bookings Right -->
-  <div class="grid md:grid-cols-2 gap-6" style="width: 100%; max-width: none;">
-
-    <!-- Events Column -->
-    <div>
-      <!-- Upcoming Academic Events -->
-      <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6" id="academicSection">
+  <!-- Dashboard Grid: Top Row (2 columns) + Bottom Row (Campus Events) -->
+  <div class="space-y-6">
+    <!-- Top Row: Academic Events + New Bookings -->
+    <div class="grid md:grid-cols-2 gap-6">
+      
+      <!-- Upcoming Academic Events Card -->
+      <div class="fade-in dashboard-card" id="academicSection">
         <div class="flex items-center justify-between mb-6">
           <h2 class="text-2xl font-semibold text-gray-800">Upcoming Academic Events</h2>
           <?php if (count($academicEvents) > 1): ?>
@@ -346,20 +360,76 @@ body {
           <?php endif; ?>
         </div>
         <?php else: ?>
-          <div class="py-12 text-center">
-            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
+          <div class="empty-state-container">
+            <div class="empty-state-icon">
               <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
               </svg>
             </div>
-            <p class="text-gray-600 font-medium text-base">No upcoming academic events.</p>
-            <p class="text-gray-500 text-sm mt-1">Check back later for new events.</p>
+            <p class="empty-state-message">No upcoming academic events.</p>
+            <p class="empty-state-submessage">Check back later for new events.</p>
           </div>
         <?php endif; ?>
       </div>
 
-      <!-- Campus Events (Non-academic) -->
-      <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6" id="nonAcademicSection">
+      <!-- New Bookings Card -->
+      <div class="fade-in dashboard-card">
+        <div class="flex items-center justify-between mb-6">
+          <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
+            New Bookings
+            <?php if($newBookingCount > 0): ?>
+              <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
+                <?= $newBookingCount ?>
+              </span>
+            <?php endif; ?>
+          </h2>
+          <a href="manage_returns.php" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2 text-sm font-medium shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            Manage Returns
+          </a>
+        </div>
+        <?php if(!empty($pendingBookings)): ?>
+        <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
+          <?php foreach($pendingBookings as $booking):
+            $link = $booking['type']==='Equipment' ? "bookings/equipment_bookings.php" : "bookings/facility_bookings.php"; ?>
+            <a href="<?= $link ?>" class="block">
+              <div class="bg-white rounded-xl shadow p-4 flex items-start gap-3 border border-gray-200 hover:bg-gray-50 transition cursor-pointer">
+                <div class="flex-shrink-0">
+                  <div class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center font-bold">
+                    <?= strtoupper(substr($booking['fullname'], 0, 1)) ?>
+                  </div>
+                </div>
+                <div class="flex-1">
+                  <p class="text-gray-800 text-sm">
+                    <span class="font-semibold text-green-700"><?= htmlspecialchars($booking['fullname']) ?></span> 
+                    requested to book <span class="font-medium"><?= htmlspecialchars($booking['item_name']) ?></span> 
+                    (<?= $booking['type'] ?>)
+                  </p>
+                  <p class="text-gray-500 text-xs">Purpose: <?= htmlspecialchars($booking['purpose']) ?></p>
+                  <p class="text-gray-400 text-xs">Requested on: <?= date('M d, Y h:i A', strtotime($booking['created_at'])) ?></p>
+                </div>
+              </div>
+            </a>
+          <?php endforeach; ?>
+        </div>
+        <?php else: ?>
+          <div class="empty-state-container">
+            <div class="empty-state-icon">
+              <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+              </svg>
+            </div>
+            <p class="empty-state-message">No pending bookings at the moment.</p>
+            <p class="empty-state-submessage">All bookings have been processed.</p>
+          </div>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <!-- Bottom Row: Campus Events (Full Width) -->
+    <div class="fade-in dashboard-card" id="nonAcademicSection">
         <div class="flex items-center justify-between mb-6">
           <h2 class="text-2xl font-semibold text-gray-800">Campus Events</h2>
           <?php if (count($nonAcademicEvents) > 1): ?>
@@ -418,85 +488,19 @@ body {
           <?php endif; ?>
         </div>
         <?php else: ?>
-          <div class="py-12 text-center">
-            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
+          <div class="empty-state-container">
+            <div class="empty-state-icon">
               <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
               </svg>
             </div>
-            <p class="text-gray-600 font-medium text-base">No campus events at this time.</p>
-            <p class="text-gray-500 text-sm mt-1">Check back later for new events.</p>
+            <p class="empty-state-message">No campus events at this time.</p>
+            <p class="empty-state-submessage">Check back later for new events.</p>
           </div>
         <?php endif; ?>
       </div>
-    </div>
 
-    <!-- Pending Bookings -->
-<<<<<<< HEAD
-    <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-=======
-    <div class="fade-in">
->>>>>>> 5800bfa77d785cc0fd8679ec3572fbd7c3636cc2
-      <div class="flex items-center justify-between mb-6">
-        <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
-          New Bookings
-          <?php if($newBookingCount > 0): ?>
-            <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
-              <?= $newBookingCount ?>
-            </span>
-          <?php endif; ?>
-        </h2>
-<<<<<<< HEAD
-        <a href="manage_returns.php" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2 text-sm font-medium">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-=======
-        <a href="manage_returns.php" class="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors flex items-center gap-2 text-sm font-semibold">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
->>>>>>> 5800bfa77d785cc0fd8679ec3572fbd7c3636cc2
-          </svg>
-          Manage Returns
-        </a>
-      </div>
-      <?php if(!empty($pendingBookings)): ?>
-      <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
-        <?php foreach($pendingBookings as $booking):
-          $link = $booking['type']==='Equipment' ? "bookings/equipment_bookings.php" : "bookings/facility_bookings.php"; ?>
-          <a href="<?= $link ?>" class="block">
-            <div class="bg-white rounded-xl shadow p-4 flex items-start gap-3 border border-gray-200 hover:bg-gray-50 transition cursor-pointer">
-              <div class="flex-shrink-0">
-                <div class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center font-bold">
-                  <?= strtoupper(substr($booking['fullname'], 0, 1)) ?>
-                </div>
-              </div>
-              <div class="flex-1">
-                <p class="text-gray-800 text-sm">
-                  <span class="font-semibold text-green-700"><?= htmlspecialchars($booking['fullname']) ?></span> 
-                  requested to book <span class="font-medium"><?= htmlspecialchars($booking['item_name']) ?></span> 
-                  (<?= $booking['type'] ?>)
-                </p>
-                <p class="text-gray-500 text-xs">Purpose: <?= htmlspecialchars($booking['purpose']) ?></p>
-                <p class="text-gray-400 text-xs">Requested on: <?= date('M d, Y h:i A', strtotime($booking['created_at'])) ?></p>
-              </div>
-            </div>
-          </a>
-        <?php endforeach; ?>
-      </div>
-      <?php else: ?>
-        <div class="py-12 text-center">
-          <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
-            <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-            </svg>
-          </div>
-          <p class="text-gray-600 font-medium text-base">No pending bookings at the moment.</p>
-          <p class="text-gray-500 text-sm mt-1">All bookings have been processed.</p>
-        </div>
-      <?php endif; ?>
-    </div>
-
-  </div> <!-- end grid -->
+  </div> <!-- end dashboard sections -->
   
 </div> <!-- end main content div -->
 
