@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     // Validate purpose field
     if (empty($purpose) || $purpose === '0') {
-        $errors[] = "Purpose field is required and cannot be empty.";
+        $errors[] = "Purpose is required";
     }
     
     // Get user data for walk-in booking
@@ -91,17 +91,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $errors[] = 'Invalid start or end date/time. Please ensure both dates and times are selected.';
     } else {
       if ($endTS <= $startTS) {
-        $errors[] = "End time must be after start time. (start={$start_date} {$start_time}, end={$end_date} {$end_time})";
+        $errors[] = "End time must be after start time";
       }
       
       // Prevent expired bookings: start_time must be in the future
       if ($startTS <= $now) {
-        $errors[] = "Cannot book a time slot that has already started. Start time must be in the future.";
-      }
-      
-      // Prevent expired bookings: end_time must be in the future
-      if ($endTS <= $now) {
-        $errors[] = "Cannot book expired time slot. End time must be in the future.";
+        $errors[] = "Cannot book past dates";
       }
     }
 
@@ -112,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $openTime = DateTime::createFromFormat('H:i', '07:30');
       $closeTime = DateTime::createFromFormat('H:i', '17:30');
       if ($startTimeObj && $endTimeObj && ($startTimeObj < $openTime || $endTimeObj > $closeTime)) {
-        $errors[] = "Booking time must be between 7:30 AM and 5:30 PM.";
+        $errors[] = "Bookings allowed only from 7:30 AM to 5:30 PM";
       }
     }
     }
@@ -141,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Walk-in bookings: No advance notice required (can book immediately)
     // Only check that booking time is in the future
     if ($bookingDateTime <= $currentDateTime) {
-      $errors[] = "Booking start time must be in the future.";
+      $errors[] = "Cannot book past dates";
     }
     
     // For facility walk-ins, faculty need 30 minutes notice for same-day bookings
@@ -149,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
         $currentDateTime->add(new DateInterval('PT30M')); // Add 30 minutes
         if ($bookingDateTime <= $currentDateTime) {
-          $errors[] = "For same-day facility bookings, please book at least 30 minutes in advance.";
+          $errors[] = "For same-day bookings, please book at least 30 minutes in advance.";
         }
       }
     }
@@ -166,8 +161,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($type === 'Facility') {
       if ($diffDays > 1) $errors[] = "Students can only book facilities for 1 day.";
       if ($start_time && $end_time) {
-        $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
-        if ($hours > 4) $errors[] = "Students can only book facilities for max 4 hours.";
+        // Calculate total hours including minutes
+        // Try different time formats
+        $startDT = DateTime::createFromFormat('H:i:s', $start_time);
+        if (!$startDT) {
+          $startDT = DateTime::createFromFormat('H:i', $start_time);
+        }
+        $endDT = DateTime::createFromFormat('H:i:s', $end_time);
+        if (!$endDT) {
+          $endDT = DateTime::createFromFormat('H:i', $end_time);
+        }
+        if ($startDT && $endDT) {
+          $diff = $startDT->diff($endDT);
+          $totalHours = $diff->h + ($diff->i / 60); // Convert minutes to decimal hours
+          if ($totalHours > 4) {
+            $errors[] = "Students can only book facilities for max 4 hours per day. (Requested: " . number_format($totalHours, 1) . " hours)";
+          }
+        }
       }
     }
   } elseif ($role === 'faculty') {
@@ -179,9 +189,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Faculty can only book facilities for max 7 days.";
       }
       if ($diffDays === 1 && $start_time && $end_time) {
-        $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
-        if ($hours > 8) {
-          $errors[] = "Faculty can only book facilities max 8 hours for one day.";
+        // Calculate total hours including minutes
+        // Try different time formats
+        $startDT = DateTime::createFromFormat('H:i:s', $start_time);
+        if (!$startDT) {
+          $startDT = DateTime::createFromFormat('H:i', $start_time);
+        }
+        $endDT = DateTime::createFromFormat('H:i:s', $end_time);
+        if (!$endDT) {
+          $endDT = DateTime::createFromFormat('H:i', $end_time);
+        }
+        if ($startDT && $endDT) {
+          $diff = $startDT->diff($endDT);
+          $totalHours = $diff->h + ($diff->i / 60); // Convert minutes to decimal hours
+          if ($totalHours > 8) {
+            $errors[] = "Maximum booking is 8 hours. (Requested: " . number_format($totalHours, 1) . " hours)";
+          }
         }
       }
     }
@@ -203,7 +226,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lost_count = (int)$r_st['lost_count'];
       }
       $st->close();
-      if ($stock <= 0) $errors[] = 'No stock configured for item.';
+      if ($stock <= 0) {
+        if ($type === 'Equipment') {
+          $errors[] = 'No stock configured for this equipment.';
+        } else {
+          $errors[] = 'No stock configured for this facility.';
+        }
+      }
 
             // sums
       if (empty($errors)) {
@@ -241,7 +270,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Subtract maintenance losses (damaged/lost) from total stock before computing available
         $available = max(0, (int)$stock - ($damaged_count + $lost_count) - ($eventSum + $bookSum + $wiSum));
                 if ($available <= 0) {
-                    $errors[] = 'No stock left for the requested schedule.';
+                    $errors[] = 'Not enough stock available for the selected time. Available: ' . $available;
                 }
         // Tiered per-user cap based on total stock
         $tierCap = 1;
@@ -270,10 +299,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $lockFacStmt->execute();
       $lockFacRes = $lockFacStmt->get_result();
       while ($r = $lockFacRes->fetch_assoc()) {
-        if (!(strtotime($end_time) <= strtotime($r['start_time']) || strtotime($start_time) >= strtotime($r['end_time']))) {
-          $errors[] = "Selected time overlaps with an existing approved facility booking ({$r['start_time']} - {$r['end_time']})";
-          break;
-        }
+          if (!(strtotime($end_time) <= strtotime($r['start_time']) || strtotime($start_time) >= strtotime($r['end_time']))) {
+            $errors[] = "Selected time overlaps with an existing approved booking ({$r['start_time']} - {$r['end_time']})";
+            break;
+          }
       }
       $lockFacStmt->close();
 
@@ -286,7 +315,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lockWiRes = $lockWiStmt->get_result();
         while ($w = $lockWiRes->fetch_assoc()) {
           if (!(strtotime($end_time) <= strtotime($w['start_time']) || strtotime($start_time) >= strtotime($w['end_time']))) {
-            $errors[] = "Selected time overlaps with an existing walk-in booking ({$w['start_time']} - {$w['end_time']})";
+            $errors[] = "Selected time overlaps with an existing booking ({$w['start_time']} - {$w['end_time']})";
             break;
           }
         }
@@ -790,6 +819,34 @@ document.querySelector('form').addEventListener('submit', function(e) {
         confirmButtonText: 'OK'
       });
       return false;
+    }
+    
+    // Check maximum hours for facilities
+    if (type === 'Facility') {
+      const diffMs = bookingEnd - bookingStart;
+      const diffHours = diffMs / (1000 * 60 * 60); // Convert milliseconds to hours
+      const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+      
+      if (diffDays === 1) {
+        // Single day booking - check hours limit
+        if (role === 'student' && diffHours > 4) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Duration Exceeded',
+            text: `Students can only book facilities for max 4 hours per day. (Requested: ${diffHours.toFixed(1)} hours)`,
+            confirmButtonText: 'OK'
+          });
+          return false;
+        } else if (role === 'faculty' && diffHours > 8) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Duration Exceeded',
+            text: `Faculty can only book facilities for max 8 hours per day. (Requested: ${diffHours.toFixed(1)} hours)`,
+            confirmButtonText: 'OK'
+          });
+          return false;
+        }
+      }
     }
   }
   
