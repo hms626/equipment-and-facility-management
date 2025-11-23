@@ -823,14 +823,29 @@ function confirmDelete(id) {
     const t = e.target.closest('.manage-trigger');
     if (!t) return;
     e.preventDefault();
+    e.stopPropagation();
     closeAll();
     let items = [];
-    try { items = JSON.parse(t.getAttribute('data-menu')).items || []; } catch(_){}
+    try { 
+      const menuData = t.getAttribute('data-menu');
+      if (!menuData) {
+        console.error('No data-menu attribute found on manage button');
+        return;
+      }
+      items = JSON.parse(menuData).items || []; 
+    } catch(err){
+      console.error('Error parsing data-menu:', err);
+      return;
+    }
+    if (items.length === 0) {
+      console.error('No menu items found');
+      return;
+    }
     const m = build(items);
     document.body.appendChild(backdrop());
     positionAt(t, m);
-    addEventListener('resize', ()=>positionAt(t,m), { once: true });
-    addEventListener('scroll', closeAll, { once: true, passive: true });
+    window.addEventListener('resize', ()=>positionAt(t,m), { once: true });
+    window.addEventListener('scroll', closeAll, { once: true, passive: true });
   });
 })();
 
@@ -1073,30 +1088,36 @@ function getTodayLocalISO() {
 }
 
 function openTimeSlotModal(itemId, itemName, itemType) {
-    currentItemId = itemId;
-    currentItemName = itemName;
-    currentItemType = itemType;
-    
-    const modalItemName = document.getElementById('modalItemName');
-    const slotDatePicker = document.getElementById('slotDatePicker');
-    const timeSlotModal = document.getElementById('timeSlotModal');
-    
-    if (modalItemName) modalItemName.textContent = itemName;
-    if (slotDatePicker) {
-        // Always use real-time today's date
-        const todayStr = getTodayLocalISO();
-        slotDatePicker.value = todayStr;
-        slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
-    }
-    
-    generateTimeSlots();
-    loadBookedSlots();
-    
-    if (timeSlotModal) {
+    try {
+        currentItemId = itemId;
+        currentItemName = itemName;
+        currentItemType = itemType;
+        
+        const modalItemName = document.getElementById('modalItemName');
+        const slotDatePicker = document.getElementById('slotDatePicker');
+        const timeSlotModal = document.getElementById('timeSlotModal');
+        
+        if (!timeSlotModal) {
+            console.error('timeSlotModal element not found');
+            alert('Modal not found. Please refresh the page.');
+            return;
+        }
+        
+        if (modalItemName) modalItemName.textContent = itemName;
+        if (slotDatePicker) {
+            // Always use real-time today's date
+            const todayStr = getTodayLocalISO();
+            slotDatePicker.value = todayStr;
+            slotDatePicker.setAttribute('min', todayStr); // Prevent selecting past dates
+        }
+        
+        generateTimeSlots();
+        loadBookedSlots();
+        
         timeSlotModal.classList.remove('hidden');
-    } else {
-        console.error('timeSlotModal element not found');
-        alert('Modal not found. Please refresh the page.');
+    } catch (error) {
+        console.error('Error in openTimeSlotModal:', error);
+        alert('An error occurred. Please check the console for details.');
     }
 }
 
@@ -1270,6 +1291,15 @@ document.addEventListener('DOMContentLoaded', function() {
             loadBookedSlots();
         });
     }
+    
+    // Ensure functions are accessible globally
+    window.openTimeSlotModal = openTimeSlotModal;
+    window.closeTimeSlotModal = closeTimeSlotModal;
+    
+    // Re-initialize Lucide icons after DOM is ready
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        lucide.createIcons();
+    }
 });
 </script>
 
@@ -1301,8 +1331,5 @@ Swal.fire({
 </script>
 <?php unset($_SESSION['error']); endif; ?>
 
-
-</div>
 </body>
 </html>
-/
