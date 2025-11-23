@@ -171,12 +171,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       }
     }
   } elseif ($role === 'faculty') {
-    if ($type === 'Equipment' && $diffDays > 7) $errors[] = "Faculty can only book equipment for max 7 days.";
+    if ($type === 'Equipment' && $diffDays > 7) {
+      $errors[] = "Faculty can only book equipment for max 7 days.";
+    }
     if ($type === 'Facility') {
-      if ($diffDays > 3) $errors[] = "Faculty can only book facilities for max 3 days.";
+      if ($diffDays > 7) {
+        $errors[] = "Faculty can only book facilities for max 7 days.";
+      }
       if ($diffDays === 1 && $start_time && $end_time) {
         $hours = (new DateTime($end_time))->diff(new DateTime($start_time))->h;
-        if ($hours > 8) $errors[] = "Faculty can only book facilities max 8 hours for one day.";
+        if ($hours > 8) {
+          $errors[] = "Faculty can only book facilities max 8 hours for one day.";
+        }
       }
     }
   }
@@ -449,6 +455,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!empty($errors)) {
         $_SESSION['alert'] = ['type'=>'error','message'=>implode("<br>", $errors)];
+        header("Location: ../bookings/walk-in_bookings.php");
+        exit();
     }
 }
 
