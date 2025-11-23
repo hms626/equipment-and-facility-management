@@ -665,12 +665,7 @@
     </div>
   </main>
 
-  </script>
-
-  </div>
-  </body>
-  </html>
-
+  <script>
   function viewWalkinBooking(id) {
     // Fetch booking details via AJAX
     fetch(`../functions/get_walkin_booking.php?id=${id}`)
@@ -1255,7 +1250,13 @@
       timerProgressBar: true
   });
   <?php unset($_SESSION['alert']); endif; ?>
+  
+  // Initialize Lucide icons
+  document.addEventListener('DOMContentLoaded', function() {
+    if (typeof lucide !== 'undefined') {
+      lucide.createIcons();
+    }
+  });
   </script>
-  </main>
   </body>
   </html>
