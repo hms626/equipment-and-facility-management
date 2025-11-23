@@ -191,7 +191,7 @@ body {
 .pulse-badge { animation: pulse 1.5s infinite; }
 </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
@@ -208,7 +208,7 @@ body {
 </div>
 
 <!-- Main Content -->
-<div class="md:ml-72 p-5">
+<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 p-5">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
