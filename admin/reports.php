@@ -853,6 +853,22 @@ try {
                         boxHeight: 12,
                         font: {
                             size: 11
+                        },
+                        generateLabels: function(chart) {
+                            // Always generate labels for both Equipment and Facilities
+                            const data = chart.data;
+                            const labels = [];
+                            if (data.labels && data.labels.length > 0) {
+                                data.labels.forEach((label, index) => {
+                                    labels.push({
+                                        text: label,
+                                        fillStyle: data.datasets[0].backgroundColor[index],
+                                        hidden: false,
+                                        index: index
+                                    });
+                                });
+                            }
+                            return labels;
                         }
                     }
                 },
