@@ -663,20 +663,6 @@ try {
             <div class="mt-8 flex flex-col items-center space-y-6">
                 <div class="relative h-56 w-56 flex-shrink-0 mx-auto">
                     <canvas id="bookingDistributionDonut"></canvas>
-                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style="z-index: 10;">
-                        <?php if ($totalBookings > 0): ?>
-                            <div class="text-2xl font-bold animate-fade-in" style="color: #111827 !important; text-shadow: 0 2px 4px rgba(255, 255, 255, 0.9);"><?= $totalBookings ?></div>
-                            <div class="text-xs font-semibold uppercase tracking-wide mt-1" style="color: #374151 !important; text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);">Total Bookings</div>
-                        <?php else: ?>
-                            <div class="zero-state animate-pulse-subtle">
-                                <svg class="zero-state-icon text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                                </svg>
-                                <div class="zero-state-text">No bookings yet</div>
-                                <div class="zero-state-subtext">Data will appear when bookings are made</div>
-                            </div>
-                        <?php endif; ?>
-                    </div>
                 </div>
                 <div class="w-full space-y-3">
                     <div class="rounded-2xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-white p-4 shadow-sm">
