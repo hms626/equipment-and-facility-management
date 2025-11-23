@@ -186,6 +186,58 @@ body { font-family: 'Poppins', sans-serif; }
 
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
 .pulse-badge { animation: pulse 1.5s infinite; }
+
+/* Section container styling */
+.dashboard-section {
+  background: white;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  border: 1px solid #e5e7eb;
+  padding: 1.5rem;
+}
+
+/* Consistent section header styling */
+.section-header {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 1.5rem;
+}
+
+/* Empty state styling */
+.empty-state {
+  padding: 3rem 0;
+  text-align: center;
+}
+
+.empty-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 9999px;
+  background-color: #f3f4f6;
+  margin-bottom: 1rem;
+}
+
+.empty-state-icon svg {
+  width: 2rem;
+  height: 2rem;
+  color: #9ca3af;
+}
+
+.empty-state-message {
+  color: #4b5563;
+  font-weight: 500;
+  font-size: 1rem;
+}
+
+.empty-state-submessage {
+  color: #6b7280;
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
 </style>
 </head>
 <body class="bg-gray-50 flex min-h-screen">
@@ -222,7 +274,7 @@ body { font-family: 'Poppins', sans-serif; }
     <!-- Events Column -->
     <div>
       <!-- Upcoming Academic Events -->
-      <div class="fade-in" id="academicSection">
+      <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6" id="academicSection">
         <div class="flex items-center justify-between mb-6">
           <h2 class="text-2xl font-semibold text-gray-800">Upcoming Academic Events</h2>
           <?php if (count($academicEvents) > 1): ?>
@@ -290,12 +342,20 @@ body { font-family: 'Poppins', sans-serif; }
           <?php endif; ?>
         </div>
         <?php else: ?>
-          <p class="text-gray-500">No upcoming academic events.</p>
+          <div class="py-12 text-center">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
+              <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+              </svg>
+            </div>
+            <p class="text-gray-600 font-medium text-base">No upcoming academic events.</p>
+            <p class="text-gray-500 text-sm mt-1">Check back later for new events.</p>
+          </div>
         <?php endif; ?>
       </div>
 
       <!-- Campus Events (Non-academic) -->
-      <div class="fade-in mt-10" id="nonAcademicSection">
+      <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6" id="nonAcademicSection">
         <div class="flex items-center justify-between mb-6">
           <h2 class="text-2xl font-semibold text-gray-800">Campus Events</h2>
           <?php if (count($nonAcademicEvents) > 1): ?>
@@ -354,21 +414,37 @@ body { font-family: 'Poppins', sans-serif; }
           <?php endif; ?>
         </div>
         <?php else: ?>
-          <p class="text-gray-500">No campus events at this time.</p>
+          <div class="py-12 text-center">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
+              <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+              </svg>
+            </div>
+            <p class="text-gray-600 font-medium text-base">No campus events at this time.</p>
+            <p class="text-gray-500 text-sm mt-1">Check back later for new events.</p>
+          </div>
         <?php endif; ?>
       </div>
     </div>
 
     <!-- Pending Bookings -->
-    <div class="fade-in">
-      <h2 class="text-2xl font-semibold text-gray-800 mb-6 flex items-center">
-        New Bookings
-        <?php if($newBookingCount > 0): ?>
-          <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
-            <?= $newBookingCount ?>
-          </span>
-        <?php endif; ?>
-      </h2>
+    <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
+          New Bookings
+          <?php if($newBookingCount > 0): ?>
+            <span class="ml-2 inline-block bg-red-600 text-white text-xs font-bold px-2 py-1 rounded-full pulse-badge">
+              <?= $newBookingCount ?>
+            </span>
+          <?php endif; ?>
+        </h2>
+        <a href="manage_returns.php" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2 text-sm font-medium">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+          </svg>
+          Manage Returns
+        </a>
+      </div>
       <?php if(!empty($pendingBookings)): ?>
       <div class="space-y-4 max-h-[36rem] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-green-600 scrollbar-track-gray-200 p-2">
         <?php foreach($pendingBookings as $booking):
@@ -394,7 +470,15 @@ body { font-family: 'Poppins', sans-serif; }
         <?php endforeach; ?>
       </div>
       <?php else: ?>
-        <p class="text-gray-500">No pending bookings at the moment.</p>
+        <div class="py-12 text-center">
+          <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gray-100 mb-4">
+            <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+            </svg>
+          </div>
+          <p class="text-gray-600 font-medium text-base">No pending bookings at the moment.</p>
+          <p class="text-gray-500 text-sm mt-1">All bookings have been processed.</p>
+        </div>
       <?php endif; ?>
     </div>
 
