@@ -230,7 +230,7 @@ main {
     
         <?php include 'sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen p-6">
+<main class="bg-gray-100 min-h-screen p-6 w-full">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <!-- Decorative background elements -->

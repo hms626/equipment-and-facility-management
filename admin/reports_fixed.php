@@ -196,7 +196,7 @@ main {
 
 <?php include 'sidebar.php'; ?>
 
-<main class="min-h-screen p-6" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
+<main class="min-h-screen p-6 w-full" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);">
 
 <!-- Header Bar -->
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">

@@ -389,7 +389,7 @@
 
   <?php include '../sidebar.php'; ?>
 
-  <main class="bg-gray-100 min-h-screen p-6">
+  <main class="bg-gray-100 min-h-screen p-6 w-full">
 
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
