@@ -196,7 +196,7 @@ body {
 <?php include 'sidebar.php'; ?>
 
 <!-- Main Content -->
-<div class="relative bg-gray-50 p-5">
+<div class="relative bg-gray-100 p-5">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
