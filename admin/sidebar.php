@@ -346,6 +346,11 @@ if (strpos($currentDir, '/bookings') !== false) {
     box-sizing: border-box !important;
     overflow-x: hidden !important;
   }
+  /* Ensure direct children of admin-main expand to full width */
+  .admin-main > div {
+    width: 100% !important;
+    min-width: 100% !important;
+  }
   /* Prevent the overall page from creating horizontal scroll on admin pages. */
   html, body {
     overflow-x: hidden !important;
