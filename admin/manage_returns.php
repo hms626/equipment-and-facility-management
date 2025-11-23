@@ -5,377 +5,1242 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     header('Location: ../login.php');
     exit();
 }
+
+// --- ADMIN ACTIONS: HANDLE RETURN COMPLETION & REJECTION ---
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && isset($_POST['booking_id'])) {
+    $action = $_POST['action'];
+    $booking_id = intval($_POST['booking_id']);
+    $booking_source = $_POST['booking_source'] ?? 'regular'; // 'regular' or 'walkin'
+
+    if ($booking_id <= 0) {
+        $_SESSION['error'] = 'Invalid booking id';
+        header('Location: manage_returns.php');
+        exit();
+    }
+
+    if ($action === 'complete') {
+        if ($booking_source === 'walkin') {
+            // Mark walk-in booking as returned/completed
+            $stmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Completed', equipment_status = 'Returned', return_time = NOW() WHERE id = ? AND booking_type = 'equipment'");
+            $stmt->bind_param('i', $booking_id);
+            $ok = $stmt->execute();
+            $stmt->close();
+        } else {
+            // Mark regular booking as returned/completed
+            $stmt = $conn->prepare("UPDATE equipment_bookings SET returned_at = NOW(), equipment_status = 'Returned', status = 'Completed', updated_at = NOW(), returnStatus = 'completed' WHERE id = ?");
+            $stmt->bind_param('i', $booking_id);
+            $ok = $stmt->execute();
+            $stmt->close();
+        }
+
+        if ($ok) {
+            $_SESSION['success'] = "Return processed for booking #{$booking_id}";
+        } else {
+            $_SESSION['error'] = "Failed to mark booking #{$booking_id} as returned";
+        }
+        header('Location: manage_returns.php');
+        exit();
+
+    } elseif ($action === 'reject') {
+        $reason = isset($_POST['reason']) ? trim($_POST['reason']) : '';
+        
+        if ($booking_source === 'walkin') {
+            // Reject walk-in booking return
+            $stmt = $conn->prepare("UPDATE walkin_bookings SET equipment_status = 'Borrowed', return_time = NULL WHERE id = ? AND booking_type = 'equipment'");
+            $stmt->bind_param('i', $booking_id);
+            $updated = $stmt->execute();
+            $stmt->close();
+        } else {
+            // Reject regular booking return
+            $updated = false;
+            $check = $conn->query("SHOW COLUMNS FROM equipment_bookings LIKE 'rejection_reason'");
+            if ($check && $check->num_rows > 0) {
+                $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), rejection_reason = ?, returnStatus = 'rejected' WHERE id = ?");
+                $stmt->bind_param('si', $reason, $booking_id);
+                $updated = $stmt->execute();
+                $stmt->close();
+            } else {
+                $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status = 'Borrowed', updated_at = NOW(), returnStatus = 'rejected' WHERE id = ?");
+                $stmt->bind_param('i', $booking_id);
+                $updated = $stmt->execute();
+                $stmt->close();
+            }
+        }
+
+        if ($updated) {
+            $_SESSION['success'] = "Return rejected for booking #{$booking_id}";
+        } else {
+            $_SESSION['error'] = "Failed to reject return for booking #{$booking_id}";
+        }
+        header('Location: manage_returns.php');
+        exit();
+    }
+}
+
+// --- Pagination & Tab Handling ---
+$limit  = 10;
+$page   = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, intval($_GET['page'])) : 1;
+
+$validTabs = ['borrowed', 'requests', 'overdue', 'completed', 'rejected', 'history'];
+$statusLabels = [
+    'borrowed'  => 'Borrowed',
+    'requests'  => 'Requests',
+    'overdue'   => 'Overdue',
+    'completed' => 'Completed',
+    'rejected'  => 'Rejected',
+];
+
+$currentTab = isset($_GET['tab']) ? strtolower($_GET['tab']) : 'borrowed';
+if (!in_array($currentTab, $validTabs, true)) {
+    $currentTab = 'borrowed';
+}
+
+// Order direction: history shows newest first, others show earliest first
+$orderDirection = ($currentTab === 'history') ? 'DESC' : 'ASC';
+
+// Track original pagination request for redirects
+$requestedPage = $page;
+
+// --- STATUS COUNTS FOR TABS ---
+$statusCounts = [
+    'borrowed'  => 0,
+    'requests'  => 0,
+    'overdue'   => 0,
+    'completed' => 0,
+    'rejected'  => 0,
+];
+$historyCount = 0;
+
+// Count bookings by returnStatus (including walk-in bookings)
+$borrowedCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE status = 'Approved' 
+    AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')
+) AS combined";
+$requestsCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE status = 'Approved' 
+    AND returnStatus = 'requests'
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND equipment_status = 'Pending Return'
+) AS combined";
+$completedCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE returnStatus = 'completed'
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Completed'
+) AS combined";
+$overdueCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE status = 'Approved' 
+    AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    AND quantity > 0
+    AND (
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+        OR (
+            (to_date IS NULL OR to_date = '0000-00-00')
+            AND from_date < CURDATE()
+            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+        )
+    )
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+    AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')
+    AND COALESCE(quantity, 1) > 0
+    AND (
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+        OR (
+            (to_date IS NULL OR to_date = '0000-00-00')
+            AND from_date < CURDATE()
+            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+        )
+    )
+) AS combined";
+$rejectedCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE returnStatus = 'rejected'
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND status = 'Walk-in'
+    AND equipment_status = 'Rejected'
+) AS combined";
+$historyCountSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings 
+    WHERE returnStatus IN ('completed', 'rejected')
+    UNION ALL
+    SELECT id FROM walkin_bookings 
+    WHERE booking_type = 'equipment'
+    AND (status = 'Completed' OR (status = 'Walk-in' AND equipment_status = 'Rejected'))
+) AS combined";
+
+$borrowedRes = $conn->query($borrowedCountSql);
+$requestsRes = $conn->query($requestsCountSql);
+$overdueRes = $conn->query($overdueCountSql);
+$completedRes = $conn->query($completedCountSql);
+$rejectedRes = $conn->query($rejectedCountSql);
+$historyRes = $conn->query($historyCountSql);
+
+$statusCounts['borrowed'] = ($borrowedRes ? (int)($borrowedRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['requests'] = ($requestsRes ? (int)($requestsRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['overdue'] = ($overdueRes ? (int)($overdueRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['completed'] = ($completedRes ? (int)($completedRes->fetch_assoc()['total'] ?? 0) : 0);
+$statusCounts['rejected'] = ($rejectedRes ? (int)($rejectedRes->fetch_assoc()['total'] ?? 0) : 0);
+$historyCount = ($historyRes ? (int)($historyRes->fetch_assoc()['total'] ?? 0) : 0);
+
+// --- FILTERED FETCH ---
+$whereClause      = '';
+$whereClauseCount = '';
+
+if ($currentTab === 'history') {
+    $whereClause = "WHERE eb.returnStatus IN ('completed', 'rejected')";
+    $whereClauseCount = "WHERE returnStatus IN ('completed', 'rejected')";
+} elseif ($currentTab === 'borrowed') {
+    $whereClause = "WHERE eb.status = 'Approved' 
+        AND (eb.returnStatus = 'borrowed' OR eb.returnStatus IS NULL OR eb.returnStatus = '')
+        AND (eb.equipment_status = 'Borrowed' OR eb.equipment_status IS NULL OR eb.equipment_status = '')";
+    $whereClauseCount = "WHERE status = 'Approved' 
+        AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
+        AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')";
+} elseif ($currentTab === 'overdue') {
+    $whereClause = "WHERE eb.status = 'Approved' 
+        AND (eb.returnStatus = 'borrowed' OR eb.returnStatus IS NULL OR eb.returnStatus = '')
+        AND (eb.equipment_status = 'Borrowed' OR eb.equipment_status IS NULL OR eb.equipment_status = '')
+        AND eb.quantity > 0
+        AND (
+            (eb.to_date IS NOT NULL AND eb.to_date <> '0000-00-00' AND eb.to_date < CURDATE())
+            OR (
+                (eb.to_date IS NULL OR eb.to_date = '0000-00-00')
+                AND eb.from_date < CURDATE()
+                AND (eb.end_time IS NULL OR eb.end_time = '00:00:00' OR TIME(NOW()) > eb.end_time)
+            )
+        )";
+    $whereClauseCount = "WHERE status = 'Approved' 
+        AND (returnStatus = 'borrowed' OR returnStatus IS NULL OR returnStatus = '')
+        AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '')
+        AND quantity > 0
+        AND (
+            (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+            OR (
+                (to_date IS NULL OR to_date = '0000-00-00')
+                AND from_date < CURDATE()
+                AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+            )
+        )";
+} elseif ($currentTab === 'requests') {
+    $whereClause = "WHERE eb.status = 'Approved' AND eb.returnStatus = 'requests'";
+    $whereClauseCount = "WHERE status = 'Approved' AND returnStatus = 'requests'";
+} elseif ($currentTab === 'completed') {
+    $whereClause = "WHERE eb.returnStatus = 'completed'";
+    $whereClauseCount = "WHERE returnStatus = 'completed'";
+} elseif ($currentTab === 'rejected') {
+    $whereClause = "WHERE eb.returnStatus = 'rejected'";
+    $whereClauseCount = "WHERE returnStatus = 'rejected'";
+}
+
+// Count total rows for current filter (including walk-in bookings)
+$walkinWhereClause = '';
+if ($currentTab === 'history') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND (status = 'Completed' OR (status = 'Walk-in' AND equipment_status = 'Rejected'))";
+} elseif ($currentTab === 'borrowed') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00')";
+} elseif ($currentTab === 'overdue') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND (equipment_status = 'Borrowed' OR equipment_status IS NULL OR equipment_status = '') AND (return_time IS NULL OR return_time = '' OR return_time = '0000-00-00 00:00:00') AND COALESCE(quantity, 1) > 0 AND (
+        (to_date IS NOT NULL AND to_date <> '0000-00-00' AND to_date < CURDATE())
+        OR (
+            (to_date IS NULL OR to_date = '0000-00-00')
+            AND from_date < CURDATE()
+            AND (end_time IS NULL OR end_time = '00:00:00' OR TIME(NOW()) > end_time)
+        )
+    )";
+} elseif ($currentTab === 'requests') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND equipment_status = 'Pending Return'";
+} elseif ($currentTab === 'completed') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Completed'";
+} elseif ($currentTab === 'rejected') {
+    $walkinWhereClause = "WHERE booking_type = 'equipment' AND status = 'Walk-in' AND equipment_status = 'Rejected'";
+}
+
+$countSql = "SELECT COUNT(*) AS total FROM (
+    SELECT id FROM equipment_bookings {$whereClauseCount}
+    UNION ALL
+    SELECT id FROM walkin_bookings {$walkinWhereClause}
+) AS combined";
+$countStmt = $conn->prepare($countSql);
+$countStmt->execute();
+$countStmt->bind_result($totalRows);
+$countStmt->fetch();
+$countStmt->close();
+$totalRows = $totalRows ? (int)$totalRows : 0;
+
+$totalPages = max(1, (int) ceil($totalRows / $limit));
+if ($page > $totalPages) {
+    $page = $totalPages;
+}
+$offset = ($page - 1) * $limit;
+
+// --- FETCH EQUIPMENT BOOKINGS WITH ITEM NAMES (including walk-in bookings) ---
+// Build walk-in bookings query
+$walkinWhereClauseForFetch = '';
+if ($currentTab === 'history') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND (w.status = 'Completed' OR (w.status = 'Walk-in' AND w.equipment_status = 'Rejected'))";
+} elseif ($currentTab === 'borrowed') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00')";
+} elseif ($currentTab === 'overdue') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') AND (w.return_time IS NULL OR w.return_time = '' OR w.return_time = '0000-00-00 00:00:00') AND COALESCE(w.quantity, 1) > 0 AND (
+        (w.to_date IS NOT NULL AND w.to_date <> '0000-00-00' AND w.to_date < CURDATE())
+        OR (
+            (w.to_date IS NULL OR w.to_date = '0000-00-00')
+            AND w.from_date < CURDATE()
+            AND (w.end_time IS NULL OR w.end_time = '00:00:00' OR TIME(NOW()) > w.end_time)
+        )
+    )";
+} elseif ($currentTab === 'requests') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND w.equipment_status = 'Pending Return'";
+} elseif ($currentTab === 'completed') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Completed'";
+} elseif ($currentTab === 'rejected') {
+    $walkinWhereClauseForFetch = "WHERE w.booking_type = 'equipment' AND w.status = 'Walk-in' AND w.equipment_status = 'Rejected'";
+}
+
+$sql = "
+    SELECT 
+        eb.id,
+        eb.equipment_id AS item_id,
+        eb.user_id,
+        eb.created_at,
+        eb.from_date,
+        eb.to_date,
+        eb.start_time,
+        eb.end_time,
+        eb.quantity,
+        eb.purpose,
+        eb.status,
+        eb.equipment_status,
+        eb.returnStatus,
+        eb.return_time,
+        eb.returned_at,
+        eb.approved_at,
+        eb.updated_at,
+        CONCAT(u.fname, ' ', IF(u.mname IS NOT NULL AND u.mname != '', CONCAT(LEFT(u.mname,1),'. '), ''), u.lname) AS requester,
+        u.role,
+        u.department,
+        e.name AS item_name,
+        e.equipment_type,
+        'regular' AS booking_source
+    FROM equipment_bookings eb
+    JOIN users u ON eb.user_id = u.id
+    JOIN equipment e ON eb.equipment_id = e.id
+    {$whereClause}
+    
+    UNION ALL
+    
+    SELECT 
+        w.id,
+        w.item_id,
+        NULL AS user_id,
+        w.created_at,
+        w.from_date,
+        w.to_date,
+        w.start_time,
+        w.end_time,
+        w.quantity,
+        w.purpose,
+        w.status,
+        w.equipment_status,
+        CASE 
+            WHEN w.status = 'Completed' THEN 'completed'
+            WHEN w.equipment_status = 'Pending Return' THEN 'requests'
+            WHEN w.equipment_status = 'Rejected' THEN 'rejected'
+            WHEN w.status = 'Walk-in' AND (w.equipment_status = 'Borrowed' OR w.equipment_status IS NULL OR w.equipment_status = '') THEN 'borrowed'
+            ELSE 'borrowed'
+        END AS returnStatus,
+        w.return_time,
+        w.return_time AS returned_at,
+        NULL AS approved_at,
+        w.created_at AS updated_at,
+        CONCAT(w.fname, ' ', IF(w.mname IS NOT NULL AND w.mname != '', CONCAT(LEFT(w.mname,1),'. '), ''), w.lname) AS requester,
+        w.role,
+        w.department,
+        e2.name AS item_name,
+        e2.equipment_type,
+        'walkin' AS booking_source
+    FROM walkin_bookings w
+    LEFT JOIN equipment e2 ON w.item_id = e2.id AND w.booking_type = 'equipment'
+    {$walkinWhereClauseForFetch}
+    
+    ORDER BY created_at {$orderDirection}
+    LIMIT ? OFFSET ?
+";
+
+$dataStmt = $conn->prepare($sql);
+$dataStmt->bind_param('ii', $limit, $offset);
+$dataStmt->execute();
+$result = $dataStmt->get_result();
+if (!$result) die("Query failed: " . $conn->error);
+
+$tabsConfig = [
+    'borrowed' => [
+        'label' => 'Borrowed',
+        'count' => $statusCounts['borrowed'],
+        'icon'  => 'package'
+    ],
+    'requests' => [
+        'label' => 'Requests',
+        'count' => $statusCounts['requests'],
+        'icon'  => 'clock'
+    ],
+    'overdue' => [
+        'label' => 'Overdue',
+        'count' => $statusCounts['overdue'],
+        'icon'  => 'alert-triangle'
+    ],
+    'completed' => [
+        'label' => 'Completed',
+        'count' => $statusCounts['completed'],
+        'icon'  => 'check-circle'
+    ],
+    'rejected' => [
+        'label' => 'Rejected',
+        'count' => $statusCounts['rejected'],
+        'icon'  => 'x-circle'
+    ],
+    'history' => [
+        'label' => 'History',
+        'count' => $historyCount,
+        'icon'  => 'history'
+    ],
+];
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>EFMS | Manage Returns</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manage Returns</title>
 <link rel="icon" type="image/png" href="../assets/logo.png">
+
 <script src="https://cdn.tailwindcss.com"></script>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<style> body { font-family: 'Poppins', sans-serif; } </style>
+<script src="https://unpkg.com/lucide@latest"></script>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  font-family: 'Poppins', sans-serif;
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 0;
+}
+</style>
 </head>
-<body class="bg-gray-50 flex min-h-screen">
+<body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
+
 <?php include 'sidebar.php'; ?>
-<main class="flex-1 bg-gray-100 min-h-screen">
-  <div class="p-5 bg-white border-b border-gray-200">
+
+<main class="bg-gray-100 min-h-screen p-6 w-full">
+  <!-- Header Bar -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-2xl font-bold text-green-700">Manage Returns</h1>
-        <p class="text-gray-600 text-sm mt-1">Showing equipment with active borrowed bookings. Use Overdue to review late returns.</p>
+        <p class="text-gray-600 text-sm mt-1">Manage equipment returns and verify return requests</p>
       </div>
-      <div class="flex items-center gap-2">
-        <input id="equipmentSearch" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Search equipment by name..." />
-        <select id="typeFilter" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
-          <option value="">All Types</option>
-          <option value="Basic">Basic</option>
-          <option value="Advanced">Advanced</option>
-        </select>
-        <button id="applySearch" class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors">Apply</button>
+      <div class="flex items-center gap-3">
+        <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          Refresh
+        </button>
       </div>
     </div>
-    <div class="mt-3 flex items-center gap-2">
-      <button id="tabAll" class="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold transition">All</button>
-      <button id="tabOverdue" class="px-4 py-2 rounded-lg bg-gray-200 text-gray-700 text-sm font-semibold transition hover:bg-gray-300">Overdue</button>
-      <span class="text-gray-500 text-sm" title="Overdue means approved & borrowed beyond due date, not yet returned.">?</span>
+
+    <div class="mt-6">
+      <div class="flex items-center justify-between">
+        <div class="flex flex-wrap gap-3">
+          <?php foreach ($tabsConfig as $slug => $tab): 
+                $isActive = $slug === $currentTab;
+                $baseClasses = 'flex items-center gap-2 px-4 py-2 rounded-xl border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400';
+                $activeClasses = 'bg-[#10a37f] text-white border-[#10a37f] shadow-md';
+                $inactiveClasses = 'bg-gray-50 text-gray-700 border-gray-200 hover:border-green-400 hover:bg-green-50';
+          ?>
+            <a href="?tab=<?= urlencode($slug) ?>&page=1" class="<?= $baseClasses ?> <?= $isActive ? $activeClasses : $inactiveClasses ?>">
+              <i data-lucide="<?= htmlspecialchars($tab['icon']) ?>" class="w-4 h-4"></i>
+              <span class="font-semibold text-sm"><?= htmlspecialchars($tab['label']) ?></span>
+              <span class="inline-flex items-center justify-center text-xs font-bold rounded-full <?= $isActive ? 'bg-white text-[#10a37f]' : 'bg-green-100 text-green-700' ?> min-w-[1.75rem] h-6 px-2">
+                <?= (int) $tab['count'] ?>
+              </span>
+            </a>
+          <?php endforeach; ?>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="p-5 bg-gray-100">
-    <div id="list"></div>
+
+  <?php if (isset($_SESSION['success'])): ?>
+    <div class="bg-green-100 text-green-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['success']; unset($_SESSION['success']); ?>
+    </div>
+  <?php endif; ?>
+  <?php if (isset($_SESSION['error'])): ?>
+    <div class="bg-red-100 text-red-700 px-4 py-2 rounded mb-4">
+      <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+    </div>
+  <?php endif; ?>
+
+  <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
+    <table class="w-full border-collapse text-sm">
+      <thead class="bg-green-700 text-white sticky top-0">
+        <tr>
+          <th class="p-3 text-left">#</th>
+          <th class="p-3 text-left">Requester</th>
+          <th class="p-3 text-left">Item</th>
+          <th class="p-3 text-left">Date</th>
+          <th class="p-3 text-left">Time</th>
+          <th class="p-3 text-left">Status</th>
+          <th class="p-3 text-left">Return Status</th>
+          <th class="p-3 text-left">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-200">
+        <?php
+        $counter = $offset + 1;
+        if ($result->num_rows === 0):
+        ?>
+          <tr>
+            <td colspan="8" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+          </tr>
+        <?php
+        else:
+        while ($row = $result->fetch_assoc()):
+            $booking_source = !empty($row['booking_source']) ? $row['booking_source'] : 'regular';
+            $isWalkin = ($booking_source === 'walkin');
+            $requester    = !empty($row['requester']) ? htmlspecialchars($row['requester']) : '-';
+            $role         = !empty($row['role']) ? htmlspecialchars($row['role']) : '-';
+            $department   = !empty($row['department']) ? htmlspecialchars($row['department']) : '-';
+            $purpose      = !empty($row['purpose']) ? htmlspecialchars($row['purpose']) : '';
+            $from_date    = !empty($row['from_date']) && $row['from_date']!=='0000-00-00' ? date("F j, Y", strtotime($row['from_date'])) : '-';
+            $to_date      = !empty($row['to_date']) && $row['to_date']!=='0000-00-00' ? date("F j, Y", strtotime($row['to_date'])) : '-';
+            $start_time   = !empty($row['start_time']) && $row['start_time']!=='00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-';
+            $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
+            $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
+            $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
+            $returnStatus = !empty($row['returnStatus']) ? htmlspecialchars($row['returnStatus']) : 'borrowed';
+            
+            // Map status to badge color
+            $statusLower  = strtolower(trim($status ?? ''));
+            $statusClass  = 'bg-gray-100 text-gray-700';
+            if ($statusLower === 'approved') {
+                $statusClass = 'bg-green-100 text-green-700';
+            } elseif ($statusLower === 'pending' || preg_match('/(^|[^a-z0-9])pending([^a-z0-9]|$)/', $statusLower) || empty($statusLower)) {
+                $statusClass = 'bg-yellow-100 text-yellow-800';
+            } elseif (in_array($statusLower, ['rejected','cancelled','canceled','declined'])) {
+                $statusClass = 'bg-red-100 text-red-700';
+            }
+
+            // Map returnStatus to badge color
+            $returnStatusLower = strtolower(trim($returnStatus ?? ''));
+            $returnStatusClass = 'bg-gray-100 text-gray-700';
+            $returnStatusLabel = ucfirst($returnStatusLower);
+            if ($returnStatusLower === 'borrowed') {
+                $returnStatusClass = 'bg-blue-100 text-blue-700';
+            } elseif ($returnStatusLower === 'requests') {
+                $returnStatusClass = 'bg-yellow-100 text-yellow-700';
+            } elseif ($returnStatusLower === 'completed') {
+                $returnStatusClass = 'bg-green-100 text-green-700';
+            } elseif ($returnStatusLower === 'rejected') {
+                $returnStatusClass = 'bg-red-100 text-red-700';
+            }
+        ?>
+<tr class="hover:bg-gray-50">
+  <td class="p-3 font-medium"><?= $counter ?></td>
+  <td class="p-3" title="<?= $requester ?>">
+    <?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?>
+    <?php if ($isWalkin): ?>
+      <span class="ml-2 px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">Walk-in</span>
+    <?php endif; ?>
+  </td>
+  <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
+  <td class="p-3"><?= $from_date ?></td>
+  <td class="p-3">
+    <?php
+      $timeCombined = ($start_time !== '-' || $end_time !== '-') ? trim(($start_time !== '-' ? $start_time : '') . ($end_time !== '-' ? ' - ' . $end_time : '')) : '-';
+      echo $timeCombined;
+    ?>
+  </td>
+  <td class="p-3">
+    <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
+  </td>
+  <td class="p-3">
+    <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $returnStatusClass ?>"><?= $returnStatusLabel ?></span>
+  </td>
+  <td class="p-3">
+    <div class="flex gap-2">
+      <button
+        onclick="viewReturnBooking(<?= (int)$row['id'] ?>, '<?= $booking_source ?>')"
+        class="px-3 py-1 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 text-sm"
+      >
+        View
+      </button>
+      <?php if ($currentTab === 'requests'): ?>
+      <button
+        onclick="manageReturnRequest(<?= (int)$row['id'] ?>, '<?= $booking_source ?>')"
+        class="px-3 py-1 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm"
+      >
+        Manage
+      </button>
+      <?php endif; ?>
+    </div>
+  </td>
+</tr>
+        <?php
+        $counter++;
+        endwhile;
+        endif;
+        ?>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  <div class="mt-6 flex justify-center items-center gap-4">
+    <a href="?tab=<?= urlencode($currentTab) ?>&page=<?= max(1, $page-1) ?>" class="flex items-center px-4 py-2 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition <?= $page <= 1 ? 'pointer-events-none opacity-60' : '' ?>">
+      <i data-lucide="chevron-left" class="w-4 h-4 mr-1"></i> Prev
+    </a>
+    <span class="px-4 py-2 text-gray-700 font-medium">Page <?= $page ?> of <?= $totalPages ?></span>
+    <a href="?tab=<?= urlencode($currentTab) ?>&page=<?= min($totalPages, $page+1) ?>" class="flex items-center px-4 py-2 rounded-lg bg-gray-200 text-gray-700 hover:bg-green-600 hover:text-white transition <?= $page >= $totalPages ? 'pointer-events-none opacity-60' : '' ?>">
+      Next <i data-lucide="chevron-right" class="w-4 h-4 ml-1"></i>
+    </a>
   </div>
 </main>
+
 <script>
-let sortBy = 'name';
-let sortDir = 'asc';
+lucide.createIcons();
 
-function sortItems(items){
-  const dir = sortDir === 'asc' ? 1 : -1;
-  return items.slice().sort((a,b)=>{
-    const va = (a[sortBy] ?? '').toString().toLowerCase();
-    const vb = (b[sortBy] ?? '').toString().toLowerCase();
-    if (!isNaN(va) && !isNaN(vb)) return (Number(va) - Number(vb)) * dir;
-    if (va < vb) return -1 * dir; if (va > vb) return 1 * dir; return 0;
-  });
-}
-
-async function renderList(items){
-  const c = document.getElementById('list');
-  const sItems = sortItems(items);
-  const headerCell = (key, label) => `
-    <th class="px-4 py-3 text-left text-sm font-semibold text-white cursor-pointer select-none hover:text-green-200" data-key="${key}">
-      ${label}
-      ${sortBy===key ? (sortDir==='asc'?'\u25B2':'\u25BC') : ''}
-    </th>`;
-  c.innerHTML = `
-    <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
-      <table class="min-w-full border-collapse" title="Click column headers to sort">
-        <thead class="bg-green-700">
-          <tr>
-            ${headerCell('name','Equipment')}
-            ${headerCell('type','Type')}
-            ${headerCell('active_bookings','Borrowed')}
-            <th class="px-4 py-3 text-left text-sm font-semibold text-white">Overdue</th>
-            ${headerCell('damaged_count','Damaged')}
-            ${headerCell('lost_count','Lost')}
-            ${headerCell('quantity','Qty')}
-            <th class="px-4 py-3 text-left text-sm font-semibold text-white">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${sItems.map(it => `
-            <tr class="border-t hover:bg-gray-50">
-              <td class="px-4 py-3">
-                <div class="flex items-center gap-3">
-                  <img src="uploads/${it.image}" class="w-10 h-10 object-cover rounded" />
-                  <div class="text-gray-800 font-medium">${it.name}</div>
-                </div>
-              </td>
-              <td class="px-4 py-3 text-sm text-gray-600">${it.type}</td>
-              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#E9F7EF;color:#28A745" title="Total borrowed items">Borrowed: ${it.active_bookings}</span></td>
-              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold ${it.overdue_count>0? 'bg-red-100 text-red-700':'bg-green-100 text-green-700'}" title="Overdue borrowed items">${it.overdue_count>0? ('Overdue: '+it.overdue_count) : 'None'}</span></td>
-              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FDECEA;color:#DC3545" title="Total damaged items">Damaged: ${it.damaged_count}</span></td>
-              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#FFF8E1;color:#856404" title="Total lost items">Lost: ${it.lost_count}</span></td>
-              <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-semibold" style="background:#F8F9FA;color:#343A40" title="Inventory quantity">Qty: ${it.quantity}</span></td>
-              <td class="px-4 py-3">
-                <button class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors" title="Manage returns" data-manage-id="${it.id}" data-manage-name="${it.name}">Manage</button>
-              </td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>`;
-
-  // wire sorting
-  c.querySelectorAll('th[data-key]').forEach(th=>{
-    th.addEventListener('click', ()=>{
-      const key = th.getAttribute('data-key');
-      if (sortBy === key) { sortDir = sortDir === 'asc' ? 'desc' : 'asc'; } else { sortBy = key; sortDir = 'asc'; }
-      renderList(items);
-    });
-  });
-
-  // wire manage buttons (avoid inline string issues)
-  c.querySelectorAll('[data-manage-id]').forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      const id = btn.getAttribute('data-manage-id');
-      const nm = btn.getAttribute('data-manage-name');
-      openManage(id, nm);
-    });
-  });
-}
-
-let currentTab = 'all';
-async function loadList(){
-  const q = encodeURIComponent(document.getElementById('equipmentSearch').value||'');
-  const type = encodeURIComponent(document.getElementById('typeFilter').value||'');
-  const res = await fetch(`list_active_equipment.php?q=${q}&type=${type}&tab=${currentTab}`);
-  const data = await res.json();
-  if(!data.success){ Swal.fire('Error', data.message || 'Failed to load', 'error'); return; }
-  renderList(data.items||[]);
-}
-
-loadList();
-document.getElementById('applySearch').addEventListener('click', loadList);
-document.getElementById('tabAll').addEventListener('click', ()=>{ currentTab='all'; loadList(); });
-document.getElementById('tabOverdue').addEventListener('click', ()=>{ currentTab='overdue'; loadList(); });
-
-async function openManage(equipmentId, name){
-  // Reuse bookings modal similar to maintenance
-  const res = await fetch(`get_active_bookings.php?equipment_id=${equipmentId}`);
-  const data = await res.json();
-  if(!data.success){ Swal.fire('Error', data.message || 'Failed to load bookings', 'error'); return; }
-  const rows = data.bookings || [];
-  if(rows.length === 0){ Swal.fire('Info','No active borrowed bookings.','info'); return; }
-  const list = rows.map(r => `
-    <div class=\"flex items-center justify-between border-b py-3\">\n      <div class=\"min-w-0\">\n        <label class=\"flex items-center gap-2\">\n          <input type=\"checkbox\" class=\"ret-check\" data-id=\"${r.id}\" data-source=\"${r.booking_source ?? 'regular'}\" />\n          <div>\n            <div class=\"text-sm font-semibold text-gray-800 truncate\">Booking #${r.id} • ${r.fname ?? ''} ${r.lname ?? ''} ${r.booking_source === 'walkin' ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-700">Walk-in</span>' : ''}</div>\n            <div class=\"mt-1 flex items-center gap-2 text-[11px]\">\n              <span class=\"px-2 py-0.5 rounded-full\" style=\"background:#E9F7EF;color:#28A745\" title=\"Quantity in this booking\">Qty: ${r.quantity}</span>\n              <span class=\"px-2 py-0.5 rounded-full\" style=\"background:#E3F2FD;color:#0D47A1\" title=\"Borrowed from date\">From: ${r.from_date}</span>\n              <span class=\"text-gray-500 truncate\" title=\"Username\">${r.username ?? ''}</span>\n            </div>\n          </div>\n        </label>\n      </div>\n      <div class=\"flex items-center gap-2\">\n        <input type=\"number\" id=\"retq_${r.id}\" min=\"1\" max=\"${r.quantity}\" value=\"${r.quantity}\" class=\"w-20 border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500\" title=\"Quantity to apply\" data-source=\"${r.booking_source ?? 'regular'}\" />\n        <select id=\"rets_${r.id}\" class=\"border rounded-lg p-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500\" title=\"Mark booking as\">\n          <option value=\"Returned\">Returned</option>\n          <option value=\"Lost\">Lost</option>\n          <option value=\"Damaged\">Damaged</option>\n        </select>\n        <button class="px-3 py-1 text-white rounded-lg transition hover:opacity-90" style="background:#28A745" onclick="submitReturn(${r.id}, '${r.booking_source ?? 'regular'}')" title="Apply to this booking">Apply</button>\n      </div>\n    </div>`).join('');
-  const toolbar = `\n    <div class=\"flex items-center justify-between mb-2\">\n      <label class=\"flex items-center gap-2 text-sm\"><input id=\"ret-select-all\" type=\"checkbox\" /> Select All</label>\n      <div class=\"flex items-center gap-2\">\n        <button id=\"ret-apply-selected\" class=\"px-3 py-1 text-white rounded-lg\" style=\"background:#007BFF\">Apply Selected</button>\n      </div>\n    </div>`;
-  Swal.fire({ title: `Manage Returns — ${name}`, html: toolbar + `<div class=\"text-left max-h-80 overflow-y-auto\">${list}</div>`, showCancelButton: true, cancelButtonText: 'Cancel', showConfirmButton: false, width: 700, customClass: { popup: 'rounded-xl' } });
-  setTimeout(()=>{ // bind toolbar actions after render
-    const toggleAll = document.getElementById('ret-select-all');
-    if (toggleAll) {
-      toggleAll.addEventListener('change', (e)=>{
-        document.querySelectorAll('.ret-check').forEach(cb=>{ cb.checked = e.target.checked; });
-      });
-    }
-    const applySel = document.getElementById('ret-apply-selected');
-    if (applySel) {
-      applySel.addEventListener('click', async ()=>{
-        const selected = Array.from(document.querySelectorAll('.ret-check:checked')).map(cb=>({id: cb.getAttribute('data-id'), source: cb.getAttribute('data-source')}));
-        if (selected.length===0) { Swal.fire('Select bookings', 'Choose at least one booking to apply.', 'info'); return; }
-        let ok=0, fail=0; let messages=[];
-          for (const item of selected){
-          const qtyEl = document.getElementById(`retq_${item.id}`);
-          const stEl = document.getElementById(`rets_${item.id}`);
-          const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
-          const maxQty = parseInt(qtyEl.getAttribute('max')||'0',10);
-          if (qty>maxQty){ fail++; messages.push(`#${item.id}: qty>${maxQty}`); continue; }
-          const body = new URLSearchParams(); body.append('booking_id', item.id); body.append('return_qty', qty); body.append('mark_status', stEl.value); body.append('booking_source', item.source || 'regular');
-          try{ const res = await fetch('process_return.php', { method:'POST', body }); const data = await res.json(); if(data.success){ ok++; } else { fail++; messages.push(`#${item.id}: ${data.message||'Failed'}`); } } catch(e){ fail++; messages.push(`#${item.id}: network`); }
-        }
-        Swal.fire('Applied', `Success: ${ok}, Failed: ${fail}${messages.length?`\n${messages.join('\n')}`:''}`, fail? 'warning':'success');
-        loadList();
-      });
-    }
-    // Insert View buttons next to Apply buttons inside the Swal popup list
-    try{
-      const popup = document.querySelector('.swal2-popup');
-      if (popup) {
-        const applyButtons = popup.querySelectorAll('button[onclick^="submitReturn("]');
-        applyButtons.forEach(btn => {
-          // avoid inserting twice
-          if (btn.previousElementSibling && btn.previousElementSibling.classList && btn.previousElementSibling.classList.contains('view-return-btn')) return;
-          const onclick = btn.getAttribute('onclick') || '';
-          const m = onclick.match(/submitReturn\((\d+),/);
-          const id = m ? m[1] : null;
-          const viewBtn = document.createElement('button');
-          viewBtn.className = 'px-3 py-1 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-medium transition-colors view-return-btn';
-          viewBtn.type = 'button';
-          viewBtn.textContent = 'View';
-          viewBtn.title = 'View booking details';
-          if (id) viewBtn.addEventListener('click', ()=> viewReturnBooking(id));
-          btn.parentNode.insertBefore(viewBtn, btn);
-        });
-      }
-    }catch(e){ console.debug('Failed to inject view buttons', e); }
-  }, 0);
-}
-
-async function submitReturn(bookingId, bookingSource){
-  const qtyEl = document.getElementById(`retq_${bookingId}`);
-  const stEl = document.getElementById(`rets_${bookingId}`);
-  const qty = Math.max(1, parseInt(qtyEl.value||'1',10));
-  const status = stEl.value;
-  const maxQty = parseInt(qtyEl.getAttribute('max')||'0',10);
-  const source = bookingSource || qtyEl.getAttribute('data-source') || 'regular';
-  if (qty > maxQty) {
-    Swal.fire('Quantity too high', `You can return at most ${maxQty}.`, 'warning');
+function viewReturnBooking(id, bookingSource = 'regular') {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
     return;
   }
-  const body = new URLSearchParams();
-  body.append('booking_id', bookingId);
-  body.append('return_qty', qty);
-  body.append('mark_status', status);
-  body.append('booking_source', source);
-  const res = await fetch('process_return.php', { method:'POST', body });
-  const data = await res.json();
-  if(data.success){
-    if (data.forced) {
-      Swal.fire('Done', 'Return processed (forced cleanup applied)', 'info');
-    } else {
-      Swal.fire('Done', 'Return processed', 'success');
+  
+  const isWalkin = (bookingSource === 'walkin');
+  const endpoint = isWalkin ? `functions/get_walkin_booking.php?id=${id}` : `functions/get_equipment_booking.php?id=${id}`;
+  
+  fetch(endpoint, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      'Accept': 'application/json'
     }
-    loadList();
-  } else {
-    // If the response contains diagnostic JSON (prefixed with 'Return not allowed: booking current state: '), parse it and offer force option
-    const msg = data.message || 'Failed to process return';
-    let diag = null;
-    try {
-      const m = msg.match(/Return not allowed: booking current state: (\\{.*\\})/);
-      if (m && m[1]) diag = JSON.parse(m[1]);
-    } catch(e) { diag = null; }
-
-    if (diag) {
-      const forceRes = await Swal.fire({
-        title: 'Return blocked',
-        html: `Return blocked by booking state:<pre style="text-align:left">${JSON.stringify(diag, null, 2)}</pre>`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Force return',
-        cancelButtonText: 'Cancel'
-      });
-      if (forceRes.isConfirmed) {
-        const body2 = new URLSearchParams(); body2.append('booking_id', bookingId); body2.append('return_qty', qty); body2.append('mark_status', status); body2.append('booking_source', source); body2.append('admin_force', '1');
-        const r2 = await fetch('process_return.php', { method: 'POST', body: body2 });
-        const d2 = await r2.json();
-        if (d2.success) { Swal.fire('Done', 'Forced return applied', 'success'); loadList(); } else { Swal.fire('Error', d2.message || 'Forced return failed', 'error'); }
+  })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
-    } else {
-      Swal.fire('Error', msg, 'error');
+      return response.json();
+    })
+    .then(data => {
+      if (data && data.success) {
+        const booking = data.booking;
+        const bookingSource = isWalkin ? 'walkin' : 'regular';
+        const currentTab = document.body.dataset.currentTab || 'borrowed';
+        const isRequestTab = currentTab === 'requests';
+        
+        // Format date display
+        let dateDisplay = '';
+        if (booking.from_date && booking.from_date !== '0000-00-00') {
+          dateDisplay = new Date(booking.from_date).toLocaleDateString();
+          if (booking.to_date && booking.to_date !== '0000-00-00' && booking.to_date !== booking.from_date) {
+            dateDisplay += ' - ' + new Date(booking.to_date).toLocaleDateString();
+          }
+        }
+
+        // Format time display
+        let timeDisplay = '';
+        if (booking.start_time && booking.start_time !== '00:00:00') {
+          timeDisplay = booking.start_time.substring(0, 5);
+          if (booking.end_time && booking.end_time !== '00:00:00') {
+            timeDisplay += ' - ' + booking.end_time.substring(0, 5);
+          }
+        }
+
+        // Calculate original borrowed quantity
+        const originalQty = booking.original_quantity || booking.quantity || 1;
+        const currentQty = booking.quantity || 0;
+        const requestedQty = booking.return_requested_qty || (originalQty - currentQty) || originalQty;
+        
+        // Format return request timestamp
+        let requestSubmittedAt = 'Not specified';
+        if (booking.return_requested_at) {
+          const requestDate = new Date(booking.return_requested_at);
+          requestSubmittedAt = requestDate.toLocaleString();
+        } else if (booking.updated_at && booking.returnStatus === 'requests') {
+          const requestDate = new Date(booking.updated_at);
+          requestSubmittedAt = requestDate.toLocaleString();
+        }
+        
+        // Format requested return date/time
+        let requestedReturnDateTime = 'Not specified';
+        if (booking.return_time) {
+          const returnDate = new Date(booking.return_time);
+          requestedReturnDateTime = returnDate.toLocaleString();
+        }
+
+        // Return Request Details section (only for requests tab)
+        const returnRequestSection = isRequestTab ? `
+          <div class="bg-yellow-50 rounded-lg border border-yellow-200 p-4">
+            <h4 class="font-semibold text-gray-800 mb-3">Return Request Details</h4>
+            <div class="space-y-3 text-sm">
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Requested return date/time:</span><span class="text-gray-900">${requestedReturnDateTime}</span></div>
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity to return:</span><span class="text-gray-900">${requestedQty}</span></div>
+              <div class="flex justify-between"><span class="font-medium text-gray-600">Request submission timestamp:</span><span class="text-gray-900">${requestSubmittedAt}</span></div>
+              ${booking.return_request_notes ? `
+                <div class="flex justify-between"><span class="font-medium text-gray-600">User notes/remarks:</span><span class="text-gray-900">${booking.return_request_notes}</span></div>
+              ` : ''}
+            </div>
+          </div>
+        ` : '';
+
+        let content = `
+          <div class="text-left space-y-6">
+            <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+              <h3 class="text-xl font-bold text-green-800 mb-2">Equipment Booking #${booking.id}</h3>
+              <p class="text-green-700 text-sm">Equipment Reservation</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="bg-white rounded-lg border border-gray-200 p-4">
+                <h4 class="font-semibold text-gray-800 mb-3">Equipment Booking Details</h4>
+                <div class="space-y-3 text-sm">
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Date:</span><span class="text-gray-900">${dateDisplay || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Time:</span><span class="text-gray-900">${timeDisplay || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Borrowed quantity:</span><span class="text-gray-900">${originalQty}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700">${booking.status || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Return Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.returnStatus === 'borrowed' ? 'bg-blue-100 text-blue-700' : booking.returnStatus === 'requests' ? 'bg-yellow-100 text-yellow-700' : booking.returnStatus === 'completed' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${booking.returnStatus === 'requests' ? 'Pending Return - Awaiting Verification' : ((booking.returnStatus || 'borrowed').charAt(0).toUpperCase() + (booking.returnStatus || 'borrowed').slice(1))}</span></div>
+                </div>
+              </div>
+              <div class="bg-white rounded-lg border border-gray-200 p-4">
+                <h4 class="font-semibold text-gray-800 mb-3">Requester Information</h4>
+                <div class="space-y-3 text-sm">
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Name:</span><span class="text-gray-900">${booking.requester || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Role:</span><span class="text-gray-900">${booking.role || 'Not specified'}</span></div>
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Department:</span><span class="text-gray-900">${booking.department || 'Not specified'}</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3">Equipment Details</h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity:</span><span class="text-gray-900">${originalQty}</span></div>
+                ${booking.purpose ? `
+                  <div class="flex justify-between"><span class="font-medium text-gray-600">Purpose:</span><span class="text-gray-900">${booking.purpose}</span></div>
+                ` : ''}
+              </div>
+            </div>
+            ${returnRequestSection}
+          </div>
+        `;
+
+        Swal.fire({
+          title: 'Equipment Booking Details',
+          html: content,
+          width: '1000px',
+          showCloseButton: true,
+          showConfirmButton: false,
+          customClass: { popup: 'text-left' }
+        });
+      } else {
+        Swal.fire('Error', 'Failed to load booking details', 'error');
+      }
+    })
+    .catch(error => { 
+      console.error('Error:', error); 
+      Swal.fire('Error', 'Failed to load booking details', 'error'); 
+    });
+}
+
+function manageReturnRequest(id, bookingSource = 'regular') {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
+  const isWalkin = (bookingSource === 'walkin');
+  const endpoint = isWalkin ? `functions/get_walkin_booking.php?id=${id}` : `functions/get_equipment_booking.php?id=${id}`;
+  
+  fetch(endpoint, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      'Accept': 'application/json'
+    }
+  })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
+    .then(data => {
+      if (data && data.success) {
+        const booking = data.booking;
+        
+        // Validate booking has an ID
+        if (!booking || !booking.id) {
+          console.error('Booking data missing ID:', booking);
+          Swal.fire('Error', 'Booking data is invalid. Missing booking ID.', 'error');
+          return;
+        }
+        
+        // Ensure booking.id is a number
+        const bookingIdNum = parseInt(booking.id);
+        if (isNaN(bookingIdNum) || bookingIdNum <= 0) {
+          console.error('Invalid booking ID in response:', booking.id);
+          Swal.fire('Error', 'Invalid booking ID in response.', 'error');
+          return;
+        }
+        
+        // Calculate original borrowed quantity
+        const originalQty = booking.original_quantity || booking.quantity || 1;
+        const currentQty = booking.quantity || 0;
+        const requestedQty = booking.return_requested_qty || (originalQty - currentQty) || originalQty;
+        
+        // Format requested return date/time
+        let requestedReturnDateTime = 'Not specified';
+        if (booking.return_time) {
+          const returnDate = new Date(booking.return_time);
+          requestedReturnDateTime = returnDate.toLocaleString();
+        }
+        
+        // Format current date/time for default (use local time, not UTC)
+        const now = new Date();
+        // Get local date/time components to avoid timezone issues
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const defaultDateTime = `${year}-${month}-${day}T${hours}:${minutes}`;
+        
+        const content = `
+          <div class="text-left space-y-6">
+            <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
+              <h3 class="text-xl font-bold text-green-800 mb-2">Equipment Booking #${bookingIdNum}</h3>
+              <p class="text-green-700 text-sm">Equipment Reservation</p>
+            </div>
+            
+            <!-- Equipment Booking Details (Summary) -->
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3">Equipment Booking Details</h4>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${bookingIdNum}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Requester:</span><span class="text-gray-900">${booking.requester || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || 'Not specified'}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Original Borrowed:</span><span class="text-gray-900">${originalQty}</span></div>
+              </div>
+            </div>
+            
+            <!-- Return Request Details -->
+            <div class="bg-white rounded-lg border border-gray-200 p-4">
+              <h4 class="font-semibold text-gray-800 mb-3">Return Request Details</h4>
+              <div class="space-y-3 text-sm">
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Requested return date/time:</span><span class="text-gray-900">${requestedReturnDateTime}</span></div>
+                <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity user wants to return:</span><span class="text-gray-900">${requestedQty}</span></div>
+              </div>
+            </div>
+            
+            <!-- Admin Verification Section (Yellow Background) -->
+            <div class="bg-yellow-50 rounded-lg border-2 border-yellow-300 p-6">
+              <h4 class="text-lg font-bold text-gray-800 mb-4">
+                Return Items - Pending Return - Awaiting Admin Verification
+              </h4>
+              
+              <div class="space-y-4">
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-qty-${bookingIdNum}">
+                    Quantity to return:
+                  </label>
+                  <input 
+                    type="number" 
+                    id="return-qty-${bookingIdNum}" 
+                    min="1" 
+                    max="${originalQty}" 
+                    value="${requestedQty}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  />
+                  <p class="mt-1 text-xs text-gray-500">Borrowed: ${originalQty}</p>
+                </div>
+                
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="mark-as-${bookingIdNum}">
+                    Mark as:
+                  </label>
+                  <select 
+                    id="mark-as-${bookingIdNum}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  >
+                    <option value="Returned">Returned</option>
+                    <option value="Damaged">Damaged</option>
+                    <option value="Lost">Lost</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
+                
+                <div>
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="return-time-${bookingIdNum}">
+                    Return time:
+                  </label>
+                  <input 
+                    type="datetime-local" 
+                    id="return-time-${bookingIdNum}" 
+                    value="${defaultDateTime}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  />
+                </div>
+                
+                <p class="text-xs text-gray-600 italic">
+                  Mark items as returned, damaged, lost, or rejected directly from this booking.
+                </p>
+                
+                <button 
+                  type="button"
+                  onclick="applyReturn(${bookingIdNum}, ${originalQty}, '${isWalkin ? 'walkin' : 'regular'}')"
+                  class="w-full bg-green-600 text-white px-4 py-3 rounded-lg hover:bg-green-700 transition-colors font-semibold text-sm"
+                >
+                  Apply Return
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+  
+  Swal.fire({
+          title: 'Manage Return Request',
+          html: content,
+          width: '900px',
+          showCloseButton: true,
+          showConfirmButton: true,
+          confirmButtonText: 'Cancel',
+          confirmButtonColor: '#6b7280',
+          customClass: { popup: 'text-left' },
+          didOpen: () => {
+            // Button is already wired in the HTML
+          }
+        });
+      } else {
+        Swal.fire('Error', 'Failed to load booking details', 'error');
+      }
+    })
+    .catch(error => { 
+      console.error('Error:', error); 
+      Swal.fire('Error', 'Failed to load booking details', 'error'); 
+    });
+}
+
+function applyReturn(bookingId, originalQty, bookingSource = 'regular') {
+  // Ensure bookingId is a valid number
+  bookingId = parseInt(bookingId);
+  if (!bookingId || bookingId <= 0 || isNaN(bookingId)) {
+    console.error('Invalid booking ID in applyReturn:', bookingId);
+    Swal.fire('Error', 'Invalid booking ID. Please try again.', 'error');
+    return;
+  }
+  
+  const qtyInput = document.getElementById(`return-qty-${bookingId}`);
+  const markAsSelect = document.getElementById(`mark-as-${bookingId}`);
+  const returnTimeInput = document.getElementById(`return-time-${bookingId}`);
+  
+  if (!qtyInput || !markAsSelect || !returnTimeInput) {
+    console.error('Return controls not found for booking ID:', bookingId);
+    Swal.fire('Error', 'Return controls are not available', 'error');
+    return;
+  }
+  
+  const returnQty = parseInt(qtyInput.value || '0', 10);
+  const maxQty = parseInt(qtyInput.getAttribute('max') || '0', 10);
+  const markStatus = markAsSelect.value || 'Returned';
+  const returnTime = returnTimeInput.value || '';
+  const isRejected = markStatus === 'Rejected';
+  
+  // For rejection, we don't need to validate quantity or time the same way
+  if (!isRejected) {
+    if (!returnQty || returnQty < 1) {
+      Swal.fire('Invalid Quantity', 'Please enter a valid quantity to return.', 'warning');
+      return;
+    }
+    
+    if (returnQty > maxQty) {
+      Swal.fire('Quantity Too High', `You can return at most ${maxQty} item(s).`, 'warning');
+      return;
+    }
+    
+    if (!returnTime) {
+      Swal.fire('Invalid Time', 'Please enter a return time.', 'warning');
+      return;
     }
   }
+  
+  // Convert datetime-local to Y-m-d H:i:s format if not rejected
+  // datetime-local format is YYYY-MM-DDTHH:mm, need to convert to YYYY-MM-DD HH:mm:ss
+  const returnTimeFormatted = isRejected ? '' : (returnTime.replace('T', ' ') + ':00');
+  
+  // Show confirmation for rejection
+  if (isRejected) {
+    Swal.fire({
+      title: 'Reject Return Request',
+      text: 'Are you sure you want to reject this return request? The booking will remain borrowed.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Reject',
+      confirmButtonColor: '#dc2626',
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        rejectReturnRequest(bookingId, bookingSource);
+      }
+    });
+    return;
+  }
+  
+  // Process return (Returned, Damaged, or Lost)
+  processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, 'completed', bookingSource);
 }
 
-// Show booking details modal for a specific booking id (reuses server endpoint)
-function viewReturnBooking(id) {
-  // Prefer equipment booking endpoint; fallback to walkin booking endpoint
-  const eqUrl = `functions/get_equipment_booking.php?id=${id}`;
-  const walkUrl = `functions/get_walkin_booking.php?id=${id}`;
-  fetch(eqUrl)
-    .then(r => r.json())
-    .then(data => {
-      if (!data || !data.success) {
-        // try walkin endpoint
-        return fetch(walkUrl).then(r2 => r2.json()).then(d2 => ({ fallback: true, data: d2 }));
-      }
-      return { fallback: false, data };
+function rejectReturnRequest(bookingId, bookingSource = 'regular') {
+  // Reject return request - update directly via fetch
+  fetch('functions/reject_return_request.php', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      booking_id: bookingId,
+      booking_source: bookingSource,
+      reason: 'Rejected from Manage Return Request modal'
     })
-    .then(res => {
-      const payload = res.fallback ? res.data : res.data;
-      if (!payload || !payload.success) { Swal.fire('Error','Failed to load booking details','error'); return; }
-      const booking = payload.booking;
-
-      // Format date/time
-      let dateDisplay = '';
-      if (booking.from_date && booking.from_date !== '0000-00-00') {
-        dateDisplay = new Date(booking.from_date).toLocaleDateString();
-        if (booking.to_date && booking.to_date !== '0000-00-00' && booking.to_date !== booking.from_date) {
-          dateDisplay += ' - ' + new Date(booking.to_date).toLocaleDateString();
-        }
-      }
-      let timeDisplay = '';
-      if (booking.start_time && booking.start_time !== '00:00:00') {
-        timeDisplay = booking.start_time.substring(0,5);
-        if (booking.end_time && booking.end_time !== '00:00:00') timeDisplay += ' - ' + booking.end_time.substring(0,5);
-      }
-
-      // Compute condition / return info similar to walk-in modal
-      const historyStatuses = ['completed','deleted','canceled','cancelled','returned'];
-      const statusNorm = (booking.status||'').toString().trim().toLowerCase();
-      const isHistory = historyStatuses.includes(statusNorm);
-      let condition = booking.equipment_status || 'Good';
-      let returnTimeDisplay = 'N/A';
-      let parsedReturnTime = null;
-      const rawReturn = (booking.return_time || booking.returned_at || '').toString().trim();
-      if (rawReturn && rawReturn !== '0000-00-00 00:00:00') {
-        const timeOnly = /^\d{1,2}:\d{2}(:\d{2})?$/.test(rawReturn);
-        let parseString = rawReturn;
-        if (timeOnly) {
-          const datePart = (booking.to_date && booking.to_date !== '0000-00-00') ? booking.to_date : ((booking.from_date && booking.from_date !== '0000-00-00') ? booking.from_date : new Date().toISOString().slice(0,10));
-          parseString = datePart + ' ' + rawReturn;
-        }
-        const iso = parseString.replace(' ', 'T');
-        const rtms = Date.parse(iso);
-        if (!isNaN(rtms)) { parsedReturnTime = new Date(rtms); returnTimeDisplay = parsedReturnTime.toLocaleString(); }
-      }
-      let dueDateTime = null;
-      if (booking.to_date && booking.to_date !== '0000-00-00') {
-        const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
-        dueDateTime = new Date(booking.to_date + 'T' + t + ':00');
-      } else if (booking.from_date) {
-        const t = (booking.end_time && booking.end_time !== '00:00:00') ? booking.end_time.substring(0,5) : '23:59';
-        dueDateTime = new Date(booking.from_date + 'T' + t + ':00');
-      }
-      let returnStatusLabel = 'Not Returned';
-      if (parsedReturnTime && dueDateTime) {
-        returnStatusLabel = parsedReturnTime.getTime() <= dueDateTime.getTime() ? 'On Time' : 'Overdue';
-      } else if (parsedReturnTime) { returnStatusLabel = 'Returned'; }
-
-      // Build HTML same as Equipment Booking Details
-      let content = `
-        <div class="text-left space-y-6">
-          <div class="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-4 border border-green-200">
-            <h3 class="text-xl font-bold text-green-800 mb-2">${(booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility') ? 'Facility' : 'Equipment'} Booking #${booking.id}</h3>
-            <p class="text-green-700 text-sm">${(booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility') ? 'Facility Reservation' : 'Equipment Reservation'}</p>
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="bg-white rounded-lg border border-gray-200 p-4">
-              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Booking Information</h4>
-              <div class="space-y-3 text-sm">
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Booking ID:</span><span class="text-gray-900">#${booking.id}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Date:</span><span class="text-gray-900">${dateDisplay || 'Not specified'}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Time:</span><span class="text-gray-900">${timeDisplay || 'Not specified'}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Type:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}">${booking.booking_type || 'Not specified'}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Status:</span><span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${booking.status === 'Approved' ? 'bg-green-100 text-green-700' : booking.status === 'Pending' ? 'bg-yellow-100 text-yellow-800' : booking.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'}">${booking.status || 'Not specified'}</span></div>
-              </div>
-            </div>
-            <div class="bg-white rounded-lg border border-gray-200 p-4">
-              <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">Requester Information</h4>
-              <div class="space-y-3 text-sm">
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Name:</span><span class="text-gray-900">${booking.requester || booking.fname+' '+(booking.lname||'') || 'Not specified'}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Role:</span><span class="text-gray-900">${booking.role || 'Not specified'}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Department:</span><span class="text-gray-900">${booking.department || 'Not specified'}</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="bg-white rounded-lg border border-gray-200 p-4">
-            <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">${(booking.booking_type && booking.booking_type.toString().toLowerCase()==='facility') ? 'Facility Details' : 'Equipment Details'}</h4>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Item:</span><span class="text-gray-900">${booking.item_name || booking.name || 'Not specified'}</span></div>
-              <div class="flex justify-between"><span class="font-medium text-gray-600">Type:</span><span class="text-gray-900">${booking.equipment_type || booking.type || 'Not specified'}</span></div>
-              <div class="flex justify-between"><span class="font-medium text-gray-600">Quantity:</span><span class="text-gray-900">${booking.quantity || '1'}</span></div>
-              ${( (booking.return_time || booking.returned_at) || isHistory) ? `
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Condition:</span><span class="text-gray-900">${condition}</span></div>
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Return Time:</span><span class="text-gray-900">${returnTimeDisplay} • ${returnStatusLabel}</span></div>
-              ` : ''}
-              ${booking.purpose ? `
-                <div class="flex justify-between"><span class="font-medium text-gray-600">Purpose:</span><span class="text-gray-900">${booking.purpose}</span></div>
-              ` : ''}
-            </div>
-          </div>
-        </div>
-      `;
-
-      // Wider modal so texts fit
-      Swal.fire({ title: 'Booking Details', html: content, width: '1000px', showCloseButton: true, showConfirmButton: false, customClass: { popup: 'text-left' } });
-    })
-    .catch(err => { console.error('Failed to load booking', err); Swal.fire('Error','Failed to load booking details','error'); });
+  })
+  .then(response => {
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    return response.json();
+  })
+  .then(data => {
+    if (data && data.success) {
+      Swal.fire('Success', 'Return request rejected successfully', 'success').then(() => {
+        location.reload();
+      });
+    } else {
+      Swal.fire('Error', (data && data.message) || 'Failed to reject return request', 'error');
+    }
+  })
+  .catch(error => {
+    console.error('Error:', error);
+    // Fallback: use form submission method
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = 'manage_returns.php';
+    form.style.display = 'none';
+    
+    const actionInput = document.createElement('input');
+    actionInput.type = 'hidden';
+    actionInput.name = 'action';
+    actionInput.value = 'reject';
+    form.appendChild(actionInput);
+    
+    const bookingIdInput = document.createElement('input');
+    bookingIdInput.type = 'hidden';
+    bookingIdInput.name = 'booking_id';
+    bookingIdInput.value = bookingId;
+    form.appendChild(bookingIdInput);
+    
+    const bookingSourceInput = document.createElement('input');
+    bookingSourceInput.type = 'hidden';
+    bookingSourceInput.name = 'booking_source';
+    bookingSourceInput.value = bookingSource;
+    form.appendChild(bookingSourceInput);
+    
+    const reasonInput = document.createElement('input');
+    reasonInput.type = 'hidden';
+    reasonInput.name = 'reason';
+    reasonInput.value = 'Rejected from Manage Return Request modal';
+    form.appendChild(reasonInput);
+    
+    document.body.appendChild(form);
+    form.submit();
+  });
 }
+
+function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction, bookingSource = 'regular') {
+  // Ensure bookingId is a valid number
+  bookingId = parseInt(bookingId);
+  if (!bookingId || bookingId <= 0 || isNaN(bookingId)) {
+    console.error('Invalid booking ID in processReturnRequest:', bookingId);
+    Swal.fire('Error', 'Invalid booking ID. Please try again.', 'error');
+    return;
+  }
+  
+  const formData = new FormData();
+  formData.append('booking_id', bookingId.toString());
+  formData.append('return_qty', returnQty.toString());
+  formData.append('mark_status', markStatus);
+  formData.append('booking_source', bookingSource);
+  formData.append('return_status_action', returnStatusAction);
+  
+  if (returnTimeFormatted) {
+    formData.append('return_time', returnTimeFormatted);
+  }
+  
+  // Log what we're about to send
+  console.log('Sending return request:', {
+    booking_id: bookingId,
+    return_qty: returnQty,
+    mark_status: markStatus,
+    booking_source: bookingSource,
+    booking_id_type: typeof bookingId,
+    booking_id_string: String(bookingId)
+  });
+  
+  // Also log FormData contents (for debugging)
+  console.log('FormData contents:');
+  for (let pair of formData.entries()) {
+    console.log(pair[0] + ': ' + pair[1] + ' (type: ' + typeof pair[1] + ')');
+  }
+  
+  // Use absolute path - ensure we use the full .php extension
+  // manage_returns.php is in admin/, so process_return.php should be in the same directory
+  const currentPath = window.location.pathname;
+  const basePath = currentPath.substring(0, currentPath.lastIndexOf('/'));
+  // Force .php extension to avoid URL rewriting issues
+  const processReturnUrl = basePath + '/process_return.php';
+  
+  console.log('=== FETCH DEBUG ===');
+  console.log('Current pathname:', currentPath);
+  console.log('Base path:', basePath);
+  console.log('Fetching URL:', processReturnUrl);
+  console.log('FormData entries:', Array.from(formData.entries()));
+  console.log('==================');
+  
+  // Double-check the URL has .php extension
+  if (!processReturnUrl.endsWith('.php')) {
+    console.error('ERROR: URL does not end with .php:', processReturnUrl);
+  }
+  
+  fetch(processReturnUrl, {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-cache',
+    body: formData
+    // Don't set Content-Type header - browser will set it automatically with boundary for FormData
+  })
+  .then(response => {
+    console.log('Response status:', response.status);
+    console.log('Response URL:', response.url);
+    console.log('Response type:', response.type);
+    
+    if (!response.ok) {
+      // Try to get error message from response
+      return response.text().then(text => {
+        console.error('Error response text:', text);
+        let errorData;
+        try {
+          errorData = JSON.parse(text);
+        } catch (e) {
+          errorData = { success: false, message: text || `HTTP error! status: ${response.status}` };
+        }
+        throw new Error(JSON.stringify(errorData));
+      });
+    }
+    return response.json();
+  })
+  .then(data => {
+    if (data && data.success) {
+      Swal.fire('Success', 'Return processed successfully', 'success').then(() => {
+        location.reload();
+      });
+    } else {
+      console.error('Return processing error:', data);
+      Swal.fire('Error', (data && data.message) || 'Failed to process return', 'error');
+    }
+  })
+  .catch(error => {
+    console.error('Fetch error:', error);
+    console.error('Error details:', {
+      message: error.message,
+      stack: error.stack,
+      bookingId: bookingId,
+      bookingSource: bookingSource,
+      fetchUrl: processReturnUrl
+    });
+    
+    // Try to parse error message if it's JSON
+    let errorMessage = error.message || 'Unknown error';
+    try {
+      const errorObj = JSON.parse(error.message);
+      if (errorObj.message) {
+        errorMessage = errorObj.message;
+        if (errorObj.debug) {
+          console.error('Server debug info:', errorObj.debug);
+        }
+      }
+    } catch (e) {
+      // Not JSON, use as-is
+    }
+    
+    Swal.fire('Error', 'Failed to process return: ' + errorMessage, 'error');
+  });
+}
+
+// Session toast
+<?php if(isset($_SESSION['alert'])): ?>
+Swal.fire({
+    toast: true,
+    position: 'top-end',
+    icon: '<?= $_SESSION['alert']['type'] ?>',
+    title: '<?= $_SESSION['alert']['message'] ?>',
+    showConfirmButton: false,
+    timer: 3000,
+    timerProgressBar: true
+});
+<?php unset($_SESSION['alert']); endif; ?>
 </script>
+
+</div>
 </body>
 </html>
-
-
-

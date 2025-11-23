@@ -134,13 +134,32 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
     th, td { border: 1px solid #111; padding: 6px; font-size: 12px; }
     h1, h2 { page-break-after: avoid; }
 }
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+    min-height: 100vh;
+    box-sizing: border-box;
+    margin: 0;
+}
 </style>
 </head>
-<body class="bg-gray-50">
+<body class="bg-gray-50 flex min-h-screen">
 
 <?php include 'sidebar.php'; ?>
 
-<main class="bg-gray-100 min-h-screen">
+<main class="bg-gray-100 min-h-screen p-6">
 
 <!-- Screen Header -->
 <div class="flex items-center mb-6 no-print">
@@ -307,5 +326,6 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
 <?php endif; ?>
 
 </main>
+</div>
 </body>
 </html>

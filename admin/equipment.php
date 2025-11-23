@@ -205,13 +205,32 @@ if (!$result) {
       background: rgba(255, 255, 255, 0.1);
       border: 1px solid rgba(255, 255, 255, 0.2);
     }
-  </style>
-</head>
-<body class="flex min-h-screen">
-    
-    <?php include 'sidebar.php'; ?>
+  /* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
 
-<main class="flex-1 min-h-screen p-6">
+body { 
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+    min-height: 100vh;
+    box-sizing: border-box;
+    margin: 0;
+}
+</style>
+</head>
+<body class="bg-gray-50 flex min-h-screen">
+    
+        <?php include 'sidebar.php'; ?>
+
+<main class="bg-gray-100 min-h-screen p-6 w-full">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <!-- Decorative background elements -->
@@ -1954,5 +1973,7 @@ Swal.fire({
 </script>
 <?php unset($_SESSION['error']); endif; ?>
 
+</main>
+</div>
 </body>
 </html>

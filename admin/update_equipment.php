@@ -121,12 +121,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            // If no damaged/lost and no active borrowed, clear status to Available
+            // Re-evaluate overdue status based on actual bookings (same logic as maintenance.php and manage_returns)
+            // Check if there are actual overdue bookings
+            $hasOverdue = false;
+            $overdueCheck = $conn->prepare("SELECT 
+                (SELECT COUNT(*) FROM equipment_bookings ob 
+                 WHERE ob.equipment_id = ? AND ob.status='Approved' AND ob.equipment_status='Borrowed' AND ob.quantity>0 AND (
+                     (ob.to_date IS NOT NULL AND ob.to_date <> '0000-00-00' AND ob.to_date < CURDATE())
+                     OR ((ob.to_date IS NULL OR ob.to_date='0000-00-00') AND ob.from_date < CURDATE() AND ob.end_time < TIME(NOW()))
+                 )) +
+                (SELECT COUNT(*) FROM walkin_bookings ow 
+                 WHERE ow.item_id = ? AND ow.booking_type='equipment' 
+                 AND (ow.status='Walk-in' OR (ow.status IN ('Borrowed') AND ow.equipment_status='Borrowed'))
+                 AND COALESCE(ow.quantity, 1) > 0 AND (
+                     (ow.to_date IS NOT NULL AND ow.to_date <> '0000-00-00' AND ow.to_date < CURDATE())
+                     OR ((ow.to_date IS NULL OR ow.to_date='0000-00-00') AND ow.from_date < CURDATE() AND ow.end_time < TIME(NOW()))
+                 )) AS overdue_count");
+            if($overdueCheck){ 
+                $overdueCheck->bind_param('ii',$id,$id); 
+                $overdueCheck->execute(); 
+                $overdueRow = $overdueCheck->get_result()->fetch_assoc(); 
+                $overdueCheck->close(); 
+                $hasOverdue = intval($overdueRow['overdue_count'] ?? 0) > 0;
+                
+                // If status was manually changed to something other than Overdue, but there are overdue bookings, keep Overdue
+                // If status was manually changed and there are NO overdue bookings, clear Overdue status
+                if (!$hasOverdue && $status !== 'Overdue') {
+                    // Clear overdue status if manually setting to something else and no overdue bookings exist
+                    $clearOverdue = $conn->prepare("UPDATE equipment SET status = CASE WHEN status = 'Overdue' THEN ? ELSE status END, updated_at = NOW() WHERE id = ?");
+                    if($clearOverdue){ $clearOverdue->bind_param('si', $status, $id); $clearOverdue->execute(); $clearOverdue->close(); }
+                } elseif ($hasOverdue && $status !== 'Overdue') {
+                    // If there are overdue bookings but user set status to something else, set back to Overdue
+                    $setOverdue = $conn->prepare("UPDATE equipment SET status = 'Overdue', updated_at = NOW() WHERE id = ?");
+                    if($setOverdue){ $setOverdue->bind_param('i',$id); $setOverdue->execute(); $setOverdue->close(); }
+                }
+            }
+            
+            // If no damaged/lost and no active borrowed, clear status to Available (unless overdue)
             $chk = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc, (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed FROM equipment WHERE id = ?");
             if($chk){ $chk->bind_param('ii',$id,$id); $chk->execute(); $rowc = $chk->get_result()->fetch_assoc(); $chk->close(); }
             if ($rowc && intval($rowc['dc']) === 0 && intval($rowc['lc']) === 0 && intval($rowc['borrowed']) === 0) {
-                $stmtClr = $conn->prepare("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ?");
-                if($stmtClr){ $stmtClr->bind_param('i',$id); $stmtClr->execute(); $stmtClr->close(); }
+                // Only clear to Available if not overdue
+                $finalStatus = $hasOverdue ? 'Overdue' : '';
+                $stmtClr = $conn->prepare("UPDATE equipment SET status = ? , updated_at = NOW() WHERE id = ?");
+                if($stmtClr){ $stmtClr->bind_param('si', $finalStatus, $id); $stmtClr->execute(); $stmtClr->close(); }
             }
 
             // Success response (status may or may not have changed, counters updated if applicable)
@@ -304,12 +342,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
 
-                    // Normalize to Available if no damaged/lost and no borrowed
+                    // Re-evaluate overdue status for bulk updates too
+                    $hasOverdueBulk = false;
+                    $overdueCheckBulk = $conn->prepare("SELECT 
+                        (SELECT COUNT(*) FROM equipment_bookings ob 
+                         WHERE ob.equipment_id = ? AND ob.status='Approved' AND ob.equipment_status='Borrowed' AND ob.quantity>0 AND (
+                             (ob.to_date IS NOT NULL AND ob.to_date <> '0000-00-00' AND ob.to_date < CURDATE())
+                             OR ((ob.to_date IS NULL OR ob.to_date='0000-00-00') AND ob.from_date < CURDATE() AND ob.end_time < TIME(NOW()))
+                         )) +
+                        (SELECT COUNT(*) FROM walkin_bookings ow 
+                         WHERE ow.item_id = ? AND ow.booking_type='equipment' 
+                         AND (ow.status='Walk-in' OR (ow.status IN ('Borrowed') AND ow.equipment_status='Borrowed'))
+                         AND COALESCE(ow.quantity, 1) > 0 AND (
+                             (ow.to_date IS NOT NULL AND ow.to_date <> '0000-00-00' AND ow.to_date < CURDATE())
+                             OR ((ow.to_date IS NULL OR ow.to_date='0000-00-00') AND ow.from_date < CURDATE() AND ow.end_time < TIME(NOW()))
+                         )) AS overdue_count");
+                    if($overdueCheckBulk){ 
+                        $overdueCheckBulk->bind_param('ii',$id,$id); 
+                        $overdueCheckBulk->execute(); 
+                        $overdueRowBulk = $overdueCheckBulk->get_result()->fetch_assoc(); 
+                        $overdueCheckBulk->close(); 
+                        $hasOverdueBulk = intval($overdueRowBulk['overdue_count'] ?? 0) > 0;
+                    }
+                    
+                    // Normalize to Available if no damaged/lost and no borrowed (unless overdue)
                     $chk = $conn->prepare("SELECT COALESCE(damaged_count,0) AS dc, COALESCE(lost_count,0) AS lc, (SELECT COALESCE(SUM(quantity),0) FROM equipment_bookings WHERE equipment_id = ? AND status='Approved' AND equipment_status='Borrowed' AND quantity>0) AS borrowed FROM equipment WHERE id = ?");
                     if($chk){ $chk->bind_param('ii',$id,$id); $chk->execute(); $rowc = $chk->get_result()->fetch_assoc(); $chk->close(); }
                     if ($rowc && intval($rowc['dc']) === 0 && intval($rowc['lc']) === 0 && intval($rowc['borrowed']) === 0) {
-                        $stmtClr = $conn->prepare("UPDATE equipment SET status = '' , updated_at = NOW() WHERE id = ?");
-                        if($stmtClr){ $stmtClr->bind_param('i',$id); $stmtClr->execute(); $stmtClr->close(); }
+                        $finalStatusBulk = $hasOverdueBulk ? 'Overdue' : '';
+                        $stmtClr = $conn->prepare("UPDATE equipment SET status = ? , updated_at = NOW() WHERE id = ?");
+                        if($stmtClr){ $stmtClr->bind_param('si', $finalStatusBulk, $id); $stmtClr->execute(); $stmtClr->close(); }
                     }
 
                     // Write maintenance log if table exists

@@ -11,14 +11,11 @@ if (strpos($currentDir, '/bookings') !== false) {
     $basePath = 'admin/';
 }
 ?>
+<!-- Mobile Overlay -->
+<div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
 
-<div class="flex h-screen bg-gray-50 overflow-hidden">
-
-  <!-- Mobile Overlay -->
-  <div id="mobile-menu-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden z-40 transition-opacity duration-300" onclick="toggleSidebar()"></div>
-
-  <!-- Sidebar -->
-  <aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
+<!-- Sidebar -->
+<aside id="sidebar" class="fixed inset-y-0 left-0 w-72 bg-gradient-to-b from-white to-gray-50 shadow-2xl transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-50 flex flex-col overflow-hidden border-r border-gray-200">
     
     <!-- Modern Logo + User Profile with Enhanced Gradient Background -->
     <div class="gradient-bg p-6 shadow-xl relative overflow-hidden">
@@ -232,25 +229,26 @@ if (strpos($currentDir, '/bookings') !== false) {
     </nav>
   </aside>
 
-  <!-- SweetAlert2 and Lucide -->
-  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Main Content -->
-  <div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50">
-    <!-- Enhanced Mobile Top Bar -->
-    <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
-      <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
-        <i data-lucide="menu" class="w-6 h-6"></i>
-      </button>
-      <div class="flex items-center gap-3">
-        <img src="<?php echo $basePath; ?>../assets/logo.png" alt="Logo" class="h-8 w-8 rounded-full shadow-md">
-         <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
-      </div>
-      <div class="w-10"></div> <!-- Spacer for alignment -->
+<!-- Main Content Wrapper -->
+<div class="flex-1 md:ml-72 overflow-auto relative bg-gray-50 min-w-0 admin-main">
+  <!-- Enhanced Mobile Top Bar -->
+  <div class="flex items-center justify-between p-4 bg-white/95 backdrop-blur-md shadow-lg md:hidden sticky top-0 z-30 border-b border-gray-100">
+    <button onclick="toggleSidebar()" class="text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
+      <i data-lucide="menu" class="w-6 h-6"></i>
+    </button>
+    <div class="flex items-center gap-3">
+      <img src="<?php echo $basePath; ?>../assets/logo.png" alt="FEU Roosevelt Marikina" class="h-8 w-8 rounded-full shadow-md">
+      <span class="font-bold text-lg bg-gradient-to-r from-green-500 to-yellow-500 bg-clip-text text-transparent">EFMS Portal</span>
     </div>
+    <div class="w-10"></div> <!-- Spacer for alignment -->
   </div>
-</div>
+
+  <!-- Page content goes here - each page should close this div (main content) and the outer wrapper div -->
+
+
+<!-- SweetAlert2 and Lucide -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
 
 <!-- Modern Custom Styles -->
 <style>
@@ -335,6 +333,62 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-orange-100 { --tw-ring-color: rgb(255 237 213 / 0.8); }
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
+
+  /* Ensure full page layout */
+  html, body {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-x: hidden !important;
+  }
+  
+  body {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    min-height: 100vh !important;
+  }
+  
+  /* Sidebar is position fixed, so doesn't affect flex layout */
+  aside#sidebar {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    height: 100vh !important;
+    width: 18rem !important;
+    z-index: 50 !important;
+  }
+  
+  /* Admin-main takes remaining space after fixed sidebar */
+  .admin-main {
+    margin-left: 18rem !important;
+    width: calc(100% - 18rem) !important;
+    flex: 0 0 auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+  
+  /* Main content fills admin-main */
+  .admin-main > main {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  
+  /* Mobile: hide left margin when sidebar is hidden */
+  @media (max-width: 768px) {
+    .admin-main {
+      margin-left: 0 !important;
+      width: 100% !important;
+    }
+  }
+
+  /* Avoid forcing inner max-width/mx-auto utilities to full width; let pages opt-in
+     to full-bleed layouts per-page. This preserves original `.container-*` sizes. */
+  @media (max-width: 768px) {
+    .admin-main {
+      margin-left: 0 !important;
+      width: 100% !important;
+    }
+  }
 </style>
 
 <script>

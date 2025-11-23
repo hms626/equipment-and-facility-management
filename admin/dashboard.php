@@ -175,7 +175,10 @@ $newBookingCount = count($pendingBookings);
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-body { font-family: 'Poppins', sans-serif; }
+body { 
+  font-family: 'Poppins', sans-serif;
+}
+
 .fade-in { opacity: 0; transform: translateY(20px); animation: fadeInUp 0.8s forwards; }
 @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
 
@@ -244,7 +247,8 @@ body { font-family: 'Poppins', sans-serif; }
 
 <?php include 'sidebar.php'; ?>
 
-<main class="flex-1 bg-gray-100 min-h-screen p-5">
+<!-- Main Content -->
+<div class="relative bg-gray-100 p-5 w-full">
 
 <!-- Welcome + Notifications -->
 <div class="mb-6 fade-in flex items-center justify-between">
@@ -269,7 +273,7 @@ body { font-family: 'Poppins', sans-serif; }
 </div>
 
   <!-- Dashboard Grid: Events Left / Bookings Right -->
-  <div class="grid md:grid-cols-2 gap-6">
+  <div class="grid md:grid-cols-2 gap-6" style="width: 100%; max-width: none;">
 
     <!-- Events Column -->
     <div>
@@ -428,7 +432,11 @@ body { font-family: 'Poppins', sans-serif; }
     </div>
 
     <!-- Pending Bookings -->
+<<<<<<< HEAD
     <div class="fade-in bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+=======
+    <div class="fade-in">
+>>>>>>> 5800bfa77d785cc0fd8679ec3572fbd7c3636cc2
       <div class="flex items-center justify-between mb-6">
         <h2 class="text-2xl font-semibold text-gray-800 flex items-center">
           New Bookings
@@ -438,9 +446,15 @@ body { font-family: 'Poppins', sans-serif; }
             </span>
           <?php endif; ?>
         </h2>
+<<<<<<< HEAD
         <a href="manage_returns.php" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2 text-sm font-medium">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+=======
+        <a href="manage_returns.php" class="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 transition-colors flex items-center gap-2 text-sm font-semibold">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+>>>>>>> 5800bfa77d785cc0fd8679ec3572fbd7c3636cc2
           </svg>
           Manage Returns
         </a>
@@ -484,8 +498,7 @@ body { font-family: 'Poppins', sans-serif; }
 
   </div> <!-- end grid -->
   
-
-</main>
+</div> <!-- end main content div -->
 
 <script>
 function updateDateTime() {
@@ -844,5 +857,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
+
+</div>
 </body>
 </html>

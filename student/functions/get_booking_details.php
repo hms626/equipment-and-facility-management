@@ -130,7 +130,157 @@ if ($result->num_rows > 0) {
 
 $stmt->close();
 
-// If not found in either table
+// If not found in equipment_bookings or facility_bookings, try walkin_bookings
+// Get user info for walk-in booking verification
+$userInfoStmt = $conn->prepare("SELECT fname, mname, lname, role, department FROM users WHERE username = ?");
+$userInfoStmt->bind_param("s", $username);
+$userInfoStmt->execute();
+$userInfoResult = $userInfoStmt->get_result();
+$userInfo = $userInfoResult->fetch_assoc();
+$userInfoStmt->close();
+
+if ($userInfo) {
+    $userFname = $userInfo['fname'] ?? '';
+    $userLname = $userInfo['lname'] ?? '';
+    $userRole = $userInfo['role'] ?? '';
+    
+    // Try to fetch from walkin_bookings
+    // Use case-insensitive matching for names and flexible status matching
+    $sql = "
+        SELECT w.*,
+               CONCAT(w.fname, ' ', IF(w.mname IS NOT NULL AND w.mname != '', CONCAT(LEFT(w.mname,1),'. '), ''), w.lname) AS requester,
+               COALESCE(e.name, f.name) AS item_name,
+               COALESCE(e.description, f.description) AS item_description,
+               COALESCE(e.image, f.image) AS item_image,
+               f.capacity,
+               f.floor,
+               CASE 
+                   WHEN LOWER(TRIM(w.booking_type)) = 'equipment' THEN 'Equipment'
+                   WHEN LOWER(TRIM(w.booking_type)) = 'facility' THEN 'Facility'
+                   ELSE 'Equipment'
+               END AS booking_type
+        FROM walkin_bookings w
+        LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(TRIM(w.booking_type)) = 'equipment'
+        LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(TRIM(w.booking_type)) = 'facility'
+        WHERE w.id = ? 
+          AND LOWER(TRIM(w.role)) = LOWER(TRIM(?))
+          AND LOWER(TRIM(w.fname)) = LOWER(TRIM(?))
+          AND LOWER(TRIM(w.lname)) = LOWER(TRIM(?))
+        LIMIT 1
+    ";
+    
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param("isss", $booking_id, $userRole, $userFname, $userLname);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    if ($result->num_rows > 0) {
+        $booking = $result->fetch_assoc();
+        $stmt->close();
+        
+        // Transform walk-in booking to match regular booking format
+        $booking['booking_source'] = 'walkin';
+        $booking['status'] = $booking['status'] ?? 'walk-in';
+        
+        // Fix purpose display
+        if ($booking['purpose'] === '0' || empty($booking['purpose'])) {
+            $booking['purpose'] = 'Walk-in booking';
+        }
+        
+        // Format date fields for walk-in bookings
+        if (!empty($booking['from_date']) && $booking['from_date'] !== '0000-00-00') {
+            $booking['scheduled_date'] = $booking['from_date'];
+            if (!empty($booking['start_time']) && $booking['start_time'] !== '00:00:00') {
+                $booking['start_time'] = $booking['start_time'];
+            }
+            if (!empty($booking['end_time']) && $booking['end_time'] !== '00:00:00') {
+                $booking['end_time'] = $booking['end_time'];
+            }
+        }
+        
+        // Walk-in bookings don't require faculty approval
+        $booking['faculty_status_label'] = [
+            'class' => 'bg-gray-100 text-gray-600',
+            'label' => 'Faculty approval not required'
+        ];
+        
+        echo json_encode([
+            'success' => true,
+            'booking' => $booking
+        ]);
+        exit();
+    }
+    
+    $stmt->close();
+    
+    // Try without name matching as fallback (just check ID and role)
+    $fallbackSql = "
+        SELECT w.*,
+               CONCAT(w.fname, ' ', IF(w.mname IS NOT NULL AND w.mname != '', CONCAT(LEFT(w.mname,1),'. '), ''), w.lname) AS requester,
+               COALESCE(e.name, f.name) AS item_name,
+               COALESCE(e.description, f.description) AS item_description,
+               COALESCE(e.image, f.image) AS item_image,
+               f.capacity,
+               f.floor,
+               CASE 
+                   WHEN LOWER(TRIM(w.booking_type)) = 'equipment' THEN 'Equipment'
+                   WHEN LOWER(TRIM(w.booking_type)) = 'facility' THEN 'Facility'
+                   ELSE 'Equipment'
+               END AS booking_type
+        FROM walkin_bookings w
+        LEFT JOIN equipment e ON w.item_id = e.id AND LOWER(TRIM(w.booking_type)) = 'equipment'
+        LEFT JOIN facilities f ON w.item_id = f.id AND LOWER(TRIM(w.booking_type)) = 'facility'
+        WHERE w.id = ? 
+          AND LOWER(TRIM(w.role)) = LOWER(TRIM(?))
+        LIMIT 1
+    ";
+    
+    $fallbackStmt = $conn->prepare($fallbackSql);
+    $fallbackStmt->bind_param("is", $booking_id, $userRole);
+    $fallbackStmt->execute();
+    $fallbackResult = $fallbackStmt->get_result();
+    
+    if ($fallbackResult->num_rows > 0) {
+        $booking = $fallbackResult->fetch_assoc();
+        $fallbackStmt->close();
+        
+        // Transform walk-in booking to match regular booking format
+        $booking['booking_source'] = 'walkin';
+        $booking['status'] = $booking['status'] ?? 'walk-in';
+        
+        // Fix purpose display
+        if ($booking['purpose'] === '0' || empty($booking['purpose'])) {
+            $booking['purpose'] = 'Walk-in booking';
+        }
+        
+        // Format date fields for walk-in bookings
+        if (!empty($booking['from_date']) && $booking['from_date'] !== '0000-00-00') {
+            $booking['scheduled_date'] = $booking['from_date'];
+            if (!empty($booking['start_time']) && $booking['start_time'] !== '00:00:00') {
+                $booking['start_time'] = $booking['start_time'];
+            }
+            if (!empty($booking['end_time']) && $booking['end_time'] !== '00:00:00') {
+                $booking['end_time'] = $booking['end_time'];
+            }
+        }
+        
+        // Walk-in bookings don't require faculty approval
+        $booking['faculty_status_label'] = [
+            'class' => 'bg-gray-100 text-gray-600',
+            'label' => 'Faculty approval not required'
+        ];
+        
+        echo json_encode([
+            'success' => true,
+            'booking' => $booking
+        ]);
+        exit();
+    }
+    
+    $fallbackStmt->close();
+}
+
+// If not found in any table
 http_response_code(404);
 echo json_encode(['success' => false, 'message' => 'Booking not found']);
 

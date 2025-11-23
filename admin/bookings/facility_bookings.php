@@ -114,18 +114,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_id'], $_POST['
 }
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
+// Log ALL POST requests to this page for debugging (before CSRF check)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $debugLogFile = __DIR__ . '/bulk_update_facility.log';
+    $debugEntry = "[".date('Y-m-d H:i:s')."] POST REQUEST: " . json_encode([
+        'has_bulk_action' => isset($_POST['bulk_action']),
+        'has_selected_ids' => isset($_POST['selected_ids']),
+        'has_csrf_token' => isset($_POST['csrf_token']),
+        'bulk_action' => $_POST['bulk_action'] ?? 'NOT SET',
+        'selected_ids_count' => isset($_POST['selected_ids']) ? (is_array($_POST['selected_ids']) ? count($_POST['selected_ids']) : 'NOT ARRAY') : 'NOT SET',
+        'all_post_keys' => array_keys($_POST)
+    ]) . PHP_EOL;
+    @file_put_contents($debugLogFile, $debugEntry, FILE_APPEND | LOCK_EX);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+    // Custom log file for bulk updates
+    $logFile = __DIR__ . '/bulk_update_facility.log';
+    $logMessage = function($message) use ($logFile) {
+        $timestamp = date('Y-m-d H:i:s');
+        $logEntry = "[{$timestamp}] {$message}" . PHP_EOL;
+        $result = @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+        if ($result === false) {
+            // If file write fails, log the error
+            $error = error_get_last();
+            error_log("FACILITY BULK UPDATE LOG ERROR: Cannot write to {$logFile}. Error: " . ($error['message'] ?? 'Unknown error'));
+        }
+        error_log($message); // Also log to default error log
+    };
+    
+    // CSRF validation
     if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
+        $logMessage("CSRF VALIDATION FAILED");
         $_SESSION['error'] = "Invalid request. CSRF validation failed.";
         header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
     if ($_SESSION['role'] !== 'admin') {
+        $logMessage("PERMISSION DENIED - Not admin");
         $_SESSION['error'] = "You do not have permission to update bookings.";
         header("Location: facility_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
+    
+    $logMessage("=== FACILITY BULK ACTION STARTED ===");
+    $logMessage("POST data: " . json_encode($_POST));
     
     $selected_ids = $_POST['selected_ids'];
     $bulk_action = $_POST['bulk_action'] ?? '';
@@ -152,72 +186,212 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         exit();
     }
     
+    $logMessage("Sanitized IDs: " . json_encode($ids));
+    
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
     $updatedCount = 0;
+    $errorMsg = '';
     
+    // === APPROVE ACTION ===
     if ($bulk_action === 'approve') {
-        // Check current statuses first for debugging
-        $checkStmt = $conn->prepare("SELECT id, status FROM facility_bookings WHERE id IN ($placeholders)");
+        $logMessage("Processing APPROVE action for facilities");
+        
+        // Get current booking details including faculty approval
+        $checkSql = "SELECT fb.id, fb.status, fb.faculty_id, fb.faculty_approved,
+                     LOWER(TRIM(COALESCE(fb.status,''))) as status_normalized,
+                     LOWER(TRIM(COALESCE(fb.faculty_approved,''))) as faculty_status
+              FROM facility_bookings fb 
+              WHERE fb.id IN ($placeholders)";
+        
+        $checkStmt = $conn->prepare($checkSql);
         $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
         $checkStmt->execute();
         $checkResult = $checkStmt->get_result();
-        $currentStatuses = [];
+        
+        $eligibleIds = [];
+        $skippedForStatus = [];
+        $skippedForFaculty = [];
+        
         while ($row = $checkResult->fetch_assoc()) {
-            $currentStatuses[$row['id']] = $row['status'];
+            $bookingId = $row['id'];
+            $statusNorm = $row['status_normalized'];
+            $facultyStatus = $row['faculty_status'];
+            $requiresFaculty = !empty($row['faculty_id']);
+            
+            // Check if pending
+            $isPending = (empty($statusNorm) || 
+                         $statusNorm === 'pending' || 
+                         strpos($statusNorm, 'pending') !== false);
+            
+            if (!$isPending) {
+                $skippedForStatus[] = $bookingId;
+                $logMessage("Facility ID $bookingId skipped: status='$statusNorm' (not pending)");
+                continue;
+            }
+            
+            // Check faculty approval if required
+            if ($requiresFaculty && $facultyStatus !== 'yes') {
+                $skippedForFaculty[] = $bookingId;
+                $logMessage("Facility ID $bookingId skipped: awaiting faculty approval");
+                continue;
+            }
+            
+            $eligibleIds[] = $bookingId;
+            $logMessage("Facility ID $bookingId eligible for approval");
         }
         $checkStmt->close();
-        error_log("Facility current statuses before approve: " . json_encode($currentStatuses));
         
-        // Only approve bookings that are pending - use case-insensitive comparison
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
-        if (!$updateStmt) {
-            $errorMsg = "Prepare failed: " . $conn->error;
-            error_log("Facility approve prepare error: " . $errorMsg);
+        $logMessage("Facility approval - Total: " . count($ids) . 
+                 ", Eligible: " . count($eligibleIds) . 
+                 ", Skipped (status): " . count($skippedForStatus) . 
+                 ", Skipped (faculty): " . count($skippedForFaculty));
+        
+        if (empty($eligibleIds)) {
+            $msg = "No facility bookings could be approved. ";
+            if (!empty($skippedForStatus)) {
+                $msg .= count($skippedForStatus) . " already have a final status. ";
+            }
+            if (!empty($skippedForFaculty)) {
+                $msg .= count($skippedForFaculty) . " are awaiting faculty approval.";
+            }
+            $_SESSION['error'] = $msg;
+            $logMessage("FACILITY APPROVE FAILED: " . $msg);
         } else {
-            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            $eligiblePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
+            $updateSql = "UPDATE facility_bookings 
+                         SET status = 'Approved', 
+                             approved_at = NOW(), 
+                             updated_at = NOW() 
+                         WHERE id IN ($eligiblePlaceholders)";
+            
+            $updateStmt = $conn->prepare($updateSql);
+            $updateStmt->bind_param(str_repeat('i', count($eligibleIds)), ...$eligibleIds);
+            
             if ($updateStmt->execute()) {
                 $updatedCount = $updateStmt->affected_rows;
-                error_log("Facility approve: Updated {$updatedCount} booking(s)");
+                $logMessage("FACILITY APPROVE SUCCESS: Updated $updatedCount booking(s)");
+                
+                $successMsg = "Successfully approved $updatedCount facility booking(s).";
+                if (!empty($skippedForStatus)) {
+                    $successMsg .= " " . count($skippedForStatus) . " skipped (already processed).";
+                }
+                if (!empty($skippedForFaculty)) {
+                    $successMsg .= " " . count($skippedForFaculty) . " skipped (awaiting faculty approval).";
+                }
+                $_SESSION['success'] = $successMsg;
             } else {
-                $errorMsg = "Execute failed: " . $updateStmt->error;
-                error_log("Facility approve execute error: " . $errorMsg);
+                $errorMsg = "Database error: " . $updateStmt->error;
+                $_SESSION['error'] = $errorMsg;
+                $logMessage("FACILITY APPROVE DB ERROR: " . $errorMsg);
             }
             $updateStmt->close();
         }
-        if ($updatedCount > 0) {
-            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
-        } else {
-            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status. Current statuses: " . json_encode($currentStatuses);
-        }
-    } elseif ($bulk_action === 'reject') {
-        $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Deleted')");
-        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
-        }
-        $updateStmt->close();
-        $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
-    } elseif ($bulk_action === 'cancel') {
-        $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
-        $updateStmt = $conn->prepare("UPDATE facility_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status IN ('Pending', 'Approved')");
-        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
-        if ($updateStmt->execute()) {
-            $updatedCount = $updateStmt->affected_rows;
-        }
-        $updateStmt->close();
-        $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
     }
     
-    if ($updatedCount === 0) {
-        $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
+    // === REJECT ACTION ===
+    elseif ($bulk_action === 'reject') {
+        $logMessage("Processing REJECT action for facilities");
+        
+        $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
+        
+        $updateSql = "UPDATE facility_bookings 
+                     SET status = 'Rejected', 
+                         rejection_reason = ?, 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('rejected', 'cancelled', 'completed', 'deleted')";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("FACILITY REJECT SUCCESS: Updated $updatedCount booking(s)");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Rejected $updatedCount facility booking(s).";
+            } else {
+                $_SESSION['error'] = "No bookings were rejected. They may already be in a final status.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("FACILITY REJECT DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
     }
+    
+    // === CANCEL ACTION ===
+    elseif ($bulk_action === 'cancel') {
+        $logMessage("Processing CANCEL action for facilities");
+        
+        $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
+        
+        $updateSql = "UPDATE facility_bookings 
+                     SET status = 'Cancelled', 
+                         cancellation_reason = ?, 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'approved')";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("FACILITY CANCEL SUCCESS: Updated $updatedCount booking(s)");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Cancelled $updatedCount facility booking(s).";
+            } else {
+                $_SESSION['error'] = "No bookings were cancelled. They must be Pending or Approved to cancel.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("FACILITY CANCEL DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
+    }
+    
+    // === DELETE ACTION (for rejected tab) ===
+    elseif ($bulk_action === 'delete') {
+        $logMessage("Processing DELETE action for facilities");
+        
+        // Move rejected bookings to history by changing status to 'Deleted'
+        $updateSql = "UPDATE facility_bookings 
+                     SET status = 'Deleted', 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) = 'rejected'";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("FACILITY DELETE SUCCESS: Moved $updatedCount booking(s) to history");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Deleted $updatedCount rejected facility booking(s). They have been moved to History.";
+            } else {
+                $_SESSION['error'] = "No bookings were deleted. They must be Rejected to delete.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("FACILITY DELETE DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
+    }
+    
+    $logMessage("=== FACILITY BULK ACTION COMPLETED ===");
     
     $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
     if (!in_array($redirectTab, $validTabs, true)) {
         $redirectTab = 'pending';
     }
-    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : 1;
+    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : $requestedPage;
     
     $redirectUrl = 'facility_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
     header("Location: {$redirectUrl}");
@@ -446,14 +620,36 @@ $statusClasses = [
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style>body{font-family:'Poppins',sans-serif;}</style>
+<style>
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  font-family: 'Poppins', sans-serif;
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 0;
+}
+</style>
 </head>
 <body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include '../sidebar.php'; ?>
 
-<main class="flex-1 p-6">
-  <!-- Header Bar -->
+<main class="bg-gray-100 min-h-screen p-6 w-full">
+
+    <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
       <div>
@@ -524,15 +720,27 @@ $statusClasses = [
     <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
       <div class="flex items-center gap-4">
         <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-        <button type="button" id="bulkApproveBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
-          Approve Selected
-        </button>
-        <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-          Reject Selected
-        </button>
-        <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
-          Cancel Selected
-        </button>
+        <!-- Pending tab: Approve and Reject only -->
+        <div id="bulkActionsPending" class="hidden flex items-center gap-4">
+          <button type="button" id="bulkApproveBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+            Approve Selected
+          </button>
+          <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+            Reject Selected
+          </button>
+        </div>
+        <!-- Approved tab: Cancel only -->
+        <div id="bulkActionsApproved" class="hidden flex items-center gap-4">
+          <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+            Cancel Selected
+          </button>
+        </div>
+        <!-- Rejected tab: Delete only -->
+        <div id="bulkActionsRejected" class="hidden flex items-center gap-4">
+          <button type="button" id="bulkDeleteBtn" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-semibold">
+            Delete Selected
+          </button>
+        </div>
       </div>
       <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
     </div>
@@ -540,9 +748,11 @@ $statusClasses = [
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
+          <?php if ($currentTab !== 'history'): ?>
           <th class="p-3 text-left w-12">
             <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
           </th>
+          <?php endif; ?>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
           <th class="p-3 text-left">Item</th>
@@ -558,7 +768,7 @@ $statusClasses = [
         if ($result->num_rows === 0):
         ?>
         <tr>
-          <td colspan="8" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+          <td colspan="<?= $currentTab === 'history' ? 7 : 8 ?>" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
         </tr>
         <?php
         else:
@@ -597,9 +807,11 @@ $statusClasses = [
             $canAdminApprove = $isPending && (!$requiresFaculty || $facultyStatus === 'yes');
         ?>
         <tr class="hover:bg-gray-50">
+          <?php if ($currentTab !== 'history'): ?>
           <td class="p-3">
             <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
           </td>
+          <?php endif; ?>
           <td class="p-3 font-medium"><?= $counter ?></td>
           <td class="p-3" title="<?= htmlspecialchars($row['requester']) ?>"><?= strlen($row['requester']) > 12 ? htmlspecialchars(substr($row['requester'],0,10).'…') : htmlspecialchars($row['requester']) ?></td>
           <td class="p-3" title="<?= htmlspecialchars($row['item_name']) ?>"><?= strlen($row['item_name']) > 18 ? htmlspecialchars(substr($row['item_name'],0,16).'…') : htmlspecialchars($row['item_name']) ?></td>
@@ -701,11 +913,43 @@ lucide.createIcons();
 // Attach event listeners to bulk action buttons - moved after function definition
 
 function viewFacilityBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   // Fetch booking details via AJAX
-  fetch(`get_facility_booking.php?id=${id}`)
+  // Ensure ID is a valid number
+  const bookingId = parseInt(id, 10);
+  if (isNaN(bookingId) || bookingId <= 0) {
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
+  // Use the same path structure as equipment bookings
+  const url = `../functions/get_facility_booking.php?id=${bookingId}`;
+  console.log('Fetching facility booking:', url, 'ID:', bookingId);
+  
+  fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-cache'
+  })
     .then(response => {
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        // Try to get error message from response
+        return response.text().then(text => {
+          let errorMsg = `HTTP error! status: ${response.status}`;
+          try {
+            const errorData = JSON.parse(text);
+            errorMsg = errorData.message || errorMsg;
+          } catch (e) {
+            // If not JSON, use the text or default message
+            if (text) errorMsg = text;
+          }
+          throw new Error(errorMsg);
+        });
       }
       return response.json();
     })
@@ -916,7 +1160,16 @@ function viewFacilityBooking(id) {
     })
     .catch(error => {
       console.error('Error fetching booking:', error);
-      Swal.fire('Error', error.message || 'Failed to load booking details', 'error');
+      let errorMessage = error.message || 'Failed to load booking details';
+      // Provide more helpful error messages
+      if (errorMessage.includes('400')) {
+        errorMessage = 'Invalid booking ID or request format. Please try again.';
+      } else if (errorMessage.includes('401')) {
+        errorMessage = 'Session expired. Please refresh the page and log in again.';
+      } else if (errorMessage.includes('404')) {
+        errorMessage = 'Booking not found. It may have been deleted.';
+      }
+      Swal.fire('Error', errorMessage, 'error');
     });
 }
 
@@ -1007,23 +1260,50 @@ function updateBulkActions() {
   const selectedCount = document.getElementById('selectedCount');
   const selectAll = document.getElementById('selectAll');
   
+  // Get current tab from body dataset
+  const currentTab = document.body.dataset.currentTab || 'pending';
+  
+  // Hide all button groups first
+  const pendingActions = document.getElementById('bulkActionsPending');
+  const approvedActions = document.getElementById('bulkActionsApproved');
+  const rejectedActions = document.getElementById('bulkActionsRejected');
+  
+  if (pendingActions) pendingActions.classList.add('hidden');
+  if (approvedActions) approvedActions.classList.add('hidden');
+  if (rejectedActions) rejectedActions.classList.add('hidden');
+  
+  // Show appropriate button group based on current tab
   if (count > 0) {
     bulkBar.classList.remove('hidden');
     selectedCount.textContent = `${count} selected`;
+    
+    if (currentTab === 'pending' && pendingActions) {
+      pendingActions.classList.remove('hidden');
+    } else if (currentTab === 'approved' && approvedActions) {
+      approvedActions.classList.remove('hidden');
+    } else if (currentTab === 'rejected' && rejectedActions) {
+      rejectedActions.classList.remove('hidden');
+    }
   } else {
     bulkBar.classList.add('hidden');
   }
   
   // Update select all checkbox state
   const allCheckboxes = document.querySelectorAll('.booking-checkbox');
-  selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
-  selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+  if (selectAll) {
+    selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
+    selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
+  }
 }
 
 function clearSelection() {
   const checkboxes = document.querySelectorAll('.booking-checkbox');
   checkboxes.forEach(cb => cb.checked = false);
-  document.getElementById('selectAll').checked = false;
+  const selectAll = document.getElementById('selectAll');
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
   updateBulkActions();
 }
 
@@ -1069,6 +1349,14 @@ function bulkAction(action) {
         confirmColor: '#ea580c',
         input: 'text',
         inputPlaceholder: 'Cancellation reason (optional)'
+      },
+      delete: {
+        title: 'Delete Selected Bookings',
+        html: `Are you sure you want to delete <strong>${ids.length}</strong> rejected booking(s)?<br><br>They will be moved to History.`,
+        icon: 'warning',
+        confirmText: 'Delete',
+        confirmColor: '#6b7280',
+        input: false
       }
     };
     
@@ -1101,7 +1389,10 @@ function bulkAction(action) {
         console.log('User confirmed, creating form...');
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = 'facility_bookings.php';
+        // Use current page URL to ensure correct action
+        form.action = window.location.pathname.split('/').pop() || 'facility_bookings.php';
+        form.style.display = 'none';
+        console.log('Form action set to:', form.action);
         
         const bulkActionInput = document.createElement('input');
         bulkActionInput.type = 'hidden';
@@ -1143,9 +1434,48 @@ function bulkAction(action) {
         currentPageInput.value = document.body.dataset.currentPage || '1';
         form.appendChild(currentPageInput);
         
+        // Log form data before submission
+        const formData = new FormData(form);
+        const formDataObj = {};
+        for (let [key, value] of formData.entries()) {
+          if (formDataObj[key]) {
+            // Handle array values
+            if (!Array.isArray(formDataObj[key])) {
+              formDataObj[key] = [formDataObj[key]];
+            }
+            formDataObj[key].push(value);
+          } else {
+            formDataObj[key] = value;
+          }
+        }
+        console.log('Form data to submit:', formDataObj);
+        console.log('Form action:', form.action);
+        console.log('Form method:', form.method);
+        
       document.body.appendChild(form);
-      console.log('Form created, submitting...', form);
-      form.submit();
+      
+      // Add submit event listener for debugging
+      form.addEventListener('submit', function(e) {
+        console.log('Form submit event fired!');
+        console.log('Form action:', this.action);
+        console.log('Form method:', this.method);
+      });
+      
+      // Submit form
+      try {
+        console.log('Calling form.submit() with IDs:', ids);
+        form.submit();
+        console.log('form.submit() called successfully');
+      } catch (submitError) {
+        console.error('Bulk form submission failed:', submitError);
+        Swal.fire({
+          title: 'Error',
+          text: 'Failed to submit form. Please try again.',
+          icon: 'error',
+          confirmButtonText: 'OK'
+        });
+        document.body.removeChild(form);
+      }
     } else {
       console.log('User cancelled the action');
     }
@@ -1359,5 +1689,6 @@ Swal.fire({
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
 
+</div>
 </body>
 </html>

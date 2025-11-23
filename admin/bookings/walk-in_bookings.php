@@ -64,13 +64,42 @@
   }
 
   // --- BULK STATUS UPDATE (CANCEL/REJECT) ---
+  // Log ALL POST requests to this page for debugging
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $debugLogFile = __DIR__ . '/bulk_update_walkin.log';
+      $debugEntry = "[".date('Y-m-d H:i:s')."] POST REQUEST: " . json_encode([
+          'has_bulk_action' => isset($_POST['bulk_action']),
+          'has_selected_ids' => isset($_POST['selected_ids']),
+          'bulk_action' => $_POST['bulk_action'] ?? 'NOT SET',
+          'selected_ids_count' => isset($_POST['selected_ids']) ? (is_array($_POST['selected_ids']) ? count($_POST['selected_ids']) : 'NOT ARRAY') : 'NOT SET',
+          'all_post_keys' => array_keys($_POST)
+      ]) . PHP_EOL;
+      @file_put_contents($debugLogFile, $debugEntry, FILE_APPEND | LOCK_EX);
+  }
+
   if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
+      // Custom log file for bulk updates
+      $logFile = __DIR__ . '/bulk_update_walkin.log';
+      $logMessage = function($message) use ($logFile) {
+          $timestamp = date('Y-m-d H:i:s');
+          $logEntry = "[{$timestamp}] {$message}" . PHP_EOL;
+          $result = @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+          if ($result === false) {
+              $error = error_get_last();
+              error_log("WALK-IN BULK UPDATE LOG ERROR: Cannot write to {$logFile}. Error: " . ($error['message'] ?? 'Unknown error'));
+          }
+          error_log($message);
+      };
+      
+      $logMessage("=== WALK-IN BULK ACTION STARTED ===");
+      $logMessage("POST data: " . json_encode($_POST));
       error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
       
       $selected_ids = $_POST['selected_ids'];
       $bulk_action = $_POST['bulk_action'] ?? '';
       
       if (!is_array($selected_ids) || empty($selected_ids)) {
+          $logMessage("ERROR: No bookings selected");
           $_SESSION['error'] = "No bookings selected.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
@@ -78,6 +107,7 @@
       }
       
       if (!in_array($bulk_action, ['cancel', 'reject'])) {
+          $logMessage("ERROR: Invalid action specified: " . $bulk_action);
           $_SESSION['error'] = "Invalid action specified.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
@@ -89,30 +119,34 @@
       $ids = array_filter($ids, function($id) { return $id > 0; });
       
       if (empty($ids)) {
+          $logMessage("ERROR: Invalid booking IDs provided");
           $_SESSION['error'] = "Invalid booking IDs provided.";
           $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
           header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
           exit();
       }
       
+      $logMessage("Sanitized IDs: " . json_encode($ids));
+      
       $placeholders = str_repeat('?,', count($ids) - 1) . '?';
       $updatedCount = 0;
       $errorMsg = '';
       
       if ($bulk_action === 'cancel') {
+          $logMessage("Processing CANCEL action for walk-in bookings");
           // Note: walkin_bookings table doesn't have cancellation_reason column, only status
           $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Canceled' WHERE id IN ($placeholders) AND status = 'Walk-in'");
           if (!$updateStmt) {
               $errorMsg = "Prepare failed: " . $conn->error;
-              error_log("Walk-in cancel prepare error: " . $errorMsg);
+              $logMessage("CANCEL DB ERROR: " . $errorMsg);
           } else {
               $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
               if ($updateStmt->execute()) {
                   $updatedCount = $updateStmt->affected_rows;
-                  error_log("Walk-in cancel: Updated {$updatedCount} booking(s)");
+                  $logMessage("CANCEL SUCCESS: Updated $updatedCount booking(s)");
               } else {
                   $errorMsg = "Execute failed: " . $updateStmt->error;
-                  error_log("Walk-in cancel execute error: " . $errorMsg);
+                  $logMessage("CANCEL DB ERROR: " . $errorMsg);
               }
               $updateStmt->close();
           }
@@ -122,20 +156,21 @@
               $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
           }
       } elseif ($bulk_action === 'reject') {
+          $logMessage("Processing REJECT action for walk-in bookings");
           // Note: walkin_bookings table doesn't have rejection_reason column, only status
           // Using 'Deleted' status for rejected walk-in bookings as the table doesn't have 'Rejected' in enum
           $updateStmt = $conn->prepare("UPDATE walkin_bookings SET status = 'Deleted' WHERE id IN ($placeholders) AND status = 'Walk-in'");
           if (!$updateStmt) {
               $errorMsg = "Prepare failed: " . $conn->error;
-              error_log("Walk-in reject prepare error: " . $errorMsg);
+              $logMessage("REJECT DB ERROR: " . $errorMsg);
           } else {
               $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
               if ($updateStmt->execute()) {
                   $updatedCount = $updateStmt->affected_rows;
-                  error_log("Walk-in reject: Updated {$updatedCount} booking(s)");
+                  $logMessage("REJECT SUCCESS: Updated $updatedCount booking(s)");
               } else {
                   $errorMsg = "Execute failed: " . $updateStmt->error;
-                  error_log("Walk-in reject execute error: " . $errorMsg);
+                  $logMessage("REJECT DB ERROR: " . $errorMsg);
               }
               $updateStmt->close();
           }
@@ -145,6 +180,8 @@
               $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
           }
       }
+      
+      $logMessage("=== WALK-IN BULK ACTION COMPLETED ===");
       
       $currentTab = isset($_POST['current_tab']) ? $_POST['current_tab'] : 'equipment';
       header("Location: walk-in_bookings.php?tab=" . urlencode($currentTab));
@@ -258,7 +295,26 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
-  body { font-family: 'Poppins', sans-serif; }
+  /* Ensure full height and width layout */
+  html, body {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  body { 
+    font-family: 'Poppins', sans-serif;
+    display: block;
+  }
+
+  /* Main content fills remaining space */
+  main {
+    min-height: 100vh;
+    box-sizing: border-box;
+    margin: 0;
+  }
 
   /* Tab Navigation Styling */
   .tab-nav {
@@ -333,7 +389,8 @@
 
   <?php include '../sidebar.php'; ?>
 
-  <main class="flex-1 p-6">
+  <main class="bg-gray-100 min-h-screen p-6 w-full">
+
     <!-- Header Bar -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
       <div class="flex items-center justify-between">
@@ -400,9 +457,6 @@
           <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
             Cancel Selected
           </button>
-          <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-            Reject Selected
-          </button>
         </div>
         <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
       </div>
@@ -451,7 +505,11 @@
               $start_time   = !empty($row['start_time']) && $row['start_time']!=='00:00:00' ? date("h:i A", strtotime($row['start_time'])) : '-';
               $end_time     = !empty($row['end_time']) && $row['end_time']!=='00:00:00' ? date("h:i A", strtotime($row['end_time'])) : '-';
               $status       = !empty($row['status']) ? htmlspecialchars($row['status']) : '-';
+              $equipment_status = !empty($row['equipment_status']) ? htmlspecialchars($row['equipment_status']) : '';
               $item_name    = !empty($row['item_name']) ? htmlspecialchars($row['item_name']) : '-';
+              
+              // Check if this is a pending return
+              $isPendingReturn = (strtolower(trim($equipment_status)) === 'pending return');
               
               // Format date and time display
               $dateTimeDisplay = '';
@@ -521,7 +579,12 @@
       <div class="text-xs text-gray-500"><?= $role ?> • <?= $department ?></div>
     </td>
     <td class="p-3">
-      <span class="<?= $statusClass ?>"><?= $status ?></span>
+      <div class="flex flex-col gap-1">
+        <span class="<?= $statusClass ?>"><?= $status ?></span>
+        <?php if ($isPendingReturn): ?>
+          <span class="px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Return - Awaiting Verification</span>
+        <?php endif; ?>
+      </div>
     </td>
     <td class="p-3">
       <div class="flex gap-2">
@@ -602,10 +665,11 @@
     </div>
   </main>
 
-  <script>
-  lucide.createIcons();
+  </script>
 
-  // Attach event listeners to bulk action buttons - moved after function definition
+  </div>
+  </body>
+  </html>
 
   function viewWalkinBooking(id) {
     // Fetch booking details via AJAX
@@ -638,6 +702,8 @@
           const statusNorm = (booking.status||'').toString().trim().toLowerCase();
           const isHistory = historyStatuses.includes(statusNorm);
           let condition = booking.equipment_status || 'Good';
+          const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
+          const isPendingReturn = equipmentStatusNorm === 'pending return';
           let returnTimeDisplay = 'N/A';
           let parsedReturnTime = null;
           if (booking.return_time && booking.return_time !== '0000-00-00 00:00:00') {
@@ -703,7 +769,7 @@
                     <p class="text-green-700 text-sm">${booking.booking_type} Reservation</p>
                   </div>
                   <div>
-                    ${!isHistory ? `<button id="swal-return-inline" class="px-3 py-1 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium">${booking.booking_type && booking.booking_type.toLowerCase()==='facility' ? 'Finish Early' : 'Return'}</button>` : ''}
+                    <!-- Return buttons removed - returns should only be done in manage returns dashboard -->
                   </div>
                 </div>
               </div>
@@ -742,15 +808,17 @@
                         <span class="font-medium text-gray-600">Time Ended:</span>
                         <span class="text-gray-900">${ returnTimeDisplay || (dueDateTime ? dueDateTime.toLocaleString() : 'Not specified') }</span>
                       </div>
-                    ` : ( (booking.return_time || isHistory) ? `
+                    ` : ( (booking.return_time || isHistory || isPendingReturn) ? `
                       <div class="flex justify-between">
                         <span class="font-medium text-gray-600">Condition:</span>
-                        <span class="text-gray-900">${condition}</span>
+                        <span class="text-gray-900">${isPendingReturn ? 'Pending Return - Awaiting Verification' : condition}</span>
                       </div>
+                      ${booking.return_time ? `
                       <div class="flex justify-between">
                         <span class="font-medium text-gray-600">Return Time:</span>
                         <span class="text-gray-900">${ returnTimeDisplay } • ${ returnStatusLabel }</span>
                       </div>
+                      ` : ''}
                     ` : '' )}
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Type:</span>
@@ -760,7 +828,10 @@
                     </div>
                     <div class="flex justify-between">
                       <span class="font-medium text-gray-600">Status:</span>
-                      <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
+                      <div class="flex flex-col items-end gap-1">
+                        <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${statusPillClass}">${booking.status || 'Walk-in'}</span>
+                        ${isPendingReturn ? '<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold bg-yellow-100 text-yellow-700">Pending Return - Awaiting Verification</span>' : ''}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -819,26 +890,10 @@
             html: content,
             width: '900px',
             showCloseButton: true,
-            showConfirmButton: true,
-            // If this booking is already in history, don't show a confirm button (no Return/Finish allowed)
-            showConfirmButton: !isHistory,
-            confirmButtonText: (booking.booking_type && booking.booking_type.toLowerCase()==='facility') ? 'Finish Early' : 'Return',
+            showConfirmButton: false,
+            // Returns should only be done in manage returns dashboard, not from view booking
             customClass: {
               popup: 'text-left'
-            },
-            preConfirm: () => {
-              // Open the return / finish-early dialog instead of closing
-              openReturnDialog(booking);
-              return false; // prevent default close
-            },
-            didOpen: () => {
-              // wire inline return button
-              try {
-                if (!isHistory) {
-                  const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
-                  if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
-                }
-              } catch(e) { /* ignore */ }
             }
           });
         } else {
@@ -986,14 +1041,6 @@
           confirmText: 'Cancel',
           confirmColor: '#ea580c',
           input: false
-        },
-        reject: {
-          title: 'Reject Selected Bookings',
-          html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
-          icon: 'warning',
-          confirmText: 'Reject',
-          confirmColor: '#dc2626',
-          input: false
         }
       };
       
@@ -1026,7 +1073,10 @@
           console.log('User confirmed, creating form...');
           const form = document.createElement('form');
           form.method = 'POST';
-          form.action = 'walk-in_bookings.php';
+          // Use current page URL to ensure correct action
+          form.action = window.location.pathname.split('/').pop() || 'walk-in_bookings.php';
+          form.style.display = 'none';
+          console.log('Form action set to:', form.action);
           
           const bulkActionInput = document.createElement('input');
           bulkActionInput.type = 'hidden';
@@ -1052,14 +1102,46 @@
           
           // Log form data before submission
           const formData = new FormData(form);
-          console.log('Form data to submit:');
+          const formDataObj = {};
           for (let [key, value] of formData.entries()) {
-            console.log(key + ': ' + value);
+            if (formDataObj[key]) {
+              // Handle array values
+              if (!Array.isArray(formDataObj[key])) {
+                formDataObj[key] = [formDataObj[key]];
+              }
+              formDataObj[key].push(value);
+            } else {
+              formDataObj[key] = value;
+            }
           }
+          console.log('Form data to submit:', formDataObj);
+          console.log('Form action:', form.action);
+          console.log('Form method:', form.method);
           
           document.body.appendChild(form);
-          console.log('Form created, submitting...', form);
-          form.submit();
+          
+          // Add submit event listener for debugging
+          form.addEventListener('submit', function(e) {
+            console.log('Form submit event fired!');
+            console.log('Form action:', this.action);
+            console.log('Form method:', this.method);
+          });
+          
+          // Submit form
+          try {
+            console.log('Calling form.submit() with IDs:', ids);
+            form.submit();
+            console.log('form.submit() called successfully');
+          } catch (submitError) {
+            console.error('Bulk form submission failed:', submitError);
+            Swal.fire({
+              title: 'Error',
+              text: 'Failed to submit form. Please try again.',
+              icon: 'error',
+              confirmButtonText: 'OK'
+            });
+            document.body.removeChild(form);
+          }
         } else {
           console.log('User cancelled the action');
         }
@@ -1080,9 +1162,8 @@
     console.log('DOM loaded, attaching bulk action listeners...');
     
     const bulkCancelBtn = document.getElementById('bulkCancelBtn');
-    const bulkRejectBtn = document.getElementById('bulkRejectBtn');
     
-    console.log('Bulk action buttons found:', {bulkCancelBtn, bulkRejectBtn});
+    console.log('Bulk action buttons found:', {bulkCancelBtn});
     console.log('bulkAction function available:', typeof window.bulkAction);
     
     if (bulkCancelBtn) {
@@ -1098,21 +1179,6 @@
       });
     } else {
       console.warn('bulkCancelBtn not found');
-    }
-    
-    if (bulkRejectBtn) {
-      bulkRejectBtn.addEventListener('click', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        console.log('Reject button clicked via event listener');
-        if (typeof window.bulkAction === 'function') {
-          window.bulkAction('reject');
-        } else {
-          console.error('bulkAction function not available!');
-        }
-      });
-    } else {
-      console.warn('bulkRejectBtn not found');
     }
   });
 
@@ -1190,5 +1256,6 @@
   });
   <?php unset($_SESSION['alert']); endif; ?>
   </script>
+  </main>
   </body>
   </html>

@@ -65,25 +65,54 @@ if (isset($_GET['delete_id'])) {
 }
 
 // --- BULK STATUS UPDATE (APPROVE/REJECT/CANCEL) ---
+// Log ALL POST requests to this page for debugging
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $debugLogFile = __DIR__ . '/bulk_update_equipment.log';
+    $debugEntry = "[".date('Y-m-d H:i:s')."] POST REQUEST: " . json_encode([
+        'has_bulk_action' => isset($_POST['bulk_action']),
+        'has_selected_ids' => isset($_POST['selected_ids']),
+        'bulk_action' => $_POST['bulk_action'] ?? 'NOT SET',
+        'selected_ids_count' => isset($_POST['selected_ids']) ? (is_array($_POST['selected_ids']) ? count($_POST['selected_ids']) : 'NOT ARRAY') : 'NOT SET',
+        'all_post_keys' => array_keys($_POST)
+    ]) . PHP_EOL;
+    @file_put_contents($debugLogFile, $debugEntry, FILE_APPEND | LOCK_EX);
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && isset($_POST['selected_ids'])) {
-    error_log("Bulk action POST received: action=" . ($_POST['bulk_action'] ?? 'none') . ", ids=" . json_encode($_POST['selected_ids'] ?? []));
+    // Custom log file for bulk updates
+    $logFile = __DIR__ . '/bulk_update_equipment.log';
+    $logMessage = function($message) use ($logFile) {
+        $timestamp = date('Y-m-d H:i:s');
+        $logEntry = "[{$timestamp}] {$message}" . PHP_EOL;
+        $result = @file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
+        if ($result === false) {
+            // If file write fails, log the error
+            $error = error_get_last();
+            error_log("BULK UPDATE LOG ERROR: Cannot write to {$logFile}. Error: " . ($error['message'] ?? 'Unknown error'));
+        }
+        error_log($message); // Also log to default error log
+    };
+    
+    $logMessage("=== BULK ACTION STARTED ===");
+    $logMessage("POST data: " . json_encode($_POST));
     
     $selected_ids = $_POST['selected_ids'];
     $bulk_action = $_POST['bulk_action'] ?? '';
     
+    // Validate inputs
     if (!is_array($selected_ids) || empty($selected_ids)) {
         $_SESSION['error'] = "No bookings selected.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
-    if (!in_array($bulk_action, ['approve', 'reject', 'cancel'])) {
+    if (!in_array($bulk_action, ['approve', 'reject', 'cancel', 'delete'])) {
         $_SESSION['error'] = "Invalid action specified.";
         header("Location: equipment_bookings.php?tab=" . urlencode($currentTab) . "&page=" . $requestedPage);
         exit();
     }
     
-    // Sanitize all IDs
+    // Sanitize IDs
     $ids = array_map('intval', $selected_ids);
     $ids = array_filter($ids, function($id) { return $id > 0; });
     
@@ -93,100 +122,224 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         exit();
     }
     
+    $logMessage("Sanitized IDs: " . json_encode($ids));
+    
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
     $updatedCount = 0;
     $errorMsg = '';
     
+    // === APPROVE ACTION ===
     if ($bulk_action === 'approve') {
-        // Check current statuses first for debugging
-        $checkStmt = $conn->prepare("SELECT id, status FROM equipment_bookings WHERE id IN ($placeholders)");
+        $logMessage("Processing APPROVE action");
+        
+        // Get current booking details including faculty approval status
+        $checkSql = "SELECT eb.id, eb.status, eb.faculty_id, eb.faculty_approved,
+                     LOWER(TRIM(COALESCE(eb.status,''))) as status_normalized,
+                     LOWER(TRIM(COALESCE(eb.faculty_approved,''))) as faculty_status
+              FROM equipment_bookings eb 
+              WHERE eb.id IN ($placeholders)";
+        
+        $checkStmt = $conn->prepare($checkSql);
         $checkStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
         $checkStmt->execute();
         $checkResult = $checkStmt->get_result();
-        $currentStatuses = [];
+        
+        $eligibleIds = [];
+        $skippedForStatus = [];
+        $skippedForFaculty = [];
+        $statusDetails = [];
+        
         while ($row = $checkResult->fetch_assoc()) {
-            $currentStatuses[$row['id']] = $row['status'];
+            $bookingId = $row['id'];
+            $statusNorm = $row['status_normalized'];
+            $facultyStatus = $row['faculty_status'];
+            $requiresFaculty = !empty($row['faculty_id']);
+            
+            $statusDetails[$bookingId] = [
+                'status' => $row['status'],
+                'faculty_id' => $row['faculty_id'],
+                'faculty_approved' => $row['faculty_approved']
+            ];
+            
+            // Check if status is pending (empty, null, or contains 'pending')
+            $isPending = (empty($statusNorm) || 
+                         $statusNorm === 'pending' || 
+                         strpos($statusNorm, 'pending') !== false);
+            
+            if (!$isPending) {
+                $skippedForStatus[] = $bookingId;
+                $logMessage("ID $bookingId skipped: status='$statusNorm' (not pending)");
+                continue;
+            }
+            
+            // Check faculty approval if required
+            if ($requiresFaculty && $facultyStatus !== 'yes') {
+                $skippedForFaculty[] = $bookingId;
+                $logMessage("ID $bookingId skipped: requires faculty approval (status='$facultyStatus')");
+                continue;
+            }
+            
+            $eligibleIds[] = $bookingId;
+            $logMessage("ID $bookingId eligible for approval");
         }
         $checkStmt->close();
-        error_log("Current statuses before approve: " . json_encode($currentStatuses));
         
-        // Only approve bookings that are pending - use case-insensitive comparison
-        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW(), updated_at = NOW() WHERE id IN ($placeholders) AND (LOWER(TRIM(COALESCE(status,''))) = 'pending' OR status = '' OR status IS NULL)");
-        if (!$updateStmt) {
-            $errorMsg = "Prepare failed: " . $conn->error;
-            error_log("Equipment approve prepare error: " . $errorMsg);
+        $logMessage("Approval summary - Total: " . count($ids) . 
+                 ", Eligible: " . count($eligibleIds) . 
+                 ", Skipped (status): " . count($skippedForStatus) . 
+                 ", Skipped (faculty): " . count($skippedForFaculty));
+        
+        if (empty($eligibleIds)) {
+            $msg = "No bookings could be approved. ";
+            if (!empty($skippedForStatus)) {
+                $msg .= count($skippedForStatus) . " already have a final status. ";
+            }
+            if (!empty($skippedForFaculty)) {
+                $msg .= count($skippedForFaculty) . " are awaiting faculty approval.";
+            }
+            $_SESSION['error'] = $msg;
+            $logMessage("APPROVE FAILED: " . $msg);
         } else {
-            $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+            // Update eligible bookings - SIMPLIFIED QUERY
+            $eligiblePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
+            $updateSql = "UPDATE equipment_bookings 
+                         SET status = 'Approved', 
+                             returnStatus = 'borrowed',
+                             approved_at = NOW(), 
+                             updated_at = NOW() 
+                         WHERE id IN ($eligiblePlaceholders)";
+            
+            $updateStmt = $conn->prepare($updateSql);
+            $updateStmt->bind_param(str_repeat('i', count($eligibleIds)), ...$eligibleIds);
+            
             if ($updateStmt->execute()) {
                 $updatedCount = $updateStmt->affected_rows;
-                error_log("Equipment approve: Updated {$updatedCount} booking(s)");
+                $logMessage("APPROVE SUCCESS: Updated $updatedCount booking(s)");
+                
+                $successMsg = "Successfully approved $updatedCount booking(s).";
+                if (!empty($skippedForStatus)) {
+                    $successMsg .= " " . count($skippedForStatus) . " skipped (already processed).";
+                }
+                if (!empty($skippedForFaculty)) {
+                    $successMsg .= " " . count($skippedForFaculty) . " skipped (awaiting faculty approval).";
+                }
+                $_SESSION['success'] = $successMsg;
             } else {
-                $errorMsg = "Execute failed: " . $updateStmt->error;
-                error_log("Equipment approve execute error: " . $errorMsg);
+                $errorMsg = "Database error: " . $updateStmt->error;
+                $_SESSION['error'] = $errorMsg;
+                $logMessage("APPROVE DB ERROR: " . $errorMsg);
             }
             $updateStmt->close();
         }
-        if ($updatedCount > 0) {
-            $_SESSION['success'] = "Approved {$updatedCount} booking(s).";
-        } else {
-            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status. Current statuses: " . json_encode($currentStatuses);
-        }
-    } elseif ($bulk_action === 'reject') {
+    }
+    
+    // === REJECT ACTION ===
+    elseif ($bulk_action === 'reject') {
+        $logMessage("Processing REJECT action");
+        
         $rejection_reason = $_POST['rejection_reason'] ?? 'Bulk rejected by admin';
-        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Rejected', rejection_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status NOT IN ('Rejected', 'Cancelled', 'Completed', 'Returned', 'Deleted')");
-        if (!$updateStmt) {
-            $errorMsg = "Prepare failed: " . $conn->error;
-            error_log("Equipment reject prepare error: " . $errorMsg);
-        } else {
-            $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
-            if ($updateStmt->execute()) {
-                $updatedCount = $updateStmt->affected_rows;
-                error_log("Equipment reject: Updated {$updatedCount} booking(s)");
+        
+        // Simplified reject - just check not already in final status
+        $updateSql = "UPDATE equipment_bookings 
+                     SET status = 'Rejected', 
+                         rejection_reason = ?, 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('rejected', 'cancelled', 'completed', 'returned', 'deleted')";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $rejection_reason, ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("REJECT SUCCESS: Updated $updatedCount booking(s)");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Rejected $updatedCount booking(s).";
             } else {
-                $errorMsg = "Execute failed: " . $updateStmt->error;
-                error_log("Equipment reject execute error: " . $errorMsg);
+                $_SESSION['error'] = "No bookings were rejected. They may already be in a final status.";
             }
-            $updateStmt->close();
-        }
-        if ($updatedCount > 0) {
-            $_SESSION['success'] = "Rejected {$updatedCount} booking(s).";
         } else {
-            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("REJECT DB ERROR: " . $errorMsg);
         }
-    } elseif ($bulk_action === 'cancel') {
+        $updateStmt->close();
+    }
+    
+    // === CANCEL ACTION ===
+    elseif ($bulk_action === 'cancel') {
+        $logMessage("Processing CANCEL action");
+        
         $cancellation_reason = $_POST['cancellation_reason'] ?? 'Bulk cancelled by admin';
-        $updateStmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Cancelled', cancellation_reason = ?, updated_at = NOW() WHERE id IN ($placeholders) AND status IN ('Pending', 'Approved')");
-        if (!$updateStmt) {
-            $errorMsg = "Prepare failed: " . $conn->error;
-            error_log("Equipment cancel prepare error: " . $errorMsg);
-        } else {
-            $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
-            if ($updateStmt->execute()) {
-                $updatedCount = $updateStmt->affected_rows;
-                error_log("Equipment cancel: Updated {$updatedCount} booking(s)");
+        
+        // Can only cancel Pending or Approved bookings
+        $updateSql = "UPDATE equipment_bookings 
+                     SET status = 'Cancelled', 
+                         cancellation_reason = ?, 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) IN ('pending', 'approved')";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param('s' . str_repeat('i', count($ids)), $cancellation_reason, ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("CANCEL SUCCESS: Updated $updatedCount booking(s)");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Cancelled $updatedCount booking(s).";
             } else {
-                $errorMsg = "Execute failed: " . $updateStmt->error;
-                error_log("Equipment cancel execute error: " . $errorMsg);
+                $_SESSION['error'] = "No bookings were cancelled. They must be Pending or Approved to cancel.";
             }
-            $updateStmt->close();
-        }
-        if ($updatedCount > 0) {
-            $_SESSION['success'] = "Cancelled {$updatedCount} booking(s).";
         } else {
-            $_SESSION['error'] = $errorMsg ?: "No bookings were updated. They may already be in a final status.";
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("CANCEL DB ERROR: " . $errorMsg);
         }
+        $updateStmt->close();
     }
     
-    if ($updatedCount === 0 && empty($errorMsg)) {
-        $_SESSION['error'] = "No bookings were updated. They may already be in a final status.";
+    // === DELETE ACTION (for rejected tab) ===
+    elseif ($bulk_action === 'delete') {
+        $logMessage("Processing DELETE action");
+        
+        // Move rejected bookings to history by changing status to 'Deleted'
+        $updateSql = "UPDATE equipment_bookings 
+                     SET status = 'Deleted', 
+                         updated_at = NOW() 
+                     WHERE id IN ($placeholders) 
+                     AND LOWER(TRIM(COALESCE(status,''))) = 'rejected'";
+        
+        $updateStmt = $conn->prepare($updateSql);
+        $updateStmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+        
+        if ($updateStmt->execute()) {
+            $updatedCount = $updateStmt->affected_rows;
+            $logMessage("DELETE SUCCESS: Moved $updatedCount booking(s) to history");
+            
+            if ($updatedCount > 0) {
+                $_SESSION['success'] = "Deleted $updatedCount rejected booking(s). They have been moved to History.";
+            } else {
+                $_SESSION['error'] = "No bookings were deleted. They must be Rejected to delete.";
+            }
+        } else {
+            $errorMsg = "Database error: " . $updateStmt->error;
+            $_SESSION['error'] = $errorMsg;
+            $logMessage("DELETE DB ERROR: " . $errorMsg);
+        }
+        $updateStmt->close();
     }
     
-    // Get redirect tab and page from POST or use defaults
+    $logMessage("=== BULK ACTION COMPLETED ===");
+    
+    // Redirect back to current tab/page
     $redirectTab = isset($_POST['current_tab']) ? strtolower($_POST['current_tab']) : $currentTab;
     if (!in_array($redirectTab, $validTabs, true)) {
         $redirectTab = 'pending';
     }
-    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : max(1, $requestedPage);
+    $redirectPage = isset($_POST['current_page']) && is_numeric($_POST['current_page']) ? max(1, intval($_POST['current_page'])) : $requestedPage;
     
     $redirectUrl = 'equipment_bookings.php?tab=' . urlencode($redirectTab) . '&page=' . $redirectPage;
     header("Location: {$redirectUrl}");
@@ -348,13 +501,35 @@ $tabsConfig = [
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-<style>body{font-family:'Poppins',sans-serif;}</style>
+<style>
+/* Ensure full height and width layout */
+html, body {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body { 
+  font-family: 'Poppins', sans-serif;
+  display: block;
+}
+
+/* Main content fills remaining space */
+main {
+  min-height: 100vh;
+  box-sizing: border-box;
+  margin: 0;
+}
+</style>
 </head>
 <body class="bg-gray-50 flex min-h-screen" data-current-tab="<?= htmlspecialchars($currentTab) ?>" data-current-page="<?= (int)$page ?>">
 
 <?php include '../sidebar.php'; ?>
 
-<main class="flex-1 p-6">
+<main class="bg-gray-100 min-h-screen p-6 w-full">
+
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
     <div class="flex items-center justify-between">
@@ -403,30 +578,46 @@ $tabsConfig = [
     </div>
   <?php endif; ?>
 
+  <?php if ($currentTab !== 'history'): ?>
   <!-- Bulk Actions Bar -->
   <div id="bulkActionsBar" class="hidden mb-4 bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex items-center justify-between">
     <div class="flex items-center gap-4">
       <span id="selectedCount" class="text-sm font-semibold text-gray-700">0 selected</span>
-      <button type="button" id="bulkApproveBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
-        Approve Selected
-      </button>
-      <button type="button" id="bulkRejectBtn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
-        Reject Selected
-      </button>
-      <button type="button" id="bulkCancelBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
-        Cancel Selected
-      </button>
+      <!-- Pending tab: Approve and Reject only -->
+      <div id="bulkActionsPending" class="hidden flex items-center gap-4">
+        <button type="button" id="bulkApproveBtn" onclick="bulkAction('approve')" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 text-sm font-semibold">
+          Approve Selected
+        </button>
+        <button type="button" id="bulkRejectBtn" onclick="bulkAction('reject')" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 text-sm font-semibold">
+          Reject Selected
+        </button>
+      </div>
+      <!-- Approved tab: Cancel only -->
+      <div id="bulkActionsApproved" class="hidden flex items-center gap-4">
+        <button type="button" id="bulkCancelBtn" onclick="bulkAction('cancel')" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-semibold">
+          Cancel Selected
+        </button>
+      </div>
+      <!-- Rejected tab: Delete only -->
+      <div id="bulkActionsRejected" class="hidden flex items-center gap-4">
+        <button type="button" id="bulkDeleteBtn" onclick="bulkAction('delete')" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm font-semibold">
+          Delete Selected
+        </button>
+      </div>
     </div>
-    <button onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
+    <button type="button" onclick="clearSelection()" class="text-sm text-gray-600 hover:text-gray-800">Clear Selection</button>
   </div>
+  <?php endif; ?>
 
   <div class="overflow-x-auto bg-white rounded-2xl shadow-lg h-[650px]">
     <table class="w-full border-collapse text-sm">
       <thead class="bg-green-700 text-white sticky top-0">
         <tr>
+          <?php if ($currentTab !== 'history'): ?>
           <th class="p-3 text-left w-12">
             <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500">
           </th>
+          <?php endif; ?>
           <th class="p-3 text-left">#</th>
           <th class="p-3 text-left">Requester</th>
           <th class="p-3 text-left">Item</th>
@@ -442,7 +633,7 @@ $tabsConfig = [
         if ($result->num_rows === 0):
         ?>
           <tr>
-            <td colspan="8" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
+            <td colspan="<?= $currentTab === 'history' ? 7 : 8 ?>" class="p-6 text-center text-gray-500">No bookings found for this status.</td>
           </tr>
         <?php
         else:
@@ -514,9 +705,21 @@ $tabsConfig = [
             $approveDisabledAttr = $canAdminApprove ? '' : 'disabled title="Awaiting faculty approval"';
         ?>
 <tr class="hover:bg-gray-50">
+  <?php if ($currentTab !== 'history'): ?>
   <td class="p-3">
-    <input type="checkbox" name="selected_bookings[]" value="<?= (int)$row['id'] ?>" class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500" onchange="updateBulkActions()">
+    <input
+      type="checkbox"
+      name="selected_bookings[]"
+      value="<?= (int)$row['id'] ?>"
+      data-booking-id="<?= (int)$row['id'] ?>"
+      data-status="<?= htmlspecialchars($statusLower) ?>"
+      data-requires-faculty="<?= $requiresFaculty ? '1' : '0' ?>"
+      data-faculty-approved="<?= htmlspecialchars($facultyStatusRaw) ?>"
+      class="booking-checkbox w-4 h-4 text-green-600 bg-gray-100 border-gray-300 rounded focus:ring-green-500"
+      onchange="updateBulkActions()"
+    >
   </td>
+  <?php endif; ?>
   <td class="p-3 font-medium"><?= $counter ?></td>
   <td class="p-3" title="<?= $requester ?>"><?= strlen($requester) > 12 ? htmlspecialchars(substr($requester,0,10).'…') : $requester ?></td>
   <td class="p-3" title="<?= $item_name ?>"><?= strlen($item_name) > 18 ? htmlspecialchars(substr($item_name,0,16).'…') : $item_name ?></td>
@@ -530,6 +733,15 @@ $tabsConfig = [
   <td class="p-3">
     <div class="flex flex-col gap-1">
       <span class="px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap <?= $statusClass ?>"><?= $status ?></span>
+      <?php 
+        // Show Pending Return badge if equipment_status is Pending Return
+        $equipmentStatus = strtolower(trim($row['equipment_status'] ?? ''));
+        if ($equipmentStatus === 'pending return'): 
+      ?>
+        <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full bg-yellow-100 text-yellow-700">
+          Pending Return - Awaiting Verification
+        </span>
+      <?php endif; ?>
       <?php if (!empty($facultyLabelText)): ?>
         <span class="inline-flex px-3 py-1 text-xs font-medium rounded-full <?= $facultyBadgeClass ?>">
           <?= htmlspecialchars($facultyLabelText) ?>
@@ -614,12 +826,482 @@ $tabsConfig = [
 <script>
 lucide.createIcons();
 
-// Attach event listeners to bulk action buttons - moved after function definition
+// Define essential functions first to ensure they're available for inline onclick handlers
+function toggleSelectAll(checkbox) {
+  if (!checkbox) return;
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  const isChecked = checkbox.checked;
+  checkboxes.forEach(cb => {
+    cb.checked = isChecked;
+  });
+  updateBulkActions();
+}
+
+function updateBulkActions() {
+  const bulkBar = document.getElementById('bulkActionsBar');
+  const selectedCount = document.getElementById('selectedCount');
+  const selectAll = document.getElementById('selectAll');
+  
+  if (!bulkBar || !selectedCount) {
+    console.warn('Bulk actions bar or selected count element not found');
+    return;
+  }
+
+  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+  const count = checkboxes.length;
+  
+  // Get current tab from body dataset
+  const currentTab = document.body.dataset.currentTab || 'pending';
+  
+  // Hide all button groups first
+  const pendingActions = document.getElementById('bulkActionsPending');
+  const approvedActions = document.getElementById('bulkActionsApproved');
+  const rejectedActions = document.getElementById('bulkActionsRejected');
+  
+  if (pendingActions) pendingActions.classList.add('hidden');
+  if (approvedActions) approvedActions.classList.add('hidden');
+  if (rejectedActions) rejectedActions.classList.add('hidden');
+  
+  // Show appropriate button group based on current tab
+  if (count > 0) {
+    bulkBar.classList.remove('hidden');
+    selectedCount.textContent = `${count} selected`;
+    
+    if (currentTab === 'pending' && pendingActions) {
+      pendingActions.classList.remove('hidden');
+    } else if (currentTab === 'approved' && approvedActions) {
+      approvedActions.classList.remove('hidden');
+    } else if (currentTab === 'rejected' && rejectedActions) {
+      rejectedActions.classList.remove('hidden');
+    }
+  } else {
+    bulkBar.classList.add('hidden');
+  }
+  
+  // Update select all checkbox state
+  if (selectAll) {
+    const allCheckboxes = document.querySelectorAll('.booking-checkbox');
+    const allCount = allCheckboxes.length;
+    selectAll.checked = allCount > 0 && count === allCount;
+    selectAll.indeterminate = count > 0 && count < allCount;
+  }
+}
+
+function clearSelection() {
+  const selectAll = document.getElementById('selectAll');
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => cb.checked = false);
+  if (selectAll) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+  }
+  updateBulkActions();
+}
+
+// Define bulkAction function immediately to ensure it's available for onclick handlers
+function bulkAction(action) {
+  console.log('bulkAction called with action:', action);
+  
+  // Verify SweetAlert2 is available
+  if (typeof Swal === 'undefined') {
+    alert('Error: SweetAlert2 is not loaded. Please refresh the page.');
+    console.error('SweetAlert2 is not available');
+    return;
+  }
+  
+  try {
+    // Get all checked checkboxes
+    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
+    console.log('Found checked checkboxes:', checkboxes.length);
+    
+    if (checkboxes.length === 0) {
+      Swal.fire({
+        title: 'No Selection',
+        text: 'Please select at least one booking.',
+        icon: 'warning',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    // Build a rich metadata list for the selected bookings
+    const selected = [];
+    checkboxes.forEach(cb => {
+      let rawValue = cb.value;
+      if (!rawValue || rawValue === '') {
+        rawValue = cb.getAttribute('data-booking-id') || cb.dataset.bookingId || '';
+      }
+      const id = parseInt(rawValue, 10);
+      const status = (cb.getAttribute('data-status') || '').toLowerCase().trim();
+      const requiresFaculty = (cb.getAttribute('data-requires-faculty') || '0') === '1';
+      const facultyApproved = (cb.getAttribute('data-faculty-approved') || '').toLowerCase().trim();
+
+      console.log('Checkbox meta:', { id, status, requiresFaculty, facultyApproved });
+
+      if (!isNaN(id) && id > 0) {
+        selected.push({ id, status, requiresFaculty, facultyApproved });
+      } else {
+        console.warn('Invalid checkbox value for bulk action:', rawValue, cb);
+      }
+    });
+
+    if (selected.length === 0) {
+      Swal.fire({
+        title: 'Error',
+        text: 'No valid booking IDs found. Please refresh the page and try again.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    // Partition IDs based on action + faculty / status rules
+    const ids = [];
+    const skippedForFaculty = [];
+    const skippedForStatus = [];
+
+    const isPendingStatus = (status) => {
+      const s = (status || '').toLowerCase().trim();
+      return s === 'pending' || s === '' || s === null || /\bpending\b/.test(s);
+    };
+
+    const isApprovedStatus = (status) => {
+      const s = (status || '').toLowerCase().trim();
+      return s === 'approved';
+    };
+
+    selected.forEach(item => {
+      const { id, status, requiresFaculty, facultyApproved } = item;
+
+      if (action === 'approve') {
+        // Only approve pending bookings with either no faculty requirement or already approved by faculty
+        if (!isPendingStatus(status)) {
+          skippedForStatus.push(id);
+          return;
+        }
+        if (requiresFaculty && facultyApproved !== 'yes') {
+          skippedForFaculty.push(id);
+          return;
+        }
+        ids.push(id);
+      } else if (action === 'reject') {
+        // Reject only pending bookings
+        if (!isPendingStatus(status)) {
+          skippedForStatus.push(id);
+          return;
+        }
+        ids.push(id);
+      } else if (action === 'cancel') {
+        // Cancel pending or approved bookings (these will move to History)
+        if (!(isPendingStatus(status) || isApprovedStatus(status))) {
+          skippedForStatus.push(id);
+          return;
+        }
+        ids.push(id);
+      } else if (action === 'delete') {
+        // Delete only rejected bookings
+        const s = (status || '').toLowerCase().trim();
+        if (s !== 'rejected') {
+          skippedForStatus.push(id);
+          return;
+        }
+        ids.push(id);
+      } else {
+        // Unknown action – let existing validation handle it later
+        ids.push(id);
+      }
+    });
+
+    console.log('Bulk action partitioned IDs:', {
+      action,
+      toProcess: ids,
+      skippedForFaculty,
+      skippedForStatus
+    });
+
+    const hasFacultySkips = action === 'approve' && skippedForFaculty.length > 0;
+    const allFacultySkipped = hasFacultySkips && ids.length === 0;
+    const partialFacultySkipped = hasFacultySkips && ids.length > 0;
+
+    // If approving and everything selected requires faculty approval -> show a clear popup and abort
+    if (allFacultySkipped) {
+      Swal.fire({
+        title: 'Faculty Approval Required',
+        html: 'None of the selected bookings can be approved yet. Faculty approval is still pending.',
+        icon: 'warning',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    if (ids.length === 0) {
+      Swal.fire({
+        title: 'Nothing to Update',
+        text: 'None of the selected bookings are eligible for this bulk action.',
+        icon: 'info',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    // Build confirmation content with info about skipped bookings
+    let baseHtml = `You selected <strong>${selected.length}</strong> booking(s).<br>` +
+                   `<strong>${ids.length}</strong> will be processed.`;
+
+    if (hasFacultySkips) {
+      baseHtml += `<br><br><span class="text-sm text-yellow-700">` +
+                  `${skippedForFaculty.length} booking(s) require faculty approval first and will be skipped.</span>`;
+    }
+    if (skippedForStatus.length > 0) {
+      baseHtml += `<br><span class="text-sm text-gray-700">` +
+                  `${skippedForStatus.length} booking(s) are not in a valid status for this action and will be skipped.</span>`;
+    }
+
+    const actionConfig = {
+      approve: {
+        title: partialFacultySkipped ? 'Partial Approval' : 'Approve Selected Bookings',
+        html: partialFacultySkipped
+          ? `You selected ${selected.length} booking(s).<br>
+              ${ids.length} will be approved.<br>
+              ${skippedForFaculty.length} require faculty approval and will be skipped.`
+          : baseHtml,
+        icon: partialFacultySkipped ? 'info' : 'question',
+        confirmText: partialFacultySkipped ? 'Continue' : 'Approve',
+        confirmColor: '#16a34a',
+        input: false
+      },
+      reject: {
+        title: 'Reject Selected Bookings',
+        html: baseHtml + '<br><br>Optional: add a rejection reason below.',
+        icon: 'warning',
+        confirmText: 'Reject',
+        confirmColor: '#dc2626',
+        input: 'text',
+        inputPlaceholder: 'Rejection reason (optional)'
+      },
+      cancel: {
+        title: 'Cancel Selected Bookings',
+        html: baseHtml + '<br><br>Optional: add a cancellation reason below.',
+        icon: 'warning',
+        confirmText: 'Cancel',
+        confirmColor: '#ea580c',
+        input: 'text',
+        inputPlaceholder: 'Cancellation reason (optional)'
+      },
+      delete: {
+        title: 'Delete Selected Bookings',
+        html: baseHtml + '<br><br>These rejected bookings will be moved to History.',
+        icon: 'warning',
+        confirmText: 'Delete',
+        confirmColor: '#6b7280',
+        input: false
+      }
+    };
+    
+    const config = actionConfig[action];
+    if (!config) {
+      console.error('Invalid action:', action);
+      return;
+    }
+    
+    const swalConfig = {
+      title: config.title,
+      html: config.html,
+      icon: config.icon,
+      showCancelButton: true,
+      confirmButtonText: config.confirmText,
+      confirmButtonColor: config.confirmColor,
+      cancelButtonText: 'Cancel',
+      cancelButtonColor: '#6b7280',
+      reverseButtons: true,
+      focusCancel: true,
+      allowOutsideClick: false,
+      allowEscapeKey: true
+    };
+    
+    if (config.input) {
+      swalConfig.input = config.input;
+      swalConfig.inputPlaceholder = config.inputPlaceholder;
+      swalConfig.inputValue = '';
+    }
+    
+    Swal.fire(swalConfig).then((result) => {
+      if (result.isConfirmed) {
+        console.log('User confirmed bulk action:', action, 'for IDs:', ids);
+        
+        // Validate IDs one more time before submission
+        if (!ids || ids.length === 0) {
+          Swal.fire({
+            title: 'Error',
+            text: 'No valid booking IDs to process.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+          return;
+        }
+        
+        // Create and submit form immediately
+        const form = document.createElement('form');
+        form.method = 'POST';
+        // Use current page URL to ensure correct action
+        form.action = window.location.pathname.split('/').pop() || 'equipment_bookings.php';
+        form.style.display = 'none';
+        console.log('Form action set to:', form.action);
+        
+        // Add bulk action
+        const bulkActionInput = document.createElement('input');
+        bulkActionInput.type = 'hidden';
+        bulkActionInput.name = 'bulk_action';
+        bulkActionInput.value = action;
+        form.appendChild(bulkActionInput);
+        
+        // Add selected IDs - ensure each ID is added as a separate input with selected_ids[] name
+        ids.forEach(id => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'selected_ids[]';
+          input.value = String(id); // Ensure value is a string
+          form.appendChild(input);
+          console.log('Added input for ID:', id);
+        });
+        
+        // Add reason if provided
+        if (config.input && result.value && result.value.trim()) {
+          const reasonInput = document.createElement('input');
+          reasonInput.type = 'hidden';
+          reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
+          reasonInput.value = result.value.trim();
+          form.appendChild(reasonInput);
+        }
+        
+        // Add current tab and page
+        const currentTabInput = document.createElement('input');
+        currentTabInput.type = 'hidden';
+        currentTabInput.name = 'current_tab';
+        currentTabInput.value = document.body.dataset.currentTab || 'pending';
+        form.appendChild(currentTabInput);
+        
+        const currentPageInput = document.createElement('input');
+        currentPageInput.type = 'hidden';
+        currentPageInput.name = 'current_page';
+        currentPageInput.value = document.body.dataset.currentPage || '1';
+        form.appendChild(currentPageInput);
+        
+        // Log form structure for debugging
+        console.log('Form created with inputs:', {
+          action: action,
+          ids: ids,
+          idsCount: ids.length,
+          tab: currentTabInput.value,
+          page: currentPageInput.value,
+          formInputs: form.querySelectorAll('input').length
+        });
+        
+        // Verify form has all required inputs
+        const formInputs = form.querySelectorAll('input[name="selected_ids[]"]');
+        if (formInputs.length !== ids.length) {
+          console.error('Mismatch: Expected', ids.length, 'ID inputs, found', formInputs.length);
+          Swal.fire({
+            title: 'Error',
+            text: 'Failed to prepare form data. Please try again.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+          return;
+        }
+        
+        // Log form data before submission
+        const formData = new FormData(form);
+        const formDataObj = {};
+        for (let [key, value] of formData.entries()) {
+          if (formDataObj[key]) {
+            // Handle array values
+            if (!Array.isArray(formDataObj[key])) {
+              formDataObj[key] = [formDataObj[key]];
+            }
+            formDataObj[key].push(value);
+          } else {
+            formDataObj[key] = value;
+          }
+        }
+        console.log('Form data to submit:', formDataObj);
+        console.log('Form action:', form.action);
+        console.log('Form method:', form.method);
+        
+        // Append to body and submit
+        document.body.appendChild(form);
+        
+        // Add submit event listener for debugging
+        form.addEventListener('submit', function(e) {
+          console.log('Form submit event fired!');
+          console.log('Form action:', this.action);
+          console.log('Form method:', this.method);
+        });
+        
+        // Submit form
+        try {
+          console.log('Calling form.submit() with IDs:', ids);
+          form.submit();
+          console.log('form.submit() called successfully');
+        } catch (submitError) {
+          console.error('Bulk form submission failed:', submitError);
+          Swal.fire({
+            title: 'Error',
+            text: 'Failed to submit form. Please try again.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+          // Remove form from DOM if submission failed
+          document.body.removeChild(form);
+        }
+      } else {
+        console.log('User cancelled bulk action');
+      }
+    }).catch((error) => {
+      console.error('SweetAlert error:', error);
+      Swal.fire({
+        title: 'Error',
+        text: 'An error occurred while processing the request.',
+        icon: 'error',
+        confirmButtonText: 'OK'
+      });
+    });
+  } catch (error) {
+    console.error('Bulk action error:', error);
+    Swal.fire({
+      title: 'Error',
+      text: 'An error occurred: ' + (error.message || 'Unknown error'),
+      icon: 'error',
+      confirmButtonText: 'OK'
+    });
+  }
+}
+
+// Make function globally accessible immediately
+window.bulkAction = bulkAction;
+
+// Verify function is available
+if (typeof window.bulkAction !== 'function') {
+  console.error('CRITICAL: bulkAction function is not available on window object!');
+} else {
+  console.log('bulkAction function is available and ready');
+}
 
 function viewEquipmentBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   // Use the same behavior as walk-in booking details (includes inline Return/Finish options)
   fetch(`../functions/get_equipment_booking.php?id=${id}`)
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
       if (data && data.success) {
         const booking = data.booking;
@@ -695,6 +1377,12 @@ function viewEquipmentBooking(id) {
         const statusClassKey = statusNorm || 'approved';
         const statusPillClass = statusClassMap[statusClassKey] || 'bg-red-100 text-red-700';
 
+        const borrowedQty = parseInt(booking.quantity ?? '0', 10) || 0;
+        const equipmentStatusNorm = (booking.equipment_status || '').toString().trim().toLowerCase();
+        // Decide when to show Return controls:
+        // - showReturnButton: controls the modal's top-level 'Return' confirm button — show only when status is exactly 'approved'
+        const showReturnButton = statusNorm === 'approved';
+
         // build content
         let content = `
           <div class="text-left space-y-6">
@@ -745,18 +1433,8 @@ function viewEquipmentBooking(id) {
           html: content,
           width: '1000px',
           showCloseButton: true,
-          showConfirmButton: !isHistory,
-          confirmButtonText: 'Return',
-          customClass: { popup: 'text-left' },
-          preConfirm: () => { openReturnDialog(booking); return false; },
-          didOpen: () => {
-            try {
-              if (!isHistory) {
-                const inlineBtn = Swal.getPopup().querySelector('#swal-return-inline');
-                if (inlineBtn) inlineBtn.addEventListener('click', ()=> openReturnDialog(booking));
-              }
-            } catch(e) { }
-          }
+          showConfirmButton: false,
+          customClass: { popup: 'text-left' }
         });
       } else {
         Swal.fire('Error', 'Failed to load booking details', 'error');
@@ -831,7 +1509,60 @@ async function openReturnDialog(booking) {
   else { Swal.fire('Error', data.message || 'Failed to process return', 'error'); }
 }
 
+function submitInlineReturn(bookingId) {
+  const qtyInput = document.getElementById(`inline-return-qty-${bookingId}`);
+  const statusSelect = document.getElementById(`inline-return-status-${bookingId}`);
+  const timeInput = document.getElementById(`inline-return-time-${bookingId}`);
+
+  if (!qtyInput || !statusSelect) {
+    Swal.fire('Error', 'Return controls are not available for this booking.', 'error');
+    return;
+  }
+
+  const qty = parseInt(qtyInput.value || '0', 10);
+  const maxQty = parseInt(qtyInput.getAttribute('max') || '0', 10);
+
+  if (!qty || qty < 1) {
+    Swal.fire('Invalid Quantity', 'Please enter a valid quantity to return.', 'warning');
+    return;
+  }
+  if (qty > maxQty) {
+    Swal.fire('Quantity Too High', `You can return at most ${maxQty} item(s).`, 'warning');
+    return;
+  }
+
+  const status = statusSelect.value || 'Returned';
+  const body = new URLSearchParams();
+  body.append('booking_id', bookingId);
+  body.append('return_qty', qty);
+  body.append('mark_status', status);
+  body.append('booking_source', 'regular');
+  if (timeInput && timeInput.value) {
+    body.append('return_time', timeInput.value);
+  }
+
+  fetch('../process_return.php', { method: 'POST', body })
+    .then(res => res.json())
+    .then(data => {
+      if (data && data.success) {
+        Swal.fire('Done', 'Return processed successfully.', 'success').then(() => location.reload());
+      } else {
+        Swal.fire('Error', (data && data.message) || 'Failed to process return.', 'error');
+      }
+    })
+    .catch(error => {
+      console.error('Inline return error:', error);
+      Swal.fire('Error', 'Failed to process return.', 'error');
+    });
+}
+
 function confirmDelete(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   Swal.fire({
     title: 'Delete Booking',
     text: 'Are you sure you want to delete this booking? This action cannot be undone.',
@@ -853,227 +1584,81 @@ function confirmDelete(id) {
   });
 }
 
-// Bulk delete functions
-function toggleSelectAll(checkbox) {
-  const checkboxes = document.querySelectorAll('.booking-checkbox');
-  checkboxes.forEach(cb => cb.checked = checkbox.checked);
-  updateBulkActions();
-}
+// Functions moved to top of script for early availability
 
-function updateBulkActions() {
-  const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-  const count = checkboxes.length;
-  const bulkBar = document.getElementById('bulkActionsBar');
-  const selectedCount = document.getElementById('selectedCount');
-  const selectAll = document.getElementById('selectAll');
-  
-  if (count > 0) {
-    bulkBar.classList.remove('hidden');
-    selectedCount.textContent = `${count} selected`;
-  } else {
-    bulkBar.classList.add('hidden');
-  }
-  
-  // Update select all checkbox state
-  const allCheckboxes = document.querySelectorAll('.booking-checkbox');
-  selectAll.checked = allCheckboxes.length > 0 && checkboxes.length === allCheckboxes.length;
-  selectAll.indeterminate = checkboxes.length > 0 && checkboxes.length < allCheckboxes.length;
-}
-
-function clearSelection() {
-  const checkboxes = document.querySelectorAll('.booking-checkbox');
-  checkboxes.forEach(cb => cb.checked = false);
-  document.getElementById('selectAll').checked = false;
-  updateBulkActions();
-}
-
-function bulkAction(action) {
-  console.log('bulkAction called with:', action);
-  try {
-    const checkboxes = document.querySelectorAll('.booking-checkbox:checked');
-    console.log('Found checkboxes:', checkboxes.length);
-    if (checkboxes.length === 0) {
-      Swal.fire('No Selection', 'Please select at least one booking.', 'warning');
-      return;
-    }
-    
-    const ids = Array.from(checkboxes).map(cb => cb.value).filter(id => id && id > 0);
-    if (ids.length === 0) {
-      Swal.fire('Error', 'No valid booking IDs found.', 'error');
-      return;
-    }
-    
-    const actionConfig = {
-      approve: {
-        title: 'Approve Selected Bookings',
-        html: `Are you sure you want to approve <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'question',
-        confirmText: 'Approve',
-        confirmColor: '#16a34a',
-        input: false
-      },
-      reject: {
-        title: 'Reject Selected Bookings',
-        html: `Are you sure you want to reject <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'warning',
-        confirmText: 'Reject',
-        confirmColor: '#dc2626',
-        input: 'text',
-        inputPlaceholder: 'Rejection reason (optional)'
-      },
-      cancel: {
-        title: 'Cancel Selected Bookings',
-        html: `Are you sure you want to cancel <strong>${ids.length}</strong> booking(s)?`,
-        icon: 'warning',
-        confirmText: 'Cancel',
-        confirmColor: '#ea580c',
-        input: 'text',
-        inputPlaceholder: 'Cancellation reason (optional)'
-      }
-    };
-    
-    const config = actionConfig[action];
-    if (!config) return;
-    
-    const swalConfig = {
-      title: config.title,
-      html: config.html,
-      icon: config.icon,
-      showCancelButton: true,
-      confirmButtonText: config.confirmText,
-      confirmButtonColor: config.confirmColor,
-      cancelButtonText: 'Cancel',
-      cancelButtonColor: '#6b7280',
-      reverseButtons: true,
-      focusCancel: true
-    };
-    
-    if (config.input) {
-      swalConfig.input = config.input;
-      swalConfig.inputPlaceholder = config.inputPlaceholder;
-      swalConfig.inputValue = '';
-    }
-    
-    console.log('Showing SweetAlert with config:', swalConfig);
-    Swal.fire(swalConfig).then((result) => {
-      console.log('SweetAlert result:', result);
-      if (result.isConfirmed) {
-        console.log('User confirmed, creating form...');
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = 'equipment_bookings.php';
-        
-        const bulkActionInput = document.createElement('input');
-        bulkActionInput.type = 'hidden';
-        bulkActionInput.name = 'bulk_action';
-        bulkActionInput.value = action;
-        form.appendChild(bulkActionInput);
-        
-        ids.forEach(id => {
-          const input = document.createElement('input');
-          input.type = 'hidden';
-          input.name = 'selected_ids[]';
-          input.value = id;
-          form.appendChild(input);
-        });
-        
-        if (config.input && result.value) {
-          const reasonInput = document.createElement('input');
-          reasonInput.type = 'hidden';
-          reasonInput.name = action === 'reject' ? 'rejection_reason' : 'cancellation_reason';
-          reasonInput.value = result.value;
-          form.appendChild(reasonInput);
-        }
-        
-        // Add current tab and page to maintain state
-        const currentTabInput = document.createElement('input');
-        currentTabInput.type = 'hidden';
-        currentTabInput.name = 'current_tab';
-        currentTabInput.value = document.body.dataset.currentTab || 'pending';
-        form.appendChild(currentTabInput);
-        
-        const currentPageInput = document.createElement('input');
-        currentPageInput.type = 'hidden';
-        currentPageInput.name = 'current_page';
-        currentPageInput.value = document.body.dataset.currentPage || '1';
-        form.appendChild(currentPageInput);
-        
-      document.body.appendChild(form);
-      console.log('Form created, submitting...', form);
-      form.submit();
-    } else {
-      console.log('User cancelled the action');
-    }
-  }).catch((error) => {
-    console.error('SweetAlert error:', error);
-  });
-  } catch (error) {
-    console.error('Bulk action error:', error);
-    Swal.fire('Error', 'An error occurred: ' + error.message, 'error');
-  }
-}
-
-// Make function globally accessible
-window.bulkAction = bulkAction;
-
-// Attach event listeners to bulk action buttons after function is defined
+// Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
-  console.log('DOM loaded, attaching bulk action listeners...');
+  // Initialize bulk actions bar visibility
+  updateBulkActions();
   
+  // Attach event listeners to bulk action buttons (backup to inline onclick)
   const bulkApproveBtn = document.getElementById('bulkApproveBtn');
   const bulkRejectBtn = document.getElementById('bulkRejectBtn');
   const bulkCancelBtn = document.getElementById('bulkCancelBtn');
-  
-  console.log('Bulk action buttons found:', {bulkApproveBtn, bulkRejectBtn, bulkCancelBtn});
-  console.log('bulkAction function available:', typeof window.bulkAction);
+  const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
   
   if (bulkApproveBtn) {
     bulkApproveBtn.addEventListener('click', function(e) {
       e.preventDefault();
       e.stopPropagation();
-      console.log('Approve button clicked via event listener');
-      if (typeof window.bulkAction === 'function') {
-        window.bulkAction('approve');
-      } else {
-        console.error('bulkAction function not available!');
+      if (typeof bulkAction === 'function') {
+        bulkAction('approve');
       }
     });
-  } else {
-    console.warn('bulkApproveBtn not found');
   }
   
   if (bulkRejectBtn) {
     bulkRejectBtn.addEventListener('click', function(e) {
       e.preventDefault();
       e.stopPropagation();
-      console.log('Reject button clicked via event listener');
-      if (typeof window.bulkAction === 'function') {
-        window.bulkAction('reject');
-      } else {
-        console.error('bulkAction function not available!');
+      if (typeof bulkAction === 'function') {
+        bulkAction('reject');
       }
     });
-  } else {
-    console.warn('bulkRejectBtn not found');
   }
   
   if (bulkCancelBtn) {
     bulkCancelBtn.addEventListener('click', function(e) {
       e.preventDefault();
       e.stopPropagation();
-      console.log('Cancel button clicked via event listener');
-      if (typeof window.bulkAction === 'function') {
-        window.bulkAction('cancel');
-      } else {
-        console.error('bulkAction function not available!');
+      if (typeof bulkAction === 'function') {
+        bulkAction('cancel');
       }
     });
-  } else {
-    console.warn('bulkCancelBtn not found');
+  }
+  
+  if (bulkDeleteBtn) {
+    bulkDeleteBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof bulkAction === 'function') {
+        bulkAction('delete');
+      }
+    });
+  }
+  
+  // Ensure all checkboxes trigger updateBulkActions
+  const checkboxes = document.querySelectorAll('.booking-checkbox');
+  checkboxes.forEach(cb => {
+    cb.addEventListener('change', updateBulkActions);
+  });
+  
+  // Ensure select all checkbox works
+  const selectAll = document.getElementById('selectAll');
+  if (selectAll) {
+    selectAll.addEventListener('change', function(e) {
+      toggleSelectAll(e.target);
+    });
   }
 });
 
 function handleEquipmentAction(id, action) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   const actionConfig = {
     approve: {
       title: 'Approve Booking',
@@ -1092,7 +1677,10 @@ function handleEquipmentAction(id, action) {
   };
 
   const config = actionConfig[action];
-  if (!config) return;
+  if (!config) {
+    console.error('Invalid action:', action);
+    return;
+  }
 
   Swal.fire({
     title: config.title,
@@ -1121,6 +1709,12 @@ function handleEquipmentAction(id, action) {
 }
 
 function cancelEquipmentBooking(id) {
+  if (!id || id <= 0) {
+    console.error('Invalid booking ID:', id);
+    Swal.fire('Error', 'Invalid booking ID', 'error');
+    return;
+  }
+  
   Swal.fire({
     title: 'Cancel Booking',
     text: 'Are you sure you want to cancel this booking?',
@@ -1144,19 +1738,24 @@ function cancelEquipmentBooking(id) {
       method: 'POST',
       body: formData
     })
-    .then(response => response.json())
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
+    })
     .then(data => {
-      if (data.success) {
-        Swal.fire('Cancelled!', data.message, 'success').then(() => {
+      if (data && data.success) {
+        Swal.fire('Cancelled!', data.message || 'Booking cancelled successfully', 'success').then(() => {
           location.reload();
         });
       } else {
-        Swal.fire('Error', data.message, 'error');
+        Swal.fire('Error', (data && data.message) || 'Failed to cancel booking', 'error');
       }
     })
     .catch(error => {
       console.error('Error:', error);
-      Swal.fire('Error', 'Failed to cancel booking', 'error');
+      Swal.fire('Error', 'Failed to cancel booking: ' + (error.message || 'Unknown error'), 'error');
     });
   });
 }
@@ -1175,5 +1774,6 @@ Swal.fire({
 <?php unset($_SESSION['alert']); endif; ?>
 </script>
 
+</div>
 </body>
 </html>

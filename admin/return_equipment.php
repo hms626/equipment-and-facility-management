@@ -20,6 +20,12 @@ try {
 
     // Update equipment_bookings: set equipment_status to Returned for active borrowed & approved
     $stmt = $conn->prepare("UPDATE equipment_bookings SET equipment_status='Returned', updated_at = NOW() WHERE equipment_id=? AND status='Approved' AND equipment_status='Borrowed'");
+    if (!$stmt) {
+        error_log('admin/return_equipment.php prepare failed: ' . $conn->error);
+        if ($conn && $conn->in_transaction) $conn->rollback();
+        echo json_encode(['success' => false, 'message' => 'Database error preparing statement: ' . $conn->error]);
+        exit();
+    }
     $stmt->bind_param('i', $equipment_id);
     $stmt->execute();
     $affected = $stmt->affected_rows;

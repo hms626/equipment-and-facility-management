@@ -52,8 +52,8 @@ if ($booking_data['faculty_id'] !== null) {
     }
 }
 
-// Update booking status to Approved
-$stmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', approved_at = NOW() WHERE id = ?");
+// Update booking status to Approved and set returnStatus to borrowed
+$stmt = $conn->prepare("UPDATE equipment_bookings SET status = 'Approved', returnStatus = 'borrowed', approved_at = NOW() WHERE id = ?");
 $stmt->bind_param("i", $booking_id);
 
 $nextTab = 'approved';
