@@ -346,6 +346,15 @@ if (strpos($currentDir, '/bookings') !== false) {
   .admin-main {
     overflow-x: hidden !important;
   }
+  /* Ensure the admin main area doesn't get unintentionally constrained by
+     other rules; allow it to size automatically within the viewport. */
+  .admin-main {
+    width: auto !important;
+  }
+  /* Prevent the overall page from creating horizontal scroll on admin pages. */
+  html, body {
+    overflow-x: hidden !important;
+  }
 
   /* Avoid forcing inner max-width/mx-auto utilities to full width; let pages opt-in
      to full-bleed layouts per-page. This preserves original `.container-*` sizes. */
