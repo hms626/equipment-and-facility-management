@@ -337,7 +337,11 @@ if (strpos($currentDir, '/bookings') !== false) {
   /* Admin layout: keep sidebar offset but allow inner containers to maintain their
      intended max-widths (so centered content doesn't become overly compressed). */
   .admin-main {
-    margin-left: 18rem !important; /* sidebar width (w-72) */
+    /* Use padding to offset the fixed sidebar so the main area remains full-bleed
+       and not constrained by margin calculations. This avoids an unexpectedly
+       narrow content column while keeping the visual offset. */
+    margin-left: 0 !important;
+    padding-left: 18rem !important; /* sidebar width (w-72) */
     min-width: 0 !important;
     box-sizing: border-box !important;
   }
