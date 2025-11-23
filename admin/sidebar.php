@@ -341,6 +341,11 @@ if (strpos($currentDir, '/bookings') !== false) {
     min-width: 0 !important;
     box-sizing: border-box !important;
   }
+  /* Prevent horizontal overflow from decorative/absolute elements so admin
+     content uses the full viewport and doesn't create a large blank area. */
+  .admin-main {
+    overflow-x: hidden !important;
+  }
 
   /* Avoid forcing inner max-width/mx-auto utilities to full width; let pages opt-in
      to full-bleed layouts per-page. This preserves original `.container-*` sizes. */
