@@ -243,7 +243,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
       </div>
       <p class="sm:col-span-2 text-xs text-blue-600">
         <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
-        <strong>Faculty Booking Rules:</strong> Max Hours: 10 hours per day • Advance: Up to 7 days • Notice: 1 hour for same-day • Duration: Max 7 days
+        <strong>Faculty Booking Rules:</strong> Max Hours: 10 hours per day • Advance: Up to 7 days • Notice: 30 min for same-day • Duration: Max 7 days
       </p>
     </div>
 

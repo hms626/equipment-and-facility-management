@@ -224,7 +224,7 @@ $result = getFacilities($conn, $searchTerm);
       </div>
       <p class="sm:col-span-2 text-xs text-blue-600">
         <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
-        <strong>Faculty Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 7 days • Notice: 1 hour for same-day • Duration: Max 7 days • Max: 8 hours per booking
+        <strong>Faculty Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 14 days • Notice: 30 min for same-day • Duration: Max 7 days • Max: 8 hours per booking
       </p>
     </div>
 
@@ -385,7 +385,7 @@ const today = new Date();
 const startMonth = today.getMonth();
 const startYear = today.getFullYear();
 let maxDate = new Date(today);
-maxDate.setDate(today.getDate() + 14); // faculty facilities: 14-day advance window
+maxDate.setDate(today.getDate() + 14); // faculty facilities: 14-day advance window (updated)
 
 // Time picker state (used by time range picker)
 

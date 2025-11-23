@@ -117,7 +117,7 @@ if ($fq) while ($a = $fq->fetch_assoc()) $approvers[] = $a;
           <input type="text" id="end_time_display" readonly class="w-full border border-gray-300 px-3 py-2 rounded-lg cursor-pointer bg_gray-50" placeholder="--:-- --" onclick="openTimeRangePicker('end')">
           <input type="hidden" id="end_time_hidden">
         </div>
-        <p class="sm:col-span-2 text-xs text-blue-600"><i data-lucide="info" class="w-3 h-3 inline mr-1"></i><strong>Student Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 14 days • Duration: Max 4 hours</p>
+        <p class="sm:col-span-2 text-xs text-blue-600"><i data-lucide="info" class="w-3 h-3 inline mr-1"></i><strong>Student Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 7 days • Notice: 60 min for same-day • Duration: Max 4 hours</p>
       </div>
 
       <!-- Purpose -->
@@ -253,7 +253,7 @@ const today = new Date();
 const startMonth = today.getMonth();
 const startYear = today.getFullYear();
 let maxDate = new Date(today);
-maxDate.setDate(today.getDate() + 14);
+maxDate.setDate(today.getDate() + 7); // Students can book up to 7 days in advance
 
 const startDateDisplay = document.getElementById('start_date_display');
 const startDateHidden  = document.getElementById('start_date_hidden');

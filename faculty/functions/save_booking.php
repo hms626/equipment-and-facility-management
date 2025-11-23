@@ -75,16 +75,11 @@ try {
     $equipName  = $equipData['name'] ?? "Equipment";
     $equipType  = $equipData['equipment_type'] ?? "";
 
-    // ✅ If equipment type is Basic, auto-approve faculty
-    if (strtolower($equipType) === "basic") {
-        $faculty_approved = "Yes";
-    }
-
-    // ✅ Unified time rules: 7:30–17:30 and 1-hour lead time for faculty (match Walk-in rules)
+    // ✅ Time rules: 7:30–17:30 and 30-minute lead time for faculty
     $role = $_SESSION['role'] ?? 'faculty';
     $openMinutes  = 7*60 + 30;   // 07:30
     $closeMinutes = 17*60 + 30;  // 17:30
-    $leadMinutes  = 60;
+    $leadMinutes  = 30;  // 30 minutes advance notice for faculty
     $toMinutes = function($t){
         $parts = explode(':', $t);
         if (count($parts) < 2) return null;
@@ -130,7 +125,7 @@ try {
         if ($role !== 'admin') {
             if ($s < $openMinutes || $e > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
             $startDT = strtotime($from_date . ' ' . $start_time);
-            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 1 hour in advance.');
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
         }
 
     $to_date = $from_date; // ensure to_date is populated for single-day bookings
@@ -303,7 +298,7 @@ try {
             $sMin = $toMinutes($start_time); $eMin = $toMinutes($end_time);
             if ($sMin < $openMinutes || $eMin > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
             $startDT = strtotime($from_date . ' ' . $start_time);
-            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 1 hour in advance.');
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
         }
 
         $stmt = $conn->prepare("

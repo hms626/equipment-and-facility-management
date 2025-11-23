@@ -65,6 +65,37 @@ if (!empty($start_time) && !empty($end_time) && strtotime($end_time) <= strtotim
     exit;
 }
 
+// Advance booking validation for students (7 days)
+$maxAdvanceDays = 7;
+if ($type === 'single' && $from_date) {
+    $bookingDate = new DateTime($from_date);
+    $todayDate = new DateTime('today');
+    $maxAdvanceDate = (clone $todayDate)->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+    if ($bookingDate > $maxAdvanceDate) {
+        echo json_encode(['success' => false, 'message' => "Students can only book up to {$maxAdvanceDays} days in advance."]);
+        exit;
+    }
+    
+    // Advance notice: 60 minutes for same-day bookings
+    if ($bookingDate->format('Y-m-d') === $todayDate->format('Y-m-d') && $start_time) {
+        $bookingDateTime = new DateTime($from_date . ' ' . $start_time);
+        $currentDateTime = new DateTime();
+        $currentDateTime->add(new DateInterval('PT60M')); // Add 60 minutes
+        if ($bookingDateTime <= $currentDateTime) {
+            echo json_encode(['success' => false, 'message' => 'For same-day bookings, please book at least 60 minutes in advance.']);
+            exit;
+        }
+    }
+} elseif ($type === 'range' && $from_date) {
+    $bookingDate = new DateTime($from_date);
+    $todayDate = new DateTime('today');
+    $maxAdvanceDate = (clone $todayDate)->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+    if ($bookingDate > $maxAdvanceDate) {
+        echo json_encode(['success' => false, 'message' => "Students can only book up to {$maxAdvanceDays} days in advance."]);
+        exit;
+    }
+}
+
 // Small duplicate guard: same user/facility/date/start/end within last 120 seconds
 $dup = $conn->prepare("SELECT id FROM facility_bookings WHERE user_id=? AND facility_id=? AND from_date=? AND TIME_FORMAT(start_time,'%H:%i') = ? AND TIME_FORMAT(end_time,'%H:%i') = ? AND created_at >= (NOW() - INTERVAL 120 SECOND) LIMIT 1");
 $s5 = substr($start_time,0,5); $e5 = substr($end_time,0,5);

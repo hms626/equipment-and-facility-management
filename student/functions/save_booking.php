@@ -89,11 +89,11 @@ try {
         $faculty_approved = "Yes";
     }
 
-    // ✅ Time window: 7:30–17:30 and 30-minute lead time for students/faculty
+    // ✅ Time window: 7:30–17:30 and 1-hour lead time for students
     $role = $_SESSION['role'] ?? 'student';
     $openMinutes  = 7*60 + 30;   // 07:30
     $closeMinutes = 17*60 + 30;  // 17:30
-    $leadMinutes  = 30;
+    $leadMinutes  = 60;  // 1 hour advance notice for students
 
     $toMinutes = function($t){
         $parts = explode(':', $t);
@@ -127,9 +127,9 @@ try {
 
         if ($role !== 'admin') {
             if ($s < $openMinutes || $e > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
-            // 30-minute lead time
+            // 1-hour lead time for students
             $startDT = strtotime($from_date . ' ' . $start_time);
-            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 1 hour before start time');
         }
 
     $to_date = $from_date; // ensure to_date is populated for single-day bookings
@@ -256,7 +256,7 @@ try {
             $sMin = $toMinutes($start_time); $eMin = $toMinutes($end_time);
             if ($sMin < $openMinutes || $eMin > $closeMinutes) throw new Exception('Bookings allowed only from 7:30 AM to 5:30 PM');
             $startDT = strtotime($from_date . ' ' . $start_time);
-            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 30 minutes before start time');
+            if ($startDT < (time() + $leadMinutes*60)) throw new Exception('Bookings must be made at least 1 hour before start time');
         }
 
         // ✅ Quantity-based availability for date range

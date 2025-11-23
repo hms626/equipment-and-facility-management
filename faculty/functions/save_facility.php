@@ -59,6 +59,25 @@ try {
 
         if (!$from_date) throw new Exception('Booking date is required');
         if (!$start_time || !$end_time) throw new Exception('Start and end time are required');
+        
+        // Advance booking validation for faculty (14 days)
+        $maxAdvanceDays = 14;
+        $bookingDate = new DateTime($from_date);
+        $todayDate = new DateTime('today');
+        $maxAdvanceDate = (clone $todayDate)->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+        if ($bookingDate > $maxAdvanceDate) {
+            throw new Exception("Faculty can only book up to {$maxAdvanceDays} days in advance.");
+        }
+        
+        // Advance notice: 30 minutes for same-day bookings
+        if ($bookingDate->format('Y-m-d') === $todayDate->format('Y-m-d')) {
+            $bookingDateTime = new DateTime($from_date . ' ' . $start_time);
+            $currentDateTime = new DateTime();
+            $currentDateTime->add(new DateInterval('PT30M')); // Add 30 minutes
+            if ($bookingDateTime <= $currentDateTime) {
+                throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
+            }
+        }
 
         // Check overlapping bookings
     $sql = "SELECT start_time, end_time, from_date, to_date
@@ -149,6 +168,24 @@ try {
         $start = new DateTime($from);
         $end   = new DateTime($to);
         if ($end < $start) throw new Exception('End date cannot be before start date');
+        
+        // Advance booking validation for faculty (14 days)
+        $maxAdvanceDays = 14;
+        $todayDate = new DateTime('today');
+        $maxAdvanceDate = (clone $todayDate)->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
+        if ($start > $maxAdvanceDate) {
+            throw new Exception("Faculty can only book up to {$maxAdvanceDays} days in advance.");
+        }
+        
+        // Advance notice: 30 minutes for same-day bookings
+        if ($start->format('Y-m-d') === $todayDate->format('Y-m-d') && $start_time) {
+            $bookingDateTime = new DateTime($from . ' ' . $start_time);
+            $currentDateTime = new DateTime();
+            $currentDateTime->add(new DateInterval('PT30M')); // Add 30 minutes
+            if ($bookingDateTime <= $currentDateTime) {
+                throw new Exception('For same-day bookings, please book at least 30 minutes in advance.');
+            }
+        }
 
             $stmt = $conn->prepare("
                 INSERT INTO facility_bookings 

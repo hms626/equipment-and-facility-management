@@ -242,7 +242,7 @@ $equipmentList = getEquipment($conn, $searchTerm);
       </div>
       <p class="sm:col-span-2 text-xs text-blue-600">
         <i data-lucide="info" class="w-3 h-3 inline mr-1"></i>
-        <strong>Student Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 3 days • Notice: 30 min for same-day • Duration: Max 3 days • Max: 10 hours per booking
+        <strong>Student Booking Rules:</strong> Time: 7:30 AM–5:30 PM • Advance: Up to 3 days • Notice: 1 hour for same-day • Duration: Max 3 days • Max: 10 hours per booking
       </p>
     </div>
 
@@ -378,7 +378,7 @@ const startMonth = today.getMonth();
 const startYear = today.getFullYear();
 
 let maxDate = new Date(today);
-maxDate.setDate(today.getDate() + 14);
+maxDate.setDate(today.getDate() + 3); // Students can book equipment up to 3 days in advance
 
 // 🔹 Fetch booked dates for the selected equipment (Approved + Pending fill)
 function refreshBookedDatesForSelectedEquipment(){

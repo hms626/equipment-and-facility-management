@@ -124,22 +124,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $currentDate = new DateTime('today');
         $bookingDate = new DateTime($start_date);
         
-    // Advance booking limits (students 3 days, faculty 7 days)
-    $maxAdvanceDays = ($role === 'student') ? 3 : 7;
+    // Advance booking limits for walk-ins
+    if ($type === 'Equipment') {
+      // Equipment walk-ins: students 3 days, faculty 7 days
+      $maxAdvanceDays = ($role === 'student') ? 3 : 7;
+    } else {
+      // Facility walk-ins: students 7 days, faculty 14 days
+      $maxAdvanceDays = ($role === 'student') ? 7 : 14;
+    }
     $todayDate = new DateTime('today');
     $maxAdvanceDate = (clone $todayDate)->add(new DateInterval('P' . $maxAdvanceDays . 'D'));
     if ($bookingDate > $maxAdvanceDate) {
       $errors[] = ucfirst($role) . " can only book up to {$maxAdvanceDays} days in advance.";
     }
 
-    // Only validate same-day rules if booking is for today
-    if ($bookingDate->format('Y-m-d') === $currentDate->format('Y-m-d')) {
-      // For admin users, skip the same-day 1-hour restriction
+    // Walk-in bookings: No advance notice required (can book immediately)
+    // Only check that booking time is in the future
+    if ($bookingDateTime <= $currentDateTime) {
+      $errors[] = "Booking start time must be in the future.";
+    }
+    
+    // For facility walk-ins, faculty need 30 minutes notice for same-day bookings
+    if ($type === 'Facility' && $role === 'faculty' && $bookingDate->format('Y-m-d') === $currentDate->format('Y-m-d')) {
       if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
-        // For same day bookings, earliest start must be at least 1 hour from now
-        $currentDateTime->add(new DateInterval('PT1H')); // Add 1 hour
+        $currentDateTime->add(new DateInterval('PT30M')); // Add 30 minutes
         if ($bookingDateTime <= $currentDateTime) {
-          $errors[] = "For same-day bookings, please book at least 1 hour in advance.";
+          $errors[] = "For same-day facility bookings, please book at least 30 minutes in advance.";
         }
       }
     }
