@@ -248,19 +248,51 @@ if (strpos($currentDir, '/bookings') !== false) {
 
 <!-- SweetAlert2 and Lucide - Load early to ensure icons can be initialized -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://unpkg.com/lucide@latest" onload="window.lucideLoaded = true;"></script>
 <script>
-  // Ensure Lucide is loaded before any initialization attempts
+  // Wait for Lucide to be fully loaded before initializing
   (function() {
-    if (typeof lucide === 'undefined') {
-      const script = document.createElement('script');
-      script.src = 'https://unpkg.com/lucide@latest';
-      script.onload = function() {
-        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+    function initIconsWhenReady() {
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        try {
           lucide.createIcons();
+          return true;
+        } catch (e) {
+          console.error('Error initializing Lucide icons:', e);
+          return false;
         }
-      };
-      document.head.appendChild(script);
+      }
+      return false;
+    }
+    
+    // Try immediately if already loaded
+    if (window.lucideLoaded && initIconsWhenReady()) {
+      return;
+    }
+    
+    // Wait for script to load
+    let attempts = 0;
+    const maxAttempts = 50; // 5 seconds max
+    
+    const checkAndInit = () => {
+      if (initIconsWhenReady()) {
+        return;
+      }
+      
+      if (attempts >= maxAttempts) {
+        console.warn('Lucide icons failed to initialize after maximum attempts');
+        return;
+      }
+      
+      attempts++;
+      setTimeout(checkAndInit, 100);
+    };
+    
+    // Start checking
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', checkAndInit);
+    } else {
+      checkAndInit();
     }
   })();
 </script>
@@ -441,7 +473,24 @@ if (strpos($currentDir, '/bookings') !== false) {
   function initializeIcons() {
     if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
       try {
+        // Initialize all icons
         lucide.createIcons();
+        
+        // Specifically target sidebar icons as a fallback
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar) {
+          const sidebarIcons = sidebar.querySelectorAll('[data-lucide]');
+          sidebarIcons.forEach(icon => {
+            // Force re-initialization of sidebar icons
+            if (icon && !icon.querySelector('svg')) {
+              const iconName = icon.getAttribute('data-lucide');
+              if (iconName && typeof lucide.createIcons === 'function') {
+                lucide.createIcons(icon);
+              }
+            }
+          });
+        }
+        
         return true;
       } catch (e) {
         console.error('Error initializing Lucide icons:', e);
@@ -488,31 +537,36 @@ if (strpos($currentDir, '/bookings') !== false) {
     }
   }
   
-  // Start initialization
-  initIconsOnReady();
+  // Start initialization after a short delay to ensure Lucide script is processed
+  setTimeout(() => {
+    initIconsOnReady();
+  }, 50);
   
   // Also listen for DOMContentLoaded as a backup
   document.addEventListener('DOMContentLoaded', () => {
-    ensureIconsInitialized();
-    
-    // Add smooth loading animation for icons
-    const icons = document.querySelectorAll('[data-lucide]');
-    icons.forEach((icon, index) => {
-      setTimeout(() => {
-        icon.style.opacity = '1';
-        icon.style.transform = 'scale(1)';
-      }, index * 50);
-      icon.style.opacity = '0';
-      icon.style.transform = 'scale(0.8)';
-      icon.style.transition = 'all 0.3s ease';
-    });
-    
-    // Auto-open active dropdown on page load
-    document.querySelectorAll('.max-h-40').forEach(dropdown => {
-      if (dropdown && dropdown.classList.contains('max-h-40')) {
-        dropdown.style.maxHeight = dropdown.scrollHeight + 'px';
-      }
-    });
+    // Wait a bit for Lucide to be ready
+    setTimeout(() => {
+      ensureIconsInitialized();
+      
+      // Add smooth loading animation for icons
+      const icons = document.querySelectorAll('[data-lucide]');
+      icons.forEach((icon, index) => {
+        setTimeout(() => {
+          icon.style.opacity = '1';
+          icon.style.transform = 'scale(1)';
+        }, index * 50);
+        icon.style.opacity = '0';
+        icon.style.transform = 'scale(0.8)';
+        icon.style.transition = 'all 0.3s ease';
+      });
+      
+      // Auto-open active dropdown on page load
+      document.querySelectorAll('.max-h-40').forEach(dropdown => {
+        if (dropdown && dropdown.classList.contains('max-h-40')) {
+          dropdown.style.maxHeight = dropdown.scrollHeight + 'px';
+        }
+      });
+    }, 200);
   });
   
   // Re-initialize icons after window load (in case of late-loading scripts)
@@ -521,8 +575,15 @@ if (strpos($currentDir, '/bookings') !== false) {
       if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
         lucide.createIcons();
       }
-    }, 100);
+    }, 300);
   });
+  
+  // Also re-initialize after a longer delay as final fallback
+  setTimeout(() => {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons();
+    }
+  }, 1000);
 
   // Enhanced logout confirmation with modern styling
   (function(){
