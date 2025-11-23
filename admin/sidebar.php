@@ -349,6 +349,16 @@ if (strpos($currentDir, '/bookings') !== false) {
     margin-right: 0 !important;
     width: 100% !important;
   }
+  /* Catch Tailwind breakpoint-prefixed classes and any class containing "max-w-" or "mx-auto" */
+  .admin-main [class*="max-w-"] {
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .admin-main [class*="mx-auto"] {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: 100% !important;
+  }
 </style>
 
 <script>
