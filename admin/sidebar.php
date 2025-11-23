@@ -334,32 +334,34 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
-  /* Fix the outer wrapper div that contains sidebar + main-content */
-  body > div {
+  /* Body is flex container - sidebar is position fixed so doesn't take flex space */
+  body {
+    display: flex !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+  
+  /* Admin-main must expand to fill ALL remaining space (calc to prevent overflow) */
+  .admin-main {
+    width: calc(100vw - 0px) !important;
+    width: 100% !important;
+    flex: 1 1 auto !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    display: block !important;
+  }
+  
+  /* Main tag inside admin-main - ensure it takes full width */
+  .admin-main > main {
     width: 100% !important;
     max-width: 100% !important;
-    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 1.5rem !important;
   }
   
-  /* Admin layout: make main area expand to fill available width */
-  .admin-main {
-    width: 100% !important;
-    flex: 1 !important;
-    overflow: auto !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-  
-  /* Main content area inside admin-main should use full width */
-  .admin-main > main,
-  .admin-main > div[style*="relative"] {
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-  
-  /* Prevent horizontal scroll */
-  html, body {
-    overflow-x: hidden !important;
+  /* Remove any width constraints from Tailwind classes */
+  .admin-main > main.w-full {
     width: 100% !important;
   }
 
