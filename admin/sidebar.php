@@ -346,10 +346,17 @@ if (strpos($currentDir, '/bookings') !== false) {
     min-width: 0 !important;
     width: auto !important;
     overflow-x: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
   }
-  /* Ensure direct children of admin-main expand to full width */
+  /* Ensure direct children of admin-main expand to full width and height */
   .admin-main > div {
     width: 100% !important;
+    flex: 1 !important;
+  }
+  /* Mobile top bar should not flex */
+  .admin-main > .flex.items-center.justify-between {
+    flex: none !important;
   }
   /* Prevent the overall page from creating horizontal scroll on admin pages. */
   html {
