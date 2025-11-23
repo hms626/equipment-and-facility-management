@@ -196,8 +196,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
     if ($bulk_action === 'approve') {
         $logMessage("Processing APPROVE action for facilities");
         
-        // Get current booking details including faculty approval
+        // Get current booking details including faculty approval and booking details for overlap check
         $checkSql = "SELECT fb.id, fb.status, fb.faculty_id, fb.faculty_approved,
+                     fb.facility_id, fb.from_date, fb.to_date, fb.start_time, fb.end_time,
                      LOWER(TRIM(COALESCE(fb.status,''))) as status_normalized,
                      LOWER(TRIM(COALESCE(fb.faculty_approved,''))) as faculty_status
               FROM facility_bookings fb 
@@ -211,6 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         $eligibleIds = [];
         $skippedForStatus = [];
         $skippedForFaculty = [];
+        $skippedForOverlap = [];
         
         while ($row = $checkResult->fetch_assoc()) {
             $bookingId = $row['id'];
@@ -236,6 +238,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
                 continue;
             }
             
+            // Check for overlapping approved bookings before adding to eligible list
+            $facility_id = $row['facility_id'];
+            $from_date = $row['from_date'];
+            $to_date = $row['to_date'] ?: $from_date;
+            $start_time = $row['start_time'] ?: '00:00:00';
+            $end_time = $row['end_time'] ?: '23:59:59';
+            
+            // Build datetime slots for overlap check
+            $slot_start = $from_date . ' ' . $start_time;
+            $slot_end = $to_date . ' ' . $end_time;
+            
+            // Check for overlapping approved bookings (exclude this booking and pending bookings)
+            $overlap_check = $conn->prepare("
+                SELECT id 
+                FROM facility_bookings 
+                WHERE facility_id = ? 
+                AND id != ?
+                AND status = 'Approved'
+                AND NOT (
+                    TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? 
+                    OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?
+                )
+                LIMIT 1
+            ");
+            $overlap_check->bind_param("iiss", $facility_id, $bookingId, $slot_start, $slot_end);
+            $overlap_check->execute();
+            $overlap_result = $overlap_check->get_result();
+            
+            if ($overlap_result->num_rows > 0) {
+                $overlap_booking = $overlap_result->fetch_assoc();
+                $overlap_check->close();
+                $skippedForOverlap[] = $bookingId;
+                $logMessage("Facility ID $bookingId skipped: overlaps with approved booking ID {$overlap_booking['id']}");
+                continue;
+            }
+            $overlap_check->close();
+            
+            // Also check for overlaps with other bookings already in the eligible list (same batch)
+            $hasBatchOverlap = false;
+            if (!empty($eligibleIds)) {
+                // Get all eligible booking details for overlap check
+                $batchCheckSql = "SELECT id, from_date, to_date, start_time, end_time 
+                                 FROM facility_bookings 
+                                 WHERE id IN (" . implode(',', array_map('intval', $eligibleIds)) . ")
+                                 AND facility_id = ?";
+                $batchCheckStmt = $conn->prepare($batchCheckSql);
+                $batchCheckStmt->bind_param("i", $facility_id);
+                $batchCheckStmt->execute();
+                $batchResult = $batchCheckStmt->get_result();
+                
+                while ($batchRow = $batchResult->fetch_assoc()) {
+                    $batch_from = $batchRow['from_date'];
+                    $batch_to = $batchRow['to_date'] ?: $batch_from;
+                    $batch_start = $batchRow['start_time'] ?: '00:00:00';
+                    $batch_end = $batchRow['end_time'] ?: '23:59:59';
+                    $batch_slot_start = $batch_from . ' ' . $batch_start;
+                    $batch_slot_end = $batch_to . ' ' . $batch_end;
+                    
+                    // Check if time ranges overlap
+                    if (!($slot_end <= $batch_slot_start || $slot_start >= $batch_slot_end)) {
+                        $hasBatchOverlap = true;
+                        $logMessage("Facility ID $bookingId skipped: overlaps with booking ID {$batchRow['id']} in same batch");
+                        break;
+                    }
+                }
+                $batchCheckStmt->close();
+            }
+            
+            if ($hasBatchOverlap) {
+                $skippedForOverlap[] = $bookingId;
+                continue;
+            }
+            
             $eligibleIds[] = $bookingId;
             $logMessage("Facility ID $bookingId eligible for approval");
         }
@@ -244,7 +319,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
         $logMessage("Facility approval - Total: " . count($ids) . 
                  ", Eligible: " . count($eligibleIds) . 
                  ", Skipped (status): " . count($skippedForStatus) . 
-                 ", Skipped (faculty): " . count($skippedForFaculty));
+                 ", Skipped (faculty): " . count($skippedForFaculty) .
+                 ", Skipped (overlap): " . count($skippedForOverlap));
         
         if (empty($eligibleIds)) {
             $msg = "No facility bookings could be approved. ";
@@ -252,7 +328,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
                 $msg .= count($skippedForStatus) . " already have a final status. ";
             }
             if (!empty($skippedForFaculty)) {
-                $msg .= count($skippedForFaculty) . " are awaiting faculty approval.";
+                $msg .= count($skippedForFaculty) . " are awaiting faculty approval. ";
+            }
+            if (!empty($skippedForOverlap)) {
+                $msg .= count($skippedForOverlap) . " overlap with existing approved bookings.";
             }
             $_SESSION['error'] = $msg;
             $logMessage("FACILITY APPROVE FAILED: " . $msg);
@@ -271,12 +350,74 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
                 $updatedCount = $updateStmt->affected_rows;
                 $logMessage("FACILITY APPROVE SUCCESS: Updated $updatedCount booking(s)");
                 
+                // After approving, automatically reject any overlapping pending bookings
+                // Get details of all approved bookings to check for overlaps
+                $approvedDetailsSql = "SELECT id, facility_id, from_date, to_date, start_time, end_time 
+                                      FROM facility_bookings 
+                                      WHERE id IN ($eligiblePlaceholders)";
+                $approvedDetailsStmt = $conn->prepare($approvedDetailsSql);
+                $approvedDetailsStmt->bind_param(str_repeat('i', count($eligibleIds)), ...$eligibleIds);
+                $approvedDetailsStmt->execute();
+                $approvedDetailsResult = $approvedDetailsStmt->get_result();
+                
+                $totalRejected = 0;
+                $rejectedIds = [];
+                
+                while ($approvedRow = $approvedDetailsResult->fetch_assoc()) {
+                    $approved_id = $approvedRow['id'];
+                    $approved_facility_id = $approvedRow['facility_id'];
+                    $approved_from = $approvedRow['from_date'];
+                    $approved_to = $approvedRow['to_date'] ?: $approved_from;
+                    $approved_start = $approvedRow['start_time'] ?: '00:00:00';
+                    $approved_end = $approvedRow['end_time'] ?: '23:59:59';
+                    $approved_slot_start = $approved_from . ' ' . $approved_start;
+                    $approved_slot_end = $approved_to . ' ' . $approved_end;
+                    
+                    // Build NOT IN clause for eligible IDs (to exclude already approved ones)
+                    $excludePlaceholders = str_repeat('?,', count($eligibleIds) - 1) . '?';
+                    
+                    // Reject overlapping pending bookings for this approved booking
+                    $rejectOverlapping = $conn->prepare("
+                        UPDATE facility_bookings 
+                        SET status = 'Rejected', 
+                            rejection_reason = CONCAT('Automatically rejected: overlaps with approved booking #', ?),
+                            updated_at = NOW()
+                        WHERE facility_id = ? 
+                        AND id != ?
+                        AND id NOT IN ($excludePlaceholders)
+                        AND (status = 'Pending' OR LOWER(TRIM(COALESCE(status,''))) = 'pending')
+                        AND NOT (
+                            TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? 
+                            OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?
+                        )
+                    ");
+                    // Build parameters array: approved_id, facility_id, approved_id, ...eligibleIds..., slot_start, slot_end
+                    $rejectParams = array_merge([$approved_id, $approved_facility_id, $approved_id], $eligibleIds, [$approved_slot_start, $approved_slot_end]);
+                    $rejectTypes = "iii" . str_repeat('i', count($eligibleIds)) . "ss";
+                    $rejectOverlapping->bind_param($rejectTypes, ...$rejectParams);
+                    $rejectOverlapping->execute();
+                    $rejectedCount = $rejectOverlapping->affected_rows;
+                    $rejectOverlapping->close();
+                    
+                    if ($rejectedCount > 0) {
+                        $totalRejected += $rejectedCount;
+                        $logMessage("Rejected $rejectedCount overlapping pending booking(s) for approved booking ID $approved_id");
+                    }
+                }
+                $approvedDetailsStmt->close();
+                
                 $successMsg = "Successfully approved $updatedCount facility booking(s).";
+                if ($totalRejected > 0) {
+                    $successMsg .= " {$totalRejected} overlapping pending booking(s) were automatically rejected.";
+                }
                 if (!empty($skippedForStatus)) {
                     $successMsg .= " " . count($skippedForStatus) . " skipped (already processed).";
                 }
                 if (!empty($skippedForFaculty)) {
                     $successMsg .= " " . count($skippedForFaculty) . " skipped (awaiting faculty approval).";
+                }
+                if (!empty($skippedForOverlap)) {
+                    $successMsg .= " " . count($skippedForOverlap) . " skipped (overlap with existing approved bookings).";
                 }
                 $_SESSION['success'] = $successMsg;
             } else {

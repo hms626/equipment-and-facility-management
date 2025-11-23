@@ -19,7 +19,7 @@ $booking_id = intval($_GET['id']);
 
 // First, check if this booking requires faculty approval and if it has been approved by faculty
 $check_stmt = $conn->prepare("
-    SELECT fb.faculty_id, fb.faculty_approved, fb.status, f.name as facility_name
+    SELECT fb.faculty_id, fb.faculty_approved, fb.status, fb.facility_id, fb.from_date, fb.to_date, fb.start_time, fb.end_time, f.name as facility_name
     FROM facility_bookings fb 
     JOIN facilities f ON fb.facility_id = f.id 
     WHERE fb.id = ?
@@ -52,6 +52,43 @@ if ($booking_data['faculty_id'] !== null) {
     }
 }
 
+// Check for overlapping approved bookings before approving
+$facility_id = $booking_data['facility_id'];
+$from_date = $booking_data['from_date'];
+$to_date = $booking_data['to_date'] ?: $from_date;
+$start_time = $booking_data['start_time'] ?: '00:00:00';
+$end_time = $booking_data['end_time'] ?: '23:59:59';
+
+// Build datetime slots for overlap check
+$slot_start = $from_date . ' ' . $start_time;
+$slot_end = $to_date . ' ' . $end_time;
+
+// Check for overlapping approved bookings (exclude this booking and pending bookings)
+$overlap_check = $conn->prepare("
+    SELECT id, from_date, to_date, start_time, end_time 
+    FROM facility_bookings 
+    WHERE facility_id = ? 
+    AND id != ?
+    AND status = 'Approved'
+    AND NOT (
+        TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? 
+        OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?
+    )
+    LIMIT 1
+");
+$overlap_check->bind_param("iiss", $facility_id, $booking_id, $slot_start, $slot_end);
+$overlap_check->execute();
+$overlap_result = $overlap_check->get_result();
+
+if ($overlap_result->num_rows > 0) {
+    $overlap_booking = $overlap_result->fetch_assoc();
+    $overlap_check->close();
+    $_SESSION['error'] = "Cannot approve: This booking overlaps with an existing approved booking (ID: {$overlap_booking['id']}) for the same facility and time slot.";
+    header("Location: ../bookings/facility_bookings.php");
+    exit();
+}
+$overlap_check->close();
+
 $nextTab = 'approved';
 if (isset($_GET['next_tab'])) {
     $allowedTabs = ['pending', 'approved', 'rejected', 'history'];
@@ -66,7 +103,30 @@ $stmt = $conn->prepare("UPDATE facility_bookings SET status = 'Approved', approv
 $stmt->bind_param("i", $booking_id);
 
 if ($stmt->execute()) {
-    $_SESSION['success'] = "Booking has been approved successfully.";
+    // After approving, automatically reject any overlapping pending bookings
+    $rejectOverlapping = $conn->prepare("
+        UPDATE facility_bookings 
+        SET status = 'Rejected', 
+            rejection_reason = CONCAT('Automatically rejected: overlaps with approved booking #', ?),
+            updated_at = NOW()
+        WHERE facility_id = ? 
+        AND id != ?
+        AND (status = 'Pending' OR LOWER(TRIM(COALESCE(status,''))) = 'pending')
+        AND NOT (
+            TIMESTAMP(COALESCE(NULLIF(to_date,'0000-00-00'), from_date), COALESCE(end_time,'23:59:59')) <= ? 
+            OR TIMESTAMP(from_date, COALESCE(start_time,'00:00:00')) >= ?
+        )
+    ");
+    $rejectOverlapping->bind_param("iiiss", $booking_id, $facility_id, $booking_id, $slot_start, $slot_end);
+    $rejectOverlapping->execute();
+    $rejectedCount = $rejectOverlapping->affected_rows;
+    $rejectOverlapping->close();
+    
+    if ($rejectedCount > 0) {
+        $_SESSION['success'] = "Booking has been approved successfully. {$rejectedCount} overlapping pending booking(s) were automatically rejected.";
+    } else {
+        $_SESSION['success'] = "Booking has been approved successfully.";
+    }
 } else {
     $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
 }
