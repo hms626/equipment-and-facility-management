@@ -511,7 +511,30 @@ if ($log_type === 'maintenance') {
 </main>
 
 <script>
-    lucide.createIcons();
+  // Initialize Lucide icons - ensure it runs after script is loaded
+  function initLucideIcons() {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons();
+    } else {
+      // Retry if not loaded yet
+      setTimeout(initLucideIcons, 100);
+    }
+  }
+  
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initLucideIcons);
+  } else {
+    initLucideIcons();
+  }
+  
+  // Also re-initialize after window load
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        lucide.createIcons();
+      }
+    }, 100);
+  });
     
     function refreshPage() {
         window.location.reload();

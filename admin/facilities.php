@@ -541,7 +541,30 @@ function closeModal() {
 
 
 <script>
-lucide.createIcons();
+// Initialize Lucide icons - ensure it runs after script is loaded
+function initLucideIcons() {
+  if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+    lucide.createIcons();
+  } else {
+    // Retry if not loaded yet
+    setTimeout(initLucideIcons, 100);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initLucideIcons);
+} else {
+  initLucideIcons();
+}
+
+// Also re-initialize after window load
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons();
+    }
+  }, 100);
+});
 
 // Show booked dates in a simple modal/alert (can be upgraded to full calendar later)
 function viewAvailability(name, bookedDates) {
@@ -553,9 +576,6 @@ function viewAvailability(name, bookedDates) {
     }
 }
 </script>
-
-<script>
-lucide.createIcons();
 
 let currentFacility = '';
 let bookedDatesArray = [];
@@ -784,7 +804,9 @@ function confirmDelete(id) {
       menu.appendChild(btn);
     });
     document.body.appendChild(menu);
-    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+    }
     requestAnimationFrame(()=>{ menu.style.opacity='1'; menu.style.transform='scale(1)'; });
     return menu;
   }
@@ -857,7 +879,10 @@ document.getElementById('searchInput').addEventListener('keyup', function() {
         .then(response => response.text())
         .then(data => {
             document.getElementById('facilitiesContainer').innerHTML = data;
-            lucide.createIcons(); // re-render icons after search
+            // re-render icons after search
+            if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+                lucide.createIcons();
+            }
         });
 });
 

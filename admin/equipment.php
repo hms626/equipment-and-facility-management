@@ -752,8 +752,30 @@ main {
 
     openBtn.addEventListener('click', toggleModal);
 
-    // Initialize Lucide icons
-    lucide.createIcons();
+    // Initialize Lucide icons - ensure it runs after script is loaded
+    function initLucideIcons() {
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        lucide.createIcons();
+      } else {
+        // Retry if not loaded yet
+        setTimeout(initLucideIcons, 100);
+      }
+    }
+    
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initLucideIcons);
+    } else {
+      initLucideIcons();
+    }
+    
+    // Also re-initialize after window load
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+          lucide.createIcons();
+        }
+      }, 100);
+    });
 
     // Populate Sub-Category options based on Equipment Type in Add Equipment modal
     const typeSelect = document.getElementById('typeSelect');
@@ -811,7 +833,20 @@ main {
 
 
 <script>
-lucide.createIcons();
+// Initialize Lucide icons - ensure it runs after script is loaded
+function initLucideIconsSecondary() {
+  if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+    lucide.createIcons();
+  } else {
+    setTimeout(initLucideIconsSecondary, 100);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initLucideIconsSecondary);
+} else {
+  initLucideIconsSecondary();
+}
 
 let currentFacility = '';
 let bookedDatesArray = [];
@@ -1281,7 +1316,9 @@ function deleteEquipment(id) {
         });
 
         document.body.appendChild(menu);
-        if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
+        }
         requestAnimationFrame(() => {
             menu.style.opacity = '1';
             menu.style.transform = 'scale(1)';
@@ -1833,7 +1870,7 @@ function renderBookingDetailModal(slotTime, date, bookings, itemId, debugInfo = 
     document.body.appendChild(modal);
     
     // Initialize Lucide icons if available
-    if (typeof lucide !== 'undefined') {
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
         lucide.createIcons();
     }
 }
