@@ -878,9 +878,6 @@ document.addEventListener('DOMContentLoaded', function(){
 <script src="https://unpkg.com/lucide@latest"></script>
 <script>lucide.createIcons();</script>
 
-<<<<<<< Updated upstream
-</div>
-=======
 <!-- Main Content -->
 <div class="md:ml-72 p-5">
 
@@ -1101,6 +1098,5 @@ document.addEventListener('DOMContentLoaded', function(){
 </div> <!-- end main content div -->
 
 
->>>>>>> Stashed changes
 </body>
 </html>
