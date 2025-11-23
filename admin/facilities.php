@@ -174,7 +174,7 @@ main {
   <div class="w-10"></div> <!-- Spacer for alignment -->
 </div>
 
-<main class="flex-1 md:ml-72 bg-gray-100 min-h-screen p-6 overflow-auto">
+<main class="flex-1 md:ml-72 bg-gray-100 min-h-screen p-5 overflow-auto">
     <!-- Modern Header Bar -->
     <div class="gradient-card rounded-3xl p-8 mb-8 relative overflow-hidden">
         <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-green-400/20 to-yellow-400/20 rounded-full -translate-y-16 translate-x-16"></div>
