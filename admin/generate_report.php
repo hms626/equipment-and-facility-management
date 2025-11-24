@@ -20,95 +20,364 @@ if (isset($_SESSION['user_id'])) {
     $stmtUser->close();
 }
 
-// --- Get available months ---
+// --- Get available months from all booking sources ---
+// Include months from both booking dates AND creation dates to capture all historical data
 $months = [];
-$sqlEquipMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM equipment_bookings ORDER BY month ASC";
+// Equipment bookings - from booking dates
+$sqlEquipMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM equipment_bookings WHERE from_date IS NOT NULL AND from_date != '0000-00-00' ORDER BY month ASC";
 $resultEquipMonths = $conn->query($sqlEquipMonths);
 if ($resultEquipMonths) while ($row = $resultEquipMonths->fetch_assoc()) $months[] = $row['month'];
 
-$sqlFacilityMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM facility_bookings ORDER BY month ASC";
+// Equipment bookings - from creation dates
+$sqlEquipCreatedMonths = "SELECT DISTINCT DATE_FORMAT(created_at, '%Y-%m') as month FROM equipment_bookings WHERE created_at IS NOT NULL ORDER BY month ASC";
+$resultEquipCreatedMonths = $conn->query($sqlEquipCreatedMonths);
+if ($resultEquipCreatedMonths) while ($row = $resultEquipCreatedMonths->fetch_assoc()) $months[] = $row['month'];
+
+// Facility bookings - from booking dates
+$sqlFacilityMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM facility_bookings WHERE from_date IS NOT NULL AND from_date != '0000-00-00' ORDER BY month ASC";
 $resultFacilityMonths = $conn->query($sqlFacilityMonths);
 if ($resultFacilityMonths) while ($row = $resultFacilityMonths->fetch_assoc()) $months[] = $row['month'];
+
+// Facility bookings - from creation dates
+$sqlFacilityCreatedMonths = "SELECT DISTINCT DATE_FORMAT(created_at, '%Y-%m') as month FROM facility_bookings WHERE created_at IS NOT NULL ORDER BY month ASC";
+$resultFacilityCreatedMonths = $conn->query($sqlFacilityCreatedMonths);
+if ($resultFacilityCreatedMonths) while ($row = $resultFacilityCreatedMonths->fetch_assoc()) $months[] = $row['month'];
+
+// Walk-in bookings - from booking dates
+$sqlWalkinMonths = "SELECT DISTINCT DATE_FORMAT(from_date, '%Y-%m') as month FROM walkin_bookings WHERE from_date IS NOT NULL AND from_date != '0000-00-00' ORDER BY month ASC";
+$resultWalkinMonths = $conn->query($sqlWalkinMonths);
+if ($resultWalkinMonths) while ($row = $resultWalkinMonths->fetch_assoc()) $months[] = $row['month'];
+
+// Walk-in bookings - from creation dates
+$sqlWalkinCreatedMonths = "SELECT DISTINCT DATE_FORMAT(created_at, '%Y-%m') as month FROM walkin_bookings WHERE created_at IS NOT NULL ORDER BY month ASC";
+$resultWalkinCreatedMonths = $conn->query($sqlWalkinCreatedMonths);
+if ($resultWalkinCreatedMonths) while ($row = $resultWalkinCreatedMonths->fetch_assoc()) $months[] = $row['month'];
 
 $months = array_unique($months);
 sort($months);
 
 $selected_month = $_POST['selected_month'] ?? '';
-$totalEquipment = $totalFacility = $totalAll = 0;
+$totalEquipment = $totalFacility = $totalWalkin = $totalAll = 0;
 $equipmentReport = $facilityReport = [];
 $equipmentTop = $facilityTop = [];
 $equipPercent = $facPercent = 0;
+$equipmentStatusBreakdown = [];
+$facilityStatusBreakdown = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
     $from_date = $selected_month . '-01';
     $to_date = date('Y-m-t', strtotime($from_date));
 
-    // --- Totals directly from DB ---
+    // --- Equipment Bookings: Include ALL statuses and handle date ranges properly ---
+    // Include bookings that were CREATED in the selected month OR have booking dates in the selected month
+    // This captures all historical bookings for the month
     $stmtEquipTotal = $conn->prepare("
         SELECT COUNT(*) AS total 
         FROM equipment_bookings 
-        WHERE status IN ('Pending','Approved') 
-        AND from_date BETWEEN ? AND ?
+        WHERE (
+            -- Bookings created in the selected month
+            DATE(created_at) BETWEEN ? AND ?
+            OR
+            -- Bookings with booking dates overlapping the selected month
+            (
+                (from_date IS NOT NULL AND from_date != '0000-00-00' AND (
+                    (from_date BETWEEN ? AND ?)
+                    OR (to_date IS NOT NULL AND to_date != '0000-00-00' AND to_date BETWEEN ? AND ?)
+                    OR (from_date <= ? AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date >= ?))
+                ))
+            )
+        )
     ");
-    $stmtEquipTotal->bind_param("ss", $from_date, $to_date);
+    $stmtEquipTotal->bind_param("ssssssss", $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
     $stmtEquipTotal->execute();
     $totalEquipment = $stmtEquipTotal->get_result()->fetch_assoc()['total'] ?? 0;
     $stmtEquipTotal->close();
 
+    // Equipment status breakdown
+    $stmtEquipStatus = $conn->prepare("
+        SELECT COALESCE(NULLIF(status, ''), 'Unknown') AS status, COUNT(*) AS count
+        FROM equipment_bookings 
+        WHERE (
+            -- Bookings created in the selected month
+            DATE(created_at) BETWEEN ? AND ?
+            OR
+            -- Bookings with booking dates overlapping the selected month
+            (
+                (from_date IS NOT NULL AND from_date != '0000-00-00' AND (
+                    (from_date BETWEEN ? AND ?)
+                    OR (to_date IS NOT NULL AND to_date != '0000-00-00' AND to_date BETWEEN ? AND ?)
+                    OR (from_date <= ? AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date >= ?))
+                ))
+            )
+        )
+        GROUP BY COALESCE(NULLIF(status, ''), 'Unknown')
+    ");
+    $stmtEquipStatus->bind_param("ssssssss", $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
+    $stmtEquipStatus->execute();
+    $resultEquipStatus = $stmtEquipStatus->get_result();
+    while ($row = $resultEquipStatus->fetch_assoc()) {
+        $equipmentStatusBreakdown[$row['status']] = $row['count'];
+    }
+    $stmtEquipStatus->close();
+
+    // --- Facility Bookings: Include ALL statuses and handle date ranges properly ---
+    // Include bookings that were CREATED in the selected month OR have booking dates in the selected month
     $stmtFacTotal = $conn->prepare("
         SELECT COUNT(*) AS total 
         FROM facility_bookings 
-        WHERE status IN ('Pending','Approved') 
-        AND from_date BETWEEN ? AND ?
+        WHERE (
+            -- Bookings created in the selected month
+            DATE(created_at) BETWEEN ? AND ?
+            OR
+            -- Bookings with booking dates overlapping the selected month
+            (
+                (from_date IS NOT NULL AND from_date != '0000-00-00' AND (
+                    (from_date BETWEEN ? AND ?)
+                    OR (to_date IS NOT NULL AND to_date != '0000-00-00' AND to_date BETWEEN ? AND ?)
+                    OR (from_date <= ? AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date >= ?))
+                ))
+            )
+        )
     ");
-    $stmtFacTotal->bind_param("ss", $from_date, $to_date);
+    $stmtFacTotal->bind_param("ssssssss", $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
     $stmtFacTotal->execute();
     $totalFacility = $stmtFacTotal->get_result()->fetch_assoc()['total'] ?? 0;
     $stmtFacTotal->close();
+
+    // Facility status breakdown
+    $stmtFacStatus = $conn->prepare("
+        SELECT COALESCE(NULLIF(status, ''), 'Unknown') AS status, COUNT(*) AS count
+        FROM facility_bookings 
+        WHERE (
+            -- Bookings created in the selected month
+            DATE(created_at) BETWEEN ? AND ?
+            OR
+            -- Bookings with booking dates overlapping the selected month
+            (
+                (from_date IS NOT NULL AND from_date != '0000-00-00' AND (
+                    (from_date BETWEEN ? AND ?)
+                    OR (to_date IS NOT NULL AND to_date != '0000-00-00' AND to_date BETWEEN ? AND ?)
+                    OR (from_date <= ? AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date >= ?))
+                ))
+            )
+        )
+        GROUP BY COALESCE(NULLIF(status, ''), 'Unknown')
+    ");
+    $stmtFacStatus->bind_param("ssssssss", $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
+    $stmtFacStatus->execute();
+    $resultFacStatus = $stmtFacStatus->get_result();
+    while ($row = $resultFacStatus->fetch_assoc()) {
+        $facilityStatusBreakdown[$row['status']] = $row['count'];
+    }
+    $stmtFacStatus->close();
+
+    // --- Walk-in Bookings ---
+    // Include walk-ins created in the selected month OR with booking dates in the selected month
+    $stmtWalkinEquip = $conn->prepare("
+        SELECT COUNT(*) AS total 
+        FROM walkin_bookings 
+        WHERE booking_type = 'equipment'
+        AND (
+            -- Walk-ins created in the selected month
+            DATE(created_at) BETWEEN ? AND ?
+            OR
+            -- Walk-ins with booking dates in the selected month
+            (from_date IS NOT NULL AND from_date != '0000-00-00' AND (
+                (from_date BETWEEN ? AND ?)
+                OR (to_date IS NOT NULL AND to_date != '0000-00-00' AND to_date BETWEEN ? AND ?)
+                OR (from_date <= ? AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date >= ?))
+            ))
+        )
+    ");
+    $stmtWalkinEquip->bind_param("ssssssss", $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
+    $stmtWalkinEquip->execute();
+    $walkinEquipCount = $stmtWalkinEquip->get_result()->fetch_assoc()['total'] ?? 0;
+    $stmtWalkinEquip->close();
+
+    $stmtWalkinFac = $conn->prepare("
+        SELECT COUNT(*) AS total 
+        FROM walkin_bookings 
+        WHERE booking_type = 'facility'
+        AND (
+            -- Walk-ins created in the selected month
+            DATE(created_at) BETWEEN ? AND ?
+            OR
+            -- Walk-ins with booking dates in the selected month
+            (from_date IS NOT NULL AND from_date != '0000-00-00' AND (
+                (from_date BETWEEN ? AND ?)
+                OR (to_date IS NOT NULL AND to_date != '0000-00-00' AND to_date BETWEEN ? AND ?)
+                OR (from_date <= ? AND (to_date IS NULL OR to_date = '0000-00-00' OR to_date >= ?))
+            ))
+        )
+    ");
+    $stmtWalkinFac->bind_param("ssssssss", $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
+    $stmtWalkinFac->execute();
+    $walkinFacCount = $stmtWalkinFac->get_result()->fetch_assoc()['total'] ?? 0;
+    $stmtWalkinFac->close();
+
+    $totalWalkin = $walkinEquipCount + $walkinFacCount;
+    $totalEquipment += $walkinEquipCount; // Add walk-in equipment to total
+    $totalFacility += $walkinFacCount; // Add walk-in facilities to total
 
     $totalAll = $totalEquipment + $totalFacility;
     $equipPercent = $totalAll ? round(($totalEquipment / $totalAll) * 100, 1) : 0;
     $facPercent   = $totalAll ? round(($totalFacility / $totalAll) * 100, 1) : 0;
 
-    // --- Equipment breakdown ---
+    // --- Equipment breakdown (ALL equipment, not just top 3) ---
+    // Include bookings created in the month OR with booking dates in the month
     $sqlEquip = "
-        SELECT e.name, COUNT(b.id) AS total_booked
+        SELECT e.name, e.equipment_type, COUNT(b.id) AS total_booked
         FROM equipment_bookings b
         JOIN equipment e ON b.equipment_id = e.id
-        WHERE b.status IN ('Pending','Approved') 
-        AND b.from_date BETWEEN ? AND ?
-        GROUP BY b.equipment_id
+        WHERE (
+            -- Bookings created in the selected month
+            DATE(b.created_at) BETWEEN ? AND ?
+            OR
+            -- Bookings with booking dates overlapping the selected month
+            (
+                b.from_date IS NOT NULL 
+                AND b.from_date != '0000-00-00'
+                AND (
+                    (b.from_date BETWEEN ? AND ?)
+                    OR (b.to_date IS NOT NULL AND b.to_date != '0000-00-00' AND b.to_date BETWEEN ? AND ?)
+                    OR (b.from_date <= ? AND (b.to_date IS NULL OR b.to_date = '0000-00-00' OR b.to_date >= ?))
+                )
+            )
+        )
+        GROUP BY b.equipment_id, e.name, e.equipment_type
         ORDER BY total_booked DESC
     ";
     $stmt = $conn->prepare($sqlEquip);
-    $stmt->bind_param('ss', $from_date, $to_date);
+    $stmt->bind_param('ssssssss', $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
     $stmt->execute();
     $result = $stmt->get_result();
     while ($row = $result->fetch_assoc()) {
         $equipmentReport[] = $row;
     }
-    $equipmentTop = array_slice($equipmentReport, 0, 3);
     $stmt->close();
 
-    // --- Facility breakdown ---
+    // Add walk-in equipment bookings
+    $sqlWalkinEquip = "
+        SELECT e.name, e.equipment_type, COUNT(wb.id) AS total_booked
+        FROM walkin_bookings wb
+        JOIN equipment e ON wb.item_id = e.id
+        WHERE wb.booking_type = 'equipment'
+        AND (
+            -- Walk-ins created in the selected month
+            DATE(wb.created_at) BETWEEN ? AND ?
+            OR
+            -- Walk-ins with booking dates in the selected month
+            (wb.from_date IS NOT NULL AND wb.from_date != '0000-00-00' AND (
+                (wb.from_date BETWEEN ? AND ?)
+                OR (wb.to_date IS NOT NULL AND wb.to_date != '0000-00-00' AND wb.to_date BETWEEN ? AND ?)
+                OR (wb.from_date <= ? AND (wb.to_date IS NULL OR wb.to_date = '0000-00-00' OR wb.to_date >= ?))
+            ))
+        )
+        GROUP BY wb.item_id, e.name, e.equipment_type
+    ";
+    $stmtWalkinEquip = $conn->prepare($sqlWalkinEquip);
+    $stmtWalkinEquip->bind_param('ssssssss', $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
+    $stmtWalkinEquip->execute();
+    $resultWalkinEquip = $stmtWalkinEquip->get_result();
+    while ($row = $resultWalkinEquip->fetch_assoc()) {
+        // Merge with existing equipment report
+        $found = false;
+        foreach ($equipmentReport as &$equip) {
+            if ($equip['name'] === $row['name']) {
+                $equip['total_booked'] += $row['total_booked'];
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
+            $equipmentReport[] = $row;
+        }
+    }
+    $stmtWalkinEquip->close();
+    
+    // Re-sort equipment report after merging walk-ins
+    usort($equipmentReport, function($a, $b) {
+        return $b['total_booked'] - $a['total_booked'];
+    });
+    $equipmentTop = array_slice($equipmentReport, 0, 10); // Show top 10 instead of 3
+
+    // --- Facility breakdown (ALL facilities, not just top 3) ---
+    // Include bookings created in the month OR with booking dates in the month
     $sqlFac = "
-        SELECT f.name, COUNT(b.id) AS total_booked
+        SELECT f.name, f.floor, COUNT(b.id) AS total_booked
         FROM facility_bookings b
         JOIN facilities f ON b.facility_id = f.id
-        WHERE b.status IN ('Pending','Approved') 
-        AND b.from_date BETWEEN ? AND ?
-        GROUP BY b.facility_id
+        WHERE (
+            -- Bookings created in the selected month
+            DATE(b.created_at) BETWEEN ? AND ?
+            OR
+            -- Bookings with booking dates overlapping the selected month
+            (
+                b.from_date IS NOT NULL 
+                AND b.from_date != '0000-00-00'
+                AND (
+                    (b.from_date BETWEEN ? AND ?)
+                    OR (b.to_date IS NOT NULL AND b.to_date != '0000-00-00' AND b.to_date BETWEEN ? AND ?)
+                    OR (b.from_date <= ? AND (b.to_date IS NULL OR b.to_date = '0000-00-00' OR b.to_date >= ?))
+                )
+            )
+        )
+        GROUP BY b.facility_id, f.name, f.floor
         ORDER BY total_booked DESC
     ";
     $stmtF = $conn->prepare($sqlFac);
-    $stmtF->bind_param('ss', $from_date, $to_date);
+    $stmtF->bind_param('ssssssss', $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
     $stmtF->execute();
     $resultF = $stmtF->get_result();
     while ($row = $resultF->fetch_assoc()) {
         $facilityReport[] = $row;
     }
-    $facilityTop = array_slice($facilityReport, 0, 3);
     $stmtF->close();
+
+    // Add walk-in facility bookings
+    $sqlWalkinFac = "
+        SELECT f.name, f.floor, COUNT(wb.id) AS total_booked
+        FROM walkin_bookings wb
+        JOIN facilities f ON wb.item_id = f.id
+        WHERE wb.booking_type = 'facility'
+        AND (
+            -- Walk-ins created in the selected month
+            DATE(wb.created_at) BETWEEN ? AND ?
+            OR
+            -- Walk-ins with booking dates in the selected month
+            (wb.from_date IS NOT NULL AND wb.from_date != '0000-00-00' AND (
+                (wb.from_date BETWEEN ? AND ?)
+                OR (wb.to_date IS NOT NULL AND wb.to_date != '0000-00-00' AND wb.to_date BETWEEN ? AND ?)
+                OR (wb.from_date <= ? AND (wb.to_date IS NULL OR wb.to_date = '0000-00-00' OR wb.to_date >= ?))
+            ))
+        )
+        GROUP BY wb.item_id, f.name, f.floor
+    ";
+    $stmtWalkinFac = $conn->prepare($sqlWalkinFac);
+    $stmtWalkinFac->bind_param('ssssssss', $from_date, $to_date, $from_date, $to_date, $from_date, $to_date, $to_date, $from_date);
+    $stmtWalkinFac->execute();
+    $resultWalkinFac = $stmtWalkinFac->get_result();
+    while ($row = $resultWalkinFac->fetch_assoc()) {
+        // Merge with existing facility report
+        $found = false;
+        foreach ($facilityReport as &$fac) {
+            if ($fac['name'] === $row['name']) {
+                $fac['total_booked'] += $row['total_booked'];
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
+            $facilityReport[] = $row;
+        }
+    }
+    $stmtWalkinFac->close();
+    
+    // Re-sort facility report after merging walk-ins
+    usort($facilityReport, function($a, $b) {
+        return $b['total_booked'] - $a['total_booked'];
+    });
+    $facilityTop = array_slice($facilityReport, 0, 10); // Show top 10 instead of 3
 }
 ?>
 
@@ -222,13 +491,43 @@ main {
         <h2 class="text-xl font-bold mb-3 border-b pb-1">EXECUTIVE SUMMARY</h2>
         <p class="text-gray-700 leading-relaxed">
             This report presents a comprehensive analysis of facilities and equipment utilization at 
-            FEU Roosevelt College Marikina based on booking system data.
+            FEU Roosevelt College Marikina based on booking system data for the selected period.
         </p>
         <div class="mt-3 space-y-1 text-gray-800">
             <p><strong>Total Bookings Recorded:</strong> <?= $totalAll ?> transactions</p>
             <p><strong>Equipment Bookings:</strong> <?= $totalEquipment ?> (<?= $equipPercent ?>%)</p>
             <p><strong>Facility Bookings:</strong> <?= $totalFacility ?> (<?= $facPercent ?>%)</p>
+            <?php if ($totalWalkin > 0): ?>
+                <p><strong>Walk-in Bookings:</strong> <?= $totalWalkin ?> (<?= $totalAll ? round(($totalWalkin / $totalAll) * 100, 1) : 0 ?>%)</p>
+            <?php endif; ?>
         </div>
+        
+        <!-- Status Breakdown -->
+        <?php if (!empty($equipmentStatusBreakdown) || !empty($facilityStatusBreakdown)): ?>
+        <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <?php if (!empty($equipmentStatusBreakdown)): ?>
+            <div class="border rounded p-3">
+                <p class="font-semibold mb-2">Equipment Booking Status:</p>
+                <ul class="text-sm space-y-1">
+                    <?php foreach ($equipmentStatusBreakdown as $status => $count): ?>
+                        <li><?= htmlspecialchars($status) ?>: <?= $count ?> (<?= $totalEquipment ? round(($count / $totalEquipment) * 100, 1) : 0 ?>%)</li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+            <?php endif; ?>
+            <?php if (!empty($facilityStatusBreakdown)): ?>
+            <div class="border rounded p-3">
+                <p class="font-semibold mb-2">Facility Booking Status:</p>
+                <ul class="text-sm space-y-1">
+                    <?php foreach ($facilityStatusBreakdown as $status => $count): ?>
+                        <li><?= htmlspecialchars($status) ?>: <?= $count ?> (<?= $totalFacility ? round(($count / $totalFacility) * 100, 1) : 0 ?>%)</li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
+        
         <div class="mt-3">
             <p class="font-semibold">Key Findings</p>
             <ul class="list-disc ml-6 text-gray-700">
@@ -239,6 +538,9 @@ main {
                 <?php else: ?>
                     <li>Facilities and equipment are equally utilized (<?= $equipPercent ?>%).</li>
                 <?php endif; ?>
+                <?php if ($totalWalkin > 0): ?>
+                    <li>Walk-in bookings account for <?= $totalAll ? round(($totalWalkin / $totalAll) * 100, 1) : 0 ?>% of total bookings, indicating significant on-demand usage.</li>
+                <?php endif; ?>
                 <li>These insights highlight where resources should be prioritized for improvement.</li>
             </ul>
         </div>
@@ -247,57 +549,91 @@ main {
     <!-- Equipment Utilization -->
     <section>
         <h2 class="text-xl font-bold mb-3 border-b pb-1">2. EQUIPMENT UTILIZATION REPORT</h2>
-        <h3 class="font-semibold mb-2">Top Booked Equipment Items</h3>
+        <h3 class="font-semibold mb-2">Equipment Booking Analysis (All Equipment)</h3>
+        <?php if (empty($equipmentReport)): ?>
+            <p class="text-gray-600 italic">No equipment bookings found for this period.</p>
+        <?php else: ?>
         <div class="overflow-x-auto">
             <table class="w-full border text-sm">
                 <thead class="bg-gray-100">
                     <tr>
-                        <th class="border px-3 py-2 text-left">Equipment</th>
-                        <th class="border px-3 py-2 text-center">Bookings</th>
+                        <th class="border px-3 py-2 text-left">#</th>
+                        <th class="border px-3 py-2 text-left">Equipment Name</th>
+                        <th class="border px-3 py-2 text-center">Type</th>
+                        <th class="border px-3 py-2 text-center">Total Bookings</th>
                         <th class="border px-3 py-2 text-center">Utilization Rate</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach($equipmentTop as $row): 
+                    <?php 
+                    $rank = 1;
+                    foreach($equipmentReport as $row): 
                         $percent = $totalEquipment ? round(($row['total_booked']/$totalEquipment)*100,1) : 0;
                     ?>
                     <tr class="odd:bg-white even:bg-gray-50">
-                        <td class="border px-3 py-2"><?= $row['name'] ?></td>
-                        <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
-                        <td class="border px-3 py-2 text-center"><?= $percent ?>% of total</td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    </section>
-
-    <!-- Facility Utilization -->
-    <section>
-        <h2 class="text-xl font-bold mb-3 border-b pb-1">3. FACILITY UTILIZATION REPORT</h2>
-        <h3 class="font-semibold mb-2">Booking Distribution</h3>
-        <div class="overflow-x-auto">
-            <table class="w-full border text-sm">
-                <thead class="bg-gray-100">
-                    <tr>
-                        <th class="border px-3 py-2 text-left">Facility</th>
-                        <th class="border px-3 py-2 text-center">Bookings</th>
-                        <th class="border px-3 py-2 text-center">Utilization %</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach($facilityReport as $row): 
-                        $percent = $totalFacility ? round(($row['total_booked']/$totalFacility)*100,1) : 0;
-                    ?>
-                    <tr class="odd:bg-white even:bg-gray-50">
-                        <td class="border px-3 py-2"><?= $row['name'] ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $rank++ ?></td>
+                        <td class="border px-3 py-2"><?= htmlspecialchars($row['name']) ?></td>
+                        <td class="border px-3 py-2 text-center"><?= htmlspecialchars($row['equipment_type'] ?? 'N/A') ?></td>
                         <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
                         <td class="border px-3 py-2 text-center"><?= $percent ?>%</td>
                     </tr>
                     <?php endforeach; ?>
                 </tbody>
+                <tfoot class="bg-gray-100 font-semibold">
+                    <tr>
+                        <td class="border px-3 py-2" colspan="3">Total</td>
+                        <td class="border px-3 py-2 text-center"><?= $totalEquipment ?></td>
+                        <td class="border px-3 py-2 text-center">100%</td>
+                    </tr>
+                </tfoot>
             </table>
         </div>
+        <?php endif; ?>
+    </section>
+
+    <!-- Facility Utilization -->
+    <section>
+        <h2 class="text-xl font-bold mb-3 border-b pb-1">3. FACILITY UTILIZATION REPORT</h2>
+        <h3 class="font-semibold mb-2">Facility Booking Analysis (All Facilities)</h3>
+        <?php if (empty($facilityReport)): ?>
+            <p class="text-gray-600 italic">No facility bookings found for this period.</p>
+        <?php else: ?>
+        <div class="overflow-x-auto">
+            <table class="w-full border text-sm">
+                <thead class="bg-gray-100">
+                    <tr>
+                        <th class="border px-3 py-2 text-left">#</th>
+                        <th class="border px-3 py-2 text-left">Facility Name</th>
+                        <th class="border px-3 py-2 text-center">Floor</th>
+                        <th class="border px-3 py-2 text-center">Total Bookings</th>
+                        <th class="border px-3 py-2 text-center">Utilization %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php 
+                    $rank = 1;
+                    foreach($facilityReport as $row): 
+                        $percent = $totalFacility ? round(($row['total_booked']/$totalFacility)*100,1) : 0;
+                    ?>
+                    <tr class="odd:bg-white even:bg-gray-50">
+                        <td class="border px-3 py-2 text-center"><?= $rank++ ?></td>
+                        <td class="border px-3 py-2"><?= htmlspecialchars($row['name']) ?></td>
+                        <td class="border px-3 py-2 text-center"><?= htmlspecialchars($row['floor'] ?? 'N/A') ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
+                        <td class="border px-3 py-2 text-center"><?= $percent ?>%</td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+                <tfoot class="bg-gray-100 font-semibold">
+                    <tr>
+                        <td class="border px-3 py-2" colspan="3">Total</td>
+                        <td class="border px-3 py-2 text-center"><?= $totalFacility ?></td>
+                        <td class="border px-3 py-2 text-center">100%</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <?php endif; ?>
     </section>
 
     <!-- Recommendations -->
