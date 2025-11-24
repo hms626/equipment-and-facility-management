@@ -753,14 +753,18 @@ try {
                 <div class="w-full space-y-4">
                     <?php $totalEquipment = max(1, $totalEquipmentBookings); ?>
                     <?php foreach ($topEquipment as $index => $item): ?>
-                        <?php $percent = round(($item['total_booked'] / $totalEquipment) * 100, 1); ?>
+                        <?php 
+                            $itemName = isset($item['name']) ? $item['name'] : 'Unknown';
+                            $itemTotalBooked = isset($item['total_booked']) ? (int)$item['total_booked'] : 0;
+                            $percent = $totalEquipment > 0 ? round(($itemTotalBooked / $totalEquipment) * 100, 1) : 0;
+                        ?>
                         <div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3 flex-1 min-w-0">
                                     <span class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 font-semibold flex-shrink-0">#<?= $index + 1 ?></span>
                                     <div class="flex-1 min-w-0">
-                                        <p class="text-sm font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($item['name']) ?>"><?= htmlspecialchars($item['name']) ?></p>
-                                        <p class="text-xs text-gray-500"><?= $item['total_booked'] ?> bookings • <?= $percent ?>%</p>
+                                        <p class="text-sm font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($itemName) ?>"><?= htmlspecialchars($itemName) ?></p>
+                                        <p class="text-xs text-gray-500"><?= $itemTotalBooked ?> bookings • <?= $percent ?>%</p>
                                     </div>
                                 </div>
                                 <span class="text-xs font-semibold text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-full flex-shrink-0 ml-2">Trending</span>
