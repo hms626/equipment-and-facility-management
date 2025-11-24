@@ -395,13 +395,135 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
 
 /* Print styles */
 @media print {
-    @page { size: A4; margin: 20mm; }
-    body { display: block; background: white; }
-    main { padding: 0; overflow: visible; }
-    aside, form, button, select, .no-print, .page-title { display: none !important; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { border: 1px solid #111; padding: 6px; font-size: 12px; }
-    h1, h2 { page-break-after: avoid; }
+    @page { 
+        size: A4; 
+        margin: 20mm;
+    }
+    
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    
+    html, body {
+        height: auto !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: white !important;
+    }
+    
+    body { 
+        display: block !important;
+        overflow: visible !important;
+    }
+    
+    main { 
+        padding: 0 !important; 
+        overflow: visible !important;
+        height: auto !important;
+        min-height: auto !important;
+    }
+    
+    aside, form, button, select, .no-print, .page-title { 
+        display: none !important; 
+    }
+    
+    /* Report container */
+    .bg-white.rounded-xl {
+        background: white !important;
+        box-shadow: none !important;
+        border: none !important;
+        page-break-inside: auto;
+        height: auto !important;
+        min-height: auto !important;
+        max-height: none !important;
+    }
+    
+    /* Main container */
+    main.bg-gray-100 {
+        background: white !important;
+        min-height: auto !important;
+        height: auto !important;
+    }
+    
+    /* Sections */
+    section {
+        page-break-inside: avoid;
+        page-break-after: auto;
+        margin-bottom: 1.5rem;
+    }
+    
+    /* Headers */
+    h1, h2, h3 {
+        page-break-after: avoid;
+        page-break-inside: avoid;
+    }
+    
+    /* Tables */
+    table { 
+        width: 100%; 
+        border-collapse: collapse;
+        page-break-inside: auto;
+    }
+    
+    thead {
+        display: table-header-group;
+    }
+    
+    tfoot {
+        display: table-footer-group;
+    }
+    
+    tr {
+        page-break-inside: avoid;
+        page-break-after: auto;
+    }
+    
+    th, td { 
+        border: 1px solid #111; 
+        padding: 6px; 
+        font-size: 12px;
+    }
+    
+    /* Prevent breaking inside table cells */
+    td {
+        word-wrap: break-word;
+    }
+    
+    /* Lists */
+    ul, ol {
+        page-break-inside: avoid;
+    }
+    
+    /* Footer */
+    footer {
+        page-break-inside: avoid;
+        margin-top: 2rem;
+    }
+    
+    /* Ensure content flows across pages */
+    .space-y-10 > * {
+        page-break-inside: avoid;
+        margin-bottom: 1rem;
+    }
+    
+    /* Overflow containers */
+    .overflow-x-auto {
+        overflow: visible !important;
+        width: 100% !important;
+    }
+    
+    /* Ensure tables can break across pages */
+    .overflow-x-auto table {
+        page-break-inside: auto;
+    }
+    
+    /* Prevent single row from breaking */
+    .overflow-x-auto table tbody tr {
+        page-break-inside: avoid;
+    }
 }
 /* Ensure full height and width layout */
 html, body {
