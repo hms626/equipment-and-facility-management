@@ -731,7 +731,22 @@ try {
         </div>
 
         <!-- Equipment Donut (Basic + Advanced) -->
-        <?php $topEquipment = array_slice(array_merge($basicTop, $advancedTop), 0, 5); ?>
+        <?php 
+            $topEquipment = array_merge($basicTop, $advancedTop);
+            // Filter out invalid entries: must have name and total_booked > 0
+            $topEquipment = array_filter($topEquipment, function($item) {
+                return isset($item['name']) && 
+                       !empty(trim($item['name'])) && 
+                       isset($item['total_booked']) && 
+                       (int)$item['total_booked'] > 0;
+            });
+            // Re-sort by total_booked descending
+            usort($topEquipment, function($a, $b) {
+                return $b['total_booked'] - $a['total_booked'];
+            });
+            // Take top 5
+            $topEquipment = array_slice($topEquipment, 0, 5);
+        ?>
         <div class="analytics-card">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
@@ -752,18 +767,23 @@ try {
                 </div>
                 <div class="w-full space-y-4">
                     <?php $totalEquipment = max(1, $totalEquipmentBookings); ?>
-                    <?php foreach ($topEquipment as $index => $item): ?>
-                        <?php 
-                            $itemName = isset($item['name']) ? $item['name'] : 'Unknown';
-                            $itemTotalBooked = isset($item['total_booked']) ? (int)$item['total_booked'] : 0;
-                            $percent = $totalEquipment > 0 ? round(($itemTotalBooked / $totalEquipment) * 100, 1) : 0;
-                        ?>
+                    <?php if (empty($topEquipment)): ?>
+                        <div class="text-center text-gray-500 py-4">
+                            <p>No equipment bookings available</p>
+                        </div>
+                    <?php else: ?>
+                        <?php foreach ($topEquipment as $index => $item): ?>
+                            <?php 
+                                $itemName = htmlspecialchars($item['name']);
+                                $itemTotalBooked = (int)$item['total_booked'];
+                                $percent = $totalEquipment > 0 ? round(($itemTotalBooked / $totalEquipment) * 100, 1) : 0;
+                            ?>
                         <div class="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                             <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-3 flex-1 min-w-0">
                                     <span class="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 font-semibold flex-shrink-0">#<?= $index + 1 ?></span>
                                     <div class="flex-1 min-w-0">
-                                        <p class="text-sm font-semibold text-gray-800 truncate" title="<?= htmlspecialchars($itemName) ?>"><?= htmlspecialchars($itemName) ?></p>
+                                        <p class="text-sm font-semibold text-gray-800 truncate" title="<?= $itemName ?>"><?= $itemName ?></p>
                                         <p class="text-xs text-gray-500"><?= $itemTotalBooked ?> bookings • <?= $percent ?>%</p>
                                     </div>
                                 </div>
@@ -773,12 +793,27 @@ try {
                                 <div class="h-full rounded-full bg-emerald-500" style="width: <?= min(100, $percent) ?>%"></div>
                             </div>
                         </div>
-                    <?php endforeach; ?>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <?php $topFloors = array_slice($floorTop, 0, 5); ?>
+        <?php 
+            // Filter out invalid facility entries: must have floor and total_booked > 0
+            $topFloors = array_filter($floorTop, function($item) {
+                return isset($item['floor']) && 
+                       !empty(trim($item['floor'])) && 
+                       isset($item['total_booked']) && 
+                       (int)$item['total_booked'] > 0;
+            });
+            // Re-sort by total_booked descending
+            usort($topFloors, function($a, $b) {
+                return $b['total_booked'] - $a['total_booked'];
+            });
+            // Take top 5
+            $topFloors = array_slice($topFloors, 0, 5);
+        ?>
         <div class="analytics-card">
             <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
                 <div>
@@ -799,24 +834,34 @@ try {
                 </div>
                 <div class="w-full space-y-3">
                     <?php $totalFacility = max(1, $totalFacilityBookings); ?>
-                    <?php foreach ($topFloors as $index => $item): ?>
-                        <?php $percent = round(($item['total_booked'] / $totalFacility) * 100, 1); ?>
-                        <div class="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center gap-3 flex-1 min-w-0">
-                                    <span class="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/10 text-blue-600 font-semibold flex-shrink-0">#<?= $index + 1 ?></span>
-                                    <div class="flex-1 min-w-0">
-                                        <p class="text-sm font-semibold text-gray-800">Floor <?= htmlspecialchars($item['floor']) ?></p>
-                                        <p class="text-xs text-gray-500"><?= $item['total_booked'] ?> bookings • <?= $percent ?>%</p>
-                                    </div>
-                                </div>
-                                <span class="text-xs font-semibold text-blue-600 bg-blue-500/10 px-2.5 py-1 rounded-full flex-shrink-0 ml-2">High usage</span>
-                            </div>
-                            <div class="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
-                                <div class="h-full rounded-full bg-blue-500" style="width: <?= min(100, $percent) ?>%"></div>
-                            </div>
+                    <?php if (empty($topFloors)): ?>
+                        <div class="text-center text-gray-500 py-4">
+                            <p>No facility bookings available</p>
                         </div>
-                    <?php endforeach; ?>
+                    <?php else: ?>
+                        <?php foreach ($topFloors as $index => $item): ?>
+                            <?php 
+                                $itemFloor = htmlspecialchars($item['floor']);
+                                $itemTotalBooked = (int)$item['total_booked'];
+                                $percent = $totalFacility > 0 ? round(($itemTotalBooked / $totalFacility) * 100, 1) : 0;
+                            ?>
+                            <div class="rounded-2xl border border-blue-100 bg-white p-4 shadow-sm">
+                                <div class="flex items-center justify-between">
+                                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                                        <span class="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/10 text-blue-600 font-semibold flex-shrink-0">#<?= $index + 1 ?></span>
+                                        <div class="flex-1 min-w-0">
+                                            <p class="text-sm font-semibold text-gray-800">Floor <?= $itemFloor ?></p>
+                                            <p class="text-xs text-gray-500"><?= $itemTotalBooked ?> bookings • <?= $percent ?>%</p>
+                                        </div>
+                                    </div>
+                                    <span class="text-xs font-semibold text-blue-600 bg-blue-500/10 px-2.5 py-1 rounded-full flex-shrink-0 ml-2">High usage</span>
+                                </div>
+                                <div class="mt-3 h-2 overflow-hidden rounded-full bg-blue-100">
+                                    <div class="h-full rounded-full bg-blue-500" style="width: <?= min(100, $percent) ?>%"></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
