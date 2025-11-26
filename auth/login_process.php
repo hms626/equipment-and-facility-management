@@ -86,14 +86,15 @@ if (isset($_POST['form_timestamp'])) {
     }
 }
 
-// Build username as ID + fixed domain
+// Build username - try access ID first, then try with @feuroosevelt.edu.ph for backward compatibility
 $access_id = isset($_POST['access_id']) ? trim($_POST['access_id']) : '';
 if (!preg_match('/^[A-Z][0-9A-Za-z]+$/', $access_id)) {
     $_SESSION['login_error'] = "Invalid ID format";
     header("Location: ../login.php");
     exit();
 }
-$username = $access_id . '@feuroosevelt.edu.ph';
+// Username is now just the access ID (no @feuroosevelt.edu.ph suffix)
+$username = $access_id;
 $username = validateAndSanitizeInput($username, 'username');
 $password = validateAndSanitizeInput($_POST['password'], 'password');
 
@@ -105,12 +106,13 @@ if (!$username || !$password) {
 }
 
 // Fetch user info first to check user-specific failed attempts
+// Support both new format (just access ID) and old format (access ID + @feuroosevelt.edu.ph) for backward compatibility
 $stmt = $conn->prepare("
     SELECT id, password, role, fname, mname, lname, email, failed_attempts, 
            account_status, last_login_ip, login_attempts_today, created_at,
            last_failed_login, TIMESTAMPDIFF(MINUTE, last_failed_login, NOW()) as minutes_since_last_failed
     FROM users 
-    WHERE username = ? AND account_status != 'deleted'
+    WHERE (username = ? OR username = ?) AND account_status != 'deleted'
     LIMIT 1
 ");
 
@@ -121,7 +123,9 @@ if (!$stmt) {
     exit();
 }
 
-$stmt->bind_param("s", $username);
+// Bind both new format (just access ID) and old format (access ID + @feuroosevelt.edu.ph) for backward compatibility
+$username_old = $access_id . '@feuroosevelt.edu.ph';
+$stmt->bind_param("ss", $username, $username_old);
 $stmt->execute();
 $result = $stmt->get_result();
 

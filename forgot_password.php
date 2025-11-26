@@ -46,8 +46,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Please provide both username and email address.';
     } else {
         logForgotPassword("Starting user lookup...");
-        // Check if user exists with matching username and email
-        $query = "SELECT id, username, email, CONCAT(fname, ' ', COALESCE(mname, ''), ' ', lname) AS fullname, role FROM users WHERE username = ? AND email = ? LIMIT 1";
+        // Check if user exists - support both new format (just access ID) and old format (access ID + @feuroosevelt.edu.ph)
+        // Also allow matching by email for backward compatibility
+        $query = "SELECT id, username, email, CONCAT(fname, ' ', COALESCE(mname, ''), ' ', lname) AS fullname, role 
+                  FROM users 
+                  WHERE ((username = ? OR username = ?) AND email = ?) 
+                     OR (username = ?) 
+                     OR (email = ?)
+                  LIMIT 1";
         logForgotPassword("Preparing query: " . $query);
         $stmt = $conn->prepare($query);
         if (!$stmt) {
@@ -57,7 +63,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = null;
         } else {
             logForgotPassword("Binding parameters: username={$username}, email={$email}");
-            $stmt->bind_param("ss", $username, $email);
+            // Bind: new format username, old format username (with @feuroosevelt.edu.ph), email, email (for OR username match), email (for OR email match)
+            $username_old = $username . '@feuroosevelt.edu.ph';
+            $stmt->bind_param("sssss", $username, $username_old, $email, $email, $email);
             if (!$stmt->execute()) {
                 $stmtError = $stmt->error;
                 logForgotPassword("ERROR: Failed to execute query: " . $stmtError);
@@ -70,6 +78,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($result->num_rows === 0) {
                     // Don't reveal if user exists (security)
                     logForgotPassword("No user found matching username: {$username} and email: {$email}");
+                    
+                    // Debug: Check if username exists separately
+                    $debugStmt = $conn->prepare("SELECT username, email FROM users WHERE username = ? LIMIT 1");
+                    if ($debugStmt) {
+                        $debugStmt->bind_param("s", $username);
+                        $debugStmt->execute();
+                        $debugResult = $debugStmt->get_result();
+                        if ($debugResult->num_rows > 0) {
+                            $debugUser = $debugResult->fetch_assoc();
+                            logForgotPassword("DEBUG: Username '{$username}' exists but email is '{$debugUser['email']}' (not '{$email}')");
+                        } else {
+                            logForgotPassword("DEBUG: Username '{$username}' does NOT exist in database");
+                        }
+                        $debugStmt->close();
+                    }
+                    
                     // Check if table exists for debugging
                     $tableCheck = $conn->query("SHOW TABLES LIKE 'password_reset_requests'");
                     if ($tableCheck && $tableCheck->num_rows > 0) {

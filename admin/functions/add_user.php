@@ -17,14 +17,15 @@ if (!isset($_SESSION['username']) || ($_SESSION['role'] ?? '') !== 'admin') {
     exit();
 }
 
-// Build username from Access ID + domain
+// Build username from Access ID only (no domain suffix)
 $accessId = trim($_POST['access_id'] ?? '');
 if (!preg_match('/^[A-Z][0-9A-Za-z]+$/', $accessId)) {
     echo json_encode(['success' => false, 'message' => 'Invalid Access ID format.']);
     exit();
 }
 
-$username   = $accessId . '@feuroosevelt.edu.ph';
+// Username is now just the access ID (e.g., R2023029811, A2023029003, F2023029805)
+$username   = $accessId;
 $email      = trim($_POST['email'] ?? '');
 $password   = trim($_POST['password'] ?? '');
 $role       = trim($_POST['role'] ?? '');

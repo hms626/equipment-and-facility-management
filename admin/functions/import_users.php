@@ -166,7 +166,8 @@ foreach ($rows as $lineNumber => $rawRow) {
         continue;
     }
 
-    $username = $accessId . '@feuroosevelt.edu.ph';
+    // Username is now just the access ID (no @feuroosevelt.edu.ph suffix)
+    $username = $accessId;
 
     $checkStmt->bind_param("ss", $username, $email);
     $checkStmt->execute();

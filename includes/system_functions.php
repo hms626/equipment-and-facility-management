@@ -47,7 +47,8 @@ function efms_expect_id_only($id){
 }
 
 function efms_username_from_id($id){
-    return $id . '@' . EFMS_DOMAIN;
+    // Username is now just the access ID (no @feuroosevelt.edu.ph suffix)
+    return $id;
 }
 
 function efms_post_only(){

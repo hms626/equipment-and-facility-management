@@ -14,13 +14,13 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
     $fname = trim($data['fname']);
     $mname = trim($data['mname'] ?? '');
     $lname = trim($data['lname']);
-    // username comes as ID only; construct full email/username
+    // Username is now just the access ID (no @feuroosevelt.edu.ph suffix)
     $accessId = trim($data['username']);
     if (!preg_match('/^[A-Z][0-9A-Za-z]+$/', $accessId)){
         echo json_encode(['success'=>false,'message'=>'Invalid Access ID format']);
         exit();
     }
-    $username = $accessId . '@feuroosevelt.edu.ph';
+    $username = $accessId;
     $email = trim($data['email'] ?? '');
     
     // Validate email
@@ -64,10 +64,12 @@ if(isset($data['id'], $data['fname'], $data['lname'], $data['username'], $data['
         $fullName = trim("$fname $mname $lname");
         $action = "Updated user: $fullName ($username)";
 
-        // Get user id from session
+        // Get user id from session (support both new and old username formats)
         $userId = 0;
-        $stmtUser = $conn->prepare("SELECT id FROM users WHERE username=?");
-        $stmtUser->bind_param("s", $_SESSION['username']);
+        $sessionUsername = $_SESSION['username'] ?? '';
+        $sessionUsernameOld = $sessionUsername . '@feuroosevelt.edu.ph';
+        $stmtUser = $conn->prepare("SELECT id FROM users WHERE username = ? OR username = ? LIMIT 1");
+        $stmtUser->bind_param("ss", $sessionUsername, $sessionUsernameOld);
         $stmtUser->execute();
         $stmtUser->bind_result($userId);
         $stmtUser->fetch();
