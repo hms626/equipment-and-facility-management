@@ -36,34 +36,7 @@ $alert = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    if ($action === 'email') {
-        $new_email = trim($_POST['new_email'] ?? '');
-        $confirm_email = trim($_POST['confirm_email'] ?? '');
-
-        if ($new_email === '' || $confirm_email === '') {
-            $alert = ['type' => 'error', 'message' => 'Please enter and confirm your new email.'];
-        } elseif (!filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
-            $alert = ['type' => 'error', 'message' => 'Please enter a valid email address.'];
-        } elseif (strcasecmp($new_email, $confirm_email) !== 0) {
-            $alert = ['type' => 'error', 'message' => 'New email and confirm email do not match.'];
-        } else {
-            $stmt = $conn->prepare("SELECT id FROM users WHERE email=? AND id<>? LIMIT 1");
-            $stmt->bind_param("si", $new_email, $user_id);
-            $stmt->execute();
-            $stmt->store_result();
-            if ($stmt->num_rows > 0) {
-                $stmt->close();
-                $alert = ['type' => 'error', 'message' => 'Email is already in use.'];
-            } else {
-                $stmt->close();
-                $stmt = $conn->prepare("UPDATE users SET email=? WHERE id=?");
-                $stmt->bind_param("si", $new_email, $user_id);
-                $ok = $stmt->execute();
-                $stmt->close();
-                $alert = $ok ? ['type' => 'success', 'message' => 'Email updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update email.'];
-            }
-        }
-    } elseif ($action === 'password') {
+    if ($action === 'password') {
         $current_password = $_POST['current_password'] ?? '';
         $new_password = $_POST['new_password'] ?? '';
         $confirm_password = $_POST['confirm_password'] ?? '';
@@ -183,24 +156,12 @@ main {
                             </div>
                             
                             <div>
-                                <label class="block text-gray-500 font-semibold mb-1">Current Email</label>
+                                <label class="block text-gray-500 font-semibold mb-1">Email Address</label>
                                 <input type="email" value="<?= htmlspecialchars($user['email'] ?? '') ?>" readonly 
-                                       class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" 
-                                       >
+                                       class="w-full p-3 border rounded-lg bg-gray-50 cursor-not-allowed" 
+                                       title="Email can only be updated by administrators through the user management system">
+                                <p class="text-xs text-gray-500 mt-1">Email addresses are managed by administrators only. Please contact an administrator to update your email.</p>
                             </div>
-                            <div>
-                                <label class="block text-gray-500 font-semibold mb-1">New Email</label>
-                                <input type="email" name="new_email" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Enter new email" required>
-                            </div>
-                            <div>
-                                <label class="block text-gray-500 font-semibold mb-1">Confirm New Email</label>
-                                <input type="email" name="confirm_email" class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500" placeholder="Confirm new email" required>
-                            </div>
-                            
-                            <input type="hidden" name="action" value="email">
-                            <button type="submit" class="w-full bg-green-500 text-white py-3 px-4 rounded-lg hover:bg-green-600 transition duration-200 font-semibold">
-                                Update Email
-                            </button>
                         </form>
                     </div>
 

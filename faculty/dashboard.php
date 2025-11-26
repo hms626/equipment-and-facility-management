@@ -394,7 +394,7 @@ $returnStmt->close();
   <?php if (empty($_SESSION['email'])): ?>
     <div class="mb-6 p-4 rounded-lg bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 flex items-center gap-3 fade-in">
       <i data-lucide="alert-triangle" class="w-6 h-6"></i>
-      <p><strong>Important:</strong> You haven’t added your email yet. Please update it in <a href="settings.php" class="underline text-yellow-700 font-semibold">Account Settings</a> to receive important notifications.</p>
+      <p><strong>Important:</strong> You haven't added your email yet. Please contact an administrator to add your email address to receive important notifications.</p>
     </div>
   <?php endif; ?>
 
