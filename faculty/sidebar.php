@@ -76,13 +76,17 @@
             'amber'   => ['bg' => 'from-amber-50 to-orange-50', 'hover' => 'hover:from-amber-100 hover:to-orange-100', 'icon' => 'text-amber-600', 'border' => 'border-amber-500', 'badge' => 'bg-gradient-to-r from-amber-500 to-orange-500', 'shadow' => 'shadow-amber-200/50'],
             'purple'  => ['bg' => 'from-purple-50 to-pink-50', 'hover' => 'hover:from-purple-100 hover:to-pink-100', 'icon' => 'text-purple-600', 'border' => 'border-purple-500', 'badge' => 'bg-gradient-to-r from-purple-500 to-pink-500', 'shadow' => 'shadow-purple-200/50'],
             'orange'  => ['bg' => 'from-orange-50 to-red-50', 'hover' => 'hover:from-orange-100 hover:to-red-100', 'icon' => 'text-orange-600', 'border' => 'border-orange-500', 'badge' => 'bg-gradient-to-r from-orange-500 to-red-500', 'shadow' => 'shadow-orange-200/50'],
+            'rose'    => ['bg' => 'from-rose-50 to-pink-50', 'hover' => 'hover:from-rose-100 hover:to-pink-100', 'icon' => 'text-rose-600', 'border' => 'border-rose-500', 'badge' => 'bg-gradient-to-r from-rose-500 to-pink-500', 'shadow' => 'shadow-rose-200/50'],
             'slate'   => ['bg' => 'from-slate-50 to-gray-50', 'hover' => 'hover:from-slate-100 hover:to-gray-100', 'icon' => 'text-slate-600', 'border' => 'border-slate-500', 'badge' => 'bg-gradient-to-r from-slate-500 to-gray-500', 'shadow' => 'shadow-slate-200/50'],
           ];
           
-          $color = $colors[$item['color']];
+          // Get color with fallback to 'slate' if color doesn't exist
+          $itemColor = $item['color'] ?? 'slate';
+          $color = $colors[$itemColor] ?? $colors['slate'];
+          
           $activeClass = $isActive 
-              ? "bg-gradient-to-r {$color['bg']} shadow-lg {$color['shadow']} scale-[1.02] border-l-4 {$color['border']} ring-2 ring-{$item['color']}-100"
-              : "hover:bg-gradient-to-r {$color['hover']} hover:shadow-lg hover:{$color['shadow']} hover:scale-[1.02] border-l-4 border-transparent hover:border-{$item['color']}-200";
+              ? "bg-gradient-to-r {$color['bg']} shadow-lg {$color['shadow']} scale-[1.02] border-l-4 {$color['border']} ring-2 ring-{$itemColor}-100"
+              : "hover:bg-gradient-to-r {$color['hover']} hover:shadow-lg hover:{$color['shadow']} hover:scale-[1.02] border-l-4 border-transparent hover:border-{$itemColor}-200";
           
           echo '<li>
             <a href="'.$file.'" class="flex items-center gap-4 px-4 py-4 rounded-2xl '.$activeClass.' relative group transition-all duration-300 backdrop-blur-sm">
