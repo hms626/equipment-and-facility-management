@@ -86,6 +86,7 @@ if (strpos($currentDir, '/bookings') !== false) {
           'event.php' => ['icon' => 'calendar-plus', 'label' => 'Events', 'color' => 'indigo', 'badge' => null, 'desc' => 'Event Management'],
           'users.php' => ['icon' => 'users', 'label' => 'Users', 'color' => 'blue', 'badge' => null, 'desc' => 'User Administration'],
           'reports.php' => ['icon' => 'file-text', 'label' => 'Reports', 'color' => 'orange', 'badge' => null, 'desc' => 'Analytics & Reports'],
+          'incidents.php' => ['icon' => 'alert-triangle', 'label' => 'Incidents', 'color' => 'pink', 'badge' => null, 'desc' => 'Damage/Loss & Restrictions'],
           'logs.php' => ['icon' => 'history', 'label' => 'Logs', 'color' => 'pink', 'badge' => null, 'desc' => 'Activity History'],
           'settings.php' => ['icon' => 'settings-2', 'label' => 'Settings', 'color' => 'slate', 'badge' => null, 'desc' => 'System Configuration'],
         ];

@@ -358,6 +358,55 @@ try {
     if (in_array($mark_status, ['Lost', 'Damaged'])) {
         $col = $mark_status === 'Lost' ? 'lost_count' : 'damaged_count';
         $conn->query("UPDATE equipment SET {$col} = {$col} + " . intval($apply_qty) . ", updated_at = NOW() WHERE id = " . intval($equipment_id));
+
+        // Create borrowing incident record (for regular equipment bookings and walk-ins)
+        try {
+            $incident_type = strtolower($mark_status) === 'lost' ? 'lost' : 'damaged';
+            $severity      = 'minor'; -- default; can be adjusted later in admin UI
+            $dueDate       = (new DateTime('today'))->add(new DateInterval('P7D'))->format('Y-m-d');
+
+            // Resolve user_id depending on booking source
+            $incident_user_id = null;
+            if ($booking_source === 'walkin') {
+                $stmtUser = $conn->prepare("SELECT user_id FROM walkin_bookings WHERE id = ? LIMIT 1");
+                $stmtUser->bind_param('i', $booking_id);
+            } else {
+                $stmtUser = $conn->prepare("SELECT user_id FROM equipment_bookings WHERE id = ? LIMIT 1");
+                $stmtUser->bind_param('i', $booking_id);
+            }
+            if ($stmtUser) {
+                $stmtUser->execute();
+                $stmtUser->bind_result($incident_user_id);
+                $stmtUser->fetch();
+                $stmtUser->close();
+            }
+
+            if ($incident_user_id) {
+                $booking_type_for_incident = 'equipment';
+                $notes = isset($_POST['incident_notes']) ? trim((string)$_POST['incident_notes']) : '';
+                $stmtInc = $conn->prepare("
+                    INSERT INTO borrowing_incidents
+                        (booking_id, booking_type, item_id, user_id, incident_type, severity, estimated_cost, status, due_date, escalated_to, restrictions_applied, notes)
+                    VALUES (?, ?, ?, ?, ?, ?, NULL, 'pending', ?, 'none', 0, ?)
+                ");
+                $stmtInc->bind_param(
+                    'isiissss',
+                    $booking_id,
+                    $booking_type_for_incident,
+                    $equipment_id,
+                    $incident_user_id,
+                    $incident_type,
+                    $severity,
+                    $dueDate,
+                    $notes
+                );
+                $stmtInc->execute();
+                $stmtInc->close();
+            }
+        } catch (Throwable $tInc) {
+            // Do not block the main return flow if incident logging fails; just log it
+            @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] INCIDENT LOG ERROR: " . $tInc->getMessage() . "\n", FILE_APPEND | LOCK_EX);
+        }
     }
 
     // Reduce booking quantity or mark returned

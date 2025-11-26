@@ -37,6 +37,18 @@ try {
     }
 
     $user_id = intval($_SESSION['user_id']);
+
+    // 🔒 Check for active borrowing restrictions before allowing new booking
+    $restrictStmt = $conn->prepare("SELECT id, reason FROM user_restrictions WHERE user_id = ? AND active = 1 AND restrict_bookings = 1 LIMIT 1");
+    if ($restrictStmt) {
+        $restrictStmt->bind_param("i", $user_id);
+        $restrictStmt->execute();
+        $resRestrict = $restrictStmt->get_result();
+        if ($resRestrict && $resRestrict->fetch_assoc()) {
+            throw new Exception("You currently have a borrowing restriction. Please coordinate with the office before making new bookings.");
+        }
+        $restrictStmt->close();
+    }
     // Capture raw input for debugging (temporary)
     $rawInput = file_get_contents("php://input");
     @file_put_contents(__DIR__ . '/debug_save_booking_student.log', "[".date('c')."] INPUT: " . $rawInput . PHP_EOL, FILE_APPEND | LOCK_EX);
@@ -56,6 +68,14 @@ try {
     $quantity = isset($data['quantity']) ? intval($data['quantity']) : 1;
     $purpose  = trim($data['purpose'] ?? '');
     $status   = "Pending";
+    // Terms & Conditions – must be accepted before saving
+    $accepted_terms = !empty($data['accepted_terms']);
+    if (!$accepted_terms) {
+        throw new Exception("You must accept the borrowing terms and conditions before submitting.");
+    }
+    $terms_accepted     = 1;
+    $terms_version      = 'v1.0';
+    $terms_accepted_at  = date('Y-m-d H:i:s');
     $faculty_user_id   = isset($data['faculty_id']) && $data['faculty_id'] !== '' ? intval($data['faculty_id']) : null;
     $faculty_approved  = "No";
 
@@ -233,10 +253,26 @@ try {
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
-            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, terms_accepted, terms_version, terms_accepted_at, status, faculty_id, faculty_approved) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+        $stmt->bind_param(
+            "iissssisssssis",
+            $equipment_id,
+            $user_id,
+            $from_date,
+            $to_date,
+            $start_time,
+            $end_time,
+            $quantity,
+            $purpose,
+            $terms_accepted,
+            $terms_version,
+            $terms_accepted_at,
+            $status,
+            $faculty_user_id,
+            $faculty_approved
+        );
 
     } elseif ($type === 'range') {
         $from_date_raw  = $data['from'] ?? '';
@@ -364,10 +400,26 @@ try {
 
         $stmt = $conn->prepare("
             INSERT INTO equipment_bookings 
-            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, status, faculty_id, faculty_approved) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (equipment_id, user_id, from_date, to_date, start_time, end_time, quantity, purpose, terms_accepted, terms_version, terms_accepted_at, status, faculty_id, faculty_approved) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->bind_param("iissssissis", $equipment_id, $user_id, $from_date, $to_date, $start_time, $end_time, $quantity, $purpose, $status, $faculty_user_id, $faculty_approved);
+        $stmt->bind_param(
+            "iissssisssssis",
+            $equipment_id,
+            $user_id,
+            $from_date,
+            $to_date,
+            $start_time,
+            $end_time,
+            $quantity,
+            $purpose,
+            $terms_accepted,
+            $terms_version,
+            $terms_accepted_at,
+            $status,
+            $faculty_user_id,
+            $faculty_approved
+        );
 
     } else {
         throw new Exception("Invalid booking type");

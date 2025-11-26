@@ -129,45 +129,35 @@ if ($result) {
 }
 $stmt->close();
 
-// Fetch upcoming non-academic events (info section)
-$nonAcademic = [];
-$stmt = $conn->prepare("
-    SELECT id, name, description, date_from, date_to, start_time, image
-    FROM event
-    WHERE LOWER(event_type COLLATE utf8mb3_general_ci)='non-academic'
-      AND status COLLATE utf8mb3_general_ci='Upcoming'
-    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
-    LIMIT 6
-");
-$stmt->execute();
-$result = $stmt->get_result();
-if ($result) {
-    $nowDt = new DateTime('now');
-    while ($row = $result->fetch_assoc()) {
-        $endDateStr = (!empty($row['date']) && $row['date'] !== '0000-00-00')
-            ? $row['date']
-            : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $row['date_from']);
-        $endTimeStr = !empty($row['end_time']) ? $row['end_time'] : (!empty($row['start_time']) ? $row['start_time'] : '23:59:59');
-        if (preg_match('/^\d{2}:\d{2}$/', $endTimeStr)) { $endTimeStr .= ':00'; }
-        $endDt = DateTime::createFromFormat('Y-m-d H:i:s', trim(($endDateStr ?: '') . ' ' . $endTimeStr));
-        if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
-        if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
-        if ($endDt < $nowDt) { continue; }
-
-        if ($row['date_to'] == '0000-00-00' || empty($row['date_to'])) {
-            $row['date_to'] = $row['date_from'];
-        }
-        $nonAcademic[] = $row;
+// Prepare calendar events (combine academic + non-academic for calendar display)
+$calendarEvents = [];
+foreach ($events as $ev) {
+    $dateForBadge = (!empty($ev['date']) && $ev['date'] !== '0000-00-00') 
+        ? $ev['date'] 
+        : ($ev['date_from'] ?? null);
+    if ($dateForBadge) {
+        $calendarEvents[] = [
+            'id' => (int)$ev['id'],
+            'date_from' => (!empty($ev['date']) && $ev['date'] !== '0000-00-00') ? $ev['date'] : ($ev['date_from'] ?: $dateForBadge),
+            'date_to' => (!empty($ev['date']) && $ev['date'] !== '0000-00-00') ? $ev['date'] : ($ev['date_to'] ?: $dateForBadge),
+            'name' => $ev['name'],
+        ];
     }
-    usort($nonAcademic, function($a, $b){
-        $aDate = (!empty($a['date']) && $a['date'] !== '0000-00-00') ? $a['date'] : $a['date_from'];
-        $bDate = (!empty($b['date']) && $b['date'] !== '0000-00-00') ? $b['date'] : $b['date_from'];
-        $aTime = !empty($a['start_time']) ? $a['start_time'] : '00:00:00';
-        $bTime = !empty($b['start_time']) ? $b['start_time'] : '00:00:00';
-        return strcmp($aDate . ' ' . $aTime, $bDate . ' ' . $bTime);
-    });
 }
-$stmt->close();
+foreach ($nonAcademic as $ev) {
+    $dateForBadge = (!empty($ev['date']) && $ev['date'] !== '0000-00-00') 
+        ? $ev['date'] 
+        : ($ev['date_from'] ?? null);
+    if ($dateForBadge) {
+        $calendarEvents[] = [
+            'id' => (int)$ev['id'],
+            'date_from' => (!empty($ev['date']) && $ev['date'] !== '0000-00-00') ? $ev['date'] : ($ev['date_from'] ?: $dateForBadge),
+            'date_to' => (!empty($ev['date']) && $ev['date'] !== '0000-00-00') ? $ev['date'] : ($ev['date_to'] ?: $dateForBadge),
+            'name' => $ev['name'],
+        ];
+    }
+}
+$calendarEventsJson = json_encode($calendarEvents);
 
 // Fetch borrowed equipment for Return Now tab
 // Show approved bookings where equipment can be returned (Borrowed status) OR approved bookings where the date has passed/today (ready to borrow)
@@ -268,6 +258,43 @@ $returnStmt->close();
       <option value="academic">Academic</option>
       <option value="non-academic">Non-academic</option>
     </select>
+  </div>
+
+  <!-- Events Calendar -->
+  <div class="mb-6 fade-in">
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+      <h2 class="text-xl font-semibold text-gray-800 mb-4">Events Calendar</h2>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div>
+          <div class="flex justify-between items-center mb-3">
+            <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
+            <h5 class="font-semibold text-gray-700" id="calMonthLabel">Calendar</h5>
+            <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">Next &raquo;</button>
+          </div>
+          <div class="text-xs text-gray-500 mb-2">Click a date with a dot to view events.</div>
+          <table class="w-full border-collapse text-center text-sm" id="dashboardCalendar">
+            <thead class="bg-green-50">
+              <tr>
+                <th class="p-2 border">Sun</th>
+                <th class="p-2 border">Mon</th>
+                <th class="p-2 border">Tue</th>
+                <th class="p-2 border">Wed</th>
+                <th class="p-2 border">Thu</th>
+                <th class="p-2 border">Fri</th>
+                <th class="p-2 border">Sat</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div>
+          <h6 class="font-semibold mb-2 text-gray-700">Events on Selected Date</h6>
+          <ul class="list-none space-y-2" id="dashboardCalendarEvents">
+            <li class="text-gray-500 text-sm">Click a date with a dot to view events.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Equipment return section removed from dashboard; handled in faculty/bookings.php -->
@@ -412,6 +439,90 @@ $returnStmt->close();
   }
   searchInput.addEventListener('input', filterLists);
   typeSelect.addEventListener('change', filterLists);
+
+  // Calendar functionality
+  (function initDashboardCalendar(){
+    const events = <?php echo $calendarEventsJson; ?>;
+    const byDate = {};
+    events.forEach(ev => {
+      const start = ev.date_from;
+      const end   = ev.date_to || ev.date_from;
+      const cur = new Date(start);
+      const endDt = new Date(end);
+      while (cur <= endDt) {
+        const key = cur.toISOString().slice(0,10);
+        if (!byDate[key]) byDate[key] = [];
+        byDate[key].push(ev);
+        cur.setDate(cur.getDate()+1);
+      }
+    });
+
+    const tbody = document.querySelector('#dashboardCalendar tbody');
+    const monthLabel = document.getElementById('calMonthLabel');
+    const listEl = document.getElementById('dashboardCalendarEvents');
+    if (!tbody || !monthLabel || !listEl) return;
+
+    let current = new Date();
+    current.setDate(1);
+
+    function renderCalendar(){
+      tbody.innerHTML = '';
+      const year = current.getFullYear();
+      const month = current.getMonth();
+      monthLabel.textContent = current.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month+1, 0).getDate();
+      let day = 1;
+      for (let r=0; r<6; r++){
+        const tr = document.createElement('tr');
+        for (let c=0; c<7; c++){
+          const td = document.createElement('td');
+          td.className = 'p-2 border';
+          if ((r === 0 && c < firstDay) || day > daysInMonth) {
+            td.innerHTML = '&nbsp;';
+          } else {
+            const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            const hasEvents = !!byDate[dateStr];
+            td.innerHTML = `<div class="position-relative ${hasEvents ? 'cursor-pointer' : ''}">
+              <span class="${hasEvents ? 'font-semibold text-green-700' : ''}">${day}</span>
+              ${hasEvents ? '<span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-1.5 h-1.5 bg-green-600 rounded-full"></span>' : ''}
+            </div>`;
+            if (hasEvents) {
+              td.addEventListener('click', () => selectDate(dateStr));
+            }
+            day++;
+          }
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+        if (day > daysInMonth) break;
+      }
+    }
+
+    function selectDate(dateStr){
+      const items = byDate[dateStr] || [];
+      listEl.innerHTML = '';
+      if (!items.length){
+        const li = document.createElement('li');
+        li.className = 'text-gray-500 text-sm';
+        li.textContent = 'No events on this date.';
+        listEl.appendChild(li);
+        return;
+      }
+      items.forEach(ev => {
+        const li = document.createElement('li');
+        li.className = 'bg-gray-50 p-2 rounded border border-gray-200';
+        li.innerHTML = `<span class="font-semibold text-gray-800">${escapeHtml(ev.name)}</span>
+          <span class="text-gray-500 text-xs ml-2">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>`;
+        listEl.appendChild(li);
+      });
+    }
+
+    window.calPrev = () => { current.setMonth(current.getMonth()-1); renderCalendar(); };
+    window.calNext = () => { current.setMonth(current.getMonth()+1); renderCalendar(); };
+    renderCalendar();
+  })();
 
   <?php if (!empty($returnableItems)): ?>
   // Return Now Tab Switching

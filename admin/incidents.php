@@ -1,0 +1,302 @@
+<?php
+session_start();
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/system_functions.php';
+efms_require_login(['admin']);
+date_default_timezone_set('Asia/Manila');
+
+// Handle POST actions (update incident status, add/lift restrictions)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    $incident_id = isset($_POST['incident_id']) ? (int)$_POST['incident_id'] : 0;
+    $user_id = isset($_POST['user_id']) ? (int)$_POST['user_id'] : 0;
+
+    if ($action === 'mark_settled' && $incident_id > 0) {
+        $stmt = $conn->prepare("UPDATE borrowing_incidents SET status='settled', resolved_at = NOW(), updated_at = NOW() WHERE id = ?");
+        $stmt->bind_param('i', $incident_id);
+        $stmt->execute();
+        $stmt->close();
+        // also clear restrictions linked to this incident
+        $stmt = $conn->prepare("UPDATE user_restrictions SET active = 0, lifted_at = NOW() WHERE incident_id = ? AND active = 1");
+        $stmt->bind_param('i', $incident_id);
+        $stmt->execute();
+        $stmt->close();
+        $_SESSION['success'] = 'Incident marked as settled and any linked restrictions were lifted.';
+        header('Location: incidents.php');
+        exit;
+    }
+
+    if ($action === 'escalate' && $incident_id > 0 && $user_id > 0) {
+        $target = $_POST['escalate_to'] ?? 'none';
+        if (!in_array($target, ['student_affairs', 'department_head'], true)) {
+            $target = 'student_affairs';
+        }
+        $reason = trim($_POST['reason'] ?? '');
+        if ($reason === '') {
+            $reason = 'Escalated incident #' . $incident_id;
+        }
+        // update incident
+        $stmt = $conn->prepare("UPDATE borrowing_incidents SET status='escalated', escalated_to=?, restrictions_applied=1, updated_at = NOW() WHERE id = ?");
+        $stmt->bind_param('si', $target, $incident_id);
+        $stmt->execute();
+        $stmt->close();
+        // create restriction if none active
+        $stmt = $conn->prepare("SELECT id FROM user_restrictions WHERE user_id=? AND active=1 AND restrict_bookings=1 LIMIT 1");
+        $stmt->bind_param('i', $user_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $hasActive = $res && $res->fetch_assoc();
+        $stmt->close();
+        if (!$hasActive) {
+            $stmt = $conn->prepare("INSERT INTO user_restrictions (user_id, active, reason, source, incident_id, restrict_bookings, created_at) VALUES (?, 1, ?, 'incident', ?, 1, NOW())");
+            $stmt->bind_param('isi', $user_id, $reason, $incident_id);
+            $stmt->execute();
+            $stmt->close();
+        }
+        $_SESSION['success'] = 'Incident escalated and restriction applied.';
+        header('Location: incidents.php');
+        exit;
+    }
+
+    if ($action === 'lift_restriction' && $user_id > 0) {
+        $stmt = $conn->prepare("UPDATE user_restrictions SET active = 0, lifted_at = NOW() WHERE user_id = ? AND active = 1");
+        $stmt->bind_param('i', $user_id);
+        $stmt->execute();
+        $stmt->close();
+        $_SESSION['success'] = 'Active restrictions for this user have been lifted.';
+        header('Location: incidents.php');
+        exit;
+    }
+}
+
+// Fetch recent incidents
+$incidents = [];
+$sql = "
+SELECT 
+  bi.id,
+  bi.booking_id,
+  bi.booking_type,
+  bi.item_id,
+  bi.user_id,
+  bi.incident_type,
+  bi.severity,
+  bi.estimated_cost,
+  bi.status,
+  bi.due_date,
+  bi.escalated_to,
+  bi.restrictions_applied,
+  bi.notes,
+  bi.created_at,
+  bi.updated_at,
+  u.username,
+  u.fullname,
+  u.role,
+  e.name AS equipment_name,
+  f.name AS facility_name
+FROM borrowing_incidents bi
+LEFT JOIN users u ON u.id = bi.user_id
+LEFT JOIN equipment e ON (bi.booking_type = 'equipment' AND e.id = bi.item_id)
+LEFT JOIN facilities f ON (bi.booking_type = 'facility' AND f.id = bi.item_id)
+ORDER BY bi.created_at DESC
+LIMIT 100
+";
+$res = $conn->query($sql);
+if ($res) {
+    while ($row = $res->fetch_assoc()) {
+        $incidents[] = $row;
+    }
+}
+
+// Fetch active restrictions
+$restrictions = [];
+$res2 = $conn->query("
+SELECT ur.id, ur.user_id, ur.reason, ur.source, ur.incident_id, ur.created_at, ur.lifted_at, u.username, u.fullname, u.role
+FROM user_restrictions ur
+LEFT JOIN users u ON u.id = ur.user_id
+WHERE ur.active = 1
+ORDER BY ur.created_at DESC
+LIMIT 100
+");
+if ($res2) {
+    while ($row = $res2->fetch_assoc()) {
+        $restrictions[] = $row;
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Incidents & Restrictions | EFMS</title>
+  <link rel="icon" type="image/png" href="../assets/logo.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Poppins', sans-serif; }
+    .badge { padding: 0.15rem 0.5rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex">
+<?php include 'sidebar.php'; ?>
+<main class="flex-1 p-6">
+  <div class="mb-6 bg-white p-6 rounded-xl shadow-sm border">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-rose-700">Incidents & Restrictions</h1>
+        <p class="text-sm text-gray-600">Track damaged/lost items and manage borrowing restrictions.</p>
+      </div>
+    </div>
+  </div>
+
+  <?php if (!empty($_SESSION['success'])): ?>
+    <div class="mb-4 p-3 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+      <?= htmlspecialchars($_SESSION['success']) ?>
+    </div>
+    <?php unset($_SESSION['success']); ?>
+  <?php endif; ?>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <section class="lg:col-span-2 bg-white rounded-xl shadow-sm border p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-semibold text-gray-800">Recent Incidents</h2>
+      </div>
+      <?php if (empty($incidents)): ?>
+        <p class="text-sm text-gray-500">No incidents logged yet.</p>
+      <?php else: ?>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="border-b text-left text-gray-600">
+                <th class="px-2 py-2">Date</th>
+                <th class="px-2 py-2">User</th>
+                <th class="px-2 py-2">Item</th>
+                <th class="px-2 py-2">Type</th>
+                <th class="px-2 py-2">Status</th>
+                <th class="px-2 py-2">Due</th>
+                <th class="px-2 py-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php foreach ($incidents as $row): 
+                $itemName = $row['booking_type'] === 'facility'
+                  ? ($row['facility_name'] ?? 'Facility #'.$row['item_id'])
+                  : ($row['equipment_name'] ?? 'Equipment #'.$row['item_id']);
+              ?>
+              <tr class="border-b hover:bg-gray-50">
+                <td class="px-2 py-2 align-top text-xs text-gray-500">
+                  <?= htmlspecialchars(date('Y-m-d', strtotime($row['created_at']))) ?>
+                </td>
+                <td class="px-2 py-2 align-top">
+                  <div class="font-semibold text-gray-800 text-xs"><?= htmlspecialchars($row['fullname'] ?: $row['username'] ?: ('User #'.$row['user_id'])) ?></div>
+                  <div class="text-[11px] text-gray-500"><?= htmlspecialchars($row['role'] ?? '') ?></div>
+                </td>
+                <td class="px-2 py-2 align-top">
+                  <div class="text-xs font-medium text-gray-800"><?= htmlspecialchars($itemName) ?></div>
+                  <div class="text-[11px] text-gray-500">Booking #<?= (int)$row['booking_id'] ?></div>
+                </td>
+                <td class="px-2 py-2 align-top">
+                  <span class="badge <?= $row['incident_type']==='lost' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' ?>">
+                    <?= htmlspecialchars(ucfirst($row['incident_type'])) ?>
+                  </span>
+                </td>
+                <td class="px-2 py-2 align-top">
+                  <?php
+                    $statusColor = [
+                      'pending'   => 'bg-amber-100 text-amber-700',
+                      'settled'   => 'bg-emerald-100 text-emerald-700',
+                      'escalated' => 'bg-rose-100 text-rose-700',
+                      'waived'    => 'bg-slate-100 text-slate-700',
+                    ][$row['status']] ?? 'bg-gray-100 text-gray-700';
+                  ?>
+                  <span class="badge <?= $statusColor ?>"><?= htmlspecialchars(ucfirst($row['status'])) ?></span>
+                  <?php if ($row['escalated_to'] && $row['escalated_to'] !== 'none'): ?>
+                    <div class="mt-1 text-[11px] text-rose-600">
+                      Escalated to <?= $row['escalated_to'] === 'student_affairs' ? 'Student Affairs' : 'Department Head' ?>
+                    </div>
+                  <?php endif; ?>
+                </td>
+                <td class="px-2 py-2 align-top text-xs text-gray-600">
+                  <?= $row['due_date'] ? htmlspecialchars($row['due_date']) : '—' ?>
+                </td>
+                <td class="px-2 py-2 align-top text-xs">
+                  <div class="flex flex-col gap-1">
+                    <?php if ($row['status'] !== 'settled'): ?>
+                      <form method="post" class="inline">
+                        <input type="hidden" name="action" value="mark_settled">
+                        <input type="hidden" name="incident_id" value="<?= (int)$row['id'] ?>">
+                        <button type="submit" class="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] hover:bg-emerald-700">
+                          Mark Settled
+                        </button>
+                      </form>
+                    <?php endif; ?>
+                    <?php if ($row['status'] === 'pending'): ?>
+                      <form method="post" class="inline">
+                        <input type="hidden" name="action" value="escalate">
+                        <input type="hidden" name="incident_id" value="<?= (int)$row['id'] ?>">
+                        <input type="hidden" name="user_id" value="<?= (int)$row['user_id'] ?>">
+                        <select name="escalate_to" class="border rounded px-1 py-0.5 text-[11px]">
+                          <option value="student_affairs">Student Affairs</option>
+                          <option value="department_head">Department Head</option>
+                        </select>
+                        <input type="text" name="reason" placeholder="Reason" class="border rounded px-1 py-0.5 text-[11px] mt-1 w-full" />
+                        <button type="submit" class="mt-1 px-2 py-1 rounded bg-rose-600 text-white text-[11px] hover:bg-rose-700 w-full">
+                          Escalate + Restrict
+                        </button>
+                      </form>
+                    <?php endif; ?>
+                  </div>
+                </td>
+              </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php endif; ?>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm border p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-semibold text-gray-800">Active Restrictions</h2>
+      </div>
+      <?php if (empty($restrictions)): ?>
+        <p class="text-sm text-gray-500">No active restrictions.</p>
+      <?php else: ?>
+        <div class="space-y-3 max-h-[420px] overflow-y-auto">
+          <?php foreach ($restrictions as $r): ?>
+            <div class="border rounded-lg p-3 bg-slate-50">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-sm font-semibold text-gray-800">
+                    <?= htmlspecialchars($r['fullname'] ?: $r['username'] ?: ('User #'.$r['user_id'])) ?>
+                  </div>
+                  <div class="text-[11px] text-gray-500">
+                    Role: <?= htmlspecialchars($r['role'] ?? '') ?>
+                  </div>
+                </div>
+                <span class="badge bg-rose-100 text-rose-700">Restricted</span>
+              </div>
+              <div class="mt-2 text-xs text-gray-700">
+                <?= htmlspecialchars($r['reason']) ?>
+              </div>
+              <div class="mt-1 text-[11px] text-gray-500">
+                Since: <?= htmlspecialchars(date('Y-m-d', strtotime($r['created_at']))) ?>
+              </div>
+              <form method="post" class="mt-2">
+                <input type="hidden" name="action" value="lift_restriction">
+                <input type="hidden" name="user_id" value="<?= (int)$r['user_id'] ?>">
+                <button type="submit" class="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] hover:bg-emerald-700">
+                  Lift Restriction
+                </button>
+              </form>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </section>
+  </div>
+</main>
+</body>
+</html>
+
+

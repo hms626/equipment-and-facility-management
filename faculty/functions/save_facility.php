@@ -38,6 +38,19 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = intval($_SESSION['user_id']);
+
+// 🔒 Check for active borrowing restrictions before allowing new booking
+$restrictStmt = $conn->prepare("SELECT id, reason FROM user_restrictions WHERE user_id = ? AND active = 1 AND restrict_bookings = 1 LIMIT 1");
+if ($restrictStmt) {
+    $restrictStmt->bind_param("i", $user_id);
+    $restrictStmt->execute();
+    $resRestrict = $restrictStmt->get_result();
+    if ($resRestrict && $resRestrict->fetch_assoc()) {
+        echo json_encode(['success' => false, 'message' => 'You currently have a borrowing restriction. Please coordinate with your department before making new bookings.']);
+        exit;
+    }
+    $restrictStmt->close();
+}
 $data    = json_decode(file_get_contents("php://input"), true);
 
 // Sanitize inputs
@@ -45,6 +58,15 @@ $facility_id = isset($data['facility_id']) ? intval($data['facility_id']) : 0;
 $type        = $data['type'] ?? '';
 $purpose     = trim($data['purpose'] ?? '');
 $status      = "Pending";
+// Terms & Conditions – must be accepted before saving
+$accepted_terms = !empty($data['accepted_terms']);
+if (!$accepted_terms) {
+    echo json_encode(['success' => false, 'message' => 'You must accept the borrowing terms and conditions before submitting.']);
+    exit;
+}
+$terms_accepted    = 1;
+$terms_version     = 'v1.0';
+$terms_accepted_at = date('Y-m-d H:i:s');
 
 if (!$facility_id || !$type) {
     echo json_encode(['success' => false, 'message' => 'Missing facility ID or booking type']);
@@ -127,13 +149,26 @@ try {
                 }
                 $stmtWalk->close();
 
-                // Save booking (inside transaction)
+                // Save booking (inside transaction) + T&C
                 $stmt = $conn->prepare(
                     "INSERT INTO facility_bookings 
-                        (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                        (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, terms_accepted, terms_version, terms_accepted_at, status) 
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 );
-                $stmt->bind_param("iissssss", $user_id, $facility_id, $from_date, $from_date, $start_time, $end_time, $purpose, $status);
+                $stmt->bind_param(
+                    "iisssssisss",
+                    $user_id,
+                    $facility_id,
+                    $from_date,
+                    $from_date,
+                    $start_time,
+                    $end_time,
+                    $purpose,
+                    $terms_accepted,
+                    $terms_version,
+                    $terms_accepted_at,
+                    $status
+                );
 
                 if (!$stmt->execute()) {
                     // insertion failed, roll back
@@ -213,10 +248,23 @@ try {
 
             $stmt = $conn->prepare("
                 INSERT INTO facility_bookings 
-                    (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, status) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (user_id, facility_id, from_date, to_date, start_time, end_time, purpose, terms_accepted, terms_version, terms_accepted_at, status) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            $stmt->bind_param("iissssss", $user_id, $facility_id, $from, $to, $start_time, $end_time, $purpose, $status);
+            $stmt->bind_param(
+                "iisssssisss",
+                $user_id,
+                $facility_id,
+                $from,
+                $to,
+                $start_time,
+                $end_time,
+                $purpose,
+                $terms_accepted,
+                $terms_version,
+                $terms_accepted_at,
+                $status
+            );
 
     } else {
         throw new Exception('Invalid booking type');

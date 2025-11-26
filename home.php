@@ -263,6 +263,92 @@ date_default_timezone_set('Asia/Manila');
   function escapeHtml(str){ 
     return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); 
   }
+
+  // ======== Simple Public Calendar Logic ========
+  (function initPublicCalendar(){
+    const events = <?php echo $calendarEventsJson; ?>;
+    const byDate = {};
+    events.forEach(ev => {
+      const start = ev.date_from;
+      const end   = ev.date_to || ev.date_from;
+      const cur = new Date(start);
+      const endDt = new Date(end);
+      while (cur <= endDt) {
+        const key = cur.toISOString().slice(0,10);
+        if (!byDate[key]) byDate[key] = [];
+        byDate[key].push(ev);
+        cur.setDate(cur.getDate()+1);
+      }
+    });
+
+    const tbody = document.querySelector('#publicCalendar tbody');
+    const monthLabel = document.getElementById('calMonthLabel');
+    const listEl = document.getElementById('publicCalendarEvents');
+    const prevBtn = document.getElementById('calPrev');
+    const nextBtn = document.getElementById('calNext');
+    if (!tbody || !monthLabel || !listEl || !prevBtn || !nextBtn) return;
+
+    let current = new Date();
+    current.setDate(1);
+
+    function renderCalendar(){
+      tbody.innerHTML = '';
+      const year = current.getFullYear();
+      const month = current.getMonth();
+      monthLabel.textContent = current.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month+1, 0).getDate();
+      let day = 1;
+      for (let r=0; r<6; r++){
+        const tr = document.createElement('tr');
+        for (let c=0; c<7; c++){
+          const td = document.createElement('td');
+          td.className = 'py-1 align-middle';
+          if ((r === 0 && c < firstDay) || day > daysInMonth) {
+            td.innerHTML = '&nbsp;';
+          } else {
+            const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            const hasEvents = !!byDate[dateStr];
+            td.innerHTML = `<div class="position-relative" style="cursor:${hasEvents?'pointer':'default'}">
+              <span class="${hasEvents ? 'fw-semibold text-success' : ''}">${day}</span>
+              ${hasEvents ? '<span class="position-absolute start-50 translate-middle-x" style="bottom:-3px;width:6px;height:6px;border-radius:9999px;background:#198754;"></span>' : ''}
+            </div>`;
+            if (hasEvents) {
+              td.addEventListener('click', () => selectDate(dateStr));
+            }
+            day++;
+          }
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+        if (day > daysInMonth) break;
+      }
+    }
+
+    function selectDate(dateStr){
+      const items = byDate[dateStr] || [];
+      listEl.innerHTML = '';
+      if (!items.length){
+        const li = document.createElement('li');
+        li.className = 'text-muted small';
+        li.textContent = 'No events on this date.';
+        listEl.appendChild(li);
+        return;
+      }
+      items.forEach(ev => {
+        const li = document.createElement('li');
+        li.className = 'mb-1';
+        li.innerHTML = `<span class="fw-semibold">${escapeHtml(ev.name)}</span>
+          <span class="text-muted small ms-1">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>`;
+        listEl.appendChild(li);
+      });
+    }
+
+    prevBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()-1); renderCalendar(); });
+    nextBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()+1); renderCalendar(); });
+    renderCalendar();
+  })();
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -437,12 +523,47 @@ date_default_timezone_set('Asia/Manila');
     </div>
   </section>
 
-<section id="events" class="bg-background position-relative"
->
+  <section id="events" class="bg-background position-relative">
   <div class="container my-5">
     <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
+
+    <!-- Simple Public Events Calendar -->
+    <div class="row mb-4">
+      <div class="col-lg-6 mx-auto">
+        <div class="card shadow-sm border-0 rounded-3 mb-4">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <button class="btn btn-sm btn-outline-secondary" id="calPrev">&laquo;</button>
+              <h5 class="card-title mb-0" id="calMonthLabel">Calendar</h5>
+              <button class="btn btn-sm btn-outline-secondary" id="calNext">&raquo;</button>
+            </div>
+            <div class="small text-muted mb-2">Public events only. Log in to see your personal bookings.</div>
+            <table class="table table-sm table-bordered text-center mb-0" id="publicCalendar">
+              <thead class="table-light">
+                <tr>
+                  <th class="py-1">Sun</th><th class="py-1">Mon</th><th class="py-1">Tue</th><th class="py-1">Wed</th>
+                  <th class="py-1">Thu</th><th class="py-1">Fri</th><th class="py-1">Sat</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card shadow-sm border-0 rounded-3">
+          <div class="card-body">
+            <h6 class="fw-semibold mb-2">Events on Selected Date</h6>
+            <ul class="list-unstyled mb-0" id="publicCalendarEvents">
+              <li class="text-muted small">Click a date with a dot to view events.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="row g-4 justify-content-center">
       <?php
+        // build a simple array for calendar JS
+        $calendarEvents = [];
         $today = date('Y-m-d');
         $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image, extras
                 FROM event 
@@ -457,6 +578,12 @@ date_default_timezone_set('Asia/Manila');
                 ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC 
                 LIMIT 9";
         $result = $conn->query($sql);
+
+        // expose events for public calendar JS
+        $calendarEventsJson = '[]';
+        if (isset($calendarEvents) && is_array($calendarEvents) && count($calendarEvents) > 0) {
+            $calendarEventsJson = json_encode($calendarEvents);
+        }
 
         if ($result && $result->num_rows > 0):
           $nowDt = new DateTime('now');
@@ -481,6 +608,15 @@ date_default_timezone_set('Asia/Manila');
             } else {
               $eventDate = "Date to be announced";
               $dateForBadge = null;
+            }
+
+            if ($dateForBadge) {
+              $calendarEvents[] = [
+                'id' => (int)$row['id'],
+                'date_from' => $row['date_from'] ?: $dateForBadge,
+                'date_to'   => $row['date_to']   ?: $dateForBadge,
+                'name'      => $row['name'],
+              ];
             }
 
             $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;

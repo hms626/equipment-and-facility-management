@@ -11,6 +11,19 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $user_id = (int)$_SESSION['user_id'];
+
+// 🔒 Check for active borrowing restrictions before allowing new booking
+$restrictStmt = $conn->prepare("SELECT id, reason FROM user_restrictions WHERE user_id = ? AND active = 1 AND restrict_bookings = 1 LIMIT 1");
+if ($restrictStmt) {
+    $restrictStmt->bind_param("i", $user_id);
+    $restrictStmt->execute();
+    $resRestrict = $restrictStmt->get_result();
+    if ($resRestrict && $resRestrict->fetch_assoc()) {
+        echo json_encode(['success' => false, 'message' => 'You currently have a borrowing restriction. Please coordinate with the office before making new bookings.']);
+        exit;
+    }
+    $restrictStmt->close();
+}
 $raw = file_get_contents('php://input');
 $data = json_decode($raw, true);
 if (!is_array($data)) {
@@ -22,6 +35,15 @@ $facility_id = isset($data['facility_id']) ? (int)$data['facility_id'] : 0;
 $faculty_id  = isset($data['faculty_id']) ? (int)$data['faculty_id'] : 0;
 $purpose     = trim($data['purpose'] ?? '');
 $type        = $data['type'] ?? 'single';
+// Terms & Conditions – must be accepted before saving
+$accepted_terms = !empty($data['accepted_terms']);
+if (!$accepted_terms) {
+    echo json_encode(['success' => false, 'message' => 'You must accept the borrowing terms and conditions before submitting.']);
+    exit;
+}
+$terms_accepted    = 1;
+$terms_version     = 'v1.0';
+$terms_accepted_at = date('Y-m-d H:i:s');
 $from_date   = $data['from_date'] ?? '';
 $to_date     = $data['to'] ?? '';
 $start_time  = $data['start_time'] ?? '';
@@ -132,12 +154,26 @@ if ($overRes->fetch_assoc()) {
 }
 $over->close();
 
-// Insert booking
-// Insert booking (supporting multi-day to_date)
+// Insert booking (supporting multi-day to_date) + T&C
 $ins = $conn->prepare(
-    "INSERT INTO facility_bookings (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, status, faculty_approved, booking_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
+    "INSERT INTO facility_bookings 
+        (user_id, facility_id, faculty_id, from_date, to_date, start_time, end_time, purpose, terms_accepted, terms_version, terms_accepted_at, status, faculty_approved, booking_date) 
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'No', NOW())"
 );
-$ins->bind_param('iiisssss', $user_id, $facility_id, $faculty_id, $from_date, $to_date, $start_time, $end_time, $purpose);
+$ins->bind_param(
+    'iiissssissss',
+    $user_id,
+    $facility_id,
+    $faculty_id,
+    $from_date,
+    $to_date,
+    $start_time,
+    $end_time,
+    $purpose,
+    $terms_accepted,
+    $terms_version,
+    $terms_accepted_at
+);
 if (!$ins->execute()) {
     echo json_encode(['success' => false, 'message' => 'Database error: ' . $ins->error]);
     exit;
