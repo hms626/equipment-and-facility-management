@@ -148,10 +148,13 @@ $stmt->close();
             <?php if ($inc['severity']): ?>
               <p class="text-sm text-gray-700 mt-1"><strong>Severity:</strong> <?= htmlspecialchars(ucfirst($inc['severity'])) ?></p>
             <?php endif; ?>
-            <?php if ($inc['status'] !== 'settled'): ?>
+            <?php if ($inc['status'] !== 'settled' && $inc['status'] !== 'pending_settlement'): ?>
               <button onclick="openSettlementModal(<?= $inc['id'] ?>)" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm rounded-lg transition">
                 Request Settlement
               </button>
+            <?php endif; ?>
+            <?php if ($inc['status'] === 'pending_settlement'): ?>
+              <p class="text-sm text-blue-600 mt-2 font-semibold">⏳ Settlement request pending admin review</p>
             <?php endif; ?>
           </div>
         <?php endforeach; ?>

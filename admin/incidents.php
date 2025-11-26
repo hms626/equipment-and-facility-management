@@ -171,6 +171,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if ($action === 'reject_settlement' && $incident_id > 0) {
+        $rejection_reason = trim($_POST['rejection_reason'] ?? '');
+        if ($rejection_reason === '') {
+            $rejection_reason = 'Settlement receipt rejected by admin';
+        }
+        
+        // Get user_id from incident
+        $stmt = $conn->prepare("SELECT user_id FROM borrowing_incidents WHERE id = ?");
+        $stmt->bind_param('i', $incident_id);
+        $stmt->execute();
+        $incidentRes = $stmt->get_result();
+        $incidentRow = $incidentRes->fetch_assoc();
+        $incident_user_id = $incidentRow['user_id'] ?? 0;
+        $stmt->close();
+        
+        // Update incident: reset to pending, clear settlement_receipt, add rejection reason to notes
+        $stmt = $conn->prepare("UPDATE borrowing_incidents SET status='pending', settlement_receipt=NULL, notes=CONCAT(COALESCE(notes, ''), IF(notes IS NULL OR notes = '', '', '\n\n'), 'Settlement Rejected: ', ?), updated_at = NOW() WHERE id = ?");
+        $stmt->bind_param('si', $rejection_reason, $incident_id);
+        $stmt->execute();
+        $stmt->close();
+        
+        // Create notification for user
+        if ($incident_user_id > 0) {
+            require_once __DIR__ . '/../includes/notification_functions.php';
+            require_once __DIR__ . '/../includes/email_functions.php';
+            
+            // Get equipment name for email
+            $equipStmt = $conn->prepare("SELECT e.name FROM borrowing_incidents bi LEFT JOIN equipment e ON e.id = bi.item_id WHERE bi.id = ? LIMIT 1");
+            $equipStmt->bind_param('i', $incident_id);
+            $equipStmt->execute();
+            $equipRes = $equipStmt->get_result();
+            $equipRow = $equipRes->fetch_assoc();
+            $equipment_name = $equipRow['name'] ?? 'Equipment';
+            $equipStmt->close();
+            
+            if (function_exists('createUserNotification')) {
+                createUserNotification(
+                    $conn,
+                    $incident_user_id,
+                    'incident_updated',
+                    'Settlement Request Rejected',
+                    "Your settlement request for incident #{$incident_id} has been rejected. Reason: {$rejection_reason}. You can submit a new settlement request.",
+                    $incident_id,
+                    'incident'
+                );
+            }
+            
+            // Send email notification
+            $userInfo = getUserEmailInfo($conn, $incident_user_id);
+            if ($userInfo && !empty($userInfo['email'])) {
+                $emailBody = "
+                <html>
+                <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+                    <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+                        <h2 style='color: #dc2626;'>Settlement Request Rejected</h2>
+                        <p>Dear User,</p>
+                        <p>Your settlement request has been rejected:</p>
+                        <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                            <p><strong>Incident ID:</strong> #{$incident_id}</p>
+                            <p><strong>Equipment:</strong> " . htmlspecialchars($equipment_name) . "</p>
+                            <p><strong>Reason:</strong> " . htmlspecialchars($rejection_reason) . "</p>
+                        </div>
+                        <p>You can submit a new settlement request with a valid receipt through your dashboard.</p>
+                        <p>You can view more details in your dashboard under 'Incidents and Restrictions'.</p>
+                        <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+                        <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+                    </div>
+                </body>
+                </html>";
+                sendEmailNotification($userInfo['email'], $userInfo['name'], "Settlement Request Rejected - #{$incident_id}", $emailBody);
+            }
+        }
+        
+        $_SESSION['success'] = 'Settlement request rejected. User can submit a new request.';
+        header('Location: incidents.php');
+        exit;
+    }
+
     if ($action === 'lift_restriction' && $user_id > 0) {
         // Get incident_id before lifting restriction
         $stmt = $conn->prepare("SELECT incident_id FROM user_restrictions WHERE user_id = ? AND active = 1 LIMIT 1");
@@ -369,6 +447,7 @@ if ($res2) {
                       'settled'   => 'bg-emerald-100 text-emerald-700',
                       'escalated' => 'bg-rose-100 text-rose-700',
                       'waived'    => 'bg-slate-100 text-slate-700',
+                      'pending_settlement' => 'bg-blue-100 text-blue-700',
                     ][$row['status']] ?? 'bg-gray-100 text-gray-700';
                   ?>
                   <span class="badge <?= $statusColor ?>"><?= htmlspecialchars(ucfirst($row['status'])) ?></span>
@@ -383,12 +462,11 @@ if ($res2) {
                 </td>
                 <td class="px-2 py-2 align-top text-xs">
                   <div class="flex flex-col gap-1">
-                    <?php if ($row['status'] === 'pending_settlement' && $row['settlement_receipt']): ?>
-                      <a href="/<?= htmlspecialchars($row['settlement_receipt']) ?>" target="_blank" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700 text-center">
-                        View Receipt
-                      </a>
-                    <?php endif; ?>
-                    <?php if ($row['status'] !== 'settled'): ?>
+                    <?php if ($row['status'] === 'pending_settlement'): ?>
+                      <button onclick="openManageSettlementModal(<?= (int)$row['id'] ?>, <?= (int)$row['user_id'] ?>, '<?= htmlspecialchars($row['settlement_receipt'] ?? '', ENT_QUOTES) ?>')" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700">
+                        Manage
+                      </button>
+                    <?php elseif ($row['status'] !== 'settled'): ?>
                       <form method="post" class="inline">
                         <input type="hidden" name="action" value="mark_settled">
                         <input type="hidden" name="incident_id" value="<?= (int)$row['id'] ?>">
@@ -475,12 +553,11 @@ if ($res2) {
                   </td>
                   <td class="px-2 py-2 align-top text-xs">
                     <div class="flex flex-col gap-1">
-                      <?php if ($row['status'] === 'pending_settlement' && $row['settlement_receipt']): ?>
-                        <a href="/<?= htmlspecialchars($row['settlement_receipt']) ?>" target="_blank" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700 text-center">
-                          View Receipt
-                        </a>
-                      <?php endif; ?>
-                      <?php if ($row['status'] !== 'settled'): ?>
+                      <?php if ($row['status'] === 'pending_settlement'): ?>
+                        <button onclick="openManageSettlementModal(<?= (int)$row['id'] ?>, <?= (int)$row['user_id'] ?>, '<?= htmlspecialchars($row['settlement_receipt'] ?? '', ENT_QUOTES) ?>')" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700">
+                          Manage
+                        </button>
+                      <?php elseif ($row['status'] !== 'settled'): ?>
                         <form method="post" class="inline">
                           <input type="hidden" name="action" value="mark_settled">
                           <input type="hidden" name="incident_id" value="<?= (int)$row['id'] ?>">
@@ -576,6 +653,49 @@ if ($res2) {
     </div>
   </div>
 
+  <!-- Manage Settlement Modal -->
+  <div id="manageSettlementModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md">
+      <h3 class="text-xl font-bold mb-4 text-gray-800">Manage Settlement Request</h3>
+      
+      <!-- Receipt Link -->
+      <div class="mb-4">
+        <a id="receiptLink" href="#" target="_blank" class="inline-block px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm">
+          📄 View Settlement Receipt
+        </a>
+      </div>
+      
+      <!-- Approve Form -->
+      <form method="post" id="approveForm" style="display: block;">
+        <input type="hidden" name="action" value="mark_settled">
+        <input type="hidden" name="incident_id" id="manage_incident_id">
+        <div class="flex justify-end gap-3 mt-4">
+          <button type="button" onclick="closeManageSettlementModal()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+          <button type="button" onclick="showRejectForm()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition">Reject</button>
+          <button type="submit" id="approveBtn" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Approve Settlement</button>
+        </div>
+      </form>
+      
+      <!-- Reject Form -->
+      <form method="post" id="rejectForm" style="display: none;">
+        <input type="hidden" name="action" value="reject_settlement">
+        <input type="hidden" name="incident_id" id="reject_incident_id">
+        <input type="hidden" name="user_id" id="reject_user_id">
+        
+        <div class="mb-4">
+          <label class="block font-medium mb-1 text-gray-700">Rejection Reason <span class="text-red-600">*</span></label>
+          <textarea name="rejection_reason" id="rejection_reason" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Enter reason for rejecting the settlement request (e.g., Receipt appears fake, Invalid payment proof, etc.)" required></textarea>
+          <p class="text-xs text-gray-500 mt-1">This reason will be sent to the user.</p>
+        </div>
+        
+        <div class="flex justify-end gap-3 mt-4">
+          <button type="button" onclick="cancelReject()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition">Reject Settlement</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     function showTab(tab) {
       // Hide all tab contents
@@ -614,6 +734,53 @@ if ($res2) {
     document.getElementById('escalateModal').addEventListener('click', function(e) {
       if (e.target === this) {
         closeEscalateModal();
+      }
+    });
+    
+    // Manage Settlement Modal functions
+    function openManageSettlementModal(incidentId, userId, receiptPath) {
+      document.getElementById('manage_incident_id').value = incidentId;
+      document.getElementById('reject_incident_id').value = incidentId;
+      document.getElementById('reject_user_id').value = userId;
+      
+      // Show/hide receipt link
+      const receiptLink = document.getElementById('receiptLink');
+      if (receiptPath) {
+        receiptLink.href = '/' + receiptPath;
+        receiptLink.style.display = 'block';
+      } else {
+        receiptLink.style.display = 'none';
+      }
+      
+      // Reset form
+      document.getElementById('rejection_reason').value = '';
+      document.getElementById('rejectForm').style.display = 'none';
+      document.getElementById('approveBtn').style.display = 'block';
+      
+      document.getElementById('manageSettlementModal').classList.remove('hidden');
+      document.getElementById('manageSettlementModal').classList.add('flex');
+    }
+    
+    function closeManageSettlementModal() {
+      document.getElementById('manageSettlementModal').classList.add('hidden');
+      document.getElementById('manageSettlementModal').classList.remove('flex');
+    }
+    
+    function showRejectForm() {
+      document.getElementById('rejectForm').style.display = 'block';
+      document.getElementById('approveBtn').style.display = 'none';
+    }
+    
+    function cancelReject() {
+      document.getElementById('rejectForm').style.display = 'none';
+      document.getElementById('approveBtn').style.display = 'block';
+      document.getElementById('rejection_reason').value = '';
+    }
+    
+    // Close modal when clicking outside
+    document.getElementById('manageSettlementModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeManageSettlementModal();
       }
     });
   </script>
