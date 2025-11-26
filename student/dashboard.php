@@ -142,7 +142,7 @@ $stmt->close();
 // Fetch ALL user bookings for calendar (including past, present, and future)
 $userBookings = [];
 
-// Equipment bookings - Current and future only (exclude past bookings)
+// Equipment bookings - Current and future only (exclude past bookings and returned items)
 $bookingStmt = $conn->prepare("
     SELECT 
         b.id,
@@ -161,6 +161,8 @@ $bookingStmt = $conn->prepare("
     JOIN users u ON b.user_id = u.id
     WHERE u.username = ? 
       AND b.status NOT IN ('Cancelled', 'Rejected')
+      AND (b.equipment_status != 'Returned' OR b.equipment_status IS NULL)
+      AND (b.returned_at IS NULL OR b.returned_at = '')
       AND (
         b.to_date >= CURDATE() 
         OR (b.to_date IS NULL OR b.to_date = '0000-00-00' AND b.from_date >= CURDATE())
@@ -173,6 +175,11 @@ if ($bookingStmt) {
     $bookingStmt->execute();
     $bookingRes = $bookingStmt->get_result();
     while ($row = $bookingRes->fetch_assoc()) {
+        // Skip returned items
+        if ($row['equipment_status'] === 'Returned' || (!empty($row['returned_at']) && $row['returned_at'] !== '0000-00-00 00:00:00')) {
+            continue;
+        }
+        
         $fromDate = $row['from_date'];
         $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $row['from_date'];
         $approvedDate = $row['approved_at'] ? date('Y-m-d', strtotime($row['approved_at'])) : null;
