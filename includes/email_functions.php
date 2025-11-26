@@ -341,6 +341,71 @@ function getSettlementRequestEmailBody($userName, $incidentId, $equipmentName) {
 }
 
 /**
+ * Email template for password reset
+ */
+function getPasswordResetEmailBody($fullName, $username, $tempPassword) {
+    return "
+    <html>
+    <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
+            .header { background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%); color: white; padding: 20px; border-radius: 8px 8px 0 0; margin: -20px -20px 20px -20px; }
+            .credentials-box { background: #fef2f2; border: 2px solid #dc2626; border-radius: 8px; padding: 20px; margin: 20px 0; }
+            .credential-item { margin: 10px 0; padding: 10px; background: white; border-radius: 5px; }
+            .credential-label { font-weight: bold; color: #dc2626; }
+            .credential-value { font-family: 'Courier New', monospace; font-size: 16px; color: #b91c1c; font-weight: bold; }
+            .instructions { background: #eff6ff; border-left: 4px solid #2563eb; padding: 15px; margin: 20px 0; border-radius: 5px; }
+            .footer { font-size: 12px; color: #666; border-top: 1px solid #ddd; padding-top: 15px; margin-top: 20px; }
+        </style>
+    </head>
+    <body>
+        <div class='container'>
+            <div class='header'>
+                <h1 style='margin: 0; font-size: 24px;'>Password Reset Request</h1>
+                <p style='margin: 5px 0 0 0; opacity: 0.9;'>EFMS System</p>
+            </div>
+            
+            <p>Dear " . htmlspecialchars($fullName) . ",</p>
+            
+            <p>Your password has been reset by an administrator. A temporary password has been generated for your account.</p>
+            
+            <div class='credentials-box'>
+                <h3 style='margin-top: 0; color: #dc2626;'>Your Temporary Password</h3>
+                <div class='credential-item'>
+                    <div class='credential-label'>Username:</div>
+                    <div class='credential-value'>{$username}</div>
+                </div>
+                <div class='credential-item'>
+                    <div class='credential-label'>Temporary Password:</div>
+                    <div class='credential-value'>{$tempPassword}</div>
+                </div>
+            </div>
+            
+            <p><strong style='color: #dc2626;'>IMPORTANT:</strong> This is a temporary password. You <strong>must</strong> change it when you log in.</p>
+            
+            <div class='instructions'>
+                <h3 style='margin-top: 0; color: #2563eb;'>📋 Next Steps:</h3>
+                <ol style='margin: 10px 0; padding-left: 20px;'>
+                    <li>Log in to the EFMS system using your username and the temporary password above</li>
+                    <li><strong>Change your password immediately</strong> after logging in</li>
+                    <li>If you did not request this password reset, please contact the administrator immediately</li>
+                </ol>
+            </div>
+            
+            <p><strong>Login URL:</strong> <a href='https://feurconnect.org/login.php' style='color: #2563eb;'>https://feurconnect.org/login.php</a></p>
+            
+            <div class='footer'>
+                <p><strong>FEU Roosevelt College Marikina</strong></p>
+                <p>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+                <p>For support, please contact your system administrator.</p>
+            </div>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
  * Email template for new user welcome email
  */
 function getNewUserWelcomeEmailBody($accessId, $password, $fullName, $passwordGenerated = false) {
@@ -407,6 +472,63 @@ function getNewUserWelcomeEmailBody($accessId, $password, $fullName, $passwordGe
                 <p>This is an automated email from the EFMS System. Please do not reply to this email.</p>
                 <p>For support, please contact your system administrator.</p>
             </div>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for forgot password request (to user)
+ */
+function getForgotPasswordRequestEmailBody($fullName, $username) {
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #2563eb;'>Password Reset Request Received</h2>
+            <p>Dear " . htmlspecialchars($fullName) . ",</p>
+            <p>We have received your password reset request for your account:</p>
+            <div style='background: #eff6ff; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #2563eb;'>
+                <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
+            </div>
+            <p><strong>What happens next?</strong></p>
+            <ol style='margin: 15px 0; padding-left: 20px;'>
+                <li>An administrator will review your request</li>
+                <li>If approved, your password will be reset</li>
+                <li>You will receive another email with your new temporary password</li>
+                <li>You must change your password immediately after logging in</li>
+            </ol>
+            <p><strong>Important:</strong> If you did not request this password reset, please contact the administrator immediately.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for forgot password request (to admin)
+ */
+function getForgotPasswordAdminEmailBody($fullName, $username, $email, $reason = '') {
+    $reasonText = $reason ? "<p><strong>Reason:</strong> " . htmlspecialchars($reason) . "</p>" : "<p><strong>Reason:</strong> Not provided</p>";
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #dc2626;'>Password Reset Request - Action Required</h2>
+            <p>Dear Administrator,</p>
+            <p>A user has requested a password reset:</p>
+            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                <p><strong>User:</strong> " . htmlspecialchars($fullName) . "</p>
+                <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
+                <p><strong>Email:</strong> " . htmlspecialchars($email) . "</p>
+                {$reasonText}
+            </div>
+            <p><strong>Action Required:</strong> Please review this request in the admin dashboard and reset the user's password if the request is legitimate.</p>
+            <p>You can access the user management page to reset the password.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
         </div>
     </body>
     </html>";

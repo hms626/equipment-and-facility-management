@@ -22,16 +22,19 @@ if (!isset($_SESSION['fname'])) {
     $stmt->close();
 }
 
-// Fetch user ID, fullname, email
-$stmt = $conn->prepare("SELECT id, CONCAT(fname, ' ', mname, ' ', lname) AS fullname, email FROM users WHERE username = ? LIMIT 1");
+// Fetch user ID, fullname, email, password_changed_at
+$stmt = $conn->prepare("SELECT id, CONCAT(fname, ' ', mname, ' ', lname) AS fullname, email, password_changed_at FROM users WHERE username = ? LIMIT 1");
 $stmt->bind_param("s", $username);
 $stmt->execute();
-$stmt->bind_result($user_id, $fullname, $email);
+$stmt->bind_result($user_id, $fullname, $email, $password_changed_at);
 $stmt->fetch();
 $_SESSION['user_id'] = $user_id ?? null;
 $_SESSION['fullname'] = $fullname ?? '';
 $_SESSION['email'] = $email ?? '';
 $stmt->close();
+
+// Check if user must change password
+$must_change_password = ($password_changed_at === null);
 
 // Fetch upcoming academic events
 $today = date('Y-m-d');
@@ -204,7 +207,7 @@ if ($eventStmt) {
     $eventStmt->close();
 }
 
-// Fetch all equipment bookings (exclude completed/returned)
+// Fetch all equipment bookings (only active/upcoming - exclude returned, expired, cancelled)
 $eqBookingStmt = $conn->prepare("
     SELECT 
         eb.id,
@@ -212,6 +215,7 @@ $eqBookingStmt = $conn->prepare("
         eb.from_date,
         eb.to_date,
         eb.start_time,
+        eb.end_time,
         eb.status,
         eb.approved_at,
         eb.equipment_status,
@@ -221,10 +225,14 @@ $eqBookingStmt = $conn->prepare("
     FROM equipment_bookings eb
     JOIN equipment e ON eb.equipment_id = e.id
     JOIN users u ON eb.user_id = u.id
-    WHERE eb.status NOT IN ('Cancelled', 'Rejected')
+    WHERE eb.status NOT IN ('Cancelled', 'Rejected', 'Expired')
       AND (eb.equipment_status != 'Returned' OR eb.equipment_status IS NULL)
       AND (eb.returned_at IS NULL OR eb.returned_at = '')
-      AND eb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+      AND (
+        eb.to_date > CURDATE()
+        OR (eb.to_date = CURDATE() AND (eb.end_time IS NULL OR eb.end_time >= CURTIME()))
+        OR (eb.to_date IS NULL AND eb.from_date >= CURDATE())
+      )
     ORDER BY eb.from_date ASC
 ");
 if ($eqBookingStmt) {
@@ -251,7 +259,7 @@ if ($eqBookingStmt) {
     $eqBookingStmt->close();
 }
 
-// Fetch all facility bookings (all statuses)
+// Fetch all facility bookings (only active/upcoming - exclude expired, cancelled)
 $facBookingStmt = $conn->prepare("
     SELECT 
         fb.id,
@@ -262,13 +270,19 @@ $facBookingStmt = $conn->prepare("
         fb.end_time,
         fb.status,
         fb.approved_at,
+        fb.returned_at,
         CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
         u.username
     FROM facility_bookings fb
     JOIN facilities f ON fb.facility_id = f.id
     JOIN users u ON fb.user_id = u.id
-    WHERE fb.status NOT IN ('Cancelled', 'Rejected')
-      AND fb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+    WHERE fb.status NOT IN ('Cancelled', 'Rejected', 'Expired')
+      AND (fb.returned_at IS NULL OR fb.returned_at = '')
+      AND (
+        fb.to_date > CURDATE()
+        OR (fb.to_date = CURDATE() AND (fb.end_time IS NULL OR fb.end_time >= CURTIME()))
+        OR (fb.to_date IS NULL AND fb.from_date >= CURDATE())
+      )
     ORDER BY fb.from_date ASC
 ");
 if ($facBookingStmt) {
@@ -295,7 +309,7 @@ if ($facBookingStmt) {
     $facBookingStmt->close();
 }
 
-// Fetch all walk-in bookings (exclude completed/returned)
+// Fetch all walk-in bookings (only active/upcoming - exclude returned, expired, cancelled)
 $walkinStmt = $conn->prepare("
     SELECT 
         wb.id,
@@ -303,6 +317,7 @@ $walkinStmt = $conn->prepare("
         wb.from_date,
         wb.to_date,
         wb.start_time,
+        wb.end_time,
         wb.status,
         wb.equipment_status,
         wb.returned_at,
@@ -312,10 +327,14 @@ $walkinStmt = $conn->prepare("
     FROM walkin_bookings wb
     JOIN equipment e ON wb.equipment_id = e.id
     JOIN users u ON wb.user_id = u.id
-    WHERE wb.status NOT IN ('Cancelled', 'Rejected')
+    WHERE wb.status NOT IN ('Cancelled', 'Rejected', 'Deleted', 'Expired')
       AND (wb.equipment_status != 'Returned' OR wb.equipment_status IS NULL)
       AND (wb.returned_at IS NULL OR wb.returned_at = '')
-      AND wb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+      AND (
+        wb.to_date > CURDATE()
+        OR (wb.to_date = CURDATE() AND (wb.end_time IS NULL OR wb.end_time >= CURTIME()))
+        OR (wb.to_date IS NULL AND wb.from_date >= CURDATE())
+      )
     ORDER BY wb.from_date ASC
 ");
 
@@ -486,9 +505,17 @@ body {
   <!-- Header Bar -->
   <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 fade-in">
     <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-green-700">Admin Dashboard</h1>
-        <p class="text-gray-600 text-sm mt-1">System management, bookings, and administrative resources</p>
+      <div class="flex items-center gap-3">
+        <!-- Mobile Menu Button -->
+        <button onclick="toggleSidebar()" class="md:hidden text-green-600 hover:text-green-700 focus:outline-none transition-all duration-300 hover:scale-110 p-2 rounded-xl hover:bg-green-50">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+          </svg>
+        </button>
+        <div>
+          <h1 class="text-2xl font-bold text-green-700">Admin Dashboard</h1>
+          <p class="text-gray-600 text-sm mt-1">System management, bookings, and administrative resources</p>
+        </div>
       </div>
       <div class="flex items-center gap-3">
         <p id="datetime" class="text-gray-600 text-sm"></p>
@@ -509,8 +536,8 @@ body {
           </button>
         </div>
         
-        <!-- Notification Dropdown - Moved outside relative container -->
-        <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
+        <!-- Notification Dropdown - Will be moved to body on open -->
+        <div id="notificationDropdown" class="hidden w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto;">
             <div class="p-4 border-b flex justify-between items-center">
               <h3 class="font-semibold text-gray-800">Notifications</h3>
               <?php if ($unreadCount > 0): ?>
@@ -550,6 +577,31 @@ body {
       </div>
     </div>
   </div>
+
+  <?php if ($must_change_password): ?>
+  <!-- Password Change Required Notice -->
+  <div class="mb-6 fade-in">
+    <div class="bg-gradient-to-r from-red-50 to-orange-50 rounded-xl p-6 border-2 border-red-300 shadow-lg">
+      <div class="flex items-start gap-4">
+        <div class="flex-shrink-0">
+          <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+        </div>
+        <div class="flex-1">
+          <h2 class="text-xl font-bold text-red-800 mb-2">⚠️ Action Required: Change Your Password</h2>
+          <p class="text-red-700 mb-3">Your password has been reset or you're using a temporary password. For security reasons, you <strong>must</strong> change your password immediately.</p>
+          <a href="settings.php" class="inline-flex items-center gap-2 bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-700 transition-colors font-semibold shadow-md">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path>
+            </svg>
+            Change Password Now
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
 
   <!-- Events & Bookings Calendar -->
   <div class="mb-6 fade-in">
@@ -1059,15 +1111,27 @@ setInterval(updateDateTime, 1000);
 })();
 
 // ------------------ NOTIFICATIONS ------------------
+let notificationDropdownMoved = false;
 function toggleNotifications() {
   const dropdown = document.getElementById('notificationDropdown');
   const button = document.querySelector('button[onclick="toggleNotifications()"]');
   
   if (dropdown.classList.contains('hidden')) {
+    // Move dropdown to body if not already moved (to escape stacking contexts)
+    if (!notificationDropdownMoved) {
+      dropdown.parentNode.removeChild(dropdown);
+      document.body.appendChild(dropdown);
+      notificationDropdownMoved = true;
+    }
+    
     // Position dropdown relative to button
     const rect = button.getBoundingClientRect();
+    dropdown.style.position = 'fixed';
     dropdown.style.top = (rect.bottom + 8) + 'px';
     dropdown.style.right = (window.innerWidth - rect.right) + 'px';
+    dropdown.style.left = 'auto';
+    dropdown.style.zIndex = '999999';
+    dropdown.style.pointerEvents = 'auto';
     dropdown.classList.remove('hidden');
   } else {
     dropdown.classList.add('hidden');
@@ -1085,6 +1149,19 @@ function toggleNotifications() {
     }, 100);
   }
 }
+
+// Keep dropdown aligned on resize/scroll when visible
+function positionNotificationDropdown() {
+  const dropdown = document.getElementById('notificationDropdown');
+  const button = document.querySelector('button[onclick="toggleNotifications()"]');
+  if (dropdown && button && !dropdown.classList.contains('hidden')) {
+    const rect = button.getBoundingClientRect();
+    dropdown.style.top = (rect.bottom + 8) + 'px';
+    dropdown.style.right = (window.innerWidth - rect.right) + 'px';
+  }
+}
+window.addEventListener('resize', positionNotificationDropdown);
+window.addEventListener('scroll', positionNotificationDropdown, true);
 
 function viewNotification(notifId, relatedType, relatedId) {
   // Mark as read

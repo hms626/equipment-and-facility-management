@@ -1088,11 +1088,10 @@ document.addEventListener('click', function(e){
         btn.disabled = false;
         btn.innerHTML = orig;
         if (data && data.success) {
-          // show temporary password once
           Swal.fire({
             icon: 'success',
-            title: 'Temporary password generated',
-            html: `<div class="text-sm">Temporary password: <strong>${data.temp_password}</strong></div>`,
+            title: 'Password Reset Successful',
+            text: data.message || 'Password reset email has been sent to the user.',
             showConfirmButton: true
           });
         } else {

@@ -515,6 +515,13 @@ if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
         <div class="error-message" id="password-error"></div>
       </div>
 
+      <!-- Forgot Password Link -->
+      <div class="flex justify-end">
+        <a href="forgot_password.php" class="text-sm text-green-600 hover:text-green-700 hover:underline transition-colors">
+          Forgot Password?
+        </a>
+      </div>
+
       <?php if ($show_captcha): ?>
       <div class="captcha-container">
         <div class="captcha-header">

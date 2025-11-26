@@ -84,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $alert = ['type' => 'error', 'message' => 'Current password is incorrect.'];
             } else {
                 $hashed_new = password_hash($new_password, PASSWORD_DEFAULT);
-                $stmt = $conn->prepare("UPDATE users SET password=? WHERE id=?");
+                $stmt = $conn->prepare("UPDATE users SET password=?, password_changed_at = NOW() WHERE id=?");
                 $stmt->bind_param("si", $hashed_new, $user_id);
                 $ok = $stmt->execute();
                 $stmt->close();

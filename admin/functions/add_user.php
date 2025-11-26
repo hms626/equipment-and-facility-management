@@ -83,8 +83,8 @@ if (empty($password)) {
 // Hash password
 $hashed_password = password_hash($password, PASSWORD_DEFAULT);
 
-// Insert new user
-$stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, email, department, program, grade_level, role) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+// Insert new user (password_changed_at = NULL indicates must change password)
+$stmt = $conn->prepare("INSERT INTO users (username, password, fname, mname, lname, email, department, program, grade_level, role, password_changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)");
 $stmt->bind_param("ssssssssss", $username, $hashed_password, $fname, $mname, $lname, $email, $department, $program, $gradeLevel, $role);
 
 if ($stmt->execute()) {
