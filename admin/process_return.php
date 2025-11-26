@@ -403,7 +403,12 @@ try {
         // Create borrowing incident record (for regular equipment bookings and walk-ins)
         try {
             $incident_type = strtolower($mark_status) === 'lost' ? 'lost' : 'damaged';
-            $severity      = 'minor'; // default; can be adjusted later in admin UI
+            // Get severity from POST data, default to 'minor' if not provided
+            $severity = isset($_POST['severity']) ? trim(strtolower($_POST['severity'])) : 'minor';
+            // Validate severity value
+            if (!in_array($severity, ['minor', 'moderate', 'major', 'critical'])) {
+                $severity = 'minor';
+            }
             $dueDate       = (new DateTime('today'))->add(new DateInterval('P7D'))->format('Y-m-d');
 
             // Resolve user_id depending on booking source

@@ -912,11 +912,27 @@ function manageReturnRequest(id, bookingSource = 'regular') {
                   <select 
                     id="mark-as-${bookingIdNum}" 
                     class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                    onchange="toggleSeverityField(${bookingIdNum})"
                   >
                     <option value="Returned">Returned</option>
                     <option value="Damaged">Damaged</option>
                     <option value="Lost">Lost</option>
                     <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
+                
+                <div id="severity-field-${bookingIdNum}" class="hidden">
+                  <label class="block text-sm font-medium text-gray-700 mb-1" for="severity-${bookingIdNum}">
+                    Severity:
+                  </label>
+                  <select 
+                    id="severity-${bookingIdNum}" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-yellow-500 text-sm"
+                  >
+                    <option value="minor">Minor</option>
+                    <option value="moderate">Moderate</option>
+                    <option value="major">Major</option>
+                    <option value="critical">Critical</option>
                   </select>
                 </div>
                 
@@ -959,6 +975,11 @@ function manageReturnRequest(id, bookingSource = 'regular') {
           customClass: { popup: 'text-left' },
           didOpen: () => {
             // Button is already wired in the HTML
+            // Check initial state of mark-as dropdown to show/hide severity
+            const markAsSelect = document.getElementById(`mark-as-${bookingIdNum}`);
+            if (markAsSelect) {
+              toggleSeverityField(bookingIdNum);
+            }
           }
         });
       } else {
@@ -995,6 +1016,15 @@ function applyReturn(bookingId, originalQty, bookingSource = 'regular') {
   const markStatus = markAsSelect.value || 'Returned';
   const returnTime = returnTimeInput.value || '';
   const isRejected = markStatus === 'Rejected';
+  
+  // Get severity if Damaged is selected
+  let severity = null;
+  if (markStatus === 'Damaged') {
+    const severitySelect = document.getElementById(`severity-${bookingId}`);
+    if (severitySelect) {
+      severity = severitySelect.value || 'minor';
+    }
+  }
   
   // For rejection, we don't need to validate quantity or time the same way
   if (!isRejected) {
@@ -1038,7 +1068,7 @@ function applyReturn(bookingId, originalQty, bookingSource = 'regular') {
   }
   
   // Process return (Returned, Damaged, or Lost)
-  processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, 'completed', bookingSource);
+  processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, 'completed', bookingSource, severity);
 }
 
 function rejectReturnRequest(bookingId, bookingSource = 'regular') {
@@ -1107,7 +1137,20 @@ function rejectReturnRequest(bookingId, bookingSource = 'regular') {
   });
 }
 
-function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction, bookingSource = 'regular') {
+function toggleSeverityField(bookingId) {
+  const markAsSelect = document.getElementById(`mark-as-${bookingId}`);
+  const severityField = document.getElementById(`severity-field-${bookingId}`);
+  
+  if (markAsSelect && severityField) {
+    if (markAsSelect.value === 'Damaged') {
+      severityField.classList.remove('hidden');
+    } else {
+      severityField.classList.add('hidden');
+    }
+  }
+}
+
+function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormatted, returnStatusAction, bookingSource = 'regular', severity = null) {
   // Ensure bookingId is a valid number
   bookingId = parseInt(bookingId);
   if (!bookingId || bookingId <= 0 || isNaN(bookingId)) {
@@ -1125,6 +1168,11 @@ function processReturnRequest(bookingId, markStatus, returnQty, returnTimeFormat
   
   if (returnTimeFormatted) {
     formData.append('return_time', returnTimeFormatted);
+  }
+  
+  // Add severity if provided (for Damaged items)
+  if (severity && markStatus === 'Damaged') {
+    formData.append('severity', severity);
   }
   
   // Log what we're about to send
