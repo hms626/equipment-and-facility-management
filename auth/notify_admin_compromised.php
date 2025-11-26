@@ -47,8 +47,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     
     if ($result->num_rows === 0) {
         $stmt->close();
-        // Show user-friendly message without revealing details
-        die('Invalid or expired request. This request may have already been processed or cancelled.');
+        // Show user-friendly HTML page without revealing details
+        ?>
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+            <title>Request Already Processed | EFMS</title>
+            <link rel="icon" type="image/png" href="../assets/logo.png">
+            <script src="https://cdn.tailwindcss.com"></script>
+            <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+            <style>
+                body { font-family: 'Poppins', sans-serif; }
+            </style>
+        </head>
+        <body class="bg-gradient-to-br from-yellow-50 via-white to-orange-50 min-h-screen flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                <div class="text-center mb-6">
+                    <div class="inline-flex items-center justify-center w-16 h-16 bg-yellow-100 rounded-full mb-4">
+                        <svg class="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-800 mb-2">Request Already Processed</h1>
+                    <p class="text-gray-600 text-sm">This request has been handled</p>
+                </div>
+
+                <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
+                    <p class="font-semibold mb-2">✅ No Action Needed</p>
+                    <p>This password reset request has already been processed or cancelled. The administrator has been notified of your security concern.</p>
+                </div>
+
+                <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
+                    <p class="font-semibold mb-2">ℹ️ What This Means:</p>
+                    <p>If you reported this as a security issue, the administrator has been notified and will take appropriate action to secure your account.</p>
+                </div>
+
+                <div class="text-center mt-6">
+                    <a href="../login.php" class="text-blue-600 hover:text-blue-700 font-semibold">Back to Login</a>
+                </div>
+            </div>
+        </body>
+        </html>
+        <?php
+        exit();
     }
     
     $request = $result->fetch_assoc();
@@ -59,7 +102,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     if (!hash_equals($calculated_hash, $expected_hash)) {
         // Log potential security breach
         error_log("SECURITY WARNING: Invalid token hash attempted for password reset request #{$request_id}");
-        die('Invalid token. Security verification failed.');
+        ?>
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+            <title>Security Verification Failed | EFMS</title>
+            <link rel="icon" type="image/png" href="../assets/logo.png">
+            <script src="https://cdn.tailwindcss.com"></script>
+            <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+            <style>
+                body { font-family: 'Poppins', sans-serif; }
+            </style>
+        </head>
+        <body class="bg-gradient-to-br from-red-50 via-white to-orange-50 min-h-screen flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                <div class="text-center mb-6">
+                    <div class="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-full mb-4">
+                        <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-800 mb-2">Security Verification Failed</h1>
+                    <p class="text-gray-600 text-sm">Invalid or tampered security token</p>
+                </div>
+
+                <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                    <p class="font-semibold mb-2">🚨 Security Alert</p>
+                    <p>The security token in this link is invalid or has been tampered with. For your safety, this request cannot be processed.</p>
+                </div>
+
+                <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
+                    <p class="font-semibold mb-2">💡 What to Do:</p>
+                    <p>If you need to report a compromised email account, please use the link from your most recent password reset email, or contact an administrator directly.</p>
+                </div>
+
+                <div class="text-center mt-6 space-y-3">
+                    <a href="../forgot_password.php" class="block w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors">
+                        Request New Password Reset
+                    </a>
+                    <a href="../login.php" class="block text-blue-600 hover:text-blue-700 font-semibold">
+                        Back to Login
+                    </a>
+                </div>
+            </div>
+        </body>
+        </html>
+        <?php
+        exit();
     }
     
     // Mark request as compromised and notify admin (only if still pending)
@@ -76,7 +167,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
         if ($checkResult->num_rows === 0 || $checkResult->fetch_assoc()['status'] !== 'pending') {
             $checkStmt->close();
             $conn->rollback();
-            die('This request has already been processed. No action needed.');
+            ?>
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+                <title>Already Processed | EFMS</title>
+                <link rel="icon" type="image/png" href="../assets/logo.png">
+                <script src="https://cdn.tailwindcss.com"></script>
+                <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+                <style>
+                    body { font-family: 'Poppins', sans-serif; }
+                </style>
+            </head>
+            <body class="bg-gradient-to-br from-green-50 via-white to-blue-50 min-h-screen flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
+                            <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                        </div>
+                        <h1 class="text-2xl font-bold text-gray-800 mb-2">Already Processed</h1>
+                        <p class="text-gray-600 text-sm">No action needed</p>
+                    </div>
+
+                    <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
+                        <p class="font-semibold mb-2">✅ Request Already Handled</p>
+                        <p>This password reset request has already been processed. The administrator has been notified of your security concern and will take appropriate action.</p>
+                    </div>
+
+                    <div class="text-center mt-6">
+                        <a href="../login.php" class="text-blue-600 hover:text-blue-700 font-semibold">Back to Login</a>
+                    </div>
+                </div>
+            </body>
+            </html>
+            <?php
+            exit();
         }
         $checkStmt->close();
         
@@ -90,7 +219,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
         if ($affectedRows === 0) {
             // Another process may have updated it
             $conn->rollback();
-            die('This request has already been processed. No action needed.');
+            ?>
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+                <title>Already Processed | EFMS</title>
+                <link rel="icon" type="image/png" href="../assets/logo.png">
+                <script src="https://cdn.tailwindcss.com"></script>
+                <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+                <style>
+                    body { font-family: 'Poppins', sans-serif; }
+                </style>
+            </head>
+            <body class="bg-gradient-to-br from-green-50 via-white to-blue-50 min-h-screen flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                    <div class="text-center mb-6">
+                        <div class="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
+                            <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                        </div>
+                        <h1 class="text-2xl font-bold text-gray-800 mb-2">Already Processed</h1>
+                        <p class="text-gray-600 text-sm">No action needed</p>
+                    </div>
+
+                    <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
+                        <p class="font-semibold mb-2">✅ Request Already Handled</p>
+                        <p>This password reset request has already been processed. The administrator has been notified of your security concern and will take appropriate action.</p>
+                    </div>
+
+                    <div class="text-center mt-6">
+                        <a href="../login.php" class="text-blue-600 hover:text-blue-700 font-semibold">Back to Login</a>
+                    </div>
+                </div>
+            </body>
+            </html>
+            <?php
+            exit();
         }
         
         $conn->commit();
@@ -169,11 +336,124 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     } catch (Exception $e) {
         $conn->rollback();
         error_log("Error processing compromised email notification: " . $e->getMessage());
-        die('An error occurred while processing your request. Please contact an administrator.');
+        ?>
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+            <title>Processing Error | EFMS</title>
+            <link rel="icon" type="image/png" href="../assets/logo.png">
+            <script src="https://cdn.tailwindcss.com"></script>
+            <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+            <style>
+                body { font-family: 'Poppins', sans-serif; }
+            </style>
+        </head>
+        <body class="bg-gradient-to-br from-red-50 via-white to-orange-50 min-h-screen flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+                <div class="text-center mb-6">
+                    <div class="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-full mb-4">
+                        <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold text-gray-800 mb-2">Processing Error</h1>
+                    <p class="text-gray-600 text-sm">Unable to process your request</p>
+                </div>
+
+                <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+                    <p class="font-semibold mb-2">⚠️ Error Occurred</p>
+                    <p>An error occurred while processing your security alert. Please try again or contact an administrator directly.</p>
+                </div>
+
+                <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
+                    <p class="font-semibold mb-2">💡 What to Do:</p>
+                    <p>If you need to report a compromised email account urgently, please contact an administrator directly through your institution's IT support.</p>
+                </div>
+
+                <div class="text-center mt-6 space-y-3">
+                    <a href="../forgot_password.php" class="block w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors">
+                        Try Again
+                    </a>
+                    <a href="../login.php" class="block text-blue-600 hover:text-blue-700 font-semibold">
+                        Back to Login
+                    </a>
+                </div>
+            </div>
+        </body>
+        </html>
+        <?php
+        exit();
     }
 }
 
-// If no token or invalid request method, show error (do NOT redirect to prevent security issues)
+// If no token or invalid request method, show a proper error page (do NOT redirect to prevent security issues)
 http_response_code(400);
-die('Invalid request. This endpoint requires a valid token parameter.');
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Invalid Request | EFMS</title>
+    <link rel="icon" type="image/png" href="../assets/logo.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Poppins', sans-serif; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-red-50 via-white to-orange-50 min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+        <div class="text-center mb-6">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-full mb-4">
+                <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
+            </div>
+            <h1 class="text-2xl font-bold text-gray-800 mb-2">Invalid Request</h1>
+            <p class="text-gray-600 text-sm">This link requires a valid security token</p>
+        </div>
+
+        <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+            <p class="font-semibold mb-2">⚠️ Unable to Process Request</p>
+            <p>This security link is invalid or has expired. This can happen if:</p>
+            <ul class="list-disc list-inside space-y-1 mt-2">
+                <li>You accessed this page directly without clicking the link from your email</li>
+                <li>The link from the password reset email was copied incorrectly</li>
+                <li>The link has expired or the password reset request has already been processed</li>
+            </ul>
+        </div>
+
+        <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
+            <p class="font-semibold mb-2">📧 How to Get a Valid Token:</p>
+            <p class="mb-2">A valid security token is automatically included in the email you receive after submitting a password reset request. To get a valid token:</p>
+            <ol class="list-decimal list-inside space-y-1">
+                <li>Go to the <strong>Forgot Password</strong> page</li>
+                <li>Submit a password reset request with your username and email</li>
+                <li>Check your email for a message titled "Did You Request a Password Reset?"</li>
+                <li>Click the <strong>"Notify Administrator - Email Compromised"</strong> button in that email</li>
+            </ol>
+            <p class="mt-2 text-xs">The token is embedded in the link, so you must use the button in the email, not access this page directly.</p>
+        </div>
+
+        <div class="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-sm">
+            <p class="font-semibold mb-2">💡 Alternative:</p>
+            <p>If you need to report a compromised email account urgently and don't have access to the email, please contact an administrator directly through your institution's IT support.</p>
+        </div>
+
+        <div class="text-center mt-6 space-y-3">
+            <a href="../forgot_password.php" class="block w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors">
+                Go to Forgot Password Page
+            </a>
+            <a href="../login.php" class="block text-blue-600 hover:text-blue-700 font-semibold">
+                Back to Login
+            </a>
+        </div>
+    </div>
+</body>
+</html>
+<?php
+exit();
 ?>
