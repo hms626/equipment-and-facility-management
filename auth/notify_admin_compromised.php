@@ -1,7 +1,13 @@
 <?php
-session_start();
+// Security: No session start needed - this is a token-based endpoint
+// Do NOT start session to prevent any potential session hijacking
 require_once __DIR__ . '/../includes/db_connect.php';
 require_once __DIR__ . '/../includes/email_functions.php';
+
+// Security headers
+header("X-Content-Type-Options: nosniff");
+header("X-Frame-Options: DENY");
+header("X-XSS-Protection: 1; mode=block");
 
 // Handle GET request with token
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
@@ -12,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     }
     
     // Decode token
-    $decoded = base64_decode($token);
+    $decoded = base64_decode($token, true); // strict mode
     if (!$decoded) {
         die('Invalid token format.');
     }
@@ -26,7 +32,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     $request_id = (int)$parts[0];
     $expected_hash = $parts[1];
     
-    // Get the password reset request
+    // Validate request_id is a positive integer
+    if ($request_id <= 0) {
+        die('Invalid request ID.');
+    }
+    
+    // Get the password reset request - only allow if status is 'pending'
     $stmt = $conn->prepare("SELECT prr.*, u.fname, u.mname, u.lname, u.email FROM password_reset_requests prr 
                            INNER JOIN users u ON prr.user_id = u.id 
                            WHERE prr.id = ? AND prr.status = 'pending' LIMIT 1");
@@ -36,46 +47,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
     
     if ($result->num_rows === 0) {
         $stmt->close();
-        die('Invalid or expired request. This request may have already been processed.');
+        // Show user-friendly message without revealing details
+        die('Invalid or expired request. This request may have already been processed or cancelled.');
     }
     
     $request = $result->fetch_assoc();
     $stmt->close();
     
-    // Verify hash
+    // Verify hash - prevent tampering
     $calculated_hash = hash('sha256', $request['email'] . $request_id . 'EFMS_SECRET_2025');
     if (!hash_equals($calculated_hash, $expected_hash)) {
+        // Log potential security breach
+        error_log("SECURITY WARNING: Invalid token hash attempted for password reset request #{$request_id}");
         die('Invalid token. Security verification failed.');
     }
     
-    // Mark request as compromised and notify admin
-    $updateStmt = $conn->prepare("UPDATE password_reset_requests SET status = 'compromised', admin_notified = 1 WHERE id = ?");
-    $updateStmt->bind_param("i", $request_id);
-    $updateStmt->execute();
-    $updateStmt->close();
+    // Mark request as compromised and notify admin (only if still pending)
+    // Use SELECT ... FOR UPDATE to prevent race conditions
+    $conn->begin_transaction();
     
-    // Get user full name
-    $fullName = trim($request['fname'] . ' ' . ($request['mname'] ?? '') . ' ' . $request['lname']);
-    
-    // Send urgent email to all admins
-    $emailBody = getEmailCompromisedNotificationBody($fullName, $request['username'], $request['email']);
-    sendEmailToAdmins($conn, "🚨 URGENT: Email Account Compromised - {$fullName}", $emailBody);
-    
-    // Create admin notification
-    require_once __DIR__ . '/../includes/notification_functions.php';
-    $adminStmt = $conn->prepare("SELECT id FROM users WHERE role = 'admin'");
-    $adminStmt->execute();
-    $adminResult = $adminStmt->get_result();
-    
-    while ($admin = $adminResult->fetch_assoc()) {
-        $title = "🚨 URGENT: Email Account Compromised";
-        $message = "User {$fullName} ({$request['username']}) has reported that their email account may be compromised. Please review password reset request #{$request_id}.";
-        createUserNotification($conn, $admin['id'], 'incident_created', $title, $message, $request['user_id'], 'user');
-    }
-    $adminStmt->close();
-    
-    // Show confirmation page
-    ?>
+    try {
+        // Re-check status with lock to prevent duplicate processing
+        $checkStmt = $conn->prepare("SELECT id, status FROM password_reset_requests WHERE id = ? FOR UPDATE");
+        $checkStmt->bind_param("i", $request_id);
+        $checkStmt->execute();
+        $checkResult = $checkStmt->get_result();
+        
+        if ($checkResult->num_rows === 0 || $checkResult->fetch_assoc()['status'] !== 'pending') {
+            $checkStmt->close();
+            $conn->rollback();
+            die('This request has already been processed. No action needed.');
+        }
+        $checkStmt->close();
+        
+        // Update status atomically
+        $updateStmt = $conn->prepare("UPDATE password_reset_requests SET status = 'compromised', admin_notified = 1, processed_at = NOW() WHERE id = ? AND status = 'pending'");
+        $updateStmt->bind_param("i", $request_id);
+        $updateStmt->execute();
+        $affectedRows = $updateStmt->affected_rows;
+        $updateStmt->close();
+        
+        if ($affectedRows === 0) {
+            // Another process may have updated it
+            $conn->rollback();
+            die('This request has already been processed. No action needed.');
+        }
+        
+        $conn->commit();
+        
+        // Get user full name
+        $fullName = trim($request['fname'] . ' ' . ($request['mname'] ?? '') . ' ' . $request['lname']);
+        
+        // Send urgent email to all admins
+        $emailBody = getEmailCompromisedNotificationBody($fullName, $request['username'], $request['email']);
+        sendEmailToAdmins($conn, "🚨 URGENT: Email Account Compromised - {$fullName}", $emailBody);
+        
+        // Create admin notification
+        require_once __DIR__ . '/../includes/notification_functions.php';
+        $adminStmt = $conn->prepare("SELECT id FROM users WHERE role = 'admin'");
+        $adminStmt->execute();
+        $adminResult = $adminStmt->get_result();
+        
+        while ($admin = $adminResult->fetch_assoc()) {
+            $title = "🚨 URGENT: Email Account Compromised";
+            $message = "User {$fullName} ({$request['username']}) has reported that their email account may be compromised. Please review password reset request #{$request_id}.";
+            createUserNotification($conn, $admin['id'], 'incident_created', $title, $message, $request['user_id'], 'user');
+        }
+        $adminStmt->close();
+        
+        // Show confirmation page (do NOT redirect - stay on this page)
+        ?>
     <!DOCTYPE html>
     <html lang="en">
     <head>
@@ -122,11 +163,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
         </div>
     </body>
     </html>
-    <?php
-    exit();
+        <?php
+        exit();
+        
+    } catch (Exception $e) {
+        $conn->rollback();
+        error_log("Error processing compromised email notification: " . $e->getMessage());
+        die('An error occurred while processing your request. Please contact an administrator.');
+    }
 }
 
-// If no token, redirect to forgot password page
-header("Location: ../forgot_password.php");
-exit();
+// If no token or invalid request method, show error (do NOT redirect to prevent security issues)
+http_response_code(400);
+die('Invalid request. This endpoint requires a valid token parameter.');
 ?>

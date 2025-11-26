@@ -19,8 +19,93 @@ logForgotPassword("POST data: " . print_r($_POST, true));
 
 session_start();
 require_once __DIR__ . '/includes/db_connect.php';
+require_once __DIR__ . '/includes/security_functions.php';
 
 logForgotPassword("Database connection established");
+
+// Rate limiting function for forgot password requests
+function checkForgotPasswordRateLimit($conn, $ip, $email = null, $username = null) {
+    // Limits: 3 requests per hour per IP, 5 requests per day per email/username
+    $maxPerHourIP = 3;
+    $maxPerDayEmail = 5;
+    $windowHour = 3600; // 1 hour in seconds
+    $windowDay = 86400; // 24 hours in seconds
+    
+    // Check IP-based rate limit
+    $ipStmt = $conn->prepare("
+        SELECT COUNT(*) as count 
+        FROM password_reset_requests 
+        WHERE ip_address = ? 
+        AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
+    ");
+    if ($ipStmt) {
+        $ipStmt->bind_param("s", $ip);
+        $ipStmt->execute();
+        $ipResult = $ipStmt->get_result();
+        $ipRow = $ipResult->fetch_assoc();
+        $ipStmt->close();
+        
+        if ($ipRow['count'] >= $maxPerHourIP) {
+            return [
+                'allowed' => false,
+                'reason' => "Too many requests from your IP address. Please wait before submitting another request.",
+                'retry_after' => '1 hour'
+            ];
+        }
+    }
+    
+    // Check email-based rate limit (if email provided)
+    if (!empty($email)) {
+        $emailStmt = $conn->prepare("
+            SELECT COUNT(*) as count 
+            FROM password_reset_requests 
+            WHERE email = ? 
+            AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+        ");
+        if ($emailStmt) {
+            $emailStmt->bind_param("s", $email);
+            $emailStmt->execute();
+            $emailResult = $emailStmt->get_result();
+            $emailRow = $emailResult->fetch_assoc();
+            $emailStmt->close();
+            
+            if ($emailRow['count'] >= $maxPerDayEmail) {
+                return [
+                    'allowed' => false,
+                    'reason' => "Too many password reset requests for this email address. Please wait 24 hours before submitting another request.",
+                    'retry_after' => '24 hours'
+                ];
+            }
+        }
+    }
+    
+    // Check username-based rate limit (if username provided)
+    if (!empty($username)) {
+        $userStmt = $conn->prepare("
+            SELECT COUNT(*) as count 
+            FROM password_reset_requests 
+            WHERE username = ? 
+            AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+        ");
+        if ($userStmt) {
+            $userStmt->bind_param("s", $username);
+            $userStmt->execute();
+            $userResult = $userStmt->get_result();
+            $userRow = $userResult->fetch_assoc();
+            $userStmt->close();
+            
+            if ($userRow['count'] >= $maxPerDayEmail) {
+                return [
+                    'allowed' => false,
+                    'reason' => "Too many password reset requests for this username. Please wait 24 hours before submitting another request.",
+                    'retry_after' => '24 hours'
+                ];
+            }
+        }
+    }
+    
+    return ['allowed' => true];
+}
 
 // If user is already logged in, redirect them
 if (isset($_SESSION['logged_in']) && $_SESSION['logged_in'] === true) {
@@ -45,6 +130,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         logForgotPassword("ERROR: Username or email is empty");
         $error = 'Please provide both username and email address.';
     } else {
+        // Get IP address for rate limiting
+        $ip_address = getClientIP();
+        logForgotPassword("Client IP: {$ip_address}");
+        
+        // Check rate limits BEFORE processing
+        $rateLimitCheck = checkForgotPasswordRateLimit($conn, $ip_address, $email, $username);
+        if (!$rateLimitCheck['allowed']) {
+            logForgotPassword("RATE LIMIT EXCEEDED - IP: {$ip_address}, Email: {$email}, Username: {$username}");
+            $error = $rateLimitCheck['reason'];
+        } else {
         logForgotPassword("Starting user lookup...");
         // Check if user exists - support both new format (just access ID) and old format (access ID + @feuroosevelt.edu.ph)
         // Also allow matching by email for backward compatibility
@@ -109,8 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     logForgotPassword("USER FOUND - ID: {$user['id']}, Username: {$user['username']}, Email: {$user['email']}, Fullname: {$user['fullname']}");
                     
-                    // Get IP address and user agent
-                    $ip_address = $_SERVER['REMOTE_ADDR'] ?? null;
+                    // Get user agent (IP already retrieved for rate limiting)
                     $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? null;
                     
                     logForgotPassword("IP: {$ip_address}, User Agent: " . substr($user_agent, 0, 50));
@@ -207,6 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+        } // Close rate limit check else block
     }
 }
 ?>
