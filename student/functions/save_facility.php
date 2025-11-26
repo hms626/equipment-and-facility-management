@@ -214,6 +214,23 @@ if ($checkTable && $checkTable->num_rows > 0) {
     }
 }
 
+// Send email to admins for new booking request
+require_once __DIR__ . '/../../includes/email_functions.php';
+$facilityName = '';
+$facilityQuery = $conn->prepare("SELECT name FROM facilities WHERE id = ?");
+$facilityQuery->bind_param("i", $facility_id);
+$facilityQuery->execute();
+$facilityResult = $facilityQuery->get_result();
+if ($facilityRow = $facilityResult->fetch_assoc()) {
+    $facilityName = $facilityRow['name'];
+}
+$facilityQuery->close();
+
+$userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
+$toDate = $type === 'range' ? ($to_date ?? null) : null;
+$adminEmailBody = getNewBookingRequestEmailBody($userName, $facilityName, 'facility', 1, $newId, $from_date, $toDate);
+sendEmailToAdmins($conn, "New Facility Booking Request - #{$newId}", $adminEmailBody);
+
 // Log minimal debug to admin debug_log
 @file_put_contents(__DIR__ . '/../../admin/debug_log.txt', date('c') . " | facility_booking_inserted | id={$newId} | user={$user_id} | facility={$facility_id} | from={$from_date} {$start_time}-{$end_time} | status=Pending | faculty_id={$faculty_id}\n", FILE_APPEND);
 

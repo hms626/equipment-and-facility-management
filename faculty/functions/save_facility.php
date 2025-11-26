@@ -282,34 +282,51 @@ try {
         }
         $booking_id = $conn->insert_id;
         
-        // Create admin notifications for new booking
-        $checkTable = $conn->query("SHOW TABLES LIKE 'admin_notifications'");
-        if ($checkTable && $checkTable->num_rows > 0) {
-            $adminsQuery = $conn->query("SELECT id FROM users WHERE role = 'admin'");
-            if ($adminsQuery) {
-                $userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
-                $facilityName = '';
-                $facilityQuery = $conn->prepare("SELECT name FROM facilities WHERE id = ?");
-                $facilityQuery->bind_param("i", $facility_id);
-                $facilityQuery->execute();
-                $facilityResult = $facilityQuery->get_result();
-                if ($facilityRow = $facilityResult->fetch_assoc()) {
-                    $facilityName = $facilityRow['name'];
+            // Create admin notifications for new booking
+            $checkTable = $conn->query("SHOW TABLES LIKE 'admin_notifications'");
+            if ($checkTable && $checkTable->num_rows > 0) {
+                $adminsQuery = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+                if ($adminsQuery) {
+                    $userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
+                    $facilityName = '';
+                    $facilityQuery = $conn->prepare("SELECT name FROM facilities WHERE id = ?");
+                    $facilityQuery->bind_param("i", $facility_id);
+                    $facilityQuery->execute();
+                    $facilityResult = $facilityQuery->get_result();
+                    if ($facilityRow = $facilityResult->fetch_assoc()) {
+                        $facilityName = $facilityRow['name'];
+                    }
+                    $facilityQuery->close();
+                    
+                    $title = "New Facility Booking Request";
+                    $message = "{$userName} has submitted a new facility booking request for {$facilityName}.";
+                    
+                    $notifStmt = $conn->prepare("INSERT INTO admin_notifications (equipment_id, user_id, notification_type, title, message, is_read, created_at) VALUES (0, ?, 'booking', ?, ?, 0, NOW())");
+                    while ($admin = $adminsQuery->fetch_assoc()) {
+                        $notifStmt->bind_param("iss", $admin['id'], $title, $message);
+                        $notifStmt->execute();
+                    }
+                    $notifStmt->close();
                 }
-                $facilityQuery->close();
-                
-                $title = "New Facility Booking Request";
-                $message = "{$userName} has submitted a new facility booking request for {$facilityName}.";
-                
-                $notifStmt = $conn->prepare("INSERT INTO admin_notifications (equipment_id, user_id, notification_type, title, message, is_read, created_at) VALUES (0, ?, 'booking', ?, ?, 0, NOW())");
-                while ($admin = $adminsQuery->fetch_assoc()) {
-                    $notifStmt->bind_param("iss", $admin['id'], $title, $message);
-                    $notifStmt->execute();
-                }
-                $notifStmt->close();
             }
+            
+            // Send email to admins for new booking request
+            require_once __DIR__ . '/../../includes/email_functions.php';
+            $facilityName = '';
+            $facilityQuery = $conn->prepare("SELECT name FROM facilities WHERE id = ?");
+            $facilityQuery->bind_param("i", $facility_id);
+            $facilityQuery->execute();
+            $facilityResult = $facilityQuery->get_result();
+            if ($facilityRow = $facilityResult->fetch_assoc()) {
+                $facilityName = $facilityRow['name'];
+            }
+            $facilityQuery->close();
+            
+            $userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
+            $toDate = $type === 'range' ? $to : null;
+            $adminEmailBody = getNewBookingRequestEmailBody($userName, $facilityName, 'facility', 1, $booking_id, $from, $toDate);
+            sendEmailToAdmins($conn, "New Facility Booking Request - #{$booking_id}", $adminEmailBody);
         }
-    }
 
     // Fetch user info for email
     $userQuery = $conn->prepare("SELECT fname, mname, lname, email FROM users WHERE id = ? LIMIT 1");

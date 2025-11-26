@@ -149,12 +149,9 @@ $stmt->close();
               <p class="text-sm text-gray-700 mt-1"><strong>Severity:</strong> <?= htmlspecialchars(ucfirst($inc['severity'])) ?></p>
             <?php endif; ?>
             <?php if ($inc['status'] !== 'settled'): ?>
-              <form method="POST" action="functions/settle_incident.php" class="mt-3" onsubmit="return confirm('Are you sure you want to mark this incident as settled? This action will be reviewed by admin.');">
-                <input type="hidden" name="incident_id" value="<?= $inc['id'] ?>">
-                <button type="submit" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm rounded-lg transition">
-                  Mark as Settled
-                </button>
-              </form>
+              <button onclick="openSettlementModal(<?= $inc['id'] ?>)" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm rounded-lg transition">
+                Request Settlement
+              </button>
             <?php endif; ?>
           </div>
         <?php endforeach; ?>
@@ -191,6 +188,109 @@ $stmt->close();
       </div>
     <?php endif; ?>
   </div>
+
+  <!-- Settlement Request Modal -->
+  <div id="settlementModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md">
+      <h3 class="text-xl font-bold mb-4 text-gray-800">Request Settlement</h3>
+      <form id="settlementForm" enctype="multipart/form-data">
+        <input type="hidden" name="incident_id" id="settlement_incident_id">
+        
+        <div class="mb-4">
+          <label class="block font-medium mb-1 text-gray-700">Settlement Receipt (Payment Proof)</label>
+          <input 
+            type="file" 
+            name="settlement_receipt" 
+            id="settlement_receipt" 
+            accept="image/*,.pdf"
+            class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm"
+            required
+          >
+          <p class="text-xs text-gray-500 mt-1">Upload a photo or PDF of your payment receipt or settlement proof.</p>
+        </div>
+        
+        <div class="mb-4">
+          <label class="block font-medium mb-1 text-gray-700">Additional Notes (Optional)</label>
+          <textarea 
+            name="settlement_notes" 
+            id="settlement_notes" 
+            rows="3" 
+            class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-sm"
+            placeholder="Any additional information about the settlement..."
+          ></textarea>
+        </div>
+        
+        <div class="flex justify-end gap-3 mt-4">
+          <button type="button" onclick="closeSettlementModal()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Submit Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script>
+    function openSettlementModal(incidentId) {
+      document.getElementById('settlement_incident_id').value = incidentId;
+      document.getElementById('settlementForm').reset();
+      document.getElementById('settlement_incident_id').value = incidentId; // Reset clears it, so set again
+      document.getElementById('settlementModal').classList.remove('hidden');
+      document.getElementById('settlementModal').classList.add('flex');
+    }
+    
+    function closeSettlementModal() {
+      document.getElementById('settlementModal').classList.add('hidden');
+      document.getElementById('settlementModal').classList.remove('flex');
+      document.getElementById('settlementForm').reset();
+    }
+    
+    // Close modal when clicking outside
+    document.getElementById('settlementModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeSettlementModal();
+      }
+    });
+    
+    // Handle form submission
+    document.getElementById('settlementForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      
+      const formData = new FormData(this);
+      const submitBtn = this.querySelector('button[type="submit"]');
+      const originalText = submitBtn.textContent;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting...';
+      
+      fetch('functions/settle_incident.php', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          Swal.fire({
+            icon: 'success',
+            title: 'Request Submitted',
+            text: data.message || 'Your settlement request has been submitted. Admin will review.',
+            timer: 3000,
+            showConfirmButton: false
+          }).then(() => {
+            location.reload();
+          });
+        } else {
+          Swal.fire('Error', data.message || 'Failed to submit settlement request', 'error');
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalText;
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        Swal.fire('Error', 'An error occurred. Please try again.', 'error');
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+      });
+    });
+  </script>
 </main>
 </body>
 </html>

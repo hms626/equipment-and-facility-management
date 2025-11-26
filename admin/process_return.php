@@ -462,10 +462,20 @@ try {
                 // Create notification for user
                 require_once __DIR__ . '/../includes/notification_functions.php';
                 $incidentTitle = $incident_type === 'lost' ? 'Equipment Lost' : 'Equipment Damaged';
-                $incidentMessage = "An incident has been recorded for {$equipment_name}. Please coordinate with the office regarding this matter.";
+                $incidentMessage = "An incident has been recorded for {$equipment_name}";
+                
+                // Add severity information if damaged
+                if ($incident_type === 'damaged' && $severity) {
+                    $severityLabel = ucfirst($severity);
+                    $incidentMessage .= " (Severity: {$severityLabel})";
+                }
+                
+                $incidentMessage .= ". Please coordinate with the office regarding this matter.";
+                
                 if ($notes) {
                     $incidentMessage .= " Notes: {$notes}";
                 }
+                
                 createUserNotification(
                     $conn,
                     $incident_user_id,
@@ -475,6 +485,36 @@ try {
                     $incident_id,
                     'incident'
                 );
+                
+                // Send email notification to user
+                require_once __DIR__ . '/../includes/email_functions.php';
+                $userInfo = getUserEmailInfo($conn, $incident_user_id);
+                if ($userInfo && !empty($userInfo['email'])) {
+                    $emailBody = getIncidentCreatedEmailBody($equipment_name, $incident_type, $severity, $incident_id, $dueDate, $notes);
+                    $emailSubject = $incidentTitle . " - Incident #{$incident_id}";
+                    sendEmailNotification($userInfo['email'], $userInfo['name'], $emailSubject, $emailBody);
+                }
+                
+                // Send email notification to admins
+                $adminEmailBody = "
+                <html>
+                <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+                    <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+                        <h2 style='color: #dc2626;'>New Incident Reported</h2>
+                        <p>Dear Admin,</p>
+                        <p>A new incident has been recorded:</p>
+                        <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                            <p><strong>Incident ID:</strong> #{$incident_id}</p>
+                            <p><strong>Equipment:</strong> " . htmlspecialchars($equipment_name) . "</p>
+                            <p><strong>Type:</strong> " . ucfirst($incident_type) . "</p>
+                            " . ($severity && $incident_type === 'damaged' ? "<p><strong>Severity:</strong> " . ucfirst($severity) . "</p>" : "") . "
+                            <p><strong>Due Date:</strong> {$dueDate}</p>
+                        </div>
+                        <p>Please review this incident in the admin dashboard.</p>
+                    </div>
+                </body>
+                </html>";
+                sendEmailToAdmins($conn, "New Incident Reported - #{$incident_id}", $adminEmailBody);
             }
         } catch (Throwable $tInc) {
             // Do not block the main return flow if incident logging fails; just log it

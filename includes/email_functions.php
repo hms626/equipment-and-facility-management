@@ -1,0 +1,342 @@
+<?php
+/**
+ * Centralized Email Notification Functions
+ * Uses PHPMailer to send emails to users and admins
+ */
+
+require_once __DIR__ . '/../vendor/autoload.php';
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
+/**
+ * Get SMTP configuration
+ */
+function getSMTPConfig() {
+    return [
+        'host' => 'smtp.gmail.com',
+        'username' => 'feuroosevelt.efms@gmail.com',
+        'password' => 'hmma evqz itgx ofur',
+        'port' => 587,
+        'from_email' => 'feuroosevelt.efms@gmail.com',
+        'from_name' => 'EFMS System'
+    ];
+}
+
+/**
+ * Send email notification
+ * @param string $toEmail Recipient email
+ * @param string $toName Recipient name
+ * @param string $subject Email subject
+ * @param string $body Email body (HTML)
+ * @return bool Success status
+ */
+function sendEmailNotification($toEmail, $toName, $subject, $body) {
+    if (empty($toEmail)) {
+        return false;
+    }
+    
+    try {
+        $config = getSMTPConfig();
+        $mail = new PHPMailer(true);
+        
+        $mail->isSMTP();
+        $mail->Host = $config['host'];
+        $mail->SMTPAuth = true;
+        $mail->Username = $config['username'];
+        $mail->Password = $config['password'];
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port = $config['port'];
+        
+        $mail->setFrom($config['from_email'], $config['from_name']);
+        $mail->addAddress($toEmail, $toName);
+        $mail->isHTML(true);
+        $mail->Subject = $subject;
+        $mail->Body = $body;
+        $mail->AltBody = strip_tags($body);
+        
+        $mail->send();
+        return true;
+    } catch (Exception $e) {
+        error_log("Email send failed: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Send email to all admins
+ * @param string $subject Email subject
+ * @param string $body Email body (HTML)
+ * @return int Number of emails sent
+ */
+function sendEmailToAdmins($conn, $subject, $body) {
+    $count = 0;
+    $adminsQuery = $conn->query("SELECT email, CONCAT(fname, ' ', lname) AS name FROM users WHERE role = 'admin' AND email IS NOT NULL AND email != ''");
+    if ($adminsQuery) {
+        while ($admin = $adminsQuery->fetch_assoc()) {
+            if (sendEmailNotification($admin['email'], $admin['name'], $subject, $body)) {
+                $count++;
+            }
+        }
+    }
+    return $count;
+}
+
+/**
+ * Get user email and name
+ */
+function getUserEmailInfo($conn, $user_id) {
+    $stmt = $conn->prepare("SELECT email, CONCAT(fname, ' ', COALESCE(mname, ''), ' ', lname) AS name FROM users WHERE id = ? LIMIT 1");
+    $stmt->bind_param("i", $user_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $user = $result->fetch_assoc();
+    $stmt->close();
+    return $user ? ['email' => $user['email'], 'name' => trim($user['name'])] : null;
+}
+
+/**
+ * Email template for incident created
+ */
+function getIncidentCreatedEmailBody($equipmentName, $incidentType, $severity = null, $incidentId, $dueDate, $notes = '') {
+    $severityText = '';
+    if ($severity && $incidentType === 'damaged') {
+        $severityText = "<p><strong>Severity:</strong> " . ucfirst($severity) . "</p>";
+    }
+    
+    $notesText = '';
+    if ($notes) {
+        $notesText = "<p><strong>Notes:</strong> " . htmlspecialchars($notes) . "</p>";
+    }
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #dc2626;'>Equipment " . ucfirst($incidentType) . " Incident</h2>
+            <p>Dear User,</p>
+            <p>An incident has been recorded for the following equipment:</p>
+            <div style='background: #f3f4f6; padding: 15px; border-radius: 5px; margin: 15px 0;'>
+                <p><strong>Equipment:</strong> " . htmlspecialchars($equipmentName) . "</p>
+                <p><strong>Incident Type:</strong> " . ucfirst($incidentType) . "</p>
+                <p><strong>Incident ID:</strong> #{$incidentId}</p>
+                {$severityText}
+                <p><strong>Due Date:</strong> {$dueDate}</p>
+                {$notesText}
+            </div>
+            <p><strong>Action Required:</strong> Please coordinate with the office regarding this matter before the due date.</p>
+            <p>You can view more details in your dashboard under 'Incidents and Restrictions'.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for incident settled
+ */
+function getIncidentSettledEmailBody($incidentId, $equipmentName) {
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #16a34a;'>Incident Settled</h2>
+            <p>Dear User,</p>
+            <p>Your incident has been marked as settled:</p>
+            <div style='background: #f0fdf4; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #16a34a;'>
+                <p><strong>Incident ID:</strong> #{$incidentId}</p>
+                <p><strong>Equipment:</strong> " . htmlspecialchars($equipmentName) . "</p>
+            </div>
+            <p>Any related borrowing restrictions have been lifted. You can now make new bookings.</p>
+            <p>Thank you for your cooperation.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for incident escalated
+ */
+function getIncidentEscalatedEmailBody($incidentId, $equipmentName, $escalatedTo, $reason = '') {
+    $escalatedToText = $escalatedTo === 'student_affairs' ? 'Student Affairs' : 'Department Head';
+    $reasonText = $reason ? "<p><strong>Reason:</strong> " . htmlspecialchars($reason) . "</p>" : '';
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #dc2626;'>Incident Escalated</h2>
+            <p>Dear User,</p>
+            <p>Your incident has been escalated:</p>
+            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                <p><strong>Incident ID:</strong> #{$incidentId}</p>
+                <p><strong>Equipment:</strong> " . htmlspecialchars($equipmentName) . "</p>
+                <p><strong>Escalated To:</strong> {$escalatedToText}</p>
+                {$reasonText}
+            </div>
+            <p><strong>Important:</strong> A borrowing restriction has been applied to your account. Please coordinate with the office to resolve this matter.</p>
+            <p>You can view more details in your dashboard under 'Incidents and Restrictions'.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for restriction applied
+ */
+function getRestrictionAppliedEmailBody($reason) {
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #dc2626;'>Borrowing Restriction Applied</h2>
+            <p>Dear User,</p>
+            <p>A borrowing restriction has been applied to your account:</p>
+            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                <p><strong>Reason:</strong> " . htmlspecialchars($reason) . "</p>
+            </div>
+            <p><strong>Impact:</strong> You will not be able to make new bookings until this restriction is lifted.</p>
+            <p>Please coordinate with the office to resolve this matter.</p>
+            <p>You can view more details in your dashboard under 'Incidents and Restrictions'.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for restriction lifted
+ */
+function getRestrictionLiftedEmailBody() {
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #16a34a;'>Borrowing Restriction Lifted</h2>
+            <p>Dear User,</p>
+            <p>Your borrowing restriction has been lifted.</p>
+            <div style='background: #f0fdf4; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #16a34a;'>
+                <p>You can now make new bookings through the system.</p>
+            </div>
+            <p>Thank you for your cooperation.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for new booking request (to admin)
+ */
+function getNewBookingRequestEmailBody($userName, $itemName, $itemType, $quantity, $bookingId, $fromDate, $toDate = null) {
+    $dateRange = $toDate ? "{$fromDate} to {$toDate}" : $fromDate;
+    $itemTypeText = $itemType === 'equipment' ? 'Equipment' : 'Facility';
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #2563eb;'>New {$itemTypeText} Booking Request</h2>
+            <p>Dear Admin,</p>
+            <p>A new booking request has been submitted:</p>
+            <div style='background: #eff6ff; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #2563eb;'>
+                <p><strong>Booking ID:</strong> #{$bookingId}</p>
+                <p><strong>Requester:</strong> " . htmlspecialchars($userName) . "</p>
+                <p><strong>{$itemTypeText}:</strong> " . htmlspecialchars($itemName) . "</p>
+                <p><strong>Quantity:</strong> {$quantity}</p>
+                <p><strong>Date:</strong> {$dateRange}</p>
+            </div>
+            <p>Please review and approve or reject this booking request in the admin dashboard.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for booking approved
+ */
+function getBookingApprovedEmailBody($itemName, $itemType, $bookingId, $fromDate, $toDate = null) {
+    $dateRange = $toDate ? "{$fromDate} to {$toDate}" : $fromDate;
+    $itemTypeText = $itemType === 'equipment' ? 'Equipment' : 'Facility';
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #16a34a;'>Booking Approved</h2>
+            <p>Dear User,</p>
+            <p>Your booking request has been approved:</p>
+            <div style='background: #f0fdf4; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #16a34a;'>
+                <p><strong>Booking ID:</strong> #{$bookingId}</p>
+                <p><strong>{$itemTypeText}:</strong> " . htmlspecialchars($itemName) . "</p>
+                <p><strong>Date:</strong> {$dateRange}</p>
+            </div>
+            <p>You can now proceed with your booking. Please coordinate with the office for pickup/access.</p>
+            <p>You can view more details in your dashboard.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for booking rejected
+ */
+function getBookingRejectedEmailBody($itemName, $itemType, $bookingId, $reason = '') {
+    $itemTypeText = $itemType === 'equipment' ? 'Equipment' : 'Facility';
+    $reasonText = $reason ? "<p><strong>Reason:</strong> " . htmlspecialchars($reason) . "</p>" : '';
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #dc2626;'>Booking Rejected</h2>
+            <p>Dear User,</p>
+            <p>Your booking request has been rejected:</p>
+            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                <p><strong>Booking ID:</strong> #{$bookingId}</p>
+                <p><strong>{$itemTypeText}:</strong> " . htmlspecialchars($itemName) . "</p>
+                {$reasonText}
+            </div>
+            <p>If you have questions, please contact the office.</p>
+            <p>You can view more details in your dashboard.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for settlement request (to admin)
+ */
+function getSettlementRequestEmailBody($userName, $incidentId, $equipmentName) {
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #2563eb;'>Incident Settlement Request</h2>
+            <p>Dear Admin,</p>
+            <p>A user has requested to settle an incident:</p>
+            <div style='background: #eff6ff; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #2563eb;'>
+                <p><strong>User:</strong> " . htmlspecialchars($userName) . "</p>
+                <p><strong>Incident ID:</strong> #{$incidentId}</p>
+                <p><strong>Equipment:</strong> " . htmlspecialchars($equipmentName) . "</p>
+            </div>
+            <p>Please review and confirm the settlement in the admin dashboard.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+

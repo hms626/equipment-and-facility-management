@@ -216,6 +216,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['bulk_action']) && iss
                 $updatedCount = $updateStmt->affected_rows;
                 $logMessage("APPROVE SUCCESS: Updated $updatedCount booking(s)");
                 
+                // Send email notifications to users
+                require_once __DIR__ . '/../../includes/email_functions.php';
+                $emailStmt = $conn->prepare("SELECT eb.id, eb.user_id, eb.from_date, eb.to_date, e.name as equipment_name FROM equipment_bookings eb JOIN equipment e ON eb.equipment_id = e.id WHERE eb.id = ?");
+                foreach ($eligibleIds as $bookingId) {
+                    $emailStmt->bind_param("i", $bookingId);
+                    $emailStmt->execute();
+                    $emailResult = $emailStmt->get_result();
+                    if ($emailRow = $emailResult->fetch_assoc()) {
+                        $userInfo = getUserEmailInfo($conn, $emailRow['user_id']);
+                        if ($userInfo && !empty($userInfo['email'])) {
+                            $toDate = $emailRow['to_date'] && $emailRow['to_date'] !== '0000-00-00' ? $emailRow['to_date'] : null;
+                            $emailBody = getBookingApprovedEmailBody($emailRow['equipment_name'], 'equipment', $emailRow['id'], $emailRow['from_date'], $toDate);
+                            sendEmailNotification($userInfo['email'], $userInfo['name'], "Booking Approved - #{$emailRow['id']}", $emailBody);
+                        }
+                    }
+                }
+                $emailStmt->close();
+                
                 $successMsg = "Successfully approved $updatedCount booking(s).";
                 if (!empty($skippedForStatus)) {
                     $successMsg .= " " . count($skippedForStatus) . " skipped (already processed).";

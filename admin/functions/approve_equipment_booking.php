@@ -67,6 +67,22 @@ if (isset($_GET['next_tab'])) {
 
 if ($stmt->execute()) {
     $_SESSION['success'] = "Booking has been approved successfully.";
+    
+    // Send email notification to user
+    require_once __DIR__ . '/../../includes/email_functions.php';
+    $userStmt = $conn->prepare("SELECT eb.user_id, eb.from_date, eb.to_date, e.name as equipment_name FROM equipment_bookings eb JOIN equipment e ON eb.equipment_id = e.id WHERE eb.id = ?");
+    $userStmt->bind_param("i", $booking_id);
+    $userStmt->execute();
+    $userResult = $userStmt->get_result();
+    if ($userRow = $userResult->fetch_assoc()) {
+        $userInfo = getUserEmailInfo($conn, $userRow['user_id']);
+        if ($userInfo && !empty($userInfo['email'])) {
+            $toDate = $userRow['to_date'] && $userRow['to_date'] !== '0000-00-00' ? $userRow['to_date'] : null;
+            $emailBody = getBookingApprovedEmailBody($userRow['equipment_name'], 'equipment', $booking_id, $userRow['from_date'], $toDate);
+            sendEmailNotification($userInfo['email'], $userInfo['name'], "Booking Approved - #{$booking_id}", $emailBody);
+        }
+    }
+    $userStmt->close();
 } else {
     $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
 }

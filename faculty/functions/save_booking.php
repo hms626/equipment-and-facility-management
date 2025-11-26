@@ -413,6 +413,23 @@ try {
                 $notifStmt->close();
             }
         }
+        
+        // Send email to admins for new booking request
+        require_once __DIR__ . '/../../includes/email_functions.php';
+        $equipmentName = '';
+        $equipmentQuery = $conn->prepare("SELECT name FROM equipment WHERE id = ?");
+        $equipmentQuery->bind_param("i", $equipment_id);
+        $equipmentQuery->execute();
+        $equipmentResult = $equipmentQuery->get_result();
+        if ($equipmentRow = $equipmentResult->fetch_assoc()) {
+            $equipmentName = $equipmentRow['name'];
+        }
+        $equipmentQuery->close();
+        
+        $userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
+        $toDate = $type === 'range' ? $to_date : null;
+        $adminEmailBody = getNewBookingRequestEmailBody($userName, $equipmentName, 'equipment', $quantity, $booking_id, $from_date, $toDate);
+        sendEmailToAdmins($conn, "New Equipment Booking Request - #{$booking_id}", $adminEmailBody);
     }
 
     // ✅ Fetch user info

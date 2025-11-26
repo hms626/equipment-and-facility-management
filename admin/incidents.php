@@ -34,6 +34,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Create notifications for user
         if ($incident_user_id > 0) {
             require_once __DIR__ . '/../includes/notification_functions.php';
+            require_once __DIR__ . '/../includes/email_functions.php';
+            
+            // Get equipment name for email
+            $equipStmt = $conn->prepare("SELECT e.name FROM borrowing_incidents bi LEFT JOIN equipment e ON e.id = bi.item_id WHERE bi.id = ? LIMIT 1");
+            $equipStmt->bind_param('i', $incident_id);
+            $equipStmt->execute();
+            $equipRes = $equipStmt->get_result();
+            $equipRow = $equipRes->fetch_assoc();
+            $equipment_name = $equipRow['name'] ?? 'Equipment';
+            $equipStmt->close();
+            
             // Check if notification functions exist
             if (function_exists('createUserNotification')) {
                 createUserNotification(
@@ -55,6 +66,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $incident_id,
                     'restriction'
                 );
+            }
+            
+            // Send email notifications
+            $userInfo = getUserEmailInfo($conn, $incident_user_id);
+            if ($userInfo && !empty($userInfo['email'])) {
+                // Email for incident settled
+                $emailBody = getIncidentSettledEmailBody($incident_id, $equipment_name);
+                sendEmailNotification($userInfo['email'], $userInfo['name'], "Incident Settled - #{$incident_id}", $emailBody);
+                
+                // Email for restriction lifted
+                $restrictionEmailBody = getRestrictionLiftedEmailBody();
+                sendEmailNotification($userInfo['email'], $userInfo['name'], "Borrowing Restriction Lifted", $restrictionEmailBody);
             }
         }
         
@@ -95,6 +118,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         // Create notifications for user
         require_once __DIR__ . '/../includes/notification_functions.php';
+        require_once __DIR__ . '/../includes/email_functions.php';
+        
+        // Get equipment name for email
+        $equipStmt = $conn->prepare("SELECT e.name FROM borrowing_incidents bi LEFT JOIN equipment e ON e.id = bi.item_id WHERE bi.id = ? LIMIT 1");
+        $equipStmt->bind_param('i', $incident_id);
+        $equipStmt->execute();
+        $equipRes = $equipStmt->get_result();
+        $equipRow = $equipRes->fetch_assoc();
+        $equipment_name = $equipRow['name'] ?? 'Equipment';
+        $equipStmt->close();
+        
         if (function_exists('createUserNotification')) {
             createUserNotification(
                 $conn,
@@ -115,6 +149,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $incident_id,
                     'restriction'
                 );
+            }
+        }
+        
+        // Send email notifications
+        $userInfo = getUserEmailInfo($conn, $user_id);
+        if ($userInfo && !empty($userInfo['email'])) {
+            // Email for incident escalated
+            $emailBody = getIncidentEscalatedEmailBody($incident_id, $equipment_name, $target, $reason);
+            sendEmailNotification($userInfo['email'], $userInfo['name'], "Incident Escalated - #{$incident_id}", $emailBody);
+            
+            // Email for restriction applied
+            if ($restrictionCreated) {
+                $restrictionEmailBody = getRestrictionAppliedEmailBody($reason);
+                sendEmailNotification($userInfo['email'], $userInfo['name'], "Borrowing Restriction Applied", $restrictionEmailBody);
             }
         }
         
@@ -140,6 +188,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         // Create notification for user
         require_once __DIR__ . '/../includes/notification_functions.php';
+        require_once __DIR__ . '/../includes/email_functions.php';
+        
         if (function_exists('createUserNotification')) {
             createUserNotification(
                 $conn,
@@ -150,6 +200,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $related_incident_id,
                 'restriction'
             );
+        }
+        
+        // Send email notification
+        $userInfo = getUserEmailInfo($conn, $user_id);
+        if ($userInfo && !empty($userInfo['email'])) {
+            $emailBody = getRestrictionLiftedEmailBody();
+            sendEmailNotification($userInfo['email'], $userInfo['name'], "Borrowing Restriction Lifted", $emailBody);
         }
         
         $_SESSION['success'] = 'Active restrictions for this user have been lifted.';
@@ -175,6 +232,7 @@ SELECT DISTINCT
   bi.escalated_to,
   bi.restrictions_applied,
   bi.notes,
+  bi.settlement_receipt,
   bi.created_at,
   bi.updated_at,
   u.username,
@@ -325,6 +383,11 @@ if ($res2) {
                 </td>
                 <td class="px-2 py-2 align-top text-xs">
                   <div class="flex flex-col gap-1">
+                    <?php if ($row['status'] === 'pending_settlement' && $row['settlement_receipt']): ?>
+                      <a href="/<?= htmlspecialchars($row['settlement_receipt']) ?>" target="_blank" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700 text-center">
+                        View Receipt
+                      </a>
+                    <?php endif; ?>
                     <?php if ($row['status'] !== 'settled'): ?>
                       <form method="post" class="inline">
                         <input type="hidden" name="action" value="mark_settled">
@@ -412,6 +475,11 @@ if ($res2) {
                   </td>
                   <td class="px-2 py-2 align-top text-xs">
                     <div class="flex flex-col gap-1">
+                      <?php if ($row['status'] === 'pending_settlement' && $row['settlement_receipt']): ?>
+                        <a href="/<?= htmlspecialchars($row['settlement_receipt']) ?>" target="_blank" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700 text-center">
+                          View Receipt
+                        </a>
+                      <?php endif; ?>
                       <?php if ($row['status'] !== 'settled'): ?>
                         <form method="post" class="inline">
                           <input type="hidden" name="action" value="mark_settled">

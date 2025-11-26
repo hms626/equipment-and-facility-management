@@ -127,6 +127,22 @@ if ($stmt->execute()) {
     } else {
         $_SESSION['success'] = "Booking has been approved successfully.";
     }
+    
+    // Send email notification to user
+    require_once __DIR__ . '/../../includes/email_functions.php';
+    $userStmt = $conn->prepare("SELECT fb.user_id, fb.from_date, fb.to_date, f.name as facility_name FROM facility_bookings fb JOIN facilities f ON fb.facility_id = f.id WHERE fb.id = ?");
+    $userStmt->bind_param("i", $booking_id);
+    $userStmt->execute();
+    $userResult = $userStmt->get_result();
+    if ($userRow = $userResult->fetch_assoc()) {
+        $userInfo = getUserEmailInfo($conn, $userRow['user_id']);
+        if ($userInfo && !empty($userInfo['email'])) {
+            $toDate = $userRow['to_date'] && $userRow['to_date'] !== '0000-00-00' ? $userRow['to_date'] : null;
+            $emailBody = getBookingApprovedEmailBody($userRow['facility_name'], 'facility', $booking_id, $userRow['from_date'], $toDate);
+            sendEmailNotification($userInfo['email'], $userInfo['name'], "Booking Approved - #{$booking_id}", $emailBody);
+        }
+    }
+    $userStmt->close();
 } else {
     $_SESSION['error'] = "Failed to approve booking: " . $stmt->error;
 }
