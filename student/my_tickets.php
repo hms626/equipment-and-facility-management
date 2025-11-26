@@ -7,7 +7,7 @@ efms_require_login(['student']);
 $user_id = $_SESSION['user_id'];
 
 // Fetch user's incidents
-$incidents = [];
+$allIncidents = [];
 $stmt = $conn->prepare("
     SELECT 
         bi.id,
@@ -37,12 +37,20 @@ $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
 while ($row = $result->fetch_assoc()) {
-    $incidents[] = $row;
+    $allIncidents[] = $row;
 }
 $stmt->close();
 
+// Separate incidents into current and recent
+$currentIncidents = array_filter($allIncidents, function($inc) {
+    return in_array($inc['status'], ['pending', 'escalated', 'pending_settlement', 'settlement_rejected']);
+});
+$recentIncidents = array_filter($allIncidents, function($inc) {
+    return in_array($inc['status'], ['settled', 'waived']);
+});
+
 // Fetch user's restrictions
-$restrictions = [];
+$allRestrictions = [];
 $stmt = $conn->prepare("
     SELECT 
         ur.id,
@@ -63,9 +71,13 @@ $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $result = $stmt->get_result();
 while ($row = $result->fetch_assoc()) {
-    $restrictions[] = $row;
+    $allRestrictions[] = $row;
 }
 $stmt->close();
+
+// Separate restrictions into current (active) and recent (lifted)
+$currentRestrictions = array_filter($allRestrictions, function($r) { return $r['active'] == 1; });
+$recentRestrictions = array_filter($allRestrictions, function($r) { return $r['active'] == 0; });
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -236,6 +248,53 @@ $stmt->close();
 
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script>
+    // Tab switching functions
+    function showIncidentTab(tab) {
+      // Hide all incident tab contents
+      document.querySelectorAll('.incident-tab-content').forEach(content => {
+        content.classList.add('hidden');
+      });
+      // Show selected tab content
+      document.getElementById('incident-content-' + tab).classList.remove('hidden');
+      
+      // Update tab buttons
+      document.getElementById('incident-tab-current').classList.remove('border-b-2', 'border-rose-600', 'text-rose-600');
+      document.getElementById('incident-tab-current').classList.add('text-gray-600', 'hover:text-rose-600');
+      document.getElementById('incident-tab-recent').classList.remove('border-b-2', 'border-rose-600', 'text-rose-600');
+      document.getElementById('incident-tab-recent').classList.add('text-gray-600', 'hover:text-rose-600');
+      
+      if (tab === 'current') {
+        document.getElementById('incident-tab-current').classList.add('border-b-2', 'border-rose-600', 'text-rose-600');
+        document.getElementById('incident-tab-current').classList.remove('text-gray-600', 'hover:text-rose-600');
+      } else {
+        document.getElementById('incident-tab-recent').classList.add('border-b-2', 'border-rose-600', 'text-rose-600');
+        document.getElementById('incident-tab-recent').classList.remove('text-gray-600', 'hover:text-rose-600');
+      }
+    }
+    
+    function showRestrictionTab(tab) {
+      // Hide all restriction tab contents
+      document.querySelectorAll('.restriction-tab-content').forEach(content => {
+        content.classList.add('hidden');
+      });
+      // Show selected tab content
+      document.getElementById('restriction-content-' + tab).classList.remove('hidden');
+      
+      // Update tab buttons
+      document.getElementById('restriction-tab-current').classList.remove('border-b-2', 'border-red-600', 'text-red-600');
+      document.getElementById('restriction-tab-current').classList.add('text-gray-600', 'hover:text-red-600');
+      document.getElementById('restriction-tab-recent').classList.remove('border-b-2', 'border-red-600', 'text-red-600');
+      document.getElementById('restriction-tab-recent').classList.add('text-gray-600', 'hover:text-red-600');
+      
+      if (tab === 'current') {
+        document.getElementById('restriction-tab-current').classList.add('border-b-2', 'border-red-600', 'text-red-600');
+        document.getElementById('restriction-tab-current').classList.remove('text-gray-600', 'hover:text-red-600');
+      } else {
+        document.getElementById('restriction-tab-recent').classList.add('border-b-2', 'border-red-600', 'text-red-600');
+        document.getElementById('restriction-tab-recent').classList.remove('text-gray-600', 'hover:text-red-600');
+      }
+    }
+    
     function openSettlementModal(incidentId) {
       document.getElementById('settlement_incident_id').value = incidentId;
       document.getElementById('settlementForm').reset();
