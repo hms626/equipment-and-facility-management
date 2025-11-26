@@ -23,6 +23,7 @@ date_default_timezone_set('Asia/Manila');
   <link rel="stylesheet" type="text/css" href="css/vendor.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@9/swiper-bundle.min.css" />
   <link rel="stylesheet" type="text/css" href="style.css">
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
   // Enhanced modal HTML with FEU Roosevelt theme
   document.addEventListener('DOMContentLoaded', function(){
@@ -442,49 +443,41 @@ date_default_timezone_set('Asia/Manila');
   <div class="container my-5">
     <h2 class="display-5 text-center fw-semibold mb-4 mt-5 pt-4">Upcoming Events</h2>
 
-    <!-- Enhanced Public Events Calendar -->
+    <!-- Public Events Calendar - Matching Dashboard Design -->
     <div class="row mb-4">
       <div class="col-lg-10 mx-auto">
-        <div class="card shadow-lg border-0 rounded-4 mb-4">
-          <div class="card-body p-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <button class="btn btn-outline-secondary btn-sm" id="calPrev">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="15 18 9 12 15 6"></polyline>
-                </svg>
-              </button>
-              <h4 class="card-title mb-0 fw-bold text-success" id="calMonthLabel">Calendar</h4>
-              <button class="btn btn-outline-secondary btn-sm" id="calNext">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="9 18 15 12 9 6"></polyline>
-                </svg>
-              </button>
-            </div>
-            <div class="small text-muted mb-3 text-center">Public events only. Log in to see your personal bookings.</div>
-            <div class="calendar-container">
-              <table class="table table-bordered mb-0" id="publicCalendar">
-                <thead class="table-light">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4" style="border-radius: 0.75rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);">
+          <h2 class="text-xl font-semibold text-gray-800 mb-4" style="font-size: 1.25rem; font-weight: 600; color: #1f2937;">Events Calendar</h2>
+          <div class="small text-muted mb-3 text-center">Public events only. Log in to see your personal bookings.</div>
+          <div class="row">
+            <div class="col-lg-6 mb-4 mb-lg-0">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">&laquo; Prev</button>
+                <h5 class="font-semibold text-gray-700 mb-0" id="calMonthLabel" style="font-weight: 600; color: #374151;">Calendar</h5>
+                <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">Next &raquo;</button>
+              </div>
+              <div class="text-xs text-gray-500 mb-2" style="font-size: 0.75rem; color: #6b7280;">Click a date with a dot to view events.</div>
+              <table class="w-full border-collapse text-center text-sm" id="publicCalendar" style="width: 100%; border-collapse: collapse; text-align: center; font-size: 0.875rem;">
+                <thead class="bg-green-50" style="background-color: #f0fdf4;">
                   <tr>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Sunday</th>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Monday</th>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Tuesday</th>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Wednesday</th>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Thursday</th>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Friday</th>
-                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Saturday</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Sun</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Mon</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Tue</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Wed</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Thu</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Fri</th>
+                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Sat</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
               </table>
             </div>
-          </div>
-        </div>
-        <div class="card shadow-sm border-0 rounded-3">
-          <div class="card-body p-4">
-            <h5 class="fw-semibold mb-3 text-success">Events on Selected Date</h5>
-            <ul class="list-unstyled mb-0" id="publicCalendarEvents">
-              <li class="text-muted small">Click a date with events to view details.</li>
-            </ul>
+            <div class="col-lg-6">
+              <h6 class="font-semibold mb-2 text-gray-700" style="font-weight: 600; color: #374151;">Events on Selected Date</h6>
+              <ul class="list-none space-y-2" id="publicCalendarEvents" style="list-style: none; padding: 0;">
+                <li class="text-gray-500 text-sm" style="color: #6b7280; font-size: 0.875rem;">Click a date with a dot to view events.</li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>
@@ -553,13 +546,15 @@ date_default_timezone_set('Asia/Manila');
 
   <!-- Calendar JavaScript (moved here so events data is available) -->
   <script>
-  // ======== Enhanced Public Calendar with Event Blocks ========
+  // ======== Public Calendar - Matching Dashboard Design ========
+  function escapeHtml(str){ 
+    return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); 
+  }
+
   (function initPublicCalendar(){
     const events = <?php echo $calendarEventsJson; ?>;
-    const eventColors = ['#0066cc', '#16a34a', '#dc2626', '#ea580c', '#9333ea', '#0891b2', '#ca8a04'];
-    
     const byDate = {};
-    events.forEach((ev, idx) => {
+    events.forEach(ev => {
       const start = ev.date_from;
       const end   = ev.date_to || ev.date_from;
       const cur = new Date(start);
@@ -567,7 +562,7 @@ date_default_timezone_set('Asia/Manila');
       while (cur <= endDt) {
         const key = cur.toISOString().slice(0,10);
         if (!byDate[key]) byDate[key] = [];
-        byDate[key].push({...ev, color: eventColors[idx % eventColors.length]});
+        byDate[key].push(ev);
         cur.setDate(cur.getDate()+1);
       }
     });
@@ -575,9 +570,7 @@ date_default_timezone_set('Asia/Manila');
     const tbody = document.querySelector('#publicCalendar tbody');
     const monthLabel = document.getElementById('calMonthLabel');
     const listEl = document.getElementById('publicCalendarEvents');
-    const prevBtn = document.getElementById('calPrev');
-    const nextBtn = document.getElementById('calNext');
-    if (!tbody || !monthLabel || !listEl || !prevBtn || !nextBtn) return;
+    if (!tbody || !monthLabel || !listEl) return;
 
     let current = new Date();
     current.setDate(1);
@@ -591,65 +584,23 @@ date_default_timezone_set('Asia/Manila');
       const firstDay = new Date(year, month, 1).getDay();
       const daysInMonth = new Date(year, month+1, 0).getDate();
       let day = 1;
-      
       for (let r=0; r<6; r++){
         const tr = document.createElement('tr');
-        tr.style.height = '120px';
-        tr.style.verticalAlign = 'top';
-        
         for (let c=0; c<7; c++){
           const td = document.createElement('td');
-          td.className = 'p-2 position-relative';
-          td.style.minHeight = '120px';
-          td.style.verticalAlign = 'top';
-          
+          td.className = 'p-2 border';
           if ((r === 0 && c < firstDay) || day > daysInMonth) {
-            td.innerHTML = '';
-            td.style.backgroundColor = '#f8f9fa';
+            td.innerHTML = '&nbsp;';
           } else {
             const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-            const dayEvents = byDate[dateStr] || [];
-            const isToday = dateStr === new Date().toISOString().slice(0,10);
-            
-            let dayHtml = `<div class="d-flex justify-content-between align-items-start mb-1">
-              <span class="fw-semibold ${isToday ? 'text-white bg-success rounded-circle d-inline-flex align-items-center justify-content-center' : 'text-dark'}" 
-                    style="${isToday ? 'width:28px;height:28px;font-size:14px;' : 'font-size:15px;'}">${day}</span>
+            const hasEvents = !!byDate[dateStr];
+            td.innerHTML = `<div class="position-relative ${hasEvents ? 'cursor-pointer' : ''}">
+              <span class="${hasEvents ? 'font-semibold text-green-700' : ''}">${day}</span>
+              ${hasEvents ? '<span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-1.5 h-1.5 bg-green-600 rounded-full"></span>' : ''}
             </div>`;
-            
-            // Render event blocks (max 3 visible, then show +X)
-            const maxVisible = 3;
-            const visibleEvents = dayEvents.slice(0, maxVisible);
-            const remainingCount = dayEvents.length - maxVisible;
-            
-            dayHtml += '<div class="event-blocks-container" style="position:relative;min-height:60px;">';
-            
-            visibleEvents.forEach(ev => {
-              const timeText = ev.time ? ev.time.substring(0, ev.time.length - 3) + ' ' + ev.time.substring(ev.time.length - 2) : '';
-              const eventText = timeText ? `${timeText} ${ev.name}` : ev.name;
-              const truncatedText = eventText.length > 25 ? eventText.substring(0, 22) + '...' : eventText;
-              
-              dayHtml += `<div class="event-block mb-1 px-2 py-1 rounded text-white text-truncate" 
-                              style="background-color:${ev.color};font-size:11px;cursor:pointer;line-height:1.3;"
-                              onclick="selectDate('${dateStr}'); return false;"
-                              title="${escapeHtml(ev.name)}">
-                ${escapeHtml(truncatedText)}
-              </div>`;
-            });
-            
-            if (remainingCount > 0) {
-              dayHtml += `<div class="text-muted small fw-semibold mt-1" style="font-size:11px;">+${remainingCount} more</div>`;
-            }
-            
-            dayHtml += '</div>';
-            
-            td.innerHTML = dayHtml;
-            td.style.backgroundColor = isToday ? '#e8f5e9' : '#ffffff';
-            td.style.cursor = dayEvents.length > 0 ? 'pointer' : 'default';
-            
-            if (dayEvents.length > 0) {
+            if (hasEvents) {
               td.addEventListener('click', () => selectDate(dateStr));
             }
-            
             day++;
           }
           tr.appendChild(td);
@@ -664,39 +615,31 @@ date_default_timezone_set('Asia/Manila');
       listEl.innerHTML = '';
       if (!items.length){
         const li = document.createElement('li');
-        li.className = 'text-muted small';
+        li.className = 'text-gray-500 text-sm';
         li.textContent = 'No events on this date.';
         listEl.appendChild(li);
         return;
       }
       items.forEach(ev => {
         const li = document.createElement('li');
-        li.className = 'mb-3 p-3 rounded border bg-white';
-        li.style.borderLeft = `4px solid ${ev.color}`;
-        li.style.borderLeftWidth = '4px';
-        li.innerHTML = `
-          <div class="d-flex justify-content-between align-items-start">
-            <div>
-              <span class="fw-semibold d-block mb-1">${escapeHtml(ev.name)}</span>
-              <span class="text-muted small">
-                ${ev.time ? escapeHtml(ev.time) + ' • ' : ''}
-                ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}
-              </span>
-            </div>
-            <button onclick="openEventModal(${ev.id})" class="btn btn-sm btn-success">View</button>
-          </div>
-        `;
+        li.className = 'bg-gray-50 p-2 rounded border border-gray-200';
+        li.innerHTML = `<span class="font-semibold text-gray-800">${escapeHtml(ev.name)}</span>
+          <span class="text-gray-500 text-xs ml-2">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>
+          <div class="mt-2">
+            <button onclick="openEventModal(${ev.id})" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">View</button>
+          </div>`;
         listEl.appendChild(li);
       });
     }
 
-    prevBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()-1); renderCalendar(); });
-    nextBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()+1); renderCalendar(); });
+    window.calPrev = () => { current.setMonth(current.getMonth()-1); renderCalendar(); };
+    window.calNext = () => { current.setMonth(current.getMonth()+1); renderCalendar(); };
     renderCalendar();
   })();
   </script>
   
   <style>
+    /* Calendar styling to match dashboard */
     #publicCalendar {
       table-layout: fixed;
     }
@@ -707,15 +650,80 @@ date_default_timezone_set('Asia/Manila');
     #publicCalendar td:hover {
       background-color: #f0f0f0 !important;
     }
-    .event-block {
-      transition: opacity 0.2s;
+    .position-relative {
+      position: relative;
     }
-    .event-block:hover {
-      opacity: 0.85;
-      transform: translateX(2px);
+    .cursor-pointer {
+      cursor: pointer;
     }
-    .calendar-container {
-      overflow-x: auto;
+    .font-semibold {
+      font-weight: 600;
+    }
+    .text-green-700 {
+      color: #15803d;
+    }
+    .absolute {
+      position: absolute;
+    }
+    .bottom-0 {
+      bottom: 0;
+    }
+    .left-1\/2 {
+      left: 50%;
+    }
+    .transform {
+      transform: translateX(-50%);
+    }
+    .w-1\.5 {
+      width: 0.375rem;
+    }
+    .h-1\.5 {
+      height: 0.375rem;
+    }
+    .bg-green-600 {
+      background-color: #16a34a;
+    }
+    .rounded-full {
+      border-radius: 9999px;
+    }
+    .bg-gray-50 {
+      background-color: #f9fafb;
+    }
+    .p-2 {
+      padding: 0.5rem;
+    }
+    .rounded {
+      border-radius: 0.25rem;
+    }
+    .border {
+      border-width: 1px;
+    }
+    .border-gray-200 {
+      border-color: #e5e7eb;
+    }
+    .text-gray-800 {
+      color: #1f2937;
+    }
+    .text-gray-500 {
+      color: #6b7280;
+    }
+    .text-xs {
+      font-size: 0.75rem;
+    }
+    .text-sm {
+      font-size: 0.875rem;
+    }
+    .ml-2 {
+      margin-left: 0.5rem;
+    }
+    .mt-2 {
+      margin-top: 0.5rem;
+    }
+    .space-y-2 > * + * {
+      margin-top: 0.5rem;
+    }
+    .list-none {
+      list-style: none;
     }
   </style>
 

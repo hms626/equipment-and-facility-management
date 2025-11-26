@@ -1,4 +1,32 @@
 <?php
+// Enable error reporting for debugging (disable in production)
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+
+// Set output buffering to catch any unexpected output
+ob_start();
+
+// Register error handler to catch fatal errors
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error !== NULL && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        ob_clean();
+        header('Content-Type: application/json');
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Server error occurred: ' . $error['message'],
+            'debug' => [
+                'file' => $error['file'],
+                'line' => $error['line'],
+                'type' => $error['type']
+            ]
+        ]);
+        exit;
+    }
+});
+
 // Check HTTP method FIRST before doing anything else
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -17,10 +45,23 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit();
 }
 
-session_start();
-require_once __DIR__ . '/../includes/db_connect.php';
-
-header('Content-Type: application/json');
+try {
+    session_start();
+    require_once __DIR__ . '/../includes/db_connect.php';
+    
+    // Clear any output buffer before setting headers
+    ob_clean();
+    header('Content-Type: application/json');
+} catch (Throwable $e) {
+    ob_clean();
+    header('Content-Type: application/json');
+    http_response_code(500);
+    echo json_encode([
+        'success' => false,
+        'message' => 'Initialization error: ' . $e->getMessage()
+    ]);
+    exit;
+}
 
 // Log incoming POST data for debugging
 // Note: FormData sends as multipart/form-data, so $_POST should be populated
@@ -362,7 +403,7 @@ try {
         // Create borrowing incident record (for regular equipment bookings and walk-ins)
         try {
             $incident_type = strtolower($mark_status) === 'lost' ? 'lost' : 'damaged';
-            $severity      = 'minor'; -- default; can be adjusted later in admin UI
+            $severity      = 'minor'; // default; can be adjusted later in admin UI
             $dueDate       = (new DateTime('today'))->add(new DateInterval('P7D'))->format('Y-m-d');
 
             // Resolve user_id depending on booking source
@@ -524,13 +565,32 @@ try {
     $conn->commit();
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] SUCCESS: Return processed. booking_id={$booking_id}, booking_source={$booking_source}, applied={$apply_qty}\n", FILE_APPEND | LOCK_EX);
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (SUCCESS) =====\n\n", FILE_APPEND | LOCK_EX);
+    
+    // Ensure clean output
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
     echo json_encode(['success' => true, 'message' => 'Processed', 'applied' => $apply_qty, 'forced' => ($forced ? true : false), 'booking_status' => $newBookingStatus, 'equipment_status' => $newEquipmentStatus]);
+    exit;
 } catch (Throwable $t) {
-    if ($conn) $conn->rollback();
+    if (isset($conn) && $conn) {
+        try {
+            $conn->rollback();
+        } catch (Exception $e) {
+            // Ignore rollback errors
+        }
+    }
     $error_msg = $t->getMessage();
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] EXCEPTION: {$error_msg}\n", FILE_APPEND | LOCK_EX);
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] Stack trace: " . $t->getTraceAsString() . "\n", FILE_APPEND | LOCK_EX);
     @file_put_contents(__DIR__ . '/debug_log.txt', "[" . date('Y-m-d H:i:s') . "] ===== RETURN REQUEST END (ERROR) =====\n\n", FILE_APPEND | LOCK_EX);
+    
+    // Ensure clean output
+    if (ob_get_level() > 0) {
+        ob_clean();
+    }
+    http_response_code(500);
     echo json_encode(['success' => false, 'message' => $error_msg, 'debug' => ['booking_id' => $booking_id ?? 'NOT_SET', 'booking_source' => $booking_source ?? 'NOT_SET']]);
+    exit;
 }
 ?>
