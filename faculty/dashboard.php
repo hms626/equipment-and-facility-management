@@ -306,6 +306,7 @@ foreach ($events as $ev) {
             'date_to' => (!empty($ev['date']) && $ev['date'] !== '0000-00-00') ? $ev['date'] : ($ev['date_to'] ?: $dateForBadge),
             'name' => $ev['name'],
             'start_time' => $ev['start_time'] ? date('g:i A', strtotime($ev['start_time'])) : '',
+            'end_time' => $ev['end_time'] ?? '',
             'type' => 'event'
         ];
     }
@@ -321,6 +322,7 @@ foreach ($nonAcademic as $ev) {
             'date_to' => (!empty($ev['date']) && $ev['date'] !== '0000-00-00') ? $ev['date'] : ($ev['date_to'] ?: $dateForBadge),
             'name' => $ev['name'],
             'start_time' => $ev['start_time'] ? date('g:i A', strtotime($ev['start_time'])) : '',
+            'end_time' => $ev['end_time'] ?? '',
             'type' => 'event'
         ];
     }
@@ -434,6 +436,32 @@ $returnStmt->close();
   <div class="mb-6 fade-in">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
       <h2 class="text-xl font-semibold text-gray-800 mb-4">Events & Bookings Calendar</h2>
+      <!-- Color Legend -->
+      <div class="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
+        <h6 class="text-sm font-semibold text-gray-700 mb-2">Color Legend:</h6>
+        <div class="flex flex-wrap gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #0066cc;"></div>
+            <span>Upcoming Events</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #f59e0b;"></div>
+            <span>Ongoing Events</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #16a34a;"></div>
+            <span>Equipment Bookings</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #6366f1;"></div>
+            <span>Facility Bookings</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #dc2626;"></div>
+            <span>Due Dates</span>
+          </div>
+        </div>
+      </div>
       <div>
         <div class="flex justify-between items-center mb-3">
           <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
@@ -617,27 +645,55 @@ $returnStmt->close();
 
   (function initDashboardCalendar(){
     const events = <?php echo $calendarEventsJson; ?>;
-    const eventColors = {
-      'event': '#0066cc',
-      'booking': '#16a34a'
-    };
+    const now = new Date();
     const byDate = {};
+    
     events.forEach((ev, idx) => {
       const start = ev.date_from;
       const end   = ev.date_to || ev.date_from;
       const cur = new Date(start);
       const endDt = new Date(end);
+      
+      // Determine if event is ongoing
+      let isOngoing = false;
+      if (ev.type === 'event') {
+        const startDate = new Date(start);
+        startDate.setHours(0, 0, 0, 0);
+        const endDate = new Date(end);
+        endDate.setHours(23, 59, 59, 999);
+        
+        // Check if current date is within the event date range
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+        
+        // Event is ongoing if today falls within the event date range
+        isOngoing = (today >= startDate && today <= endDate);
+      }
+      
       while (cur <= endDt) {
         const key = cur.toISOString().slice(0,10);
         if (!byDate[key]) byDate[key] = [];
-        // Use red color for due dates, otherwise use the default color for the type
-        let eventColor = eventColors[ev.type] || '#6b7280';
+        
+        // Determine color based on type and status
+        let eventColor = '#6b7280'; // Default gray
         if (ev.is_due_date) {
-          eventColor = '#dc2626'; // Red color for due dates
+          eventColor = '#dc2626'; // Red for due dates
+        } else if (ev.type === 'event') {
+          eventColor = isOngoing ? '#f59e0b' : '#0066cc'; // Orange for ongoing, blue for upcoming
+        } else if (ev.type === 'booking') {
+          if (ev.booking_type === 'equipment') {
+            eventColor = '#16a34a'; // Green for equipment bookings
+          } else if (ev.booking_type === 'facility') {
+            eventColor = '#6366f1'; // Indigo for facility bookings
+          }
         }
+        
         byDate[key].push({
           ...ev,
-          color: eventColor
+          color: eventColor,
+          isOngoing: isOngoing
         });
         cur.setDate(cur.getDate()+1);
       }
