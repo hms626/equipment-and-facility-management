@@ -340,3 +340,75 @@ function getSettlementRequestEmailBody($userName, $incidentId, $equipmentName) {
     </html>";
 }
 
+/**
+ * Email template for new user welcome email
+ */
+function getNewUserWelcomeEmailBody($accessId, $password, $fullName, $passwordGenerated = false) {
+    $passwordNote = $passwordGenerated 
+        ? "<p><strong style='color: #dc2626;'>IMPORTANT:</strong> This is a temporary password. You <strong>must</strong> change it when you first log in.</p>"
+        : "<p><strong style='color: #dc2626;'>IMPORTANT:</strong> Please change your password when you first log in for security.</p>";
+    
+    return "
+    <html>
+    <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
+            .header { background: linear-gradient(135deg, #047857 0%, #059669 100%); color: white; padding: 20px; border-radius: 8px 8px 0 0; margin: -20px -20px 20px -20px; }
+            .credentials-box { background: #f0fdf4; border: 2px solid #16a34a; border-radius: 8px; padding: 20px; margin: 20px 0; }
+            .credential-item { margin: 10px 0; padding: 10px; background: white; border-radius: 5px; }
+            .credential-label { font-weight: bold; color: #047857; }
+            .credential-value { font-family: 'Courier New', monospace; font-size: 16px; color: #059669; font-weight: bold; }
+            .instructions { background: #eff6ff; border-left: 4px solid #2563eb; padding: 15px; margin: 20px 0; border-radius: 5px; }
+            .footer { font-size: 12px; color: #666; border-top: 1px solid #ddd; padding-top: 15px; margin-top: 20px; }
+        </style>
+    </head>
+    <body>
+        <div class='container'>
+            <div class='header'>
+                <h1 style='margin: 0; font-size: 24px;'>Welcome to FEU Roosevelt EFMS</h1>
+                <p style='margin: 5px 0 0 0; opacity: 0.9;'>Equipment and Facility Management System</p>
+            </div>
+            
+            <p>Dear " . htmlspecialchars($fullName) . ",</p>
+            
+            <p>Your account has been successfully created in the EFMS (Equipment and Facility Management System).</p>
+            
+            <div class='credentials-box'>
+                <h3 style='margin-top: 0; color: #047857;'>Your Login Credentials</h3>
+                <div class='credential-item'>
+                    <div class='credential-label'>Access ID (Username):</div>
+                    <div class='credential-value'>{$accessId}</div>
+                </div>
+                <div class='credential-item'>
+                    <div class='credential-label'>Password:</div>
+                    <div class='credential-value'>{$password}</div>
+                </div>
+            </div>
+            
+            {$passwordNote}
+            
+            <div class='instructions'>
+                <h3 style='margin-top: 0; color: #2563eb;'>📋 Next Steps:</h3>
+                <ol style='margin: 10px 0; padding-left: 20px;'>
+                    <li>Log in to the EFMS system using your Access ID and password above</li>
+                    <li><strong>Change your password immediately</strong> after your first login</li>
+                    <li>Explore the system to book equipment and facilities</li>
+                    <li>If you have any questions, contact the system administrator</li>
+                </ol>
+            </div>
+            
+            <p><strong>Login URL:</strong> <a href='https://feurconnect.org/login.php' style='color: #2563eb;'>https://feurconnect.org/login.php</a></p>
+            
+            <p>We're excited to have you on board! If you need assistance, please don't hesitate to reach out.</p>
+            
+            <div class='footer'>
+                <p><strong>FEU Roosevelt College Marikina</strong></p>
+                <p>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+                <p>For support, please contact your system administrator.</p>
+            </div>
+        </div>
+    </body>
+    </html>";
+}
+

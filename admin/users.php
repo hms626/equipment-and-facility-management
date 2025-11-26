@@ -134,9 +134,46 @@ foreach ($roles as $role) {
         
         <!-- Password -->
         <div class="md:col-span-2">
-          <label for="password" class="block font-semibold text-gray-700 mb-1">Password</label>
-          <input type="password" id="password" name="password" required
-            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
+          <label for="password" class="block font-semibold text-gray-700 mb-1">Password <span class="text-xs text-gray-500">(Leave empty to auto-generate)</span></label>
+          <div class="relative">
+            <input type="password" id="password" name="password"
+              class="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none"
+              placeholder="Enter password or leave empty for auto-generation">
+            <button type="button" onclick="togglePasswordVisibility('password')" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700">
+              <i data-lucide="eye" id="password-eye-icon" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <!-- Password Strength Indicator -->
+          <div id="password-strength" class="mt-2 hidden">
+            <div class="flex items-center gap-2 mb-1">
+              <div class="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+                <div id="password-strength-bar" class="h-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <span id="password-strength-text" class="text-xs font-medium"></span>
+            </div>
+            <ul id="password-requirements" class="text-xs text-gray-600 space-y-1 mt-2">
+              <li id="req-length" class="flex items-center gap-2"><span class="req-icon">✗</span> At least 8 characters</li>
+              <li id="req-uppercase" class="flex items-center gap-2"><span class="req-icon">✗</span> One uppercase letter</li>
+              <li id="req-lowercase" class="flex items-center gap-2"><span class="req-icon">✗</span> One lowercase letter</li>
+              <li id="req-number" class="flex items-center gap-2"><span class="req-icon">✗</span> One number</li>
+              <li id="req-special" class="flex items-center gap-2"><span class="req-icon">✗</span> One special character (!@#$%^&*)</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Confirm Password -->
+        <div class="md:col-span-2">
+          <label for="confirm_password" class="block font-semibold text-gray-700 mb-1">Confirm Password <span class="text-xs text-gray-500">(Required if password is provided)</span></label>
+          <div class="relative">
+            <input type="password" id="confirm_password" name="confirm_password"
+              class="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none"
+              placeholder="Re-enter password (leave empty if auto-generating)">
+            <button type="button" onclick="togglePasswordVisibility('confirm_password')" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700">
+              <i data-lucide="eye" id="confirm_password-eye-icon" class="w-5 h-5"></i>
+            </button>
+          </div>
+          <div id="password-match-error" class="text-xs text-red-600 mt-1 hidden">Passwords do not match</div>
+          <p class="text-xs text-gray-500 mt-1">If you leave the password field empty, a secure password will be auto-generated and sent via email.</p>
         </div>
 
       <!-- First Name -->
@@ -193,10 +230,11 @@ foreach ($roles as $role) {
       </div>
 
       <div id="gradeLevelGroup" class="hidden md:col-span-1">
-        <label for="grade_level" class="block font-semibold text-gray-700">Grade Level <span class="text-gray-500 text-sm">(optional)</span></label>
+        <label for="grade_level" class="block font-semibold text-gray-700">Grade Level <span id="grade-level-required" class="text-red-600 text-sm hidden">*</span><span id="grade-level-optional" class="text-gray-500 text-sm">(optional)</span></label>
         <select id="grade_level" name="grade_level" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none">
           <option value="">Select Grade Level</option>
         </select>
+        <div id="grade-level-error" class="text-xs text-red-600 mt-1 hidden">Grade Level is required for students</div>
       </div>
 
       <!-- Role -->
@@ -213,10 +251,18 @@ foreach ($roles as $role) {
 
       <!-- Buttons -->
       <div class="md:col-span-2 flex flex-col sm:flex-row justify-end gap-2 mt-2">
-        <button type="button" onclick="toggleModal(false)"
+        <button type="button" onclick="toggleModal(false)" id="cancel-btn"
           class="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition w-full sm:w-auto">Cancel</button>
-        <button type="submit"
-          class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition w-full sm:w-auto">Add User</button>
+        <button type="submit" id="submit-btn"
+          class="px-4 py-2 rounded-lg bg-green-600 text-white hover:bg-green-700 transition w-full sm:w-auto flex items-center justify-center gap-2">
+          <span id="submit-text">Add User</span>
+          <span id="submit-loader" class="hidden">
+            <svg class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+          </span>
+        </button>
       </div>
     </form>
     </div>
@@ -290,9 +336,26 @@ foreach ($roles as $role) {
     if (show) {
       addUserModal.classList.remove('hidden');
       addUserModal.classList.add('flex');
+      // Reset form when opening
+      document.getElementById('addUserForm').reset();
+      document.getElementById('password-strength').classList.add('hidden');
+      document.getElementById('password-match-error').classList.add('hidden');
+      document.getElementById('grade-level-error').classList.add('hidden');
+      document.getElementById('password').classList.remove('border-red-500');
+      document.getElementById('confirm_password').classList.remove('border-red-500');
+      document.getElementById('grade_level').classList.remove('border-red-500');
+      // Reset password fields to password type
+      document.getElementById('password').type = 'password';
+      document.getElementById('confirm_password').type = 'password';
+      lucide.createIcons();
     } else {
       addUserModal.classList.add('hidden');
       addUserModal.classList.remove('flex');
+      // Reset form when closing
+      document.getElementById('addUserForm').reset();
+      document.getElementById('password-strength').classList.add('hidden');
+      document.getElementById('password-match-error').classList.add('hidden');
+      document.getElementById('grade-level-error').classList.add('hidden');
     }
   }
 
@@ -331,15 +394,26 @@ foreach ($roles as $role) {
   function syncDeptVisibility(){
     const isStudent = roleSel.value === 'student';
     const isFaculty = roleSel.value === 'faculty';
-    if(isStudent){ deptGroup.classList.remove('hidden'); gradeGroup.classList.remove('hidden'); }
-    else if(isFaculty){ deptGroup.classList.remove('hidden'); gradeGroup.classList.add('hidden'); }
+    if(isStudent){ 
+      deptGroup.classList.remove('hidden'); 
+      gradeGroup.classList.remove('hidden');
+      // Make grade level required for students
+      setTimeout(checkGradeLevelRequirement, 100);
+    }
+    else if(isFaculty){ 
+      deptGroup.classList.remove('hidden'); 
+      gradeGroup.classList.add('hidden');
+      checkGradeLevelRequirement();
+    }
     else {
-      deptGroup.classList.add('hidden'); gradeGroup.classList.add('hidden');
+      deptGroup.classList.add('hidden'); 
+      gradeGroup.classList.add('hidden');
       if(deptGroupSel) deptGroupSel.value='';
       if(programSel) programSel.value='';
       deptSel.value='';
       gradeSel.value='';
       if(programGroup) programGroup.classList.add('hidden');
+      checkGradeLevelRequirement();
     }
   }
   function setGradeOptions(options){
@@ -426,6 +500,283 @@ foreach ($roles as $role) {
   // initialize
   syncDeptVisibility();
   syncGradeFromDept();
+
+  // Password visibility toggle
+  function togglePasswordVisibility(fieldId) {
+    const field = document.getElementById(fieldId);
+    const icon = document.getElementById(fieldId + '-eye-icon');
+    if (field.type === 'password') {
+      field.type = 'text';
+      if (icon) {
+        icon.setAttribute('data-lucide', 'eye-off');
+        lucide.createIcons();
+      }
+    } else {
+      field.type = 'password';
+      if (icon) {
+        icon.setAttribute('data-lucide', 'eye');
+        lucide.createIcons();
+      }
+    }
+  }
+
+  // Password strength checker
+  function checkPasswordStrength(password) {
+    const strengthDiv = document.getElementById('password-strength');
+    const strengthBar = document.getElementById('password-strength-bar');
+    const strengthText = document.getElementById('password-strength-text');
+    
+    if (!password || password.length === 0) {
+      strengthDiv.classList.add('hidden');
+      return { strength: 0, valid: false };
+    }
+
+    strengthDiv.classList.remove('hidden');
+
+    let strength = 0;
+    let checks = {
+      length: password.length >= 8,
+      uppercase: /[A-Z]/.test(password),
+      lowercase: /[a-z]/.test(password),
+      number: /[0-9]/.test(password),
+      special: /[!@#$%^&*]/.test(password)
+    };
+
+    // Update requirement indicators
+    Object.keys(checks).forEach(key => {
+      const reqEl = document.getElementById('req-' + key);
+      if (reqEl) {
+        const icon = reqEl.querySelector('.req-icon');
+        if (checks[key]) {
+          icon.textContent = '✓';
+          icon.className = 'req-icon text-green-600';
+          strength++;
+        } else {
+          icon.textContent = '✗';
+          icon.className = 'req-icon text-red-600';
+        }
+      }
+    });
+
+    // Calculate strength percentage
+    const percentage = (strength / 5) * 100;
+    strengthBar.style.width = percentage + '%';
+
+    let strengthLabel = '';
+    let strengthColor = '';
+    let valid = strength === 5;
+
+    if (strength <= 2) {
+      strengthLabel = 'Weak';
+      strengthColor = 'bg-red-500';
+    } else if (strength <= 3) {
+      strengthLabel = 'Fair';
+      strengthColor = 'bg-yellow-500';
+    } else if (strength <= 4) {
+      strengthLabel = 'Good';
+      strengthColor = 'bg-blue-500';
+    } else {
+      strengthLabel = 'Strong';
+      strengthColor = 'bg-green-500';
+    }
+
+    strengthBar.className = 'h-full transition-all duration-300 ' + strengthColor;
+    strengthText.textContent = strengthLabel;
+    strengthText.className = 'text-xs font-medium ' + (strengthColor.replace('bg-', 'text-'));
+
+    return { strength, valid, checks };
+  }
+
+  // Password match checker
+  function checkPasswordMatch() {
+    const password = document.getElementById('password').value;
+    const confirmPassword = document.getElementById('confirm_password').value;
+    const errorDiv = document.getElementById('password-match-error');
+    
+    if (confirmPassword.length === 0) {
+      errorDiv.classList.add('hidden');
+      return true;
+    }
+
+    if (password !== confirmPassword) {
+      errorDiv.classList.remove('hidden');
+      document.getElementById('confirm_password').classList.add('border-red-500');
+      return false;
+    } else {
+      errorDiv.classList.add('hidden');
+      document.getElementById('confirm_password').classList.remove('border-red-500');
+      return true;
+    }
+  }
+
+  // Grade level requirement for students
+  function checkGradeLevelRequirement() {
+    const role = document.getElementById('role').value;
+    const gradeLevel = document.getElementById('grade_level').value;
+    const gradeGroup = document.getElementById('gradeLevelGroup');
+    const requiredSpan = document.getElementById('grade-level-required');
+    const optionalSpan = document.getElementById('grade-level-optional');
+    const errorDiv = document.getElementById('grade-level-error');
+    const gradeSelect = document.getElementById('grade_level');
+
+    if (role === 'student' && gradeGroup && !gradeGroup.classList.contains('hidden')) {
+      requiredSpan.classList.remove('hidden');
+      optionalSpan.classList.add('hidden');
+      gradeSelect.setAttribute('required', 'required');
+      
+      if (gradeLevel === '') {
+        errorDiv.classList.remove('hidden');
+        gradeSelect.classList.add('border-red-500');
+        return false;
+      } else {
+        errorDiv.classList.add('hidden');
+        gradeSelect.classList.remove('border-red-500');
+        return true;
+      }
+    } else {
+      requiredSpan.classList.add('hidden');
+      optionalSpan.classList.remove('hidden');
+      gradeSelect.removeAttribute('required');
+      errorDiv.classList.add('hidden');
+      gradeSelect.classList.remove('border-red-500');
+      return true;
+    }
+  }
+
+  // Event listeners
+  document.getElementById('password').addEventListener('input', function() {
+    checkPasswordStrength(this.value);
+    if (document.getElementById('confirm_password').value) {
+      checkPasswordMatch();
+    }
+  });
+
+  document.getElementById('confirm_password').addEventListener('input', checkPasswordMatch);
+
+  document.getElementById('role').addEventListener('change', function() {
+    setTimeout(checkGradeLevelRequirement, 100);
+  });
+
+  document.getElementById('grade_level').addEventListener('change', checkGradeLevelRequirement);
+
+  // Form validation before submission
+  document.getElementById('addUserForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const password = document.getElementById('password').value;
+    const confirmPassword = document.getElementById('confirm_password').value;
+    const role = document.getElementById('role').value;
+    
+    // Check if password is provided (if provided, validate it)
+    if (password.length > 0) {
+      // Validate password strength
+      const strengthResult = checkPasswordStrength(password);
+      if (!strengthResult.valid) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Password Requirements Not Met',
+          html: 'Please ensure your password meets all requirements:<br>• At least 8 characters<br>• One uppercase letter<br>• One lowercase letter<br>• One number<br>• One special character (!@#$%^&*)',
+          confirmButtonText: 'OK'
+        });
+        return false;
+      }
+
+      // Check password match (only if password is provided)
+      if (confirmPassword.length > 0 && !checkPasswordMatch()) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Passwords Do Not Match',
+          text: 'Please ensure both password fields match.',
+          confirmButtonText: 'OK'
+        });
+        return false;
+      }
+      
+      // If password is provided, confirm password must also be provided
+      if (confirmPassword.length === 0) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Confirm Password Required',
+          text: 'Please confirm your password.',
+          confirmButtonText: 'OK'
+        });
+        return false;
+      }
+    }
+
+    // Check grade level requirement for students
+    if (!checkGradeLevelRequirement()) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Grade Level Required',
+        text: 'Grade Level is required for student accounts.',
+        confirmButtonText: 'OK'
+      });
+      return false;
+    }
+
+    // Show loading state
+    const submitBtn = document.getElementById('submit-btn');
+    const submitText = document.getElementById('submit-text');
+    const submitLoader = document.getElementById('submit-loader');
+    const cancelBtn = document.getElementById('cancel-btn');
+    
+    submitBtn.disabled = true;
+    submitText.classList.add('hidden');
+    submitLoader.classList.remove('hidden');
+    cancelBtn.disabled = true;
+
+    // Submit form via AJAX
+    const formData = new FormData(this);
+    
+    fetch('functions/add_user.php', {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+      submitBtn.disabled = false;
+      submitText.classList.remove('hidden');
+      submitLoader.classList.add('hidden');
+      cancelBtn.disabled = false;
+
+      if (data.success) {
+        Swal.fire({
+          icon: 'success',
+          title: 'User Created Successfully',
+          html: data.message || `User created successfully. Welcome email sent to ${data.email || 'the user'}.`,
+          confirmButtonText: 'OK',
+          timer: 5000,
+          timerProgressBar: true
+        }).then(() => {
+          toggleModal(false);
+          document.getElementById('addUserForm').reset();
+          location.reload();
+        });
+      } else {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: data.message || 'Failed to create user. Please try again.',
+          confirmButtonText: 'OK'
+        });
+      }
+    })
+    .catch(error => {
+      submitBtn.disabled = false;
+      submitText.classList.remove('hidden');
+      submitLoader.classList.add('hidden');
+      cancelBtn.disabled = false;
+      
+      console.error('Error:', error);
+      Swal.fire({
+        icon: 'error',
+        title: 'Error',
+        text: 'An error occurred. Please try again.',
+        confirmButtonText: 'OK'
+      });
+    });
+  });
 </script>
 
 
