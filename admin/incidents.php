@@ -12,6 +12,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user_id = isset($_POST['user_id']) ? (int)$_POST['user_id'] : 0;
 
     if ($action === 'mark_settled' && $incident_id > 0) {
+        // Get user_id from incident before updating
+        $stmt = $conn->prepare("SELECT user_id FROM borrowing_incidents WHERE id = ?");
+        $stmt->bind_param('i', $incident_id);
+        $stmt->execute();
+        $incidentRes = $stmt->get_result();
+        $incidentRow = $incidentRes->fetch_assoc();
+        $incident_user_id = $incidentRow['user_id'] ?? 0;
+        $stmt->close();
+        
         $stmt = $conn->prepare("UPDATE borrowing_incidents SET status='settled', resolved_at = NOW(), updated_at = NOW() WHERE id = ?");
         $stmt->bind_param('i', $incident_id);
         $stmt->execute();
@@ -21,6 +30,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->bind_param('i', $incident_id);
         $stmt->execute();
         $stmt->close();
+        
+        // Create notifications for user
+        if ($incident_user_id > 0) {
+            require_once __DIR__ . '/../includes/notification_functions.php';
+            createUserNotification(
+                $conn,
+                $incident_user_id,
+                'incident_settled',
+                'Incident Settled',
+                "Your incident #{$incident_id} has been marked as settled. Any related restrictions have been lifted.",
+                $incident_id,
+                'incident'
+            );
+            // Also notify about restriction being lifted
+            createUserNotification(
+                $conn,
+                $incident_user_id,
+                'restriction_lifted',
+                'Borrowing Restriction Lifted',
+                "Your borrowing restriction related to incident #{$incident_id} has been lifted. You can now make new bookings.",
+                $incident_id,
+                'restriction'
+            );
+        }
+        
         $_SESSION['success'] = 'Incident marked as settled and any linked restrictions were lifted.';
         header('Location: incidents.php');
         exit;
@@ -47,22 +81,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $res = $stmt->get_result();
         $hasActive = $res && $res->fetch_assoc();
         $stmt->close();
+        $restrictionCreated = false;
         if (!$hasActive) {
             $stmt = $conn->prepare("INSERT INTO user_restrictions (user_id, active, reason, source, incident_id, restrict_bookings, created_at) VALUES (?, 1, ?, 'incident', ?, 1, NOW())");
             $stmt->bind_param('isi', $user_id, $reason, $incident_id);
             $stmt->execute();
             $stmt->close();
+            $restrictionCreated = true;
         }
+        
+        // Create notifications for user
+        require_once __DIR__ . '/../includes/notification_functions.php';
+        createUserNotification(
+            $conn,
+            $user_id,
+            'incident_escalated',
+            'Incident Escalated',
+            "Your incident #{$incident_id} has been escalated to " . ($target === 'student_affairs' ? 'Student Affairs' : 'Department Head') . ". A borrowing restriction has been applied.",
+            $incident_id,
+            'incident'
+        );
+        if ($restrictionCreated) {
+            createUserNotification(
+                $conn,
+                $user_id,
+                'restriction_applied',
+                'Borrowing Restriction Applied',
+                "A borrowing restriction has been applied: {$reason}",
+                $incident_id,
+                'restriction'
+            );
+        }
+        
         $_SESSION['success'] = 'Incident escalated and restriction applied.';
         header('Location: incidents.php');
         exit;
     }
 
     if ($action === 'lift_restriction' && $user_id > 0) {
+        // Get incident_id before lifting restriction
+        $stmt = $conn->prepare("SELECT incident_id FROM user_restrictions WHERE user_id = ? AND active = 1 LIMIT 1");
+        $stmt->bind_param('i', $user_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $restrictionRow = $res->fetch_assoc();
+        $related_incident_id = $restrictionRow['incident_id'] ?? null;
+        $stmt->close();
+        
         $stmt = $conn->prepare("UPDATE user_restrictions SET active = 0, lifted_at = NOW() WHERE user_id = ? AND active = 1");
         $stmt->bind_param('i', $user_id);
         $stmt->execute();
         $stmt->close();
+        
+        // Create notification for user
+        require_once __DIR__ . '/../includes/notification_functions.php';
+        createUserNotification(
+            $conn,
+            $user_id,
+            'restriction_lifted',
+            'Borrowing Restriction Lifted',
+            "Your borrowing restriction has been lifted. You can now make new bookings.",
+            $related_incident_id,
+            'restriction'
+        );
+        
         $_SESSION['success'] = 'Active restrictions for this user have been lifted.';
         header('Location: incidents.php');
         exit;

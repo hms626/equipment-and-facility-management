@@ -442,7 +442,34 @@ try {
                     $notes
                 );
                 $stmtInc->execute();
+                $incident_id = $conn->insert_id;
                 $stmtInc->close();
+                
+                // Get equipment name for notification
+                $equipStmt = $conn->prepare("SELECT name FROM equipment WHERE id = ? LIMIT 1");
+                $equipStmt->bind_param('i', $equipment_id);
+                $equipStmt->execute();
+                $equipRes = $equipStmt->get_result();
+                $equipRow = $equipRes->fetch_assoc();
+                $equipment_name = $equipRow['name'] ?? 'Equipment';
+                $equipStmt->close();
+                
+                // Create notification for user
+                require_once __DIR__ . '/../includes/notification_functions.php';
+                $incidentTitle = $incident_type === 'lost' ? 'Equipment Lost' : 'Equipment Damaged';
+                $incidentMessage = "An incident has been recorded for {$equipment_name}. Please coordinate with the office regarding this matter.";
+                if ($notes) {
+                    $incidentMessage .= " Notes: {$notes}";
+                }
+                createUserNotification(
+                    $conn,
+                    $incident_user_id,
+                    'incident_created',
+                    $incidentTitle,
+                    $incidentMessage,
+                    $incident_id,
+                    'incident'
+                );
             }
         } catch (Throwable $tInc) {
             // Do not block the main return flow if incident logging fails; just log it

@@ -407,6 +407,55 @@ $returnStmt->close();
       </div>
       <div class="flex items-center gap-3">
         <p id="datetime" class="text-gray-600 text-sm"></p>
+        <?php
+        require_once __DIR__ . '/../includes/notification_functions.php';
+        $unreadCount = getUnreadNotificationCount($conn, $user_id);
+        $notifications = getUserNotifications($conn, $user_id, 5);
+        ?>
+        <!-- Notification Bell -->
+        <div class="relative">
+          <button onclick="toggleNotifications()" class="relative p-2 text-gray-600 hover:text-gray-800 rounded-lg hover:bg-gray-100 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+            </svg>
+            <?php if ($unreadCount > 0): ?>
+              <span class="absolute top-0 right-0 block h-5 w-5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center font-semibold"><?= $unreadCount > 9 ? '9+' : $unreadCount ?></span>
+            <?php endif; ?>
+          </button>
+          
+          <!-- Notification Dropdown -->
+          <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border z-50" style="max-height: 400px; overflow-y: auto;">
+            <div class="p-4 border-b flex justify-between items-center">
+              <h3 class="font-semibold text-gray-800">Notifications</h3>
+              <?php if ($unreadCount > 0): ?>
+                <button onclick="markAllAsRead()" class="text-sm text-blue-600 hover:text-blue-800">Mark all as read</button>
+              <?php endif; ?>
+            </div>
+            <div class="divide-y">
+              <?php if (empty($notifications)): ?>
+                <div class="p-4 text-center text-gray-500 text-sm">No notifications</div>
+              <?php else: ?>
+                <?php foreach ($notifications as $notif): ?>
+                  <div class="p-4 hover:bg-gray-50 cursor-pointer <?= !$notif['is_read'] ? 'bg-blue-50' : '' ?>" onclick="viewNotification(<?= $notif['id'] ?>, '<?= htmlspecialchars($notif['related_type'] ?? '') ?>', <?= $notif['related_id'] ?? 0 ?>)">
+                    <div class="flex justify-between items-start">
+                      <div class="flex-1">
+                        <h4 class="font-semibold text-sm <?= !$notif['is_read'] ? 'text-gray-900' : 'text-gray-700' ?>"><?= htmlspecialchars($notif['title']) ?></h4>
+                        <p class="text-xs text-gray-600 mt-1"><?= htmlspecialchars($notif['message']) ?></p>
+                        <p class="text-xs text-gray-400 mt-1"><?= date('M d, Y h:i A', strtotime($notif['created_at'])) ?></p>
+                      </div>
+                      <?php if (!$notif['is_read']): ?>
+                        <span class="ml-2 h-2 w-2 bg-blue-500 rounded-full flex-shrink-0 mt-1"></span>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+                <?php endforeach; ?>
+              <?php endif; ?>
+            </div>
+            <div class="p-4 border-t text-center">
+              <a href="my_tickets.php" class="text-sm text-blue-600 hover:text-blue-800">View All Tickets</a>
+            </div>
+          </div>
+        </div>
         <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
@@ -1123,6 +1172,50 @@ $returnStmt->close();
     }catch(err){ window.location.href = '../event_details.php?id='+id; }
   }
   function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); }
+  
+  // Notification functions
+  function toggleNotifications() {
+    const dropdown = document.getElementById('notificationDropdown');
+    dropdown.classList.toggle('hidden');
+    // Close when clicking outside
+    if (!dropdown.classList.contains('hidden')) {
+      setTimeout(() => {
+        document.addEventListener('click', function closeDropdown(e) {
+          if (!dropdown.contains(e.target) && !e.target.closest('button[onclick="toggleNotifications()"]')) {
+            dropdown.classList.add('hidden');
+            document.removeEventListener('click', closeDropdown);
+          }
+        });
+      }, 100);
+    }
+  }
+  
+  function viewNotification(notifId, relatedType, relatedId) {
+    // Mark as read
+    fetch('functions/mark_notification_read.php', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({notification_id: notifId})
+    });
+    
+    // Close dropdown
+    document.getElementById('notificationDropdown').classList.add('hidden');
+    
+    // Navigate based on type
+    if (relatedType === 'incident' || relatedType === 'restriction') {
+      window.location.href = 'my_tickets.php';
+    } else if (relatedType === 'booking') {
+      window.location.href = 'bookings.php?id=' + relatedId;
+    }
+  }
+  
+  function markAllAsRead() {
+    fetch('functions/mark_all_notifications_read.php', {
+      method: 'POST'
+    }).then(() => {
+      location.reload();
+    });
+  }
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
