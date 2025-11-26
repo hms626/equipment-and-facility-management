@@ -579,12 +579,6 @@ date_default_timezone_set('Asia/Manila');
                 LIMIT 9";
         $result = $conn->query($sql);
 
-        // expose events for public calendar JS
-        $calendarEventsJson = '[]';
-        if (isset($calendarEvents) && is_array($calendarEvents) && count($calendarEvents) > 0) {
-            $calendarEventsJson = json_encode($calendarEvents);
-        }
-
         if ($result && $result->num_rows > 0):
           $nowDt = new DateTime('now');
           while($row = $result->fetch_assoc()):
@@ -613,8 +607,8 @@ date_default_timezone_set('Asia/Manila');
             if ($dateForBadge) {
               $calendarEvents[] = [
                 'id' => (int)$row['id'],
-                'date_from' => $row['date_from'] ?: $dateForBadge,
-                'date_to'   => $row['date_to']   ?: $dateForBadge,
+                'date_from' => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_from'] ?: $dateForBadge),
+                'date_to'   => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_to']   ?: $dateForBadge),
                 'name'      => $row['name'],
               ];
             }
@@ -687,7 +681,14 @@ date_default_timezone_set('Asia/Manila');
         </div>
       <?php
           endwhile;
-        else:
+        endif;
+
+        // expose events for public calendar JS (after we've built the array)
+        $calendarEventsJson = !empty($calendarEvents)
+          ? json_encode($calendarEvents)
+          : '[]';
+
+        if ($result && $result->num_rows > 0):
       ?>
         <div class="col-12 text-center py-5">
           <h4 class="text-muted">No upcoming events at this time.</h4>
