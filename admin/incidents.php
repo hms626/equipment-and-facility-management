@@ -158,10 +158,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Fetch recent incidents
-$incidents = [];
+// Fetch all incidents (for tabs)
+$allIncidents = [];
 $sql = "
-SELECT 
+SELECT DISTINCT
   bi.id,
   bi.booking_id,
   bi.booking_type,
@@ -192,9 +192,15 @@ LIMIT 100
 $res = $conn->query($sql);
 if ($res) {
     while ($row = $res->fetch_assoc()) {
-        $incidents[] = $row;
+        $allIncidents[] = $row;
     }
 }
+
+// Separate into ongoing and recent
+$ongoingIncidents = array_filter($allIncidents, function($inc) {
+    return in_array($inc['status'], ['pending', 'escalated', 'pending_settlement']);
+});
+$recentIncidents = $allIncidents; // All incidents for recent tab
 
 // Fetch active restrictions
 $restrictions = [];
@@ -247,27 +253,36 @@ if ($res2) {
 
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <section class="lg:col-span-2 bg-white rounded-xl shadow-sm border p-4">
-      <div class="flex items-center justify-between mb-3">
-        <h2 class="text-lg font-semibold text-gray-800">Recent Incidents</h2>
+      <!-- Tabs -->
+      <div class="flex border-b mb-4">
+        <button onclick="showTab('ongoing')" id="tab-ongoing" class="px-4 py-2 font-semibold text-sm border-b-2 border-rose-600 text-rose-600">
+          Ongoing Incidents (<?= count($ongoingIncidents) ?>)
+        </button>
+        <button onclick="showTab('recent')" id="tab-recent" class="px-4 py-2 font-semibold text-sm text-gray-600 hover:text-rose-600">
+          Recent Incidents (<?= count($recentIncidents) ?>)
+        </button>
       </div>
-      <?php if (empty($incidents)): ?>
-        <p class="text-sm text-gray-500">No incidents logged yet.</p>
-      <?php else: ?>
-        <div class="overflow-x-auto">
-          <table class="min-w-full text-sm">
-            <thead>
-              <tr class="border-b text-left text-gray-600">
-                <th class="px-2 py-2">Date</th>
-                <th class="px-2 py-2">User</th>
-                <th class="px-2 py-2">Item</th>
-                <th class="px-2 py-2">Type</th>
-                <th class="px-2 py-2">Status</th>
-                <th class="px-2 py-2">Due</th>
-                <th class="px-2 py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php foreach ($incidents as $row): 
+
+      <!-- Ongoing Incidents Tab -->
+      <div id="content-ongoing" class="tab-content">
+        <?php if (empty($ongoingIncidents)): ?>
+          <p class="text-sm text-gray-500">No ongoing incidents.</p>
+        <?php else: ?>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead>
+                <tr class="border-b text-left text-gray-600">
+                  <th class="px-2 py-2">Date</th>
+                  <th class="px-2 py-2">User</th>
+                  <th class="px-2 py-2">Item</th>
+                  <th class="px-2 py-2">Type</th>
+                  <th class="px-2 py-2">Status</th>
+                  <th class="px-2 py-2">Due</th>
+                  <th class="px-2 py-2">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($ongoingIncidents as $row): 
                 $itemName = $row['booking_type'] === 'facility'
                   ? ($row['facility_name'] ?? 'Facility #'.$row['item_id'])
                   : ($row['equipment_name'] ?? 'Equipment #'.$row['item_id']);
@@ -320,19 +335,9 @@ if ($res2) {
                       </form>
                     <?php endif; ?>
                     <?php if ($row['status'] === 'pending'): ?>
-                      <form method="post" class="inline">
-                        <input type="hidden" name="action" value="escalate">
-                        <input type="hidden" name="incident_id" value="<?= (int)$row['id'] ?>">
-                        <input type="hidden" name="user_id" value="<?= (int)$row['user_id'] ?>">
-                        <select name="escalate_to" class="border rounded px-1 py-0.5 text-[11px]">
-                          <option value="student_affairs">Student Affairs</option>
-                          <option value="department_head">Department Head</option>
-                        </select>
-                        <input type="text" name="reason" placeholder="Reason" class="border rounded px-1 py-0.5 text-[11px] mt-1 w-full" />
-                        <button type="submit" class="mt-1 px-2 py-1 rounded bg-rose-600 text-white text-[11px] hover:bg-rose-700 w-full">
-                          Escalate + Restrict
-                        </button>
-                      </form>
+                      <button onclick="openEscalateModal(<?= (int)$row['id'] ?>, <?= (int)$row['user_id'] ?>)" class="px-2 py-1 rounded bg-rose-600 text-white text-[11px] hover:bg-rose-700">
+                        Escalate + Restrict
+                      </button>
                     <?php endif; ?>
                   </div>
                 </td>
@@ -341,7 +346,95 @@ if ($res2) {
             </tbody>
           </table>
         </div>
-      <?php endif; ?>
+        <?php endif; ?>
+      </div>
+
+      <!-- Recent Incidents Tab -->
+      <div id="content-recent" class="tab-content hidden">
+        <?php if (empty($recentIncidents)): ?>
+          <p class="text-sm text-gray-500">No incidents logged yet.</p>
+        <?php else: ?>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead>
+                <tr class="border-b text-left text-gray-600">
+                  <th class="px-2 py-2">Date</th>
+                  <th class="px-2 py-2">User</th>
+                  <th class="px-2 py-2">Item</th>
+                  <th class="px-2 py-2">Type</th>
+                  <th class="px-2 py-2">Status</th>
+                  <th class="px-2 py-2">Due</th>
+                  <th class="px-2 py-2">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($recentIncidents as $row):
+                  $itemName = $row['booking_type'] === 'facility'
+                    ? ($row['facility_name'] ?? 'Facility #'.$row['item_id'])
+                    : ($row['equipment_name'] ?? 'Equipment #'.$row['item_id']);
+                ?>
+                <tr class="border-b hover:bg-gray-50">
+                  <td class="px-2 py-2 align-top text-xs text-gray-500">
+                    <?= htmlspecialchars(date('Y-m-d', strtotime($row['created_at']))) ?>
+                  </td>
+                  <td class="px-2 py-2 align-top">
+                    <div class="font-semibold text-gray-800 text-xs"><?= htmlspecialchars($row['fullname'] ?: $row['username'] ?: ('User #'.$row['user_id'])) ?></div>
+                    <div class="text-[11px] text-gray-500"><?= htmlspecialchars($row['role'] ?? '') ?></div>
+                  </td>
+                  <td class="px-2 py-2 align-top">
+                    <div class="text-xs font-medium text-gray-800"><?= htmlspecialchars($itemName) ?></div>
+                    <div class="text-[11px] text-gray-500">Booking #<?= (int)$row['booking_id'] ?></div>
+                  </td>
+                  <td class="px-2 py-2 align-top">
+                    <span class="badge <?= $row['incident_type']==='lost' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' ?>">
+                      <?= htmlspecialchars(ucfirst($row['incident_type'])) ?>
+                    </span>
+                  </td>
+                  <td class="px-2 py-2 align-top">
+                    <?php
+                      $statusColor = [
+                        'pending'   => 'bg-amber-100 text-amber-700',
+                        'settled'   => 'bg-emerald-100 text-emerald-700',
+                        'escalated' => 'bg-rose-100 text-rose-700',
+                        'waived'    => 'bg-slate-100 text-slate-700',
+                        'pending_settlement' => 'bg-blue-100 text-blue-700',
+                      ][$row['status']] ?? 'bg-gray-100 text-gray-700';
+                    ?>
+                    <span class="badge <?= $statusColor ?>"><?= htmlspecialchars(ucfirst($row['status'])) ?></span>
+                    <?php if ($row['escalated_to'] && $row['escalated_to'] !== 'none'): ?>
+                      <div class="mt-1 text-[11px] text-rose-600">
+                        Escalated to <?= $row['escalated_to'] === 'student_affairs' ? 'Student Affairs' : 'Department Head' ?>
+                      </div>
+                    <?php endif; ?>
+                  </td>
+                  <td class="px-2 py-2 align-top text-xs text-gray-600">
+                    <?= $row['due_date'] ? htmlspecialchars($row['due_date']) : '—' ?>
+                  </td>
+                  <td class="px-2 py-2 align-top text-xs">
+                    <div class="flex flex-col gap-1">
+                      <?php if ($row['status'] !== 'settled'): ?>
+                        <form method="post" class="inline">
+                          <input type="hidden" name="action" value="mark_settled">
+                          <input type="hidden" name="incident_id" value="<?= (int)$row['id'] ?>">
+                          <button type="submit" class="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] hover:bg-emerald-700">
+                            Mark Settled
+                          </button>
+                        </form>
+                      <?php endif; ?>
+                      <?php if ($row['status'] === 'pending'): ?>
+                        <button onclick="openEscalateModal(<?= (int)$row['id'] ?>, <?= (int)$row['user_id'] ?>)" class="px-2 py-1 rounded bg-rose-600 text-white text-[11px] hover:bg-rose-700">
+                          Escalate + Restrict
+                        </button>
+                      <?php endif; ?>
+                    </div>
+                  </td>
+                </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php endif; ?>
+      </div>
     </section>
 
     <section class="bg-white rounded-xl shadow-sm border p-4">
@@ -384,6 +477,78 @@ if ($res2) {
       <?php endif; ?>
     </section>
   </div>
+
+  <!-- Escalate Modal -->
+  <div id="escalateModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md">
+      <h3 class="text-xl font-bold mb-4 text-gray-800">Escalate Incident & Apply Restriction</h3>
+      <form method="post" id="escalateForm">
+        <input type="hidden" name="action" value="escalate">
+        <input type="hidden" name="incident_id" id="modal_incident_id">
+        <input type="hidden" name="user_id" id="modal_user_id">
+        
+        <div class="mb-4">
+          <label class="block font-medium mb-1 text-gray-700">Escalate To</label>
+          <select name="escalate_to" id="modal_escalate_to" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500">
+            <option value="student_affairs">Student Affairs</option>
+            <option value="department_head">Department Head</option>
+          </select>
+        </div>
+        
+        <div class="mb-4">
+          <label class="block font-medium mb-1 text-gray-700">Reason</label>
+          <textarea name="reason" id="modal_reason" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-500" placeholder="Enter reason for escalation and restriction..."></textarea>
+        </div>
+        
+        <div class="flex justify-end gap-3 mt-4">
+          <button type="button" onclick="closeEscalateModal()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg transition">Escalate + Restrict</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function showTab(tab) {
+      // Hide all tab contents
+      document.getElementById('content-ongoing').classList.add('hidden');
+      document.getElementById('content-recent').classList.add('hidden');
+      
+      // Remove active styling from all tabs
+      document.getElementById('tab-ongoing').classList.remove('border-rose-600', 'text-rose-600');
+      document.getElementById('tab-ongoing').classList.add('text-gray-600');
+      document.getElementById('tab-recent').classList.remove('border-rose-600', 'text-rose-600');
+      document.getElementById('tab-recent').classList.add('text-gray-600');
+      
+      // Show selected tab content
+      document.getElementById('content-' + tab).classList.remove('hidden');
+      
+      // Add active styling to selected tab
+      document.getElementById('tab-' + tab).classList.add('border-rose-600', 'text-rose-600');
+      document.getElementById('tab-' + tab).classList.remove('text-gray-600');
+    }
+    
+    function openEscalateModal(incidentId, userId) {
+      document.getElementById('modal_incident_id').value = incidentId;
+      document.getElementById('modal_user_id').value = userId;
+      document.getElementById('modal_escalate_to').value = 'student_affairs';
+      document.getElementById('modal_reason').value = '';
+      document.getElementById('escalateModal').classList.remove('hidden');
+      document.getElementById('escalateModal').classList.add('flex');
+    }
+    
+    function closeEscalateModal() {
+      document.getElementById('escalateModal').classList.add('hidden');
+      document.getElementById('escalateModal').classList.remove('flex');
+    }
+    
+    // Close modal when clicking outside
+    document.getElementById('escalateModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeEscalateModal();
+      }
+    });
+  </script>
 </main>
 </body>
 </html>
