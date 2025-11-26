@@ -421,7 +421,7 @@ $returnStmt->close();
           </button>
           
           <!-- Notification Dropdown -->
-          <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border z-50" style="max-height: 400px; overflow-y: auto;">
+          <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border z-[9999]" style="max-height: 400px; overflow-y: auto;">
             <div class="p-4 border-b flex justify-between items-center">
               <h3 class="font-semibold text-gray-800">Notifications</h3>
               <?php if ($unreadCount > 0): ?>
