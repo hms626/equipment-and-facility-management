@@ -85,6 +85,7 @@ if (strpos($currentDir, '/bookings') !== false) {
           'maintenance.php' => ['icon' => 'settings', 'label' => 'Maintenance', 'color' => 'amber', 'badge' => null, 'desc' => 'System Maintenance'],
           'event.php' => ['icon' => 'calendar-plus', 'label' => 'Events', 'color' => 'indigo', 'badge' => null, 'desc' => 'Event Management'],
           'users.php' => ['icon' => 'users', 'label' => 'Users', 'color' => 'blue', 'badge' => null, 'desc' => 'User Administration'],
+          'password_reset_requests.php' => ['icon' => 'key', 'label' => 'Password Resets', 'color' => 'red', 'badge' => null, 'desc' => 'Password Reset Requests'],
           'reports.php' => ['icon' => 'file-text', 'label' => 'Reports', 'color' => 'orange', 'badge' => null, 'desc' => 'Analytics & Reports'],
           'incidents.php' => ['icon' => 'alert-triangle', 'label' => 'Incidents', 'color' => 'pink', 'badge' => null, 'desc' => 'Damage/Loss & Restrictions'],
           'logs.php' => ['icon' => 'history', 'label' => 'Logs', 'color' => 'pink', 'badge' => null, 'desc' => 'Activity History'],
@@ -103,6 +104,7 @@ if (strpos($currentDir, '/bookings') !== false) {
             'indigo'  => ['bg' => 'from-indigo-50 to-blue-50', 'hover' => 'hover:from-indigo-100 hover:to-blue-100', 'icon' => 'text-indigo-600', 'border' => 'border-indigo-500', 'badge' => 'bg-gradient-to-r from-indigo-500 to-indigo-600', 'shadow' => 'shadow-indigo-200/50'],
             'orange'  => ['bg' => 'from-orange-50 to-amber-50', 'hover' => 'hover:from-orange-100 hover:to-amber-100', 'icon' => 'text-orange-600', 'border' => 'border-orange-500', 'badge' => 'bg-gradient-to-r from-orange-500 to-orange-600', 'shadow' => 'shadow-orange-200/50'],
             'pink'    => ['bg' => 'from-pink-50 to-rose-50', 'hover' => 'hover:from-pink-100 hover:to-rose-100', 'icon' => 'text-pink-600', 'border' => 'border-pink-500', 'badge' => 'bg-gradient-to-r from-pink-500 to-pink-600', 'shadow' => 'shadow-pink-200/50'],
+            'red'     => ['bg' => 'from-red-50 to-rose-50', 'hover' => 'hover:from-red-100 hover:to-rose-100', 'icon' => 'text-red-600', 'border' => 'border-red-500', 'badge' => 'bg-gradient-to-r from-red-500 to-red-600', 'shadow' => 'shadow-red-200/50'],
             'slate'   => ['bg' => 'from-slate-50 to-gray-50', 'hover' => 'hover:from-slate-100 hover:to-gray-100', 'icon' => 'text-slate-600', 'border' => 'border-slate-500', 'badge' => 'bg-gradient-to-r from-slate-500 to-slate-600', 'shadow' => 'shadow-slate-200/50'],
           ];
           
@@ -380,6 +382,7 @@ if (strpos($currentDir, '/bookings') !== false) {
   .ring-indigo-100 { --tw-ring-color: rgb(224 231 255 / 0.8); }
   .ring-orange-100 { --tw-ring-color: rgb(255 237 213 / 0.8); }
   .ring-pink-100 { --tw-ring-color: rgb(252 231 243 / 0.8); }
+  .ring-red-100 { --tw-ring-color: rgb(254 242 242 / 0.8); }
   .ring-slate-100 { --tw-ring-color: rgb(241 245 249 / 0.8); }
 
   /* Ensure full page layout */

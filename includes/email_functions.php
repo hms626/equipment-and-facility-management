@@ -526,7 +526,106 @@ function getForgotPasswordAdminEmailBody($fullName, $username, $email, $reason =
                 {$reasonText}
             </div>
             <p><strong>Action Required:</strong> Please review this request in the admin dashboard and reset the user's password if the request is legitimate.</p>
-            <p>You can access the user management page to reset the password.</p>
+            <p>You can access the Password Reset Requests page to view and manage this request.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for forgot password security check (to user) - "Did you request?"
+ */
+function getForgotPasswordSecurityCheckEmailBody($fullName, $username, $notifyAdminUrl) {
+    return "
+    <html>
+    <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
+            .header { background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%); color: white; padding: 20px; border-radius: 8px 8px 0 0; margin: -20px -20px 20px -20px; }
+            .security-box { background: #fef2f2; border: 2px solid #dc2626; border-radius: 8px; padding: 20px; margin: 20px 0; }
+            .alert-box { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 15px 0; }
+            .button { display: inline-block; background: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; margin: 10px 5px 10px 0; font-weight: bold; }
+            .button:hover { background: #b91c1c; }
+            .button-secondary { background: #059669; }
+            .button-secondary:hover { background: #047857; }
+            .footer { font-size: 12px; color: #666; border-top: 1px solid #ddd; padding-top: 15px; margin-top: 20px; }
+        </style>
+    </head>
+    <body>
+        <div class='container'>
+            <div class='header'>
+                <h1 style='margin: 0; font-size: 24px;'>Password Reset Request</h1>
+                <p style='margin: 5px 0 0 0; opacity: 0.9;'>EFMS System Security Alert</p>
+            </div>
+            
+            <p>Dear " . htmlspecialchars($fullName) . ",</p>
+            
+            <div class='security-box'>
+                <h2 style='margin-top: 0; color: #dc2626;'>🔒 Security Check Required</h2>
+                <p><strong>Did you request a password reset for your account?</strong></p>
+                <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
+            </div>
+            
+            <div class='alert-box'>
+                <p><strong>⚠️ If YES:</strong> You can safely ignore this email. An administrator will review your request and reset your password if approved. You will receive another email with your temporary password once processed.</p>
+            </div>
+            
+            <div class='alert-box' style='background: #fee2e2; border-left-color: #dc2626;'>
+                <p><strong>🚨 If NO:</strong> Your account may be compromised. Please click the button below immediately to notify the administrator:</p>
+                <a href='" . htmlspecialchars($notifyAdminUrl) . "' class='button'>Notify Administrator - Email Compromised</a>
+            </div>
+            
+            <p><strong>What happens next?</strong></p>
+            <ol style='margin: 15px 0; padding-left: 20px;'>
+                <li>An administrator will review your password reset request</li>
+                <li>If approved, your password will be reset</li>
+                <li>You will receive another email with your new temporary password</li>
+                <li>You must change your password immediately after logging in</li>
+            </ol>
+            
+            <p><strong>Security Tips:</strong></p>
+            <ul style='margin: 15px 0; padding-left: 20px;'>
+                <li>Never share your password with anyone</li>
+                <li>If you didn't request this, your email account may be compromised</li>
+                <li>Contact the administrator immediately if you notice any suspicious activity</li>
+            </ul>
+            
+            <div class='footer'>
+                <p><strong>FEU Roosevelt College Marikina</strong></p>
+                <p>This is an automated email from the EFMS System. Please do not reply to this email.</p>
+                <p>For support, please contact your system administrator.</p>
+            </div>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for when user notifies admin that email is compromised
+ */
+function getEmailCompromisedNotificationBody($fullName, $username, $email) {
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
+            <h2 style='color: #dc2626;'>🚨 URGENT: Email Account Compromised Alert</h2>
+            <p>Dear Administrator,</p>
+            <p><strong>A user has reported that their email account may be compromised:</strong></p>
+            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                <p><strong>User:</strong> " . htmlspecialchars($fullName) . "</p>
+                <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
+                <p><strong>Email:</strong> " . htmlspecialchars($email) . "</p>
+            </div>
+            <p><strong>⚠️ Action Required:</strong> Please review the password reset request for this user in the admin dashboard and take appropriate security measures. This may indicate:</p>
+            <ul style='margin: 15px 0; padding-left: 20px;'>
+                <li>The user's email account has been compromised</li>
+                <li>An unauthorized person is attempting to reset the password</li>
+                <li>Immediate account security review is recommended</li>
+            </ul>
+            <p>You can access the Password Reset Requests page to view and manage this request.</p>
             <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
             <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
         </div>

@@ -1,0 +1,132 @@
+<?php
+session_start();
+require_once __DIR__ . '/../includes/db_connect.php';
+require_once __DIR__ . '/../includes/email_functions.php';
+
+// Handle GET request with token
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
+    $token = $_GET['token'] ?? '';
+    
+    if (empty($token)) {
+        die('Invalid request. Missing token.');
+    }
+    
+    // Decode token
+    $decoded = base64_decode($token);
+    if (!$decoded) {
+        die('Invalid token format.');
+    }
+    
+    // Parse token: request_id|hash
+    $parts = explode('|', $decoded);
+    if (count($parts) !== 2) {
+        die('Invalid token format.');
+    }
+    
+    $request_id = (int)$parts[0];
+    $expected_hash = $parts[1];
+    
+    // Get the password reset request
+    $stmt = $conn->prepare("SELECT prr.*, u.fname, u.mname, u.lname, u.email FROM password_reset_requests prr 
+                           INNER JOIN users u ON prr.user_id = u.id 
+                           WHERE prr.id = ? AND prr.status = 'pending' LIMIT 1");
+    $stmt->bind_param("i", $request_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    if ($result->num_rows === 0) {
+        $stmt->close();
+        die('Invalid or expired request. This request may have already been processed.');
+    }
+    
+    $request = $result->fetch_assoc();
+    $stmt->close();
+    
+    // Verify hash
+    $calculated_hash = hash('sha256', $request['email'] . $request_id . 'EFMS_SECRET_2025');
+    if (!hash_equals($calculated_hash, $expected_hash)) {
+        die('Invalid token. Security verification failed.');
+    }
+    
+    // Mark request as compromised and notify admin
+    $updateStmt = $conn->prepare("UPDATE password_reset_requests SET status = 'compromised', admin_notified = 1 WHERE id = ?");
+    $updateStmt->bind_param("i", $request_id);
+    $updateStmt->execute();
+    $updateStmt->close();
+    
+    // Get user full name
+    $fullName = trim($request['fname'] . ' ' . ($request['mname'] ?? '') . ' ' . $request['lname']);
+    
+    // Send urgent email to all admins
+    $emailBody = getEmailCompromisedNotificationBody($fullName, $request['username'], $request['email']);
+    sendEmailToAdmins($conn, "🚨 URGENT: Email Account Compromised - {$fullName}", $emailBody);
+    
+    // Create admin notification
+    require_once __DIR__ . '/../includes/notification_functions.php';
+    $adminStmt = $conn->prepare("SELECT id FROM users WHERE role = 'admin'");
+    $adminStmt->execute();
+    $adminResult = $adminStmt->get_result();
+    
+    while ($admin = $adminResult->fetch_assoc()) {
+        $title = "🚨 URGENT: Email Account Compromised";
+        $message = "User {$fullName} ({$request['username']}) has reported that their email account may be compromised. Please review password reset request #{$request_id}.";
+        createUserNotification($conn, $admin['id'], 'incident_created', $title, $message, $request['user_id'], 'user');
+    }
+    $adminStmt->close();
+    
+    // Show confirmation page
+    ?>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+        <title>Security Alert Sent | EFMS</title>
+        <link rel="icon" type="image/png" href="../assets/logo.png">
+        <script src="https://cdn.tailwindcss.com"></script>
+        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+        <style>
+            body { font-family: 'Poppins', sans-serif; }
+        </style>
+    </head>
+    <body class="bg-gradient-to-br from-red-50 via-white to-orange-50 min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-full mb-4">
+                    <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-800 mb-2">Security Alert Sent</h1>
+                <p class="text-gray-600 text-sm">Thank you for reporting this</p>
+            </div>
+
+            <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
+                <p class="font-semibold mb-2">✅ Security Alert Confirmed</p>
+                <p>The administrator has been notified that your email account may be compromised. They will review your password reset request and take appropriate security measures.</p>
+            </div>
+
+            <div class="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-sm">
+                <p class="font-semibold mb-2">⚠️ What to Do Next:</p>
+                <ul class="list-disc list-inside space-y-1">
+                    <li>Check your email account for suspicious activity</li>
+                    <li>Change your email account password if possible</li>
+                    <li>Wait for the administrator to contact you</li>
+                    <li>Do not approve any password reset requests you did not make</li>
+                </ul>
+            </div>
+
+            <div class="text-center mt-6">
+                <a href="../login.php" class="text-blue-600 hover:text-blue-700 font-semibold">Back to Login</a>
+            </div>
+        </div>
+    </body>
+    </html>
+    <?php
+    exit();
+}
+
+// If no token, redirect to forgot password page
+header("Location: ../forgot_password.php");
+exit();
+?>
