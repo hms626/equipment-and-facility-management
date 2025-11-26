@@ -589,7 +589,7 @@ body {
           </svg>
         </div>
         <div class="flex-1">
-          <h2 class="text-xl font-bold text-red-800 mb-2">⚠️ Action Required: Change Your Password</h2>
+          <h2 class="text-xl font-bold text-red-800 mb-2">Action Required: Change Your Password</h2>
           <p class="text-red-700 mb-3">Your password has been reset or you're using a temporary password. For security reasons, you <strong>must</strong> change your password immediately.</p>
           <a href="settings.php" class="inline-flex items-center gap-2 bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-700 transition-colors font-semibold shadow-md">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1359,10 +1359,10 @@ async function openEventModal(id){
         </div>\
         '+(e.description ? '<div class="event-description mb-4"><h6 class="section-title">Description</h6><p class="description-text">'+escapeHtml(e.description)+'</p></div>' : '')+'\
         <div class="event-info-grid">\
-          '+(e.extras.location ? '<div class="info-card"><div class="info-icon">📍</div><div class="info-content"><h6>Location</h6><p>'+escapeHtml(e.extras.location)+'</p></div></div>' : '')+'\
-          '+(e.extras.organizer ? '<div class="info-card"><div class="info-icon">👤</div><div class="info-content"><h6>Organizer</h6><p>'+escapeHtml(e.extras.organizer)+'</p></div></div>' : '')+'\
-          '+(e.extras.speakers ? '<div class="info-card"><div class="info-icon">👥</div><div class="info-content"><h6>Speakers/Guests</h6><p>'+escapeHtml(e.extras.speakers)+'</p></div></div>' : '')+'\
-          '+(e.extras.highlights ? '<div class="info-card full-width"><div class="info-icon">⭐</div><div class="info-content"><h6>Highlights</h6><div class="highlights-content">'+escapeHtml(e.extras.highlights).replace(/\n/g,'<br>')+'</div></div></div>' : '')+'\
+          '+(e.extras.location ? '<div class="info-card"><div class="info-content"><h6>Location</h6><p>'+escapeHtml(e.extras.location)+'</p></div></div>' : '')+'\
+          '+(e.extras.organizer ? '<div class="info-card"><div class="info-content"><h6>Organizer</h6><p>'+escapeHtml(e.extras.organizer)+'</p></div></div>' : '')+'\
+          '+(e.extras.speakers ? '<div class="info-card"><div class="info-content"><h6>Speakers/Guests</h6><p>'+escapeHtml(e.extras.speakers)+'</p></div></div>' : '')+'\
+          '+(e.extras.highlights ? '<div class="info-card full-width"><div class="info-content"><h6>Highlights</h6><div class="highlights-content">'+escapeHtml(e.extras.highlights).replace(/\n/g,'<br>')+'</div></div></div>' : '')+'\
         </div>\
         '+(e.extras.cta_text && e.extras.cta_link ? '<div class="event-cta mt-4"><a class="btn btn-success btn-lg px-4" href="'+e.extras.cta_link+'" target="_blank" rel="noopener">'+escapeHtml(e.extras.cta_text)+'</a></div>' : '')+'\
       </div>';

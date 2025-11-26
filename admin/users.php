@@ -278,7 +278,7 @@ foreach ($roles as $role) {
     </div>
     <div class="p-6">
       <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-        <h3 class="font-semibold text-blue-900 mb-2">📋 Instructions:</h3>
+        <h3 class="font-semibold text-blue-900 mb-2">Instructions:</h3>
         <ul class="text-sm text-blue-800 space-y-1 list-disc list-inside">
           <li>Download the template below and fill in user details</li>
           <li>Supported formats: Excel (.xlsx) or CSV (.csv)</li>
@@ -315,7 +315,7 @@ foreach ($roles as $role) {
       
       <?php if (isset($_SESSION['user_import_issues']) && !empty($_SESSION['user_import_issues'])): ?>
       <div class="mt-4 bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-        <h4 class="font-semibold text-yellow-900 mb-2">⚠️ Import Issues:</h4>
+        <h4 class="font-semibold text-yellow-900 mb-2">Import Issues:</h4>
         <ul class="text-sm text-yellow-800 space-y-1 list-disc list-inside max-h-40 overflow-y-auto">
           <?php foreach ($_SESSION['user_import_issues'] as $issue): ?>
             <li><?= $issue ?></li>
