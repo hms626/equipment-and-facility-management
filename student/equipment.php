@@ -279,6 +279,28 @@ $equipmentList = getEquipment($conn, $searchTerm);
       <p class="text-xs text-gray-500 mt-1">Required for advanced equipment</p>
     </div>
 
+    <!-- Terms and Conditions -->
+    <div class="mb-4 border-t pt-4">
+      <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-3">
+        <h4 class="font-semibold text-gray-800 mb-2">Borrowing Terms and Conditions</h4>
+        <div class="text-sm text-gray-700 max-h-40 overflow-y-auto space-y-2">
+          <p><strong>1. Responsibility:</strong> You are responsible for the equipment/facility during the booking period. Any damage or loss will be recorded as an incident.</p>
+          <p><strong>2. Return Policy:</strong> Equipment must be returned on or before the due date. Late returns may result in restrictions.</p>
+          <p><strong>3. Damage/Loss:</strong> If equipment is damaged or lost, you must coordinate with the office immediately. Incidents may result in borrowing restrictions.</p>
+          <p><strong>4. Usage:</strong> Equipment must be used only for the stated purpose. Misuse may result in account restrictions.</p>
+          <p><strong>5. Approval:</strong> All bookings require admin approval. Approval typically takes 1-3 business days.</p>
+          <p><strong>6. Cancellation:</strong> You may cancel bookings before approval. Once approved, coordinate with the office for cancellation.</p>
+        </div>
+      </div>
+      <label class="flex items-start gap-2 cursor-pointer">
+        <input type="checkbox" id="acceptTerms" class="mt-1 w-4 h-4 text-green-600 border-gray-300 rounded focus:ring-green-500">
+        <span class="text-sm text-gray-700">
+          I have read and agree to the <strong>Borrowing Terms and Conditions</strong> above.
+          <span id="termsRemembered" class="text-green-600 text-xs ml-1 hidden">✓ Previously accepted</span>
+        </span>
+      </label>
+    </div>
+
     <!-- Actions -->
     <div class="flex justify-end gap-3 mt-2">
       <button id="closeModal" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
@@ -609,6 +631,21 @@ document.querySelectorAll(".bookNowBtn").forEach(btn => {
     // Open booking modal
     bookingModalEl.classList.remove('hidden');
     bookingModalEl.classList.add('flex');
+    
+    // Check if user has already accepted terms
+    fetch('functions/check_terms_acceptance.php')
+      .then(res => res.json())
+      .then(data => {
+        const acceptTermsCheckbox = document.getElementById('acceptTerms');
+        const termsRemembered = document.getElementById('termsRemembered');
+        if (data.accepted) {
+          acceptTermsCheckbox.checked = true;
+          termsRemembered.classList.remove('hidden');
+        } else {
+          acceptTermsCheckbox.checked = false;
+          termsRemembered.classList.add('hidden');
+        }
+      });
   });
 });
 
@@ -674,8 +711,15 @@ saveBookingBtn.addEventListener("click", (e) => {
     return;
   }
 
+  // Check terms acceptance
+  const acceptTermsCheckbox = document.getElementById('acceptTerms');
+  if (!acceptTermsCheckbox.checked) {
+    Swal.fire("Terms Required", "You must accept the borrowing terms and conditions before submitting.", "error");
+    return;
+  }
+
   // Build payload
-  let payload = { equipment_id, type, purpose, quantity };
+  let payload = { equipment_id, type, purpose, quantity, accepted_terms: true };
 
   // Faculty required for advanced type
   if (equipment_type === "advanced") {

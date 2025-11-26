@@ -34,25 +34,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Create notifications for user
         if ($incident_user_id > 0) {
             require_once __DIR__ . '/../includes/notification_functions.php';
-            createUserNotification(
-                $conn,
-                $incident_user_id,
-                'incident_settled',
-                'Incident Settled',
-                "Your incident #{$incident_id} has been marked as settled. Any related restrictions have been lifted.",
-                $incident_id,
-                'incident'
-            );
-            // Also notify about restriction being lifted
-            createUserNotification(
-                $conn,
-                $incident_user_id,
-                'restriction_lifted',
-                'Borrowing Restriction Lifted',
-                "Your borrowing restriction related to incident #{$incident_id} has been lifted. You can now make new bookings.",
-                $incident_id,
-                'restriction'
-            );
+            // Check if notification functions exist
+            if (function_exists('createUserNotification')) {
+                createUserNotification(
+                    $conn,
+                    $incident_user_id,
+                    'incident_settled',
+                    'Incident Settled',
+                    "Your incident #{$incident_id} has been marked as settled. Any related restrictions have been lifted.",
+                    $incident_id,
+                    'incident'
+                );
+                // Also notify about restriction being lifted
+                createUserNotification(
+                    $conn,
+                    $incident_user_id,
+                    'restriction_lifted',
+                    'Borrowing Restriction Lifted',
+                    "Your borrowing restriction related to incident #{$incident_id} has been lifted. You can now make new bookings.",
+                    $incident_id,
+                    'restriction'
+                );
+            }
         }
         
         $_SESSION['success'] = 'Incident marked as settled and any linked restrictions were lifted.';
@@ -92,25 +95,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         // Create notifications for user
         require_once __DIR__ . '/../includes/notification_functions.php';
-        createUserNotification(
-            $conn,
-            $user_id,
-            'incident_escalated',
-            'Incident Escalated',
-            "Your incident #{$incident_id} has been escalated to " . ($target === 'student_affairs' ? 'Student Affairs' : 'Department Head') . ". A borrowing restriction has been applied.",
-            $incident_id,
-            'incident'
-        );
-        if ($restrictionCreated) {
+        if (function_exists('createUserNotification')) {
             createUserNotification(
                 $conn,
                 $user_id,
-                'restriction_applied',
-                'Borrowing Restriction Applied',
-                "A borrowing restriction has been applied: {$reason}",
+                'incident_escalated',
+                'Incident Escalated',
+                "Your incident #{$incident_id} has been escalated to " . ($target === 'student_affairs' ? 'Student Affairs' : 'Department Head') . ". A borrowing restriction has been applied.",
                 $incident_id,
-                'restriction'
+                'incident'
             );
+            if ($restrictionCreated) {
+                createUserNotification(
+                    $conn,
+                    $user_id,
+                    'restriction_applied',
+                    'Borrowing Restriction Applied',
+                    "A borrowing restriction has been applied: {$reason}",
+                    $incident_id,
+                    'restriction'
+                );
+            }
         }
         
         $_SESSION['success'] = 'Incident escalated and restriction applied.';
@@ -135,15 +140,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         // Create notification for user
         require_once __DIR__ . '/../includes/notification_functions.php';
-        createUserNotification(
-            $conn,
-            $user_id,
-            'restriction_lifted',
-            'Borrowing Restriction Lifted',
-            "Your borrowing restriction has been lifted. You can now make new bookings.",
-            $related_incident_id,
-            'restriction'
-        );
+        if (function_exists('createUserNotification')) {
+            createUserNotification(
+                $conn,
+                $user_id,
+                'restriction_lifted',
+                'Borrowing Restriction Lifted',
+                "Your borrowing restriction has been lifted. You can now make new bookings.",
+                $related_incident_id,
+                'restriction'
+            );
+        }
         
         $_SESSION['success'] = 'Active restrictions for this user have been lifted.';
         header('Location: incidents.php');

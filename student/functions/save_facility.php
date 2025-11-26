@@ -44,6 +44,12 @@ if (!$accepted_terms) {
 $terms_accepted    = 1;
 $terms_version     = 'v1.0';
 $terms_accepted_at = date('Y-m-d H:i:s');
+
+// Save terms acceptance to user record (remember for future bookings)
+$updateUserTerms = $conn->prepare("UPDATE users SET terms_accepted = 1, terms_version = ?, terms_accepted_at = ? WHERE id = ?");
+$updateUserTerms->bind_param("ssi", $terms_version, $terms_accepted_at, $user_id);
+$updateUserTerms->execute();
+$updateUserTerms->close();
 $from_date   = $data['from_date'] ?? '';
 $to_date     = $data['to'] ?? '';
 $start_time  = $data['start_time'] ?? '';
@@ -179,6 +185,34 @@ if (!$ins->execute()) {
     exit;
 }
 $newId = $conn->insert_id;
+
+// Create admin notifications for new booking
+$checkTable = $conn->query("SHOW TABLES LIKE 'admin_notifications'");
+if ($checkTable && $checkTable->num_rows > 0) {
+    $adminsQuery = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+    if ($adminsQuery) {
+        $userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
+        $facilityName = '';
+        $facilityQuery = $conn->prepare("SELECT name FROM facilities WHERE id = ?");
+        $facilityQuery->bind_param("i", $facility_id);
+        $facilityQuery->execute();
+        $facilityResult = $facilityQuery->get_result();
+        if ($facilityRow = $facilityResult->fetch_assoc()) {
+            $facilityName = $facilityRow['name'];
+        }
+        $facilityQuery->close();
+        
+        $title = "New Facility Booking Request";
+        $message = "{$userName} has submitted a new facility booking request for {$facilityName}.";
+        
+        $notifStmt = $conn->prepare("INSERT INTO admin_notifications (equipment_id, user_id, notification_type, title, message, is_read, created_at) VALUES (0, ?, 'booking', ?, ?, 0, NOW())");
+        while ($admin = $adminsQuery->fetch_assoc()) {
+            $notifStmt->bind_param("iss", $admin['id'], $title, $message);
+            $notifStmt->execute();
+        }
+        $notifStmt->close();
+    }
+}
 
 // Log minimal debug to admin debug_log
 @file_put_contents(__DIR__ . '/../../admin/debug_log.txt', date('c') . " | facility_booking_inserted | id={$newId} | user={$user_id} | facility={$facility_id} | from={$from_date} {$start_time}-{$end_time} | status=Pending | faculty_id={$faculty_id}\n", FILE_APPEND);

@@ -76,6 +76,13 @@ try {
     $terms_accepted     = 1;
     $terms_version      = 'v1.0';
     $terms_accepted_at  = date('Y-m-d H:i:s');
+    
+    // Save terms acceptance to user record (remember for future bookings)
+    $updateUserTerms = $conn->prepare("UPDATE users SET terms_accepted = 1, terms_version = ?, terms_accepted_at = ? WHERE id = ?");
+    $updateUserTerms->bind_param("ssi", $terms_version, $terms_accepted_at, $user_id);
+    $updateUserTerms->execute();
+    $updateUserTerms->close();
+    
     $faculty_user_id   = isset($data['faculty_id']) && $data['faculty_id'] !== '' ? intval($data['faculty_id']) : null;
     $faculty_approved  = "No";
 
@@ -428,7 +435,38 @@ try {
     if (!$stmt->execute()) {
         throw new Exception("Database insert failed: " . $stmt->error);
     }
+    $booking_id = $conn->insert_id;
     $stmt->close();
+
+    // Create admin notifications for new booking
+    if (function_exists('table_exists') || function_exists('mysqli_query')) {
+        $checkTable = $conn->query("SHOW TABLES LIKE 'admin_notifications'");
+        if ($checkTable && $checkTable->num_rows > 0) {
+            $adminsQuery = $conn->query("SELECT id FROM users WHERE role = 'admin'");
+            if ($adminsQuery) {
+                $userName = $_SESSION['fname'] . ' ' . $_SESSION['lname'];
+                $equipmentName = '';
+                $equipmentQuery = $conn->prepare("SELECT name FROM equipment WHERE id = ?");
+                $equipmentQuery->bind_param("i", $equipment_id);
+                $equipmentQuery->execute();
+                $equipmentResult = $equipmentQuery->get_result();
+                if ($equipmentRow = $equipmentResult->fetch_assoc()) {
+                    $equipmentName = $equipmentRow['name'];
+                }
+                $equipmentQuery->close();
+                
+                $title = "New Booking Request";
+                $message = "{$userName} has submitted a new booking request for {$equipmentName} (Quantity: {$quantity}).";
+                
+                $notifStmt = $conn->prepare("INSERT INTO admin_notifications (equipment_id, user_id, notification_type, title, message, is_read, created_at) VALUES (?, ?, 'booking', ?, ?, 0, NOW())");
+                while ($admin = $adminsQuery->fetch_assoc()) {
+                    $notifStmt->bind_param("iiss", $equipment_id, $admin['id'], $title, $message);
+                    $notifStmt->execute();
+                }
+                $notifStmt->close();
+            }
+        }
+    }
 
     // ✅ Fetch user info
     $userQuery = $conn->prepare("SELECT fname, mname, lname, email FROM users WHERE id = ? LIMIT 1");

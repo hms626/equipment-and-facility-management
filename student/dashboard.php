@@ -452,7 +452,7 @@ $returnStmt->close();
               <?php endif; ?>
             </div>
             <div class="p-4 border-t text-center">
-              <a href="my_tickets.php" class="text-sm text-blue-600 hover:text-blue-800">View All Tickets</a>
+              <a href="my_tickets.php" class="text-sm text-blue-600 hover:text-blue-800">View All Incidents</a>
             </div>
           </div>
         </div>

@@ -72,7 +72,7 @@ $stmt->close();
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My Tickets & Restrictions | EFMS</title>
+  <title>Incidents and Restrictions | EFMS</title>
   <link rel="icon" type="image/png" href="../assets/logo.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
@@ -84,7 +84,7 @@ $stmt->close();
 <?php include 'sidebar.php'; ?>
 <main class="flex-1 p-6">
   <div class="mb-6 bg-white p-6 rounded-xl shadow-sm border">
-    <h1 class="text-2xl font-bold text-rose-700">My Tickets & Restrictions</h1>
+    <h1 class="text-2xl font-bold text-rose-700">Incidents and Restrictions</h1>
     <p class="text-sm text-gray-600">View your incidents and borrowing restrictions.</p>
   </div>
 
@@ -147,6 +147,14 @@ $stmt->close();
             <?php endif; ?>
             <?php if ($inc['severity']): ?>
               <p class="text-sm text-gray-700 mt-1"><strong>Severity:</strong> <?= htmlspecialchars(ucfirst($inc['severity'])) ?></p>
+            <?php endif; ?>
+            <?php if ($inc['status'] !== 'settled'): ?>
+              <form method="POST" action="functions/settle_incident.php" class="mt-3" onsubmit="return confirm('Are you sure you want to mark this incident as settled? This action will be reviewed by admin.');">
+                <input type="hidden" name="incident_id" value="<?= $inc['id'] ?>">
+                <button type="submit" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm rounded-lg transition">
+                  Mark as Settled
+                </button>
+              </form>
             <?php endif; ?>
           </div>
         <?php endforeach; ?>

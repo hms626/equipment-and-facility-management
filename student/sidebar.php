@@ -59,7 +59,7 @@
         $navItems = [
           'dashboard.php'  => ['icon' => 'home', 'label' => 'Dashboard', 'color' => 'yellow', 'badge' => null, 'desc' => 'Overview & Summary'],
           'bookings.php'   => ['icon' => 'calendar-days', 'label' => 'My Bookings', 'color' => 'green', 'badge' => null, 'desc' => 'Manage Reservations'],
-          'my_tickets.php' => ['icon' => 'alert-triangle', 'label' => 'My Tickets', 'color' => 'rose', 'badge' => null, 'desc' => 'Incidents & Restrictions'],
+          'my_tickets.php' => ['icon' => 'alert-triangle', 'label' => 'Incidents and Restrictions', 'color' => 'rose', 'badge' => null, 'desc' => 'View incidents & restrictions'],
           'equipment.php'  => ['icon' => 'package', 'label' => 'Equipment', 'color' => 'amber', 'badge' => null, 'desc' => 'Browse & Reserve'],
           'facilities.php' => ['icon' => 'building', 'label' => 'Facilities', 'color' => 'emerald', 'badge' => null, 'desc' => 'Room & Space Booking'],
           'settings.php'   => ['icon' => 'settings', 'label' => 'Settings', 'color' => 'slate', 'badge' => null, 'desc' => 'Account Preferences'],
