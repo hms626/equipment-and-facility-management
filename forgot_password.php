@@ -1,4 +1,10 @@
 <?php
+// Enable error logging for debugging
+ini_set('display_errors', 0);
+error_reporting(E_ALL);
+ini_set('log_errors', 1);
+ini_set('error_log', __DIR__ . '/forgot_password_errors.log');
+
 session_start();
 require_once __DIR__ . '/includes/db_connect.php';
 
@@ -28,35 +34,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = null;
         } else {
             $stmt->bind_param("ss", $username, $email);
-            $stmt->execute();
-            $result = $stmt->get_result();
-            
-            if ($result->num_rows === 0) {
-                // Don't reveal if user exists (security)
-                $success = 'If the provided information matches our records, a password reset request has been sent to the administrator.';
+            if (!$stmt->execute()) {
+                error_log("Password Reset: Failed to execute user lookup query: " . $stmt->error);
+                $error = 'Database error. Please try again.';
                 $stmt->close();
             } else {
-                $user = $result->fetch_assoc();
-                $stmt->close();
+                $result = $stmt->get_result();
                 
-                // Get IP address and user agent
-                $ip_address = $_SERVER['REMOTE_ADDR'] ?? null;
-                $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? null;
-                
-                // Save password reset request to database
-                $insertStmt = $conn->prepare("INSERT INTO password_reset_requests (user_id, username, email, reason, ip_address, user_agent, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
-                if (!$insertStmt) {
-                    error_log("Database error preparing password reset request: " . $conn->error);
-                    $error = 'Failed to process request. Please try again.';
-                } else {
-                    $insertStmt->bind_param("isssss", $user['id'], $username, $email, $reason, $ip_address, $user_agent);
-                    if (!$insertStmt->execute()) {
-                        error_log("Failed to save password reset request: " . $insertStmt->error);
-                        $error = 'Failed to save password reset request. Please try again.';
-                        $insertStmt->close();
+                if ($result->num_rows === 0) {
+                    // Don't reveal if user exists (security)
+                    error_log("Password Reset: No user found matching username: {$username} and email: {$email}");
+                    // Check if table exists for debugging
+                    $tableCheck = $conn->query("SHOW TABLES LIKE 'password_reset_requests'");
+                    if ($tableCheck && $tableCheck->num_rows > 0) {
+                        error_log("Password Reset: password_reset_requests table exists");
                     } else {
-                        $request_id = $conn->insert_id;
-                        $insertStmt->close();
+                        error_log("Password Reset ERROR: password_reset_requests table does NOT exist!");
+                    }
+                    $success = 'If the provided information matches our records, a password reset request has been sent to the administrator.';
+                    $stmt->close();
+                } else {
+                    $user = $result->fetch_assoc();
+                    $stmt->close();
+                    
+                    error_log("Password Reset: User found - ID: {$user['id']}, Username: {$user['username']}, Email: {$user['email']}");
+                    
+                    // Get IP address and user agent
+                    $ip_address = $_SERVER['REMOTE_ADDR'] ?? null;
+                    $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? null;
+                    
+                    // Save password reset request to database
+                    $insertStmt = $conn->prepare("INSERT INTO password_reset_requests (user_id, username, email, reason, ip_address, user_agent, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
+                    if (!$insertStmt) {
+                        error_log("Password Reset ERROR: Database error preparing insert statement: " . $conn->error);
+                        $error = 'Failed to process request. Please try again.';
+                    } else {
+                        $insertStmt->bind_param("isssss", $user['id'], $username, $email, $reason, $ip_address, $user_agent);
+                        if (!$insertStmt->execute()) {
+                            error_log("Password Reset ERROR: Failed to save password reset request: " . $insertStmt->error);
+                            error_log("Password Reset ERROR: User ID: {$user['id']}, Username: {$username}, Email: {$email}");
+                            $error = 'Failed to save password reset request. Please try again.';
+                            $insertStmt->close();
+                        } else {
+                            $request_id = $conn->insert_id;
+                            $insertStmt->close();
+                            error_log("Password Reset SUCCESS: Request saved with ID: {$request_id} for user ID: {$user['id']}");
                         
                         // Create admin notification for password reset request
                         require_once __DIR__ . '/includes/notification_functions.php';
@@ -86,30 +108,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $token = base64_encode($request_id . '|' . hash('sha256', $user['email'] . $request_id . 'EFMS_SECRET_2025'));
                         $notifyUrl = $baseUrl . $basePath . "/auth/notify_admin_compromised.php?token=" . urlencode($token);
                         
-                        // Send email to user with "did you request" confirmation and notify admin option
-                        require_once __DIR__ . '/includes/email_functions.php';
-                        
-                        $emailBody = getForgotPasswordSecurityCheckEmailBody($user['fullname'], $user['username'], $notifyUrl);
-                        $emailSent = sendEmailNotification($user['email'], $user['fullname'], "Did You Request a Password Reset?", $emailBody);
-                        
-                        if (!$emailSent) {
-                            error_log("Password Reset: Failed to send email to user: " . $user['email'] . " for request #{$request_id}");
-                            // Still show success message but log the error
-                        } else {
-                            error_log("Password Reset: Email sent successfully to user: " . $user['email'] . " for request #{$request_id}");
+                            // Send email to user with "did you request" confirmation and notify admin option
+                            if (!function_exists('getForgotPasswordSecurityCheckEmailBody')) {
+                                require_once __DIR__ . '/includes/email_functions.php';
+                            }
+                            
+                            if (!function_exists('getForgotPasswordSecurityCheckEmailBody')) {
+                                error_log("Password Reset ERROR: getForgotPasswordSecurityCheckEmailBody function not found!");
+                                $error = 'Email functions not available. Please contact administrator.';
+                            } else {
+                                $emailBody = getForgotPasswordSecurityCheckEmailBody($user['fullname'], $user['username'], $notifyUrl);
+                                $emailSent = sendEmailNotification($user['email'], $user['fullname'], "Did You Request a Password Reset?", $emailBody);
+                                
+                                if (!$emailSent) {
+                                    error_log("Password Reset ERROR: Failed to send email to user: " . $user['email'] . " for request #{$request_id}");
+                                    // Still show success message but log the error
+                                } else {
+                                    error_log("Password Reset SUCCESS: Email sent to user: " . $user['email'] . " for request #{$request_id}");
+                                }
+                                
+                                // Send email to all admins
+                                $adminEmailBody = getForgotPasswordAdminEmailBody($user['fullname'], $user['username'], $user['email'], $reason);
+                                $adminEmailsSent = sendEmailToAdmins($conn, "Password Reset Request - {$user['fullname']}", $adminEmailBody);
+                                
+                                if ($adminEmailsSent === 0) {
+                                    error_log("Password Reset ERROR: Failed to send admin notification emails for request #{$request_id}");
+                                } else {
+                                    error_log("Password Reset SUCCESS: Sent admin notification emails ({$adminEmailsSent} admins) for request #{$request_id}");
+                                }
+                                
+                                $success = 'Your password reset request has been submitted. Please check your email - if you did NOT request this, please notify us immediately using the link in the email. An administrator will review your request and reset your password if approved.';
+                            }
                         }
-                        
-                        // Send email to all admins
-                        $adminEmailBody = getForgotPasswordAdminEmailBody($user['fullname'], $user['username'], $user['email'], $reason);
-                        $adminEmailsSent = sendEmailToAdmins($conn, "Password Reset Request - {$user['fullname']}", $adminEmailBody);
-                        
-                        if ($adminEmailsSent === 0) {
-                            error_log("Password Reset: Failed to send admin notification emails for password reset request #{$request_id}");
-                        } else {
-                            error_log("Password Reset: Sent admin notification emails ({$adminEmailsSent} admins) for request #{$request_id}");
-                        }
-                        
-                        $success = 'Your password reset request has been submitted. Please check your email - if you did NOT request this, please notify us immediately using the link in the email. An administrator will review your request and reset your password if approved.';
                     }
                 }
             }
