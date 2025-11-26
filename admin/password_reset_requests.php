@@ -170,7 +170,7 @@ if (!$requests) {
                 Pending <span class="ml-2 px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs"><?= $pendingCount ?></span>
             </a>
             <a href="?status=compromised" class="tab-button px-6 py-4 font-semibold text-gray-600 hover:text-gray-900 <?= $filter === 'compromised' ? 'active text-red-600' : '' ?>">
-                🚨 Compromised <span class="ml-2 px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs"><?= $compromisedCount ?></span>
+                Compromised <span class="ml-2 px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs"><?= $compromisedCount ?></span>
             </a>
             <a href="?status=approved" class="tab-button px-6 py-4 font-semibold text-gray-600 hover:text-gray-900 <?= $filter === 'approved' ? 'active text-green-600' : '' ?>">
                 Approved <span class="ml-2 px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs"><?= $approvedCount ?></span>
@@ -211,7 +211,7 @@ if (!$requests) {
                                 <td class="px-6 py-4 text-sm text-gray-600">
                                     <?= htmlspecialchars($request['reason'] ?: 'No reason provided') ?>
                                     <?php if ($request['admin_notified']): ?>
-                                        <span class="ml-2 px-2 py-1 bg-red-100 text-red-800 rounded text-xs">🚨 User notified admin</span>
+                                        <span class="ml-2 px-2 py-1 bg-red-100 text-red-800 rounded text-xs">Security Alert: User Notified Admin</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="px-6 py-4">

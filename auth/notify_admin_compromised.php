@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
                 </div>
 
                 <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
-                    <p class="font-semibold mb-2">✅ No Action Needed</p>
+                    <p class="font-semibold mb-2">No Action Needed</p>
                     <p>This password reset request has already been processed or cancelled. The administrator has been notified of your security concern.</p>
                 </div>
 
@@ -129,12 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
                 </div>
 
                 <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-                    <p class="font-semibold mb-2">🚨 Security Alert</p>
+                    <p class="font-semibold mb-2">Security Alert</p>
                     <p>The security token in this link is invalid or has been tampered with. For your safety, this request cannot be processed.</p>
                 </div>
 
                 <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
-                    <p class="font-semibold mb-2">💡 What to Do:</p>
+                    <p class="font-semibold mb-2">What to Do:</p>
                     <p>If you need to report a compromised email account, please use the link from your most recent password reset email, or contact an administrator directly.</p>
                 </div>
 
@@ -194,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
                     </div>
 
                     <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
-                        <p class="font-semibold mb-2">✅ Request Already Handled</p>
+                        <p class="font-semibold mb-2">Request Already Handled</p>
                         <p>This password reset request has already been processed. The administrator has been notified of your security concern and will take appropriate action.</p>
                     </div>
 
@@ -246,7 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
                     </div>
 
                     <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
-                        <p class="font-semibold mb-2">✅ Request Already Handled</p>
+                        <p class="font-semibold mb-2">Request Already Handled</p>
                         <p>This password reset request has already been processed. The administrator has been notified of your security concern and will take appropriate action.</p>
                     </div>
 
@@ -267,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
         
         // Send urgent email to all admins
         $emailBody = getEmailCompromisedNotificationBody($fullName, $request['username'], $request['email']);
-        sendEmailToAdmins($conn, "🚨 URGENT: Email Account Compromised - {$fullName}", $emailBody);
+        sendEmailToAdmins($conn, "URGENT: Email Account Compromised - {$fullName}", $emailBody);
         
         // Create admin notification
         require_once __DIR__ . '/../includes/notification_functions.php';
@@ -276,7 +276,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
         $adminResult = $adminStmt->get_result();
         
         while ($admin = $adminResult->fetch_assoc()) {
-            $title = "🚨 URGENT: Email Account Compromised";
+            $title = "URGENT: Email Account Compromised";
             $message = "User {$fullName} ({$request['username']}) has reported that their email account may be compromised. Please review password reset request #{$request_id}.";
             createUserNotification($conn, $admin['id'], 'incident_created', $title, $message, $request['user_id'], 'user');
         }
@@ -310,12 +310,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
             </div>
 
             <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
-                <p class="font-semibold mb-2">✅ Security Alert Confirmed</p>
+                <p class="font-semibold mb-2">Security Alert Confirmed</p>
                 <p>The administrator has been notified that your email account may be compromised. They will review your password reset request and take appropriate security measures.</p>
             </div>
 
             <div class="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-sm">
-                <p class="font-semibold mb-2">⚠️ What to Do Next:</p>
+                <p class="font-semibold mb-2">What to Do Next:</p>
                 <ul class="list-disc list-inside space-y-1">
                     <li>Check your email account for suspicious activity</li>
                     <li>Change your email account password if possible</li>
@@ -363,12 +363,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
                 </div>
 
                 <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-                    <p class="font-semibold mb-2">⚠️ Error Occurred</p>
+                    <p class="font-semibold mb-2">Error Occurred</p>
                     <p>An error occurred while processing your security alert. Please try again or contact an administrator directly.</p>
                 </div>
 
                 <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
-                    <p class="font-semibold mb-2">💡 What to Do:</p>
+                    <p class="font-semibold mb-2">What to Do:</p>
                     <p>If you need to report a compromised email account urgently, please contact an administrator directly through your institution's IT support.</p>
                 </div>
 
@@ -417,7 +417,7 @@ http_response_code(400);
         </div>
 
         <div class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-            <p class="font-semibold mb-2">⚠️ Unable to Process Request</p>
+            <p class="font-semibold mb-2">Unable to Process Request</p>
             <p>This security link is invalid or has expired. This can happen if:</p>
             <ul class="list-disc list-inside space-y-1 mt-2">
                 <li>You accessed this page directly without clicking the link from your email</li>
@@ -427,7 +427,7 @@ http_response_code(400);
         </div>
 
         <div class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm">
-            <p class="font-semibold mb-2">📧 How to Get a Valid Token:</p>
+            <p class="font-semibold mb-2">How to Get a Valid Token:</p>
             <p class="mb-2">A valid security token is automatically included in the email you receive after submitting a password reset request. To get a valid token:</p>
             <ol class="list-decimal list-inside space-y-1">
                 <li>Go to the <strong>Forgot Password</strong> page</li>
@@ -439,7 +439,7 @@ http_response_code(400);
         </div>
 
         <div class="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-sm">
-            <p class="font-semibold mb-2">💡 Alternative:</p>
+            <p class="font-semibold mb-2">Alternative:</p>
             <p>If you need to report a compromised email account urgently and don't have access to the email, please contact an administrator directly through your institution's IT support.</p>
         </div>
 

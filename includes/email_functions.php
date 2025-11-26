@@ -349,14 +349,14 @@ function getPasswordResetEmailBody($fullName, $username, $tempPassword) {
     <head>
         <style>
             body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
-            .header { background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%); color: white; padding: 20px; border-radius: 8px 8px 0 0; margin: -20px -20px 20px -20px; }
-            .credentials-box { background: #fef2f2; border: 2px solid #dc2626; border-radius: 8px; padding: 20px; margin: 20px 0; }
-            .credential-item { margin: 10px 0; padding: 10px; background: white; border-radius: 5px; }
-            .credential-label { font-weight: bold; color: #dc2626; }
-            .credential-value { font-family: 'Courier New', monospace; font-size: 16px; color: #b91c1c; font-weight: bold; }
-            .instructions { background: #eff6ff; border-left: 4px solid #2563eb; padding: 15px; margin: 20px 0; border-radius: 5px; }
-            .footer { font-size: 12px; color: #666; border-top: 1px solid #ddd; padding-top: 15px; margin-top: 20px; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 4px; }
+            .header { background: #1f2937; color: white; padding: 20px; border-radius: 4px 4px 0 0; margin: -20px -20px 20px -20px; }
+            .credentials-box { background: #f9fafb; border: 1px solid #d1d5db; border-left: 4px solid #059669; border-radius: 4px; padding: 20px; margin: 20px 0; }
+            .credential-item { margin: 10px 0; padding: 10px; background: white; border-radius: 4px; border: 1px solid #e5e7eb; }
+            .credential-label { font-weight: bold; color: #374151; }
+            .credential-value { font-family: 'Courier New', monospace; font-size: 16px; color: #1f2937; font-weight: bold; }
+            .instructions { background: #f9fafb; border-left: 4px solid #6b7280; padding: 15px; margin: 20px 0; border-radius: 4px; border: 1px solid #e5e7eb; }
+            .footer { font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 15px; margin-top: 20px; }
         </style>
     </head>
     <body>
@@ -371,7 +371,7 @@ function getPasswordResetEmailBody($fullName, $username, $tempPassword) {
             <p>Your password has been reset by an administrator. A temporary password has been generated for your account.</p>
             
             <div class='credentials-box'>
-                <h3 style='margin-top: 0; color: #dc2626;'>Your Temporary Password</h3>
+                <h3 style='margin-top: 0; color: #1f2937; font-size: 16px;'>Your Temporary Password</h3>
                 <div class='credential-item'>
                     <div class='credential-label'>Username:</div>
                     <div class='credential-value'>{$username}</div>
@@ -382,10 +382,10 @@ function getPasswordResetEmailBody($fullName, $username, $tempPassword) {
                 </div>
             </div>
             
-            <p><strong style='color: #dc2626;'>IMPORTANT:</strong> This is a temporary password. You <strong>must</strong> change it when you log in.</p>
+            <p><strong style='color: #1f2937;'>IMPORTANT:</strong> This is a temporary password. You <strong>must</strong> change it when you log in.</p>
             
             <div class='instructions'>
-                <h3 style='margin-top: 0; color: #2563eb;'>📋 Next Steps:</h3>
+                <h3 style='margin-top: 0; color: #1f2937; font-size: 16px;'>Next Steps:</h3>
                 <ol style='margin: 10px 0; padding-left: 20px;'>
                     <li>Log in to the EFMS system using your username and the temporary password above</li>
                     <li><strong>Change your password immediately</strong> after logging in</li>
@@ -454,7 +454,7 @@ function getNewUserWelcomeEmailBody($accessId, $password, $fullName, $passwordGe
             {$passwordNote}
             
             <div class='instructions'>
-                <h3 style='margin-top: 0; color: #2563eb;'>📋 Next Steps:</h3>
+                <h3 style='margin-top: 0; color: #1f2937; font-size: 16px;'>Next Steps:</h3>
                 <ol style='margin: 10px 0; padding-left: 20px;'>
                     <li>Log in to the EFMS system using your Access ID and password above</li>
                     <li><strong>Change your password immediately</strong> after your first login</li>
@@ -515,11 +515,11 @@ function getForgotPasswordAdminEmailBody($fullName, $username, $email, $reason =
     return "
     <html>
     <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
-        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
-            <h2 style='color: #dc2626;'>Password Reset Request - Action Required</h2>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 4px;'>
+            <h2 style='color: #1f2937; font-size: 20px; margin-top: 0;'>Password Reset Request - Action Required</h2>
             <p>Dear Administrator,</p>
             <p>A user has requested a password reset:</p>
-            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+            <div style='background: #f9fafb; padding: 15px; border-radius: 4px; margin: 15px 0; border-left: 4px solid #059669; border: 1px solid #e5e7eb;'>
                 <p><strong>User:</strong> " . htmlspecialchars($fullName) . "</p>
                 <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
                 <p><strong>Email:</strong> " . htmlspecialchars($email) . "</p>
@@ -543,15 +543,17 @@ function getForgotPasswordSecurityCheckEmailBody($fullName, $username, $notifyAd
     <head>
         <style>
             body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px; }
-            .header { background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%); color: white; padding: 20px; border-radius: 8px 8px 0 0; margin: -20px -20px 20px -20px; }
-            .security-box { background: #fef2f2; border: 2px solid #dc2626; border-radius: 8px; padding: 20px; margin: 20px 0; }
-            .alert-box { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 15px 0; }
-            .button { display: inline-block; background: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; margin: 10px 5px 10px 0; font-weight: bold; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 4px; }
+            .header { background: #1f2937; color: white; padding: 20px; border-radius: 4px 4px 0 0; margin: -20px -20px 20px -20px; }
+            .security-box { background: #f9fafb; border: 1px solid #d1d5db; border-left: 4px solid #dc2626; border-radius: 4px; padding: 20px; margin: 20px 0; }
+            .alert-box { background: #f9fafb; border-left: 4px solid #6b7280; padding: 15px; margin: 15px 0; }
+            .alert-box-warning { background: #fffbeb; border-left: 4px solid #f59e0b; }
+            .alert-box-danger { background: #fef2f2; border-left: 4px solid #dc2626; }
+            .button { display: inline-block; background: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 10px 5px 10px 0; font-weight: bold; }
             .button:hover { background: #b91c1c; }
             .button-secondary { background: #059669; }
             .button-secondary:hover { background: #047857; }
-            .footer { font-size: 12px; color: #666; border-top: 1px solid #ddd; padding-top: 15px; margin-top: 20px; }
+            .footer { font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 15px; margin-top: 20px; }
         </style>
     </head>
     <body>
@@ -564,17 +566,17 @@ function getForgotPasswordSecurityCheckEmailBody($fullName, $username, $notifyAd
             <p>Dear " . htmlspecialchars($fullName) . ",</p>
             
             <div class='security-box'>
-                <h2 style='margin-top: 0; color: #dc2626;'>🔒 Security Check Required</h2>
+                <h2 style='margin-top: 0; color: #1f2937; font-size: 18px;'>Security Verification Required</h2>
                 <p><strong>Did you request a password reset for your account?</strong></p>
                 <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
             </div>
             
-            <div class='alert-box'>
-                <p><strong>⚠️ If YES:</strong> You can safely ignore this email. An administrator will review your request and reset your password if approved. You will receive another email with your temporary password once processed.</p>
+            <div class='alert-box alert-box-warning'>
+                <p><strong>If YES:</strong> You can safely ignore this email. An administrator will review your request and reset your password if approved. You will receive another email with your temporary password once processed.</p>
             </div>
             
-            <div class='alert-box' style='background: #fee2e2; border-left-color: #dc2626;'>
-                <p><strong>🚨 If NO:</strong> Your account may be compromised. Please click the button below immediately to notify the administrator:</p>
+            <div class='alert-box alert-box-danger'>
+                <p><strong>If NO:</strong> Your account may be compromised. Please click the button below immediately to notify the administrator:</p>
                 <a href='" . htmlspecialchars($notifyAdminUrl) . "' class='button'>Notify Administrator - Email Compromised</a>
             </div>
             
@@ -611,15 +613,15 @@ function getEmailCompromisedNotificationBody($fullName, $username, $email) {
     <html>
     <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
         <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #ddd; border-radius: 8px;'>
-            <h2 style='color: #dc2626;'>🚨 URGENT: Email Account Compromised Alert</h2>
+            <h2 style='color: #dc2626; font-size: 20px; margin-top: 0;'>URGENT: Email Account Compromised Alert</h2>
             <p>Dear Administrator,</p>
             <p><strong>A user has reported that their email account may be compromised:</strong></p>
-            <div style='background: #fef2f2; padding: 15px; border-radius: 5px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+            <div style='background: #f9fafb; padding: 15px; border-radius: 4px; margin: 15px 0; border-left: 4px solid #dc2626; border: 1px solid #e5e7eb;'>
                 <p><strong>User:</strong> " . htmlspecialchars($fullName) . "</p>
                 <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
                 <p><strong>Email:</strong> " . htmlspecialchars($email) . "</p>
             </div>
-            <p><strong>⚠️ Action Required:</strong> Please review the password reset request for this user in the admin dashboard and take appropriate security measures. This may indicate:</p>
+            <p><strong>Action Required:</strong> Please review the password reset request for this user in the admin dashboard and take appropriate security measures. This may indicate:</p>
             <ul style='margin: 15px 0; padding-left: 20px;'>
                 <li>The user's email account has been compromised</li>
                 <li>An unauthorized person is attempting to reset the password</li>
