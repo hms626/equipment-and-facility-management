@@ -440,7 +440,7 @@ date_default_timezone_set('Asia/Manila');
 
   <section id="events" class="bg-background position-relative">
   <div class="container my-5">
-    <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
+    <h2 class="display-5 text-center fw-semibold mb-4 mt-5 pt-4">Upcoming Events</h2>
 
     <!-- Enhanced Public Events Calendar -->
     <div class="row mb-4">
@@ -683,7 +683,7 @@ date_default_timezone_set('Asia/Manila');
                 ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}
               </span>
             </div>
-            <a href="event_details.php?id=${ev.id}" class="btn btn-sm btn-success">View</a>
+            <button onclick="openEventModal(${ev.id})" class="btn btn-sm btn-success">View</button>
           </div>
         `;
         listEl.appendChild(li);
