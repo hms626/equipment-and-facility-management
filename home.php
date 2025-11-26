@@ -442,41 +442,55 @@ date_default_timezone_set('Asia/Manila');
   <div class="container my-5">
     <h2 class="display-5 text-center fw-semibold mb-4">Upcoming Events</h2>
 
-    <!-- Simple Public Events Calendar -->
+    <!-- Enhanced Public Events Calendar -->
     <div class="row mb-4">
-      <div class="col-lg-6 mx-auto">
-        <div class="card shadow-sm border-0 rounded-3 mb-4">
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-              <button class="btn btn-sm btn-outline-secondary" id="calPrev">&laquo;</button>
-              <h5 class="card-title mb-0" id="calMonthLabel">Calendar</h5>
-              <button class="btn btn-sm btn-outline-secondary" id="calNext">&raquo;</button>
+      <div class="col-lg-10 mx-auto">
+        <div class="card shadow-lg border-0 rounded-4 mb-4">
+          <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <button class="btn btn-outline-secondary btn-sm" id="calPrev">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+              </button>
+              <h4 class="card-title mb-0 fw-bold text-success" id="calMonthLabel">Calendar</h4>
+              <button class="btn btn-outline-secondary btn-sm" id="calNext">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+              </button>
             </div>
-            <div class="small text-muted mb-2">Public events only. Log in to see your personal bookings.</div>
-            <table class="table table-sm table-bordered text-center mb-0" id="publicCalendar">
-              <thead class="table-light">
-                <tr>
-                  <th class="py-1">Sun</th><th class="py-1">Mon</th><th class="py-1">Tue</th><th class="py-1">Wed</th>
-                  <th class="py-1">Thu</th><th class="py-1">Fri</th><th class="py-1">Sat</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+            <div class="small text-muted mb-3 text-center">Public events only. Log in to see your personal bookings.</div>
+            <div class="calendar-container">
+              <table class="table table-bordered mb-0" id="publicCalendar">
+                <thead class="table-light">
+                  <tr>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Sunday</th>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Monday</th>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Tuesday</th>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Wednesday</th>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Thursday</th>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Friday</th>
+                    <th class="text-center py-3 fw-semibold" style="width:14.28%">Saturday</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </div>
         <div class="card shadow-sm border-0 rounded-3">
-          <div class="card-body">
-            <h6 class="fw-semibold mb-2">Events on Selected Date</h6>
+          <div class="card-body p-4">
+            <h5 class="fw-semibold mb-3 text-success">Events on Selected Date</h5>
             <ul class="list-unstyled mb-0" id="publicCalendarEvents">
-              <li class="text-muted small">Click a date with a dot to view events.</li>
+              <li class="text-muted small">Click a date with events to view details.</li>
             </ul>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="row g-4 justify-content-center">
-      <?php
+    <?php
         // build a simple array for calendar JS
         $calendarEvents = [];
         $today = date('Y-m-d');
@@ -490,8 +504,7 @@ date_default_timezone_set('Asia/Manila');
                       AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= '$today'
                     )
                   )
-                ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC 
-                LIMIT 9";
+                ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC";
         $result = $conn->query($sql);
 
         if ($result && $result->num_rows > 0):
@@ -507,94 +520,26 @@ date_default_timezone_set('Asia/Manila');
             if (!$endDt && $endDateStr) { $endDt = DateTime::createFromFormat('Y-m-d', $endDateStr); if ($endDt) { $endDt->setTime(23,59,59); } }
             if (!$endDt) { $endDt = new DateTime('1970-01-01 00:00:00'); }
             if ($endDt < $nowDt) { continue; }
+            
             // Handle date
             if (!empty($row['date']) && $row['date'] != "0000-00-00") {
-              $eventDate = date("M d, Y", strtotime($row['date']));
               $dateForBadge = $row['date'];
-            } elseif (!empty($row['date_from']) && !empty($row['date_to'])) {
-              $eventDate = date("M d, Y", strtotime($row['date_from'])) . " - " . date("M d, Y", strtotime($row['date_to']));
+            } elseif (!empty($row['date_from'])) {
               $dateForBadge = $row['date_from'];
             } else {
-              $eventDate = "Date to be announced";
               $dateForBadge = null;
             }
 
             if ($dateForBadge) {
+              $timeStr = !empty($row['start_time']) ? date("g:i A", strtotime($row['start_time'])) : '';
               $calendarEvents[] = [
                 'id' => (int)$row['id'],
                 'date_from' => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_from'] ?: $dateForBadge),
                 'date_to'   => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_to']   ?: $dateForBadge),
                 'name'      => $row['name'],
+                'time'      => $timeStr,
               ];
             }
-
-            $eventTime = !empty($row['start_time']) ? date("h:i A", strtotime($row['start_time'])) : null;
-
-            // Normalize image path for portability (local/Hostinger)
-            $eventImage = !empty($row['image']) ? event_image_src_from_db($row['image']) : null;
-            $eventImageFs = $eventImage ? event_image_filesystem_path($eventImage) : null;
-      ?>
-        <div class="col-lg-4 col-md-6 col-sm-12">
-          <div class="card h-100 shadow-sm border-0 rounded-3 overflow-hidden hover-shadow">
-            <div class="position-relative">
-              <?php if ($eventImage && $eventImageFs && file_exists($eventImageFs)): ?>
-                <img src="<?= htmlspecialchars($eventImage) ?>" 
-                     class="card-img-top img-fluid" 
-                     style="height: 220px; object-fit: cover;" 
-                     alt="Event Image">
-              <?php else: ?>
-                <div class="d-flex align-items-center justify-content-center bg-light text-muted" style="height:220px;">
-                  <span>No image available</span>
-                </div>
-              <?php endif; ?>
-
-              <!-- Date Badge -->
-              <div class="position-absolute top-0 end-0 m-2">
-                <?php if ($dateForBadge): ?>
-                  <div class="bg-success text-white px-3 py-1 rounded-2 text-center shadow-sm">
-                    <div class="fw-bold"><?= date("d", strtotime($dateForBadge)) ?></div>
-                    <small class="text-uppercase"><?= date("M", strtotime($dateForBadge)) ?></small>
-                  </div>
-                <?php else: ?>
-                  <div class="bg-secondary text-white px-3 py-1 rounded-2 shadow-sm">
-                    <small>TBA</small>
-                  </div>
-                <?php endif; ?>
-              </div>
-            </div>
-
-            <div class="card-body p-4">
-              <small class="text-muted d-block mb-1">
-                Event - <?= $eventDate ?><?= $eventTime ? " | $eventTime" : "" ?>
-              </small>
-              <h5 class="card-title text-dark fw-bold mb-2">
-                <a href="event_details.php?id=<?= (int)$row['id'] ?>" class="text-decoration-none text-success">
-                  <?= htmlspecialchars($row['name']) ?>
-                </a>
-              </h5>
-              <?php 
-                // Get card subtitle from extras, fallback to description
-                $cardSubtitle = '';
-                if (!empty($row['extras'])) {
-                  $extras = json_decode($row['extras'], true);
-                  $cardSubtitle = $extras['card_subtitle'] ?? '';
-                }
-                $displayText = !empty($cardSubtitle) ? $cardSubtitle : $row['description'];
-              ?>
-              <?php if (!empty($displayText)): ?>
-                <p class="card-text text-muted small mb-0" 
-                   style="overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;">
-                  <?= htmlspecialchars($displayText) ?>
-                </p>
-              <?php endif; ?>
-              <div class="mt-3 d-flex justify-content-end">
-                <a href="#" onclick="openEventModal(<?= (int)$row['id'] ?>);return false;" class="btn btn-sm btn-success px-3">Learn more</a>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      <?php
           endwhile;
         endif;
 
@@ -602,26 +547,19 @@ date_default_timezone_set('Asia/Manila');
         $calendarEventsJson = !empty($calendarEvents)
           ? json_encode($calendarEvents)
           : '[]';
-
-        // Show "No events" message only if there are NO events
-        if (!$result || $result->num_rows == 0):
-      ?>
-        <div class="col-12 text-center py-5">
-          <h4 class="text-muted">No upcoming events at this time.</h4>
-          <p class="text-muted">Please check back soon for exciting updates!</p>
-        </div>
-      <?php endif; ?>
-    </div>
+    ?>
   </div>
 </section>
 
   <!-- Calendar JavaScript (moved here so events data is available) -->
   <script>
-  // ======== Simple Public Calendar Logic ========
+  // ======== Enhanced Public Calendar with Event Blocks ========
   (function initPublicCalendar(){
     const events = <?php echo $calendarEventsJson; ?>;
+    const eventColors = ['#0066cc', '#16a34a', '#dc2626', '#ea580c', '#9333ea', '#0891b2', '#ca8a04'];
+    
     const byDate = {};
-    events.forEach(ev => {
+    events.forEach((ev, idx) => {
       const start = ev.date_from;
       const end   = ev.date_to || ev.date_from;
       const cur = new Date(start);
@@ -629,7 +567,7 @@ date_default_timezone_set('Asia/Manila');
       while (cur <= endDt) {
         const key = cur.toISOString().slice(0,10);
         if (!byDate[key]) byDate[key] = [];
-        byDate[key].push(ev);
+        byDate[key].push({...ev, color: eventColors[idx % eventColors.length]});
         cur.setDate(cur.getDate()+1);
       }
     });
@@ -653,23 +591,65 @@ date_default_timezone_set('Asia/Manila');
       const firstDay = new Date(year, month, 1).getDay();
       const daysInMonth = new Date(year, month+1, 0).getDate();
       let day = 1;
+      
       for (let r=0; r<6; r++){
         const tr = document.createElement('tr');
+        tr.style.height = '120px';
+        tr.style.verticalAlign = 'top';
+        
         for (let c=0; c<7; c++){
           const td = document.createElement('td');
-          td.className = 'py-1 align-middle';
+          td.className = 'p-2 position-relative';
+          td.style.minHeight = '120px';
+          td.style.verticalAlign = 'top';
+          
           if ((r === 0 && c < firstDay) || day > daysInMonth) {
-            td.innerHTML = '&nbsp;';
+            td.innerHTML = '';
+            td.style.backgroundColor = '#f8f9fa';
           } else {
             const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-            const hasEvents = !!byDate[dateStr];
-            td.innerHTML = `<div class="position-relative" style="cursor:${hasEvents?'pointer':'default'}">
-              <span class="${hasEvents ? 'fw-semibold text-success' : ''}">${day}</span>
-              ${hasEvents ? '<span class="position-absolute start-50 translate-middle-x" style="bottom:-3px;width:6px;height:6px;border-radius:9999px;background:#198754;"></span>' : ''}
+            const dayEvents = byDate[dateStr] || [];
+            const isToday = dateStr === new Date().toISOString().slice(0,10);
+            
+            let dayHtml = `<div class="d-flex justify-content-between align-items-start mb-1">
+              <span class="fw-semibold ${isToday ? 'text-white bg-success rounded-circle d-inline-flex align-items-center justify-content-center' : 'text-dark'}" 
+                    style="${isToday ? 'width:28px;height:28px;font-size:14px;' : 'font-size:15px;'}">${day}</span>
             </div>`;
-            if (hasEvents) {
+            
+            // Render event blocks (max 3 visible, then show +X)
+            const maxVisible = 3;
+            const visibleEvents = dayEvents.slice(0, maxVisible);
+            const remainingCount = dayEvents.length - maxVisible;
+            
+            dayHtml += '<div class="event-blocks-container" style="position:relative;min-height:60px;">';
+            
+            visibleEvents.forEach(ev => {
+              const timeText = ev.time ? ev.time.substring(0, ev.time.length - 3) + ' ' + ev.time.substring(ev.time.length - 2) : '';
+              const eventText = timeText ? `${timeText} ${ev.name}` : ev.name;
+              const truncatedText = eventText.length > 25 ? eventText.substring(0, 22) + '...' : eventText;
+              
+              dayHtml += `<div class="event-block mb-1 px-2 py-1 rounded text-white text-truncate" 
+                              style="background-color:${ev.color};font-size:11px;cursor:pointer;line-height:1.3;"
+                              onclick="selectDate('${dateStr}'); return false;"
+                              title="${escapeHtml(ev.name)}">
+                ${escapeHtml(truncatedText)}
+              </div>`;
+            });
+            
+            if (remainingCount > 0) {
+              dayHtml += `<div class="text-muted small fw-semibold mt-1" style="font-size:11px;">+${remainingCount} more</div>`;
+            }
+            
+            dayHtml += '</div>';
+            
+            td.innerHTML = dayHtml;
+            td.style.backgroundColor = isToday ? '#e8f5e9' : '#ffffff';
+            td.style.cursor = dayEvents.length > 0 ? 'pointer' : 'default';
+            
+            if (dayEvents.length > 0) {
               td.addEventListener('click', () => selectDate(dateStr));
             }
+            
             day++;
           }
           tr.appendChild(td);
@@ -691,9 +671,21 @@ date_default_timezone_set('Asia/Manila');
       }
       items.forEach(ev => {
         const li = document.createElement('li');
-        li.className = 'mb-1';
-        li.innerHTML = `<span class="fw-semibold">${escapeHtml(ev.name)}</span>
-          <span class="text-muted small ms-1">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>`;
+        li.className = 'mb-3 p-3 rounded border bg-white';
+        li.style.borderLeft = `4px solid ${ev.color}`;
+        li.style.borderLeftWidth = '4px';
+        li.innerHTML = `
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <span class="fw-semibold d-block mb-1">${escapeHtml(ev.name)}</span>
+              <span class="text-muted small">
+                ${ev.time ? escapeHtml(ev.time) + ' • ' : ''}
+                ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}
+              </span>
+            </div>
+            <a href="event_details.php?id=${ev.id}" class="btn btn-sm btn-success">View</a>
+          </div>
+        `;
         listEl.appendChild(li);
       });
     }
@@ -703,6 +695,29 @@ date_default_timezone_set('Asia/Manila');
     renderCalendar();
   })();
   </script>
+  
+  <style>
+    #publicCalendar {
+      table-layout: fixed;
+    }
+    #publicCalendar td {
+      border: 1px solid #dee2e6;
+      transition: background-color 0.2s;
+    }
+    #publicCalendar td:hover {
+      background-color: #f0f0f0 !important;
+    }
+    .event-block {
+      transition: opacity 0.2s;
+    }
+    .event-block:hover {
+      opacity: 0.85;
+      transform: translateX(2px);
+    }
+    .calendar-container {
+      overflow-x: auto;
+    }
+  </style>
 
   <section id="features" class="z-1">
     <div class="container">
