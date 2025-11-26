@@ -410,7 +410,7 @@ $returnStmt->close();
         $notifications = getUserNotifications($conn, $user_id, 5);
         ?>
         <!-- Notification Bell -->
-        <div class="relative">
+        <div class="relative" style="z-index: 1000;">
           <button onclick="toggleNotifications()" class="relative p-2 text-gray-600 hover:text-gray-800 rounded-lg hover:bg-gray-100 transition">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
@@ -419,9 +419,10 @@ $returnStmt->close();
               <span class="absolute top-0 right-0 block h-5 w-5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center font-semibold"><?= $unreadCount > 9 ? '9+' : $unreadCount ?></span>
             <?php endif; ?>
           </button>
-          
-          <!-- Notification Dropdown -->
-          <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
+        </div>
+        
+        <!-- Notification Dropdown - Moved outside relative container -->
+        <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
             <div class="p-4 border-b flex justify-between items-center">
               <h3 class="font-semibold text-gray-800">Notifications</h3>
               <?php if ($unreadCount > 0): ?>
@@ -452,7 +453,6 @@ $returnStmt->close();
               <a href="my_tickets.php" class="text-sm text-blue-600 hover:text-blue-800">View All Incidents</a>
             </div>
           </div>
-        </div>
         <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
@@ -511,16 +511,16 @@ $returnStmt->close();
           </div>
         </div>
       </div>
-      <div>
-        <div class="flex justify-between items-center mb-3">
-          <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
-          <h5 class="font-semibold text-gray-700" id="calMonthLabel">Calendar</h5>
-          <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">Next &raquo;</button>
-        </div>
+        <div>
+          <div class="flex justify-between items-center mb-3">
+            <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
+            <h5 class="font-semibold text-gray-700" id="calMonthLabel">Calendar</h5>
+            <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">Next &raquo;</button>
+          </div>
         <div class="text-xs text-gray-500 mb-2">Click a date to view events and bookings.</div>
         <table class="w-full border-collapse text-center text-sm" id="dashboardCalendar" style="min-height: 500px;">
-          <thead class="bg-green-50">
-            <tr>
+            <thead class="bg-green-50">
+              <tr>
               <th class="p-2 border" style="min-width: 100px;">Sun</th>
               <th class="p-2 border" style="min-width: 100px;">Mon</th>
               <th class="p-2 border" style="min-width: 100px;">Tue</th>
@@ -528,11 +528,11 @@ $returnStmt->close();
               <th class="p-2 border" style="min-width: 100px;">Thu</th>
               <th class="p-2 border" style="min-width: 100px;">Fri</th>
               <th class="p-2 border" style="min-width: 100px;">Sat</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       <div class="mt-6 pt-6 border-t border-gray-200">
         <h6 class="font-semibold mb-3 text-gray-700">Events & Bookings on Selected Date</h6>
         <div id="dashboardCalendarEvents" class="space-y-3" style="max-height: 400px; overflow-y: auto;">

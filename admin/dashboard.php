@@ -204,7 +204,7 @@ if ($eventStmt) {
     $eventStmt->close();
 }
 
-// Fetch all equipment bookings (all statuses)
+// Fetch all equipment bookings (exclude completed/returned)
 $eqBookingStmt = $conn->prepare("
     SELECT 
         eb.id,
@@ -215,12 +215,15 @@ $eqBookingStmt = $conn->prepare("
         eb.status,
         eb.approved_at,
         eb.equipment_status,
+        eb.returned_at,
         CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
         u.username
     FROM equipment_bookings eb
     JOIN equipment e ON eb.equipment_id = e.id
     JOIN users u ON eb.user_id = u.id
     WHERE eb.status NOT IN ('Cancelled', 'Rejected')
+      AND (eb.equipment_status != 'Returned' OR eb.equipment_status IS NULL)
+      AND (eb.returned_at IS NULL OR eb.returned_at = '')
       AND eb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
     ORDER BY eb.from_date ASC
 ");
@@ -292,7 +295,7 @@ if ($facBookingStmt) {
     $facBookingStmt->close();
 }
 
-// Fetch all walk-in bookings
+// Fetch all walk-in bookings (exclude completed/returned)
 $walkinStmt = $conn->prepare("
     SELECT 
         wb.id,
@@ -302,6 +305,7 @@ $walkinStmt = $conn->prepare("
         wb.start_time,
         wb.status,
         wb.equipment_status,
+        wb.returned_at,
         CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
         u.username,
         'walkin' AS booking_type
@@ -309,9 +313,50 @@ $walkinStmt = $conn->prepare("
     JOIN equipment e ON wb.equipment_id = e.id
     JOIN users u ON wb.user_id = u.id
     WHERE wb.status NOT IN ('Cancelled', 'Rejected')
+      AND (wb.equipment_status != 'Returned' OR wb.equipment_status IS NULL)
+      AND (wb.returned_at IS NULL OR wb.returned_at = '')
       AND wb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
     ORDER BY wb.from_date ASC
 ");
+
+// Fetch incident settlement due dates
+$incidentStmt = $conn->prepare("
+    SELECT 
+        bi.id,
+        bi.due_date,
+        bi.status,
+        e.name AS equipment_name,
+        CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
+        u.username
+    FROM borrowing_incidents bi
+    LEFT JOIN equipment e ON bi.item_id = e.id AND bi.booking_type = 'equipment'
+    LEFT JOIN users u ON bi.user_id = u.id
+    WHERE bi.status NOT IN ('settled', 'waived')
+      AND bi.due_date IS NOT NULL
+      AND bi.due_date >= CURDATE()
+      AND bi.due_date <= DATE_ADD(CURDATE(), INTERVAL 60 DAY)
+    ORDER BY bi.due_date ASC
+");
+if ($incidentStmt) {
+    $incidentStmt->execute();
+    $incidentRes = $incidentStmt->get_result();
+    while ($row = $incidentRes->fetch_assoc()) {
+        $equipmentName = $row['equipment_name'] ? $row['equipment_name'] : 'Equipment';
+        $calendarEvents[] = [
+            'id' => (int)$row['id'],
+            'name' => 'Settlement Due: ' . $equipmentName . ' - ' . $row['user_name'],
+            'date_from' => $row['due_date'],
+            'date_to' => $row['due_date'],
+            'start_time' => '',
+            'type' => 'incident',
+            'incident_type' => 'settlement_due',
+            'status' => $row['status'],
+            'user_name' => $row['user_name'],
+            'username' => $row['username']
+        ];
+    }
+    $incidentStmt->close();
+}
 if ($walkinStmt) {
     $walkinStmt->execute();
     $walkinRes = $walkinStmt->get_result();
@@ -453,7 +498,7 @@ body {
         $notifications = getUserNotifications($conn, $user_id, 5);
         ?>
         <!-- Notification Bell -->
-        <div class="relative">
+        <div class="relative" style="z-index: 1000;">
           <button onclick="toggleNotifications()" class="relative p-2 text-gray-600 hover:text-gray-800 rounded-lg hover:bg-gray-100 transition">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
@@ -462,9 +507,10 @@ body {
               <span class="absolute top-0 right-0 block h-5 w-5 rounded-full bg-red-500 text-white text-xs flex items-center justify-center font-semibold"><?= $unreadCount > 9 ? '9+' : $unreadCount ?></span>
             <?php endif; ?>
           </button>
-          
-          <!-- Notification Dropdown -->
-          <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
+        </div>
+        
+        <!-- Notification Dropdown - Moved outside relative container -->
+        <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
             <div class="p-4 border-b flex justify-between items-center">
               <h3 class="font-semibold text-gray-800">Notifications</h3>
               <?php if ($unreadCount > 0): ?>
@@ -495,7 +541,6 @@ body {
               <a href="incidents.php" class="text-sm text-blue-600 hover:text-blue-800">View All Notifications</a>
             </div>
           </div>
-        </div>
         <button onclick="location.reload()" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
@@ -533,6 +578,10 @@ body {
           <div class="flex items-center gap-2">
             <div class="w-4 h-4 rounded" style="background-color: #8b5cf6;"></div>
             <span>Walk-in Bookings</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #dc2626;"></div>
+            <span>Settlement Due Dates</span>
           </div>
         </div>
       </div>
@@ -848,6 +897,8 @@ setInterval(updateDateTime, 1000);
         } else if (ev.booking_type === 'walkin') {
           eventColor = '#8b5cf6'; // Purple for walk-in bookings
         }
+      } else if (ev.type === 'incident' && ev.incident_type === 'settlement_due') {
+        eventColor = '#dc2626'; // Red for settlement due dates
       }
       
       byDate[key].push({
@@ -978,7 +1029,8 @@ setInterval(updateDateTime, 1000);
         ? (ev.booking_type === 'equipment' ? 'Equipment Booking' 
           : ev.booking_type === 'facility' ? 'Facility Booking' 
           : ev.booking_type === 'walkin' ? 'Walk-in Booking' 
-          : 'Booking') 
+          : 'Booking')
+        : ev.type === 'incident' ? 'Settlement Due Date'
         : 'Event';
       const statusBadge = ev.status ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${ev.status === 'Approved' ? 'bg-green-100 text-green-700' : ev.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}">${escapeHtml(ev.status)}</span>` : '';
       const equipmentStatusBadge = ev.equipment_status && ev.equipment_status !== 'Returned' ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${ev.equipment_status === 'Borrowed' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}">${escapeHtml(ev.equipment_status)}</span>` : '';

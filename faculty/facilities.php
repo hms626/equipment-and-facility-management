@@ -959,7 +959,7 @@ saveBookingBtn.addEventListener("click", () => {
     if(!facility_id) return Swal.fire("Error","Missing facility id.","error");
     if(!type) return Swal.fire("Hold up","Please select a booking type.","warning");
     if(!purpose) return Swal.fire("Hold up","Please enter the purpose.","warning");
-    
+
     // Check terms acceptance
     const acceptTermsCheckbox = document.getElementById('acceptTerms');
     if (!acceptTermsCheckbox || !acceptTermsCheckbox.checked) {

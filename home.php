@@ -472,7 +472,7 @@ date_default_timezone_set('Asia/Manila');
             <div class="text-xs text-gray-500 mb-2" style="font-size: 0.75rem; color: #6b7280;">Click a date to view events.</div>
             <table class="w-full border-collapse text-center text-sm" id="publicCalendar" style="width: 100%; border-collapse: collapse; text-align: center; font-size: 0.875rem; min-height: 500px;">
               <thead class="bg-green-50" style="background-color: #f0fdf4;">
-                <tr>
+                  <tr>
                   <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Sun</th>
                   <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Mon</th>
                   <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Tue</th>
@@ -480,16 +480,16 @@ date_default_timezone_set('Asia/Manila');
                   <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Thu</th>
                   <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Fri</th>
                   <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Sat</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
           <div class="mt-6 pt-6" style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #e5e7eb;">
             <h6 class="font-semibold mb-3 text-gray-700" style="font-weight: 600; color: #374151; margin-bottom: 0.75rem;">Events on Selected Date</h6>
             <div id="publicCalendarEvents" class="space-y-3" style="max-height: 400px; overflow-y: auto;">
               <p class="text-gray-500 text-sm" style="color: #6b7280; font-size: 0.875rem;">Click a date to view events.</p>
-            </div>
+          </div>
           </div>
         </div>
       </div>
@@ -727,7 +727,7 @@ date_default_timezone_set('Asia/Manila');
         card.innerHTML = `
           <div class="flex justify-between items-start mb-2" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
             <h4 class="font-semibold text-gray-800 text-sm" style="font-weight: 600; color: #1f2937; font-size: 0.875rem; margin: 0;">${escapeHtml(ev.name)}</h4>
-          </div>
+            </div>
           <div class="space-y-1" style="display: flex; flex-direction: column; gap: 0.25rem;">
             <p class="text-xs text-gray-600" style="font-size: 0.75rem; color: #4b5563; margin: 0;"><span class="font-medium" style="font-weight: 500;">Type:</span> ${typeLabel}</p>
             <p class="text-xs text-gray-600" style="font-size: 0.75rem; color: #4b5563; margin: 0;"><span class="font-medium" style="font-weight: 500;">Date:</span> ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}</p>
