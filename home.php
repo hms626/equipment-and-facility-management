@@ -449,34 +449,32 @@ date_default_timezone_set('Asia/Manila');
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4" style="border-radius: 0.75rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);">
           <h2 class="text-xl font-semibold text-gray-800 mb-4" style="font-size: 1.25rem; font-weight: 600; color: #1f2937;">Events Calendar</h2>
           <div class="small text-muted mb-3 text-center">Public events only. Log in to see your personal bookings.</div>
-          <div class="row">
-            <div class="col-lg-6 mb-4 mb-lg-0">
-              <div class="d-flex justify-content-between align-items-center mb-3">
-                <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">&laquo; Prev</button>
-                <h5 class="font-semibold text-gray-700 mb-0" id="calMonthLabel" style="font-weight: 600; color: #374151;">Calendar</h5>
-                <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">Next &raquo;</button>
-              </div>
-              <div class="text-xs text-gray-500 mb-2" style="font-size: 0.75rem; color: #6b7280;">Click a date with a dot to view events.</div>
-              <table class="w-full border-collapse text-center text-sm" id="publicCalendar" style="width: 100%; border-collapse: collapse; text-align: center; font-size: 0.875rem;">
-                <thead class="bg-green-50" style="background-color: #f0fdf4;">
-                  <tr>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Sun</th>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Mon</th>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Tue</th>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Wed</th>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Thu</th>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Fri</th>
-                    <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6;">Sat</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
+          <div>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">&laquo; Prev</button>
+              <h5 class="font-semibold text-gray-700 mb-0" id="calMonthLabel" style="font-weight: 600; color: #374151;">Calendar</h5>
+              <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">Next &raquo;</button>
             </div>
-            <div class="col-lg-6">
-              <h6 class="font-semibold mb-2 text-gray-700" style="font-weight: 600; color: #374151;">Events on Selected Date</h6>
-              <ul class="list-none space-y-2" id="publicCalendarEvents" style="list-style: none; padding: 0;">
-                <li class="text-gray-500 text-sm" style="color: #6b7280; font-size: 0.875rem;">Click a date with a dot to view events.</li>
-              </ul>
+            <div class="text-xs text-gray-500 mb-2" style="font-size: 0.75rem; color: #6b7280;">Click a date to view events.</div>
+            <table class="w-full border-collapse text-center text-sm" id="publicCalendar" style="width: 100%; border-collapse: collapse; text-align: center; font-size: 0.875rem; min-height: 500px;">
+              <thead class="bg-green-50" style="background-color: #f0fdf4;">
+                <tr>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Sun</th>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Mon</th>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Tue</th>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Wed</th>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Thu</th>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Fri</th>
+                  <th class="p-2 border" style="padding: 0.5rem; border: 1px solid #dee2e6; min-width: 100px;">Sat</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="mt-6 pt-6" style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid #e5e7eb;">
+            <h6 class="font-semibold mb-3 text-gray-700" style="font-weight: 600; color: #374151; margin-bottom: 0.75rem;">Events on Selected Date</h6>
+            <div id="publicCalendarEvents" class="space-y-3" style="max-height: 400px; overflow-y: auto;">
+              <p class="text-gray-500 text-sm" style="color: #6b7280; font-size: 0.875rem;">Click a date to view events.</p>
             </div>
           </div>
         </div>
@@ -530,7 +528,8 @@ date_default_timezone_set('Asia/Manila');
                 'date_from' => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_from'] ?: $dateForBadge),
                 'date_to'   => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_to']   ?: $dateForBadge),
                 'name'      => $row['name'],
-                'time'      => $timeStr,
+                'start_time' => $timeStr,
+                'type' => 'event'
               ];
             }
           endwhile;
@@ -553,8 +552,11 @@ date_default_timezone_set('Asia/Manila');
 
   (function initPublicCalendar(){
     const events = <?php echo $calendarEventsJson; ?>;
+    const eventColors = {
+      'event': '#0066cc'
+    };
     const byDate = {};
-    events.forEach(ev => {
+    events.forEach((ev, idx) => {
       const start = ev.date_from;
       const end   = ev.date_to || ev.date_from;
       const cur = new Date(start);
@@ -562,7 +564,10 @@ date_default_timezone_set('Asia/Manila');
       while (cur <= endDt) {
         const key = cur.toISOString().slice(0,10);
         if (!byDate[key]) byDate[key] = [];
-        byDate[key].push(ev);
+        byDate[key].push({
+          ...ev,
+          color: eventColors[ev.type] || '#0066cc'
+        });
         cur.setDate(cur.getDate()+1);
       }
     });
@@ -586,21 +591,60 @@ date_default_timezone_set('Asia/Manila');
       let day = 1;
       for (let r=0; r<6; r++){
         const tr = document.createElement('tr');
+        tr.style.height = '120px';
+        tr.style.verticalAlign = 'top';
         for (let c=0; c<7; c++){
           const td = document.createElement('td');
           td.className = 'p-2 border';
+          td.style.minHeight = '120px';
+          td.style.verticalAlign = 'top';
+          td.style.position = 'relative';
           if ((r === 0 && c < firstDay) || day > daysInMonth) {
             td.innerHTML = '&nbsp;';
+            td.style.backgroundColor = '#f8f9fa';
           } else {
             const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-            const hasEvents = !!byDate[dateStr];
-            td.innerHTML = `<div class="position-relative ${hasEvents ? 'cursor-pointer' : ''}">
-              <span class="${hasEvents ? 'font-semibold text-green-700' : ''}">${day}</span>
-              ${hasEvents ? '<span class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-1.5 h-1.5 bg-green-600 rounded-full"></span>' : ''}
+            const dayEvents = byDate[dateStr] || [];
+            const isToday = dateStr === new Date().toISOString().slice(0,10);
+            
+            let dayHtml = `<div style="margin-bottom: 4px;">
+              <span style="font-weight: ${dayEvents.length > 0 ? '600' : '400'}; color: ${isToday ? '#fff' : (dayEvents.length > 0 ? '#15803d' : '#000')}; background: ${isToday ? '#16a34a' : 'transparent'}; padding: ${isToday ? '4px 8px' : '0'}; border-radius: ${isToday ? '50%' : '0'}; display: ${isToday ? 'inline-block' : 'inline'}; width: ${isToday ? '28px' : 'auto'}; height: ${isToday ? '28px' : 'auto'}; line-height: ${isToday ? '20px' : 'normal'}; text-align: center;">${day}</span>
             </div>`;
-            if (hasEvents) {
+            
+            // Render event blocks (max 3 visible, then show +X)
+            const maxVisible = 3;
+            const visibleEvents = dayEvents.slice(0, maxVisible);
+            const remainingCount = dayEvents.length - maxVisible;
+            
+            dayHtml += '<div style="position: relative; min-height: 60px;">';
+            
+            visibleEvents.forEach(ev => {
+              const timeText = ev.start_time || '';
+              const eventText = timeText ? `${timeText} ${ev.name}` : ev.name;
+              const truncatedText = eventText.length > 25 ? eventText.substring(0, 22) + '...' : eventText;
+              
+              dayHtml += `<div class="event-block mb-1 px-2 py-1 rounded text-white text-truncate" 
+                              style="background-color: ${ev.color}; font-size: 11px; cursor: pointer; line-height: 1.3; border-radius: 4px; margin-bottom: 4px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                              onclick="selectDate('${dateStr}'); return false;"
+                              title="${escapeHtml(ev.name)}">
+                ${escapeHtml(truncatedText)}
+              </div>`;
+            });
+            
+            if (remainingCount > 0) {
+              dayHtml += `<div style="font-size: 11px; color: #6b7280; font-weight: 600; margin-top: 4px;">+${remainingCount} more</div>`;
+            }
+            
+            dayHtml += '</div>';
+            
+            td.innerHTML = dayHtml;
+            td.style.backgroundColor = isToday ? '#e8f5e9' : '#ffffff';
+            td.style.cursor = dayEvents.length > 0 ? 'pointer' : 'default';
+            
+            if (dayEvents.length > 0) {
               td.addEventListener('click', () => selectDate(dateStr));
             }
+            
             day++;
           }
           tr.appendChild(td);
@@ -614,21 +658,45 @@ date_default_timezone_set('Asia/Manila');
       const items = byDate[dateStr] || [];
       listEl.innerHTML = '';
       if (!items.length){
-        const li = document.createElement('li');
-        li.className = 'text-gray-500 text-sm';
-        li.textContent = 'No events on this date.';
-        listEl.appendChild(li);
+        const p = document.createElement('p');
+        p.className = 'text-gray-500 text-sm';
+        p.style.cssText = 'color: #6b7280; font-size: 0.875rem;';
+        p.textContent = 'No events on this date.';
+        listEl.appendChild(p);
         return;
       }
+      
+      // Group items by type and remove duplicates
+      const uniqueItems = [];
+      const seen = new Set();
       items.forEach(ev => {
-        const li = document.createElement('li');
-        li.className = 'bg-gray-50 p-2 rounded border border-gray-200';
-        li.innerHTML = `<span class="font-semibold text-gray-800">${escapeHtml(ev.name)}</span>
-          <span class="text-gray-500 text-xs ml-2">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>
-          <div class="mt-2">
-            <button onclick="openEventModal(${ev.id})" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition">View</button>
-          </div>`;
-        listEl.appendChild(li);
+        const key = `${ev.id}-${ev.type}-${ev.date_from}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniqueItems.push(ev);
+        }
+      });
+      
+      uniqueItems.forEach(ev => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-lg border border-gray-200 p-4 shadow-sm hover:shadow-md transition-shadow';
+        card.style.cssText = 'background: white; border-radius: 0.5rem; border: 1px solid #e5e7eb; padding: 1rem; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); margin-bottom: 0.75rem; border-left: 4px solid ' + ev.color + ';';
+        
+        const typeLabel = 'Event';
+        card.innerHTML = `
+          <div class="flex justify-between items-start mb-2" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
+            <h4 class="font-semibold text-gray-800 text-sm" style="font-weight: 600; color: #1f2937; font-size: 0.875rem; margin: 0;">${escapeHtml(ev.name)}</h4>
+          </div>
+          <div class="space-y-1" style="display: flex; flex-direction: column; gap: 0.25rem;">
+            <p class="text-xs text-gray-600" style="font-size: 0.75rem; color: #4b5563; margin: 0;"><span class="font-medium" style="font-weight: 500;">Type:</span> ${typeLabel}</p>
+            <p class="text-xs text-gray-600" style="font-size: 0.75rem; color: #4b5563; margin: 0;"><span class="font-medium" style="font-weight: 500;">Date:</span> ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}</p>
+            ${ev.start_time ? `<p class="text-xs text-gray-600" style="font-size: 0.75rem; color: #4b5563; margin: 0;"><span class="font-medium" style="font-weight: 500;">Time:</span> ${escapeHtml(ev.start_time)}</p>` : ''}
+            <div class="mt-2" style="margin-top: 0.5rem;">
+              <button onclick="openEventModal(${ev.id})" class="px-3 py-1.5 rounded-md bg-green-600 text-white text-xs font-semibold hover:bg-green-700 transition" style="padding: 0.375rem 0.75rem; border-radius: 0.375rem; background-color: #16a34a; color: white; font-size: 0.75rem; font-weight: 600; border: none; cursor: pointer;">View</button>
+            </div>
+          </div>
+        `;
+        listEl.appendChild(card);
       });
     }
 

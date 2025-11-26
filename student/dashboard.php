@@ -430,34 +430,32 @@ $returnStmt->close();
   <div class="mb-6 fade-in">
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
       <h2 class="text-xl font-semibold text-gray-800 mb-4">Events & Bookings Calendar</h2>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div>
-          <div class="flex justify-between items-center mb-3">
-            <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
-            <h5 class="font-semibold text-gray-700" id="calMonthLabel">Calendar</h5>
-            <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">Next &raquo;</button>
-          </div>
-          <div class="text-xs text-gray-500 mb-2">Click a date to view events and bookings.</div>
-          <table class="w-full border-collapse text-center text-sm" id="dashboardCalendar" style="min-height: 500px;">
-            <thead class="bg-green-50">
-              <tr>
-                <th class="p-2 border" style="min-width: 100px;">Sun</th>
-                <th class="p-2 border" style="min-width: 100px;">Mon</th>
-                <th class="p-2 border" style="min-width: 100px;">Tue</th>
-                <th class="p-2 border" style="min-width: 100px;">Wed</th>
-                <th class="p-2 border" style="min-width: 100px;">Thu</th>
-                <th class="p-2 border" style="min-width: 100px;">Fri</th>
-                <th class="p-2 border" style="min-width: 100px;">Sat</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div>
+        <div class="flex justify-between items-center mb-3">
+          <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
+          <h5 class="font-semibold text-gray-700" id="calMonthLabel">Calendar</h5>
+          <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">Next &raquo;</button>
         </div>
-        <div>
-          <h6 class="font-semibold mb-3 text-gray-700">Events & Bookings on Selected Date</h6>
-          <div id="dashboardCalendarEvents" class="space-y-3" style="max-height: 500px; overflow-y: auto;">
-            <p class="text-gray-500 text-sm">Click a date to view events and bookings.</p>
-          </div>
+        <div class="text-xs text-gray-500 mb-2">Click a date to view events and bookings.</div>
+        <table class="w-full border-collapse text-center text-sm" id="dashboardCalendar" style="min-height: 500px;">
+          <thead class="bg-green-50">
+            <tr>
+              <th class="p-2 border" style="min-width: 100px;">Sun</th>
+              <th class="p-2 border" style="min-width: 100px;">Mon</th>
+              <th class="p-2 border" style="min-width: 100px;">Tue</th>
+              <th class="p-2 border" style="min-width: 100px;">Wed</th>
+              <th class="p-2 border" style="min-width: 100px;">Thu</th>
+              <th class="p-2 border" style="min-width: 100px;">Fri</th>
+              <th class="p-2 border" style="min-width: 100px;">Sat</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="mt-6 pt-6 border-t border-gray-200">
+        <h6 class="font-semibold mb-3 text-gray-700">Events & Bookings on Selected Date</h6>
+        <div id="dashboardCalendarEvents" class="space-y-3" style="max-height: 400px; overflow-y: auto;">
+          <p class="text-gray-500 text-sm">Click a date to view events and bookings.</p>
         </div>
       </div>
     </div>
