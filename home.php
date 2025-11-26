@@ -449,6 +449,20 @@ date_default_timezone_set('Asia/Manila');
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4" style="border-radius: 0.75rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);">
           <h2 class="text-xl font-semibold text-gray-800 mb-4" style="font-size: 1.25rem; font-weight: 600; color: #1f2937;">Events Calendar</h2>
           <div class="small text-muted mb-3 text-center">Public events only. Log in to see your personal bookings.</div>
+          <!-- Color Legend -->
+          <div class="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200" style="margin-bottom: 1rem; padding: 0.75rem; background-color: #f9fafb; border-radius: 0.5rem; border: 1px solid #e5e7eb;">
+            <h6 class="text-sm font-semibold text-gray-700 mb-2" style="font-size: 0.875rem; font-weight: 600; color: #374151; margin-bottom: 0.5rem;">Color Legend:</h6>
+            <div class="flex flex-wrap gap-3 text-xs" style="display: flex; flex-wrap: wrap; gap: 0.75rem; font-size: 0.75rem;">
+              <div class="flex items-center gap-2" style="display: flex; align-items: center; gap: 0.5rem;">
+                <div class="w-4 h-4 rounded" style="width: 1rem; height: 1rem; border-radius: 0.25rem; background-color: #0066cc;"></div>
+                <span>Upcoming Events</span>
+              </div>
+              <div class="flex items-center gap-2" style="display: flex; align-items: center; gap: 0.5rem;">
+                <div class="w-4 h-4 rounded" style="width: 1rem; height: 1rem; border-radius: 0.25rem; background-color: #f59e0b;"></div>
+                <span>Ongoing Events</span>
+              </div>
+            </div>
+          </div>
           <div>
             <div class="d-flex justify-content-between align-items-center mb-3">
               <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm" style="background-color: #f3f4f6; border: none; border-radius: 0.25rem; cursor: pointer;">&laquo; Prev</button>
@@ -485,7 +499,7 @@ date_default_timezone_set('Asia/Manila');
         // build a simple array for calendar JS
         $calendarEvents = [];
         $today = date('Y-m-d');
-        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, event_type, image, extras
+        $sql = "SELECT id, name, description, date, date_from, date_to, start_time, end_time, event_type, image, extras
                 FROM event 
                 WHERE event_type = 'Non-academic' AND status = 'Upcoming'
                   AND (
@@ -529,6 +543,7 @@ date_default_timezone_set('Asia/Manila');
                 'date_to'   => (!empty($row['date']) && $row['date'] !== '0000-00-00') ? $row['date'] : ($row['date_to']   ?: $dateForBadge),
                 'name'      => $row['name'],
                 'start_time' => $timeStr,
+                'end_time' => $row['end_time'] ?? '',
                 'type' => 'event'
               ];
             }
@@ -552,21 +567,47 @@ date_default_timezone_set('Asia/Manila');
 
   (function initPublicCalendar(){
     const events = <?php echo $calendarEventsJson; ?>;
-    const eventColors = {
-      'event': '#0066cc'
-    };
+    const now = new Date();
     const byDate = {};
+    
     events.forEach((ev, idx) => {
       const start = ev.date_from;
       const end   = ev.date_to || ev.date_from;
       const cur = new Date(start);
       const endDt = new Date(end);
+      
+      // Determine if event is ongoing
+      let isOngoing = false;
+      if (ev.type === 'event') {
+        const startDate = new Date(start);
+        startDate.setHours(0, 0, 0, 0);
+        const endDate = new Date(end);
+        endDate.setHours(23, 59, 59, 999);
+        
+        // Check if current date is within the event date range
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const todayEnd = new Date();
+        todayEnd.setHours(23, 59, 59, 999);
+        
+        // Event is ongoing if today falls within the event date range
+        isOngoing = (today >= startDate && today <= endDate);
+      }
+      
       while (cur <= endDt) {
         const key = cur.toISOString().slice(0,10);
         if (!byDate[key]) byDate[key] = [];
+        
+        // Determine color based on type and status
+        let eventColor = '#0066cc'; // Default blue for events
+        if (ev.type === 'event') {
+          eventColor = isOngoing ? '#f59e0b' : '#0066cc'; // Orange for ongoing, blue for upcoming
+        }
+        
         byDate[key].push({
           ...ev,
-          color: eventColors[ev.type] || '#0066cc'
+          color: eventColor,
+          isOngoing: isOngoing
         });
         cur.setDate(cur.getDate()+1);
       }
