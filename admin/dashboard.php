@@ -163,6 +163,180 @@ if ($fc) {
 }
 
 $newBookingCount = count($pendingBookings);
+
+// Fetch all calendar events and bookings for admin calendar
+$calendarEvents = [];
+
+// Fetch all events (academic and non-academic)
+$eventStmt = $conn->prepare("
+    SELECT id, name, description, date, date_from, date_to, start_time, end_time, event_type
+    FROM event
+    WHERE (
+        (date IS NOT NULL AND date <> '0000-00-00' AND date >= CURDATE())
+        OR (
+            (date IS NULL OR date = '0000-00-00')
+            AND COALESCE(NULLIF(date_to,'0000-00-00'), date_from) >= CURDATE()
+        )
+    )
+    ORDER BY COALESCE(NULLIF(date,'0000-00-00'), date_from) ASC
+");
+if ($eventStmt) {
+    $eventStmt->execute();
+    $eventRes = $eventStmt->get_result();
+    while ($row = $eventRes->fetch_assoc()) {
+        $dateFrom = !empty($row['date']) && $row['date'] !== '0000-00-00' 
+            ? $row['date'] 
+            : ($row['date_from'] ?? date('Y-m-d'));
+        $dateTo = !empty($row['date']) && $row['date'] !== '0000-00-00'
+            ? $row['date']
+            : ((!empty($row['date_to']) && $row['date_to'] !== '0000-00-00') ? $row['date_to'] : $dateFrom);
+        
+        $calendarEvents[] = [
+            'id' => (int)$row['id'],
+            'name' => $row['name'] . ' (' . ucfirst($row['event_type']) . ')',
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'start_time' => $row['start_time'] ? date('g:i A', strtotime($row['start_time'])) : '',
+            'type' => 'event',
+            'event_type' => $row['event_type']
+        ];
+    }
+    $eventStmt->close();
+}
+
+// Fetch all equipment bookings (all statuses)
+$eqBookingStmt = $conn->prepare("
+    SELECT 
+        eb.id,
+        e.name,
+        eb.from_date,
+        eb.to_date,
+        eb.start_time,
+        eb.status,
+        eb.approved_at,
+        eb.equipment_status,
+        CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
+        u.username
+    FROM equipment_bookings eb
+    JOIN equipment e ON eb.equipment_id = e.id
+    JOIN users u ON eb.user_id = u.id
+    WHERE eb.status NOT IN ('Cancelled', 'Rejected')
+      AND eb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+    ORDER BY eb.from_date ASC
+");
+if ($eqBookingStmt) {
+    $eqBookingStmt->execute();
+    $eqRes = $eqBookingStmt->get_result();
+    while ($row = $eqRes->fetch_assoc()) {
+        $fromDate = $row['from_date'];
+        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $row['from_date'];
+        
+        $calendarEvents[] = [
+            'id' => (int)$row['id'],
+            'name' => $row['name'] . ' - ' . $row['user_name'],
+            'date_from' => $fromDate,
+            'date_to' => $toDate,
+            'start_time' => $row['start_time'] ? date('g:i A', strtotime($row['start_time'])) : '',
+            'type' => 'booking',
+            'booking_type' => 'equipment',
+            'status' => $row['status'],
+            'equipment_status' => $row['equipment_status'],
+            'user_name' => $row['user_name'],
+            'username' => $row['username']
+        ];
+    }
+    $eqBookingStmt->close();
+}
+
+// Fetch all facility bookings (all statuses)
+$facBookingStmt = $conn->prepare("
+    SELECT 
+        fb.id,
+        f.name,
+        fb.from_date,
+        fb.to_date,
+        fb.start_time,
+        fb.end_time,
+        fb.status,
+        fb.approved_at,
+        CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
+        u.username
+    FROM facility_bookings fb
+    JOIN facilities f ON fb.facility_id = f.id
+    JOIN users u ON fb.user_id = u.id
+    WHERE fb.status NOT IN ('Cancelled', 'Rejected')
+      AND fb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+    ORDER BY fb.from_date ASC
+");
+if ($facBookingStmt) {
+    $facBookingStmt->execute();
+    $facRes = $facBookingStmt->get_result();
+    while ($row = $facRes->fetch_assoc()) {
+        $fromDate = $row['from_date'];
+        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $row['from_date'];
+        
+        $calendarEvents[] = [
+            'id' => (int)$row['id'],
+            'name' => $row['name'] . ' - ' . $row['user_name'],
+            'date_from' => $fromDate,
+            'date_to' => $toDate,
+            'start_time' => $row['start_time'] ? date('g:i A', strtotime($row['start_time'])) : '',
+            'end_time' => $row['end_time'] ? date('g:i A', strtotime($row['end_time'])) : '',
+            'type' => 'booking',
+            'booking_type' => 'facility',
+            'status' => $row['status'],
+            'user_name' => $row['user_name'],
+            'username' => $row['username']
+        ];
+    }
+    $facBookingStmt->close();
+}
+
+// Fetch all walk-in bookings
+$walkinStmt = $conn->prepare("
+    SELECT 
+        wb.id,
+        e.name,
+        wb.from_date,
+        wb.to_date,
+        wb.start_time,
+        wb.status,
+        wb.equipment_status,
+        CONCAT(u.fname, ' ', COALESCE(u.mname, ''), ' ', u.lname) AS user_name,
+        u.username,
+        'walkin' AS booking_type
+    FROM walkin_bookings wb
+    JOIN equipment e ON wb.equipment_id = e.id
+    JOIN users u ON wb.user_id = u.id
+    WHERE wb.status NOT IN ('Cancelled', 'Rejected')
+      AND wb.from_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+    ORDER BY wb.from_date ASC
+");
+if ($walkinStmt) {
+    $walkinStmt->execute();
+    $walkinRes = $walkinStmt->get_result();
+    while ($row = $walkinRes->fetch_assoc()) {
+        $fromDate = $row['from_date'];
+        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $row['from_date'];
+        
+        $calendarEvents[] = [
+            'id' => (int)$row['id'],
+            'name' => $row['name'] . ' (Walk-in) - ' . $row['user_name'],
+            'date_from' => $fromDate,
+            'date_to' => $toDate,
+            'start_time' => $row['start_time'] ? date('g:i A', strtotime($row['start_time'])) : '',
+            'type' => 'booking',
+            'booking_type' => 'walkin',
+            'status' => $row['status'],
+            'equipment_status' => $row['equipment_status'],
+            'user_name' => $row['user_name'],
+            'username' => $row['username']
+        ];
+    }
+    $walkinStmt->close();
+}
+
+$calendarEventsJson = json_encode($calendarEvents);
 ?>
 
 <!DOCTYPE html>
@@ -290,7 +464,7 @@ body {
           </button>
           
           <!-- Notification Dropdown -->
-          <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border z-[9999]" style="max-height: 400px; overflow-y: auto;">
+          <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
             <div class="p-4 border-b flex justify-between items-center">
               <h3 class="font-semibold text-gray-800">Notifications</h3>
               <?php if ($unreadCount > 0): ?>
@@ -328,6 +502,67 @@ body {
           </svg>
           Refresh
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Events & Bookings Calendar -->
+  <div class="mb-6 fade-in">
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+      <h2 class="text-xl font-semibold text-gray-800 mb-4">Events & Bookings Calendar</h2>
+      <!-- Color Legend -->
+      <div class="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
+        <h6 class="text-sm font-semibold text-gray-700 mb-2">Color Legend:</h6>
+        <div class="flex flex-wrap gap-3 text-xs">
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #0066cc;"></div>
+            <span>Upcoming Events</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #f59e0b;"></div>
+            <span>Ongoing Events</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #16a34a;"></div>
+            <span>Equipment Bookings</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #6366f1;"></div>
+            <span>Facility Bookings</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="w-4 h-4 rounded" style="background-color: #8b5cf6;"></div>
+            <span>Walk-in Bookings</span>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between items-center mb-3">
+          <button onclick="calPrev()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">&laquo; Prev</button>
+          <h5 class="font-semibold text-gray-700" id="calMonthLabel">Calendar</h5>
+          <button onclick="calNext()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded text-sm">Next &raquo;</button>
+        </div>
+        <div class="text-xs text-gray-500 mb-2">Click a date to view events and bookings.</div>
+        <table class="w-full border-collapse text-center text-sm" id="dashboardCalendar" style="min-height: 500px;">
+          <thead class="bg-green-50">
+            <tr>
+              <th class="p-2 border" style="min-width: 100px;">Sun</th>
+              <th class="p-2 border" style="min-width: 100px;">Mon</th>
+              <th class="p-2 border" style="min-width: 100px;">Tue</th>
+              <th class="p-2 border" style="min-width: 100px;">Wed</th>
+              <th class="p-2 border" style="min-width: 100px;">Thu</th>
+              <th class="p-2 border" style="min-width: 100px;">Fri</th>
+              <th class="p-2 border" style="min-width: 100px;">Sat</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="mt-6 pt-6 border-t border-gray-200">
+        <h6 class="font-semibold mb-3 text-gray-700">Events & Bookings on Selected Date</h6>
+        <div id="dashboardCalendarEvents" class="space-y-3" style="max-height: 400px; overflow-y: auto;">
+          <p class="text-gray-500 text-sm">Click a date to view events and bookings.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -571,10 +806,221 @@ function updateDateTime() {
 updateDateTime();
 setInterval(updateDateTime, 1000);
 
+// ------------------ CALENDAR FUNCTIONALITY ------------------
+(function initDashboardCalendar(){
+  const events = <?php echo $calendarEventsJson; ?>;
+  const now = new Date();
+  const byDate = {};
+  
+  events.forEach((ev) => {
+    const start = ev.date_from;
+    const end   = ev.date_to || ev.date_from;
+    const cur = new Date(start);
+    const endDt = new Date(end);
+    
+    // Determine if event is ongoing
+    let isOngoing = false;
+    if (ev.type === 'event') {
+      const startDate = new Date(start);
+      startDate.setHours(0, 0, 0, 0);
+      const endDate = new Date(end);
+      endDate.setHours(23, 59, 59, 999);
+      
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      isOngoing = (today >= startDate && today <= endDate);
+    }
+    
+    while (cur <= endDt) {
+      const key = cur.toISOString().slice(0,10);
+      if (!byDate[key]) byDate[key] = [];
+      
+      // Determine color based on type
+      let eventColor = '#6b7280'; // Default gray
+      if (ev.type === 'event') {
+        eventColor = isOngoing ? '#f59e0b' : '#0066cc'; // Orange for ongoing, blue for upcoming
+      } else if (ev.type === 'booking') {
+        if (ev.booking_type === 'equipment') {
+          eventColor = '#16a34a'; // Green for equipment bookings
+        } else if (ev.booking_type === 'facility') {
+          eventColor = '#6366f1'; // Indigo for facility bookings
+        } else if (ev.booking_type === 'walkin') {
+          eventColor = '#8b5cf6'; // Purple for walk-in bookings
+        }
+      }
+      
+      byDate[key].push({
+        ...ev,
+        color: eventColor,
+        isOngoing: isOngoing
+      });
+      cur.setDate(cur.getDate()+1);
+    }
+  });
+
+  const tbody = document.querySelector('#dashboardCalendar tbody');
+  const monthLabel = document.getElementById('calMonthLabel');
+  const listEl = document.getElementById('dashboardCalendarEvents');
+  if (!tbody || !monthLabel || !listEl) return;
+
+  let current = new Date();
+  current.setDate(1);
+
+  function renderCalendar(){
+    tbody.innerHTML = '';
+    const year = current.getFullYear();
+    const month = current.getMonth();
+    monthLabel.textContent = current.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month+1, 0).getDate();
+    let day = 1;
+    for (let r=0; r<6; r++){
+      const tr = document.createElement('tr');
+      tr.style.height = '120px';
+      tr.style.verticalAlign = 'top';
+      for (let c=0; c<7; c++){
+        const td = document.createElement('td');
+        td.className = 'p-2 border';
+        td.style.minHeight = '120px';
+        td.style.verticalAlign = 'top';
+        td.style.position = 'relative';
+        if ((r === 0 && c < firstDay) || day > daysInMonth) {
+          td.innerHTML = '&nbsp;';
+          td.style.backgroundColor = '#f8f9fa';
+        } else {
+          const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+          const dayEvents = byDate[dateStr] || [];
+          const isToday = dateStr === new Date().toISOString().slice(0,10);
+          
+          let dayHtml = `<div style="margin-bottom: 4px;">
+            <span style="font-weight: ${dayEvents.length > 0 ? '600' : '400'}; color: ${isToday ? '#fff' : (dayEvents.length > 0 ? '#15803d' : '#000')}; background: ${isToday ? '#16a34a' : 'transparent'}; padding: ${isToday ? '4px 8px' : '0'}; border-radius: ${isToday ? '50%' : '0'}; display: ${isToday ? 'inline-block' : 'inline'}; width: ${isToday ? '28px' : 'auto'}; height: ${isToday ? '28px' : 'auto'}; line-height: ${isToday ? '20px' : 'normal'}; text-align: center;">${day}</span>
+          </div>`;
+          
+          // Render event blocks (max 3 visible, then show +X)
+          const maxVisible = 3;
+          const visibleEvents = dayEvents.slice(0, maxVisible);
+          const remainingCount = dayEvents.length - maxVisible;
+          
+          dayHtml += '<div style="position: relative; min-height: 60px;">';
+          
+          visibleEvents.forEach(ev => {
+            const timeText = ev.start_time || '';
+            const eventText = timeText ? `${timeText} ${ev.name}` : ev.name;
+            const truncatedText = eventText.length > 25 ? eventText.substring(0, 22) + '...' : eventText;
+            
+            dayHtml += `<div class="event-block mb-1 px-2 py-1 rounded text-white text-truncate" 
+                            style="background-color: ${ev.color}; font-size: 11px; cursor: pointer; line-height: 1.3; border-radius: 4px; margin-bottom: 4px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                            onclick="selectDate('${dateStr}'); return false;"
+                            title="${escapeHtml(ev.name)}">
+              ${escapeHtml(truncatedText)}
+            </div>`;
+          });
+          
+          if (remainingCount > 0) {
+            dayHtml += `<div style="font-size: 11px; color: #6b7280; font-weight: 600; margin-top: 4px;">+${remainingCount} more</div>`;
+          }
+          
+          dayHtml += '</div>';
+          
+          td.innerHTML = dayHtml;
+          td.style.backgroundColor = isToday ? '#e8f5e9' : '#ffffff';
+          td.style.cursor = dayEvents.length > 0 ? 'pointer' : 'default';
+          
+          if (dayEvents.length > 0) {
+            td.addEventListener('click', () => selectDate(dateStr));
+          }
+          
+          day++;
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+      if (day > daysInMonth) break;
+    }
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function selectDate(dateStr){
+    const items = byDate[dateStr] || [];
+    listEl.innerHTML = '';
+    if (!items.length){
+      const p = document.createElement('p');
+      p.className = 'text-gray-500 text-sm';
+      p.textContent = 'No events or bookings on this date.';
+      listEl.appendChild(p);
+      return;
+    }
+    
+    // Group items by type and remove duplicates
+    const uniqueItems = [];
+    const seen = new Set();
+    items.forEach(ev => {
+      const key = `${ev.id}-${ev.type}-${ev.date_from}-${ev.booking_type || ''}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueItems.push(ev);
+      }
+    });
+    
+    uniqueItems.forEach(ev => {
+      const card = document.createElement('div');
+      card.className = 'bg-white rounded-lg border border-gray-200 p-4 shadow-sm hover:shadow-md transition-shadow';
+      card.style.borderLeft = `4px solid ${ev.color}`;
+      
+      const typeLabel = ev.type === 'booking' 
+        ? (ev.booking_type === 'equipment' ? 'Equipment Booking' 
+          : ev.booking_type === 'facility' ? 'Facility Booking' 
+          : ev.booking_type === 'walkin' ? 'Walk-in Booking' 
+          : 'Booking') 
+        : 'Event';
+      const statusBadge = ev.status ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${ev.status === 'Approved' ? 'bg-green-100 text-green-700' : ev.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}">${escapeHtml(ev.status)}</span>` : '';
+      const equipmentStatusBadge = ev.equipment_status && ev.equipment_status !== 'Returned' ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${ev.equipment_status === 'Borrowed' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}">${escapeHtml(ev.equipment_status)}</span>` : '';
+      
+      card.innerHTML = `
+        <div class="flex justify-between items-start mb-2">
+          <h4 class="font-semibold text-gray-800 text-sm">${escapeHtml(ev.name)}</h4>
+          ${statusBadge}
+        </div>
+        <div class="space-y-1">
+          <p class="text-xs text-gray-600"><span class="font-medium">Type:</span> ${typeLabel}</p>
+          <p class="text-xs text-gray-600"><span class="font-medium">Date:</span> ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}</p>
+          ${ev.start_time ? `<p class="text-xs text-gray-600"><span class="font-medium">Time:</span> ${escapeHtml(ev.start_time)}${ev.end_time ? ' - ' + escapeHtml(ev.end_time) : ''}</p>` : ''}
+          ${ev.user_name ? `<p class="text-xs text-gray-600"><span class="font-medium">User:</span> ${escapeHtml(ev.user_name)} (${escapeHtml(ev.username)})</p>` : ''}
+          ${ev.event_type ? `<p class="text-xs text-gray-600"><span class="font-medium">Event Type:</span> ${escapeHtml(ev.event_type)}</p>` : ''}
+          ${equipmentStatusBadge ? `<div class="mt-2">${equipmentStatusBadge}</div>` : ''}
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+  }
+
+  window.calPrev = () => { current.setMonth(current.getMonth()-1); renderCalendar(); };
+  window.calNext = () => { current.setMonth(current.getMonth()+1); renderCalendar(); };
+  renderCalendar();
+})();
+
 // ------------------ NOTIFICATIONS ------------------
 function toggleNotifications() {
   const dropdown = document.getElementById('notificationDropdown');
-  dropdown.classList.toggle('hidden');
+  const button = document.querySelector('button[onclick="toggleNotifications()"]');
+  
+  if (dropdown.classList.contains('hidden')) {
+    // Position dropdown relative to button
+    const rect = button.getBoundingClientRect();
+    dropdown.style.top = (rect.bottom + 8) + 'px';
+    dropdown.style.right = (window.innerWidth - rect.right) + 'px';
+    dropdown.classList.remove('hidden');
+  } else {
+    dropdown.classList.add('hidden');
+  }
+  
   // Close when clicking outside
   if (!dropdown.classList.contains('hidden')) {
     setTimeout(() => {

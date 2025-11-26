@@ -424,7 +424,7 @@ $returnStmt->close();
           </button>
           
           <!-- Notification Dropdown -->
-          <div id="notificationDropdown" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border z-[9999]" style="max-height: 400px; overflow-y: auto;">
+          <div id="notificationDropdown" class="hidden fixed w-80 bg-white rounded-lg shadow-xl border" style="max-height: 400px; overflow-y: auto; z-index: 99999;">
             <div class="p-4 border-b flex justify-between items-center">
               <h3 class="font-semibold text-gray-800">Notifications</h3>
               <?php if ($unreadCount > 0): ?>
@@ -1176,7 +1176,18 @@ $returnStmt->close();
   // Notification functions
   function toggleNotifications() {
     const dropdown = document.getElementById('notificationDropdown');
-    dropdown.classList.toggle('hidden');
+    const button = document.querySelector('button[onclick="toggleNotifications()"]');
+    
+    if (dropdown.classList.contains('hidden')) {
+      // Position dropdown relative to button
+      const rect = button.getBoundingClientRect();
+      dropdown.style.top = (rect.bottom + 8) + 'px';
+      dropdown.style.right = (window.innerWidth - rect.right) + 'px';
+      dropdown.classList.remove('hidden');
+    } else {
+      dropdown.classList.add('hidden');
+    }
+    
     // Close when clicking outside
     if (!dropdown.classList.contains('hidden')) {
       setTimeout(() => {
