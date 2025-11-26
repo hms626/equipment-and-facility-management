@@ -700,9 +700,14 @@ $returnStmt->close();
       while (cur <= endDt) {
         const key = cur.toISOString().slice(0,10);
         if (!byDate[key]) byDate[key] = [];
+        // Use red color for due dates, otherwise use the default color for the type
+        let eventColor = eventColors[ev.type] || '#6b7280';
+        if (ev.is_due_date) {
+          eventColor = '#dc2626'; // Red color for due dates
+        }
         byDate[key].push({
           ...ev,
-          color: eventColors[ev.type] || '#6b7280'
+          color: eventColor
         });
         cur.setDate(cur.getDate()+1);
       }
@@ -805,7 +810,7 @@ $returnStmt->close();
       const uniqueItems = [];
       const seen = new Set();
       items.forEach(ev => {
-        const key = `${ev.id}-${ev.type}-${ev.date_from}`;
+        const key = `${ev.id}-${ev.type}-${ev.date_from}-${ev.is_approved_date ? 'approved' : ''}-${ev.is_due_date ? 'due' : ''}`;
         if (!seen.has(key)) {
           seen.add(key);
           uniqueItems.push(ev);
