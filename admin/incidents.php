@@ -177,17 +177,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rejection_reason = 'Settlement receipt rejected by admin';
         }
         
-        // Get user_id from incident
-        $stmt = $conn->prepare("SELECT user_id FROM borrowing_incidents WHERE id = ?");
+        // Get incident details to check current status
+        $stmt = $conn->prepare("SELECT user_id, escalated_to, restrictions_applied FROM borrowing_incidents WHERE id = ?");
         $stmt->bind_param('i', $incident_id);
         $stmt->execute();
         $incidentRes = $stmt->get_result();
         $incidentRow = $incidentRes->fetch_assoc();
         $incident_user_id = $incidentRow['user_id'] ?? 0;
+        $already_escalated = $incidentRow['escalated_to'] && $incidentRow['escalated_to'] !== 'none';
+        $already_restricted = $incidentRow['restrictions_applied'] == 1;
         $stmt->close();
         
-        // Update incident: reset to pending, clear settlement_receipt, add rejection reason to notes
-        $stmt = $conn->prepare("UPDATE borrowing_incidents SET status='pending', settlement_receipt=NULL, notes=CONCAT(COALESCE(notes, ''), IF(notes IS NULL OR notes = '', '', '\n\n'), 'Settlement Rejected: ', ?), updated_at = NOW() WHERE id = ?");
+        // Check if user already has active restrictions (to prevent redundancy)
+        $hasActiveRestriction = false;
+        if ($incident_user_id > 0) {
+            $checkRestriction = $conn->prepare("SELECT id FROM user_restrictions WHERE user_id = ? AND active = 1 LIMIT 1");
+            $checkRestriction->bind_param('i', $incident_user_id);
+            $checkRestriction->execute();
+            $restrictionRes = $checkRestriction->get_result();
+            $hasActiveRestriction = $restrictionRes->num_rows > 0;
+            $checkRestriction->close();
+        }
+        
+        // Update incident: set to settlement_rejected, clear settlement_receipt, add rejection reason to notes
+        // Don't change escalation or restriction status if already set
+        $stmt = $conn->prepare("UPDATE borrowing_incidents SET status='settlement_rejected', settlement_receipt=NULL, notes=CONCAT(COALESCE(notes, ''), IF(notes IS NULL OR notes = '', '', '\n\n'), 'Settlement Rejected: ', ?), updated_at = NOW() WHERE id = ?");
         $stmt->bind_param('si', $rejection_reason, $incident_id);
         $stmt->execute();
         $stmt->close();
@@ -334,7 +348,7 @@ if ($res) {
 
 // Separate into ongoing and recent
 $ongoingIncidents = array_filter($allIncidents, function($inc) {
-    return in_array($inc['status'], ['pending', 'escalated', 'pending_settlement']);
+    return in_array($inc['status'], ['pending', 'escalated', 'pending_settlement', 'settlement_rejected']);
 });
 $recentIncidents = $allIncidents; // All incidents for recent tab
 
@@ -448,6 +462,7 @@ if ($res2) {
                       'escalated' => 'bg-rose-100 text-rose-700',
                       'waived'    => 'bg-slate-100 text-slate-700',
                       'pending_settlement' => 'bg-blue-100 text-blue-700',
+                      'settlement_rejected' => 'bg-orange-100 text-orange-700',
                     ][$row['status']] ?? 'bg-gray-100 text-gray-700';
                   ?>
                   <span class="badge <?= $statusColor ?>"><?= htmlspecialchars(ucfirst($row['status'])) ?></span>
@@ -466,6 +481,8 @@ if ($res2) {
                       <button onclick="openManageSettlementModal(<?= (int)$row['id'] ?>, <?= (int)$row['user_id'] ?>, '<?= htmlspecialchars($row['settlement_receipt'] ?? '', ENT_QUOTES) ?>')" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700">
                         Manage
                       </button>
+                    <?php elseif ($row['status'] === 'settlement_rejected'): ?>
+                      <p class="text-xs text-orange-600">Rejected - User can resubmit</p>
                     <?php elseif ($row['status'] !== 'settled'): ?>
                       <form method="post" class="inline">
                         <input type="hidden" name="action" value="mark_settled">
@@ -557,6 +574,8 @@ if ($res2) {
                         <button onclick="openManageSettlementModal(<?= (int)$row['id'] ?>, <?= (int)$row['user_id'] ?>, '<?= htmlspecialchars($row['settlement_receipt'] ?? '', ENT_QUOTES) ?>')" class="px-2 py-1 rounded bg-blue-600 text-white text-[11px] hover:bg-blue-700">
                           Manage
                         </button>
+                      <?php elseif ($row['status'] === 'settlement_rejected'): ?>
+                        <p class="text-xs text-orange-600">Rejected - User can resubmit</p>
                       <?php elseif ($row['status'] !== 'settled'): ?>
                         <form method="post" class="inline">
                           <input type="hidden" name="action" value="mark_settled">
@@ -655,42 +674,80 @@ if ($res2) {
 
   <!-- Manage Settlement Modal -->
   <div id="manageSettlementModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
-    <div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-md">
-      <h3 class="text-xl font-bold mb-4 text-gray-800">Manage Settlement Request</h3>
-      
-      <!-- Receipt Link -->
-      <div class="mb-4">
-        <a id="receiptLink" href="#" target="_blank" class="inline-block px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition text-sm">
-          📄 View Settlement Receipt
-        </a>
+    <div class="bg-white p-6 rounded-xl shadow-xl w-full max-w-lg">
+      <div class="flex items-center justify-between mb-6">
+        <h3 class="text-xl font-bold text-gray-800">Manage Settlement Request</h3>
+        <button onclick="closeManageSettlementModal()" class="text-gray-400 hover:text-gray-600 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
       </div>
       
-      <!-- Approve Form -->
-      <form method="post" id="approveForm" style="display: block;">
-        <input type="hidden" name="action" value="mark_settled">
-        <input type="hidden" name="incident_id" id="manage_incident_id">
-        <div class="flex justify-end gap-3 mt-4">
-          <button type="button" onclick="closeManageSettlementModal()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
-          <button type="button" onclick="showRejectForm()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition">Reject</button>
-          <button type="submit" id="approveBtn" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition">Approve Settlement</button>
+      <!-- Receipt Section -->
+      <div class="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+        <div class="flex items-center gap-3">
+          <div class="flex-shrink-0">
+            <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+            </svg>
+          </div>
+          <div class="flex-1">
+            <p class="text-sm font-medium text-gray-700 mb-1">Settlement Receipt</p>
+            <a id="receiptLink" href="#" target="_blank" class="text-blue-600 hover:text-blue-700 text-sm font-semibold inline-flex items-center gap-1">
+              View Receipt
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+              </svg>
+            </a>
+          </div>
         </div>
-      </form>
+      </div>
       
-      <!-- Reject Form -->
-      <form method="post" id="rejectForm" style="display: none;">
+      <!-- Action Buttons -->
+      <div id="actionButtons" class="space-y-3">
+        <!-- Approve Button -->
+        <form method="post" id="approveForm">
+          <input type="hidden" name="action" value="mark_settled">
+          <input type="hidden" name="incident_id" id="manage_incident_id">
+          <button type="submit" class="w-full px-4 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg transition font-semibold flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+            Approve Settlement
+          </button>
+        </form>
+        
+        <!-- Reject Button -->
+        <button type="button" onclick="showRejectForm()" class="w-full px-4 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-semibold flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+          Reject Settlement
+        </button>
+      </div>
+      
+      <!-- Reject Form (Hidden by default) -->
+      <form method="post" id="rejectForm" style="display: none;" class="mt-4">
         <input type="hidden" name="action" value="reject_settlement">
         <input type="hidden" name="incident_id" id="reject_incident_id">
         <input type="hidden" name="user_id" id="reject_user_id">
         
         <div class="mb-4">
-          <label class="block font-medium mb-1 text-gray-700">Rejection Reason <span class="text-red-600">*</span></label>
-          <textarea name="rejection_reason" id="rejection_reason" rows="3" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Enter reason for rejecting the settlement request (e.g., Receipt appears fake, Invalid payment proof, etc.)" required></textarea>
-          <p class="text-xs text-gray-500 mt-1">This reason will be sent to the user.</p>
+          <label class="block font-medium mb-2 text-gray-700">
+            Rejection Reason <span class="text-red-600">*</span>
+          </label>
+          <textarea name="rejection_reason" id="rejection_reason" rows="4" class="w-full border border-gray-300 px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="Enter reason for rejecting the settlement request (e.g., Receipt appears fake, Invalid payment proof, etc.)" required></textarea>
+          <p class="text-xs text-gray-500 mt-1">This reason will be sent to the user via email and notification.</p>
         </div>
         
-        <div class="flex justify-end gap-3 mt-4">
-          <button type="button" onclick="cancelReject()" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 rounded-lg transition">Cancel</button>
-          <button type="submit" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition">Reject Settlement</button>
+        <div class="flex gap-3">
+          <button type="button" onclick="cancelReject()" class="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition font-medium">
+            Cancel
+          </button>
+          <button type="submit" class="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition font-semibold">
+            Confirm Rejection
+          </button>
         </div>
       </form>
     </div>
@@ -745,17 +802,18 @@ if ($res2) {
       
       // Show/hide receipt link
       const receiptLink = document.getElementById('receiptLink');
+      const receiptSection = receiptLink.closest('.bg-blue-50');
       if (receiptPath) {
         receiptLink.href = '/' + receiptPath;
-        receiptLink.style.display = 'block';
+        receiptSection.style.display = 'block';
       } else {
-        receiptLink.style.display = 'none';
+        receiptSection.style.display = 'none';
       }
       
-      // Reset form
+      // Reset form - show action buttons, hide reject form
       document.getElementById('rejection_reason').value = '';
       document.getElementById('rejectForm').style.display = 'none';
-      document.getElementById('approveBtn').style.display = 'block';
+      document.getElementById('actionButtons').style.display = 'block';
       
       document.getElementById('manageSettlementModal').classList.remove('hidden');
       document.getElementById('manageSettlementModal').classList.add('flex');
@@ -764,16 +822,19 @@ if ($res2) {
     function closeManageSettlementModal() {
       document.getElementById('manageSettlementModal').classList.add('hidden');
       document.getElementById('manageSettlementModal').classList.remove('flex');
+      // Reset to default state
+      cancelReject();
     }
     
     function showRejectForm() {
       document.getElementById('rejectForm').style.display = 'block';
-      document.getElementById('approveBtn').style.display = 'none';
+      document.getElementById('actionButtons').style.display = 'none';
+      document.getElementById('rejection_reason').focus();
     }
     
     function cancelReject() {
       document.getElementById('rejectForm').style.display = 'none';
-      document.getElementById('approveBtn').style.display = 'block';
+      document.getElementById('actionButtons').style.display = 'block';
       document.getElementById('rejection_reason').value = '';
     }
     

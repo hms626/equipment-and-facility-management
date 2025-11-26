@@ -156,6 +156,9 @@ $stmt->close();
             <?php if ($inc['status'] === 'pending_settlement'): ?>
               <p class="text-sm text-blue-600 mt-2 font-semibold">⏳ Settlement request pending admin review</p>
             <?php endif; ?>
+            <?php if ($inc['status'] === 'settlement_rejected'): ?>
+              <p class="text-sm text-orange-600 mt-2 font-semibold">⚠️ Settlement request was rejected. You can submit a new request.</p>
+            <?php endif; ?>
           </div>
         <?php endforeach; ?>
       </div>
