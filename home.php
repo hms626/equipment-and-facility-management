@@ -264,91 +264,6 @@ date_default_timezone_set('Asia/Manila');
     return (str||'').replace(/[&<>"']/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[s])); 
   }
 
-  // ======== Simple Public Calendar Logic ========
-  (function initPublicCalendar(){
-    const events = <?php echo $calendarEventsJson; ?>;
-    const byDate = {};
-    events.forEach(ev => {
-      const start = ev.date_from;
-      const end   = ev.date_to || ev.date_from;
-      const cur = new Date(start);
-      const endDt = new Date(end);
-      while (cur <= endDt) {
-        const key = cur.toISOString().slice(0,10);
-        if (!byDate[key]) byDate[key] = [];
-        byDate[key].push(ev);
-        cur.setDate(cur.getDate()+1);
-      }
-    });
-
-    const tbody = document.querySelector('#publicCalendar tbody');
-    const monthLabel = document.getElementById('calMonthLabel');
-    const listEl = document.getElementById('publicCalendarEvents');
-    const prevBtn = document.getElementById('calPrev');
-    const nextBtn = document.getElementById('calNext');
-    if (!tbody || !monthLabel || !listEl || !prevBtn || !nextBtn) return;
-
-    let current = new Date();
-    current.setDate(1);
-
-    function renderCalendar(){
-      tbody.innerHTML = '';
-      const year = current.getFullYear();
-      const month = current.getMonth();
-      monthLabel.textContent = current.toLocaleString('default', { month: 'long', year: 'numeric' });
-
-      const firstDay = new Date(year, month, 1).getDay();
-      const daysInMonth = new Date(year, month+1, 0).getDate();
-      let day = 1;
-      for (let r=0; r<6; r++){
-        const tr = document.createElement('tr');
-        for (let c=0; c<7; c++){
-          const td = document.createElement('td');
-          td.className = 'py-1 align-middle';
-          if ((r === 0 && c < firstDay) || day > daysInMonth) {
-            td.innerHTML = '&nbsp;';
-          } else {
-            const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-            const hasEvents = !!byDate[dateStr];
-            td.innerHTML = `<div class="position-relative" style="cursor:${hasEvents?'pointer':'default'}">
-              <span class="${hasEvents ? 'fw-semibold text-success' : ''}">${day}</span>
-              ${hasEvents ? '<span class="position-absolute start-50 translate-middle-x" style="bottom:-3px;width:6px;height:6px;border-radius:9999px;background:#198754;"></span>' : ''}
-            </div>`;
-            if (hasEvents) {
-              td.addEventListener('click', () => selectDate(dateStr));
-            }
-            day++;
-          }
-          tr.appendChild(td);
-        }
-        tbody.appendChild(tr);
-        if (day > daysInMonth) break;
-      }
-    }
-
-    function selectDate(dateStr){
-      const items = byDate[dateStr] || [];
-      listEl.innerHTML = '';
-      if (!items.length){
-        const li = document.createElement('li');
-        li.className = 'text-muted small';
-        li.textContent = 'No events on this date.';
-        listEl.appendChild(li);
-        return;
-      }
-      items.forEach(ev => {
-        const li = document.createElement('li');
-        li.className = 'mb-1';
-        li.innerHTML = `<span class="fw-semibold">${escapeHtml(ev.name)}</span>
-          <span class="text-muted small ms-1">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>`;
-        listEl.appendChild(li);
-      });
-    }
-
-    prevBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()-1); renderCalendar(); });
-    nextBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()+1); renderCalendar(); });
-    renderCalendar();
-  })();
   </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -688,7 +603,8 @@ date_default_timezone_set('Asia/Manila');
           ? json_encode($calendarEvents)
           : '[]';
 
-        if ($result && $result->num_rows > 0):
+        // Show "No events" message only if there are NO events
+        if (!$result || $result->num_rows == 0):
       ?>
         <div class="col-12 text-center py-5">
           <h4 class="text-muted">No upcoming events at this time.</h4>
@@ -698,6 +614,95 @@ date_default_timezone_set('Asia/Manila');
     </div>
   </div>
 </section>
+
+  <!-- Calendar JavaScript (moved here so events data is available) -->
+  <script>
+  // ======== Simple Public Calendar Logic ========
+  (function initPublicCalendar(){
+    const events = <?php echo $calendarEventsJson; ?>;
+    const byDate = {};
+    events.forEach(ev => {
+      const start = ev.date_from;
+      const end   = ev.date_to || ev.date_from;
+      const cur = new Date(start);
+      const endDt = new Date(end);
+      while (cur <= endDt) {
+        const key = cur.toISOString().slice(0,10);
+        if (!byDate[key]) byDate[key] = [];
+        byDate[key].push(ev);
+        cur.setDate(cur.getDate()+1);
+      }
+    });
+
+    const tbody = document.querySelector('#publicCalendar tbody');
+    const monthLabel = document.getElementById('calMonthLabel');
+    const listEl = document.getElementById('publicCalendarEvents');
+    const prevBtn = document.getElementById('calPrev');
+    const nextBtn = document.getElementById('calNext');
+    if (!tbody || !monthLabel || !listEl || !prevBtn || !nextBtn) return;
+
+    let current = new Date();
+    current.setDate(1);
+
+    function renderCalendar(){
+      tbody.innerHTML = '';
+      const year = current.getFullYear();
+      const month = current.getMonth();
+      monthLabel.textContent = current.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month+1, 0).getDate();
+      let day = 1;
+      for (let r=0; r<6; r++){
+        const tr = document.createElement('tr');
+        for (let c=0; c<7; c++){
+          const td = document.createElement('td');
+          td.className = 'py-1 align-middle';
+          if ((r === 0 && c < firstDay) || day > daysInMonth) {
+            td.innerHTML = '&nbsp;';
+          } else {
+            const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            const hasEvents = !!byDate[dateStr];
+            td.innerHTML = `<div class="position-relative" style="cursor:${hasEvents?'pointer':'default'}">
+              <span class="${hasEvents ? 'fw-semibold text-success' : ''}">${day}</span>
+              ${hasEvents ? '<span class="position-absolute start-50 translate-middle-x" style="bottom:-3px;width:6px;height:6px;border-radius:9999px;background:#198754;"></span>' : ''}
+            </div>`;
+            if (hasEvents) {
+              td.addEventListener('click', () => selectDate(dateStr));
+            }
+            day++;
+          }
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+        if (day > daysInMonth) break;
+      }
+    }
+
+    function selectDate(dateStr){
+      const items = byDate[dateStr] || [];
+      listEl.innerHTML = '';
+      if (!items.length){
+        const li = document.createElement('li');
+        li.className = 'text-muted small';
+        li.textContent = 'No events on this date.';
+        listEl.appendChild(li);
+        return;
+      }
+      items.forEach(ev => {
+        const li = document.createElement('li');
+        li.className = 'mb-1';
+        li.innerHTML = `<span class="fw-semibold">${escapeHtml(ev.name)}</span>
+          <span class="text-muted small ms-1">(${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''})</span>`;
+        listEl.appendChild(li);
+      });
+    }
+
+    prevBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()-1); renderCalendar(); });
+    nextBtn.addEventListener('click', ()=>{ current.setMonth(current.getMonth()+1); renderCalendar(); });
+    renderCalendar();
+  })();
+  </script>
 
   <section id="features" class="z-1">
     <div class="container">
