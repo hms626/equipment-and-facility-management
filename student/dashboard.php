@@ -139,10 +139,10 @@ if ($result) {
 }
 $stmt->close();
 
-// Fetch user bookings for calendar
+// Fetch ALL user bookings for calendar (including past, present, and future)
 $userBookings = [];
 
-// Equipment bookings
+// Equipment bookings - Current and future only (exclude past bookings)
 $bookingStmt = $conn->prepare("
     SELECT 
         b.id,
@@ -152,34 +152,86 @@ $bookingStmt = $conn->prepare("
         b.start_time,
         b.end_time,
         b.status,
+        b.approved_at,
+        b.equipment_status,
+        b.returned_at,
         'equipment' AS type
     FROM equipment_bookings b
     JOIN equipment e ON b.equipment_id = e.id
     JOIN users u ON b.user_id = u.id
     WHERE u.username = ? 
-      AND b.status IN ('Approved', 'Pending')
-      AND (b.from_date >= CURDATE() OR (b.status = 'Approved' AND b.equipment_status = 'Borrowed'))
-    ORDER BY b.from_date ASC
+      AND b.status NOT IN ('Cancelled', 'Rejected')
+      AND (
+        b.to_date >= CURDATE() 
+        OR (b.to_date IS NULL OR b.to_date = '0000-00-00' AND b.from_date >= CURDATE())
+        OR (b.status = 'Approved' AND b.equipment_status = 'Borrowed')
+      )
+    ORDER BY b.from_date ASC, b.created_at DESC
 ");
 if ($bookingStmt) {
     $bookingStmt->bind_param("s", $username);
     $bookingStmt->execute();
     $bookingRes = $bookingStmt->get_result();
     while ($row = $bookingRes->fetch_assoc()) {
+        $fromDate = $row['from_date'];
+        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $row['from_date'];
+        $approvedDate = $row['approved_at'] ? date('Y-m-d', strtotime($row['approved_at'])) : null;
+        
+        // Add booking period dates
         $userBookings[] = [
             'id' => (int)$row['id'],
             'name' => $row['name'] . ' (Equipment)',
-            'date_from' => $row['from_date'],
-            'date_to' => $row['to_date'] ?: $row['from_date'],
+            'date_from' => $fromDate,
+            'date_to' => $toDate,
             'start_time' => $row['start_time'] ? date('g:i A', strtotime($row['start_time'])) : '',
             'type' => 'booking',
-            'booking_type' => 'equipment'
+            'booking_type' => 'equipment',
+            'status' => $row['status'],
+            'equipment_status' => $row['equipment_status'],
+            'approved_at' => $approvedDate,
+            'due_date' => $toDate
         ];
+        
+        // Add approved date if different from booking dates
+        if ($approvedDate && $approvedDate !== $fromDate && $approvedDate !== $toDate) {
+            $userBookings[] = [
+                'id' => (int)$row['id'],
+                'name' => $row['name'] . ' (Approved)',
+                'date_from' => $approvedDate,
+                'date_to' => $approvedDate,
+                'start_time' => '',
+                'type' => 'booking',
+                'booking_type' => 'equipment',
+                'status' => 'Approved',
+                'equipment_status' => $row['equipment_status'],
+                'approved_at' => $approvedDate,
+                'due_date' => $toDate,
+                'is_approved_date' => true
+            ];
+        }
+        
+        // Add due date if different from booking dates
+        if ($toDate && $toDate !== $fromDate && $toDate !== $approvedDate) {
+            $userBookings[] = [
+                'id' => (int)$row['id'],
+                'name' => $row['name'] . ' (Due)',
+                'date_from' => $toDate,
+                'date_to' => $toDate,
+                'start_time' => '',
+                'type' => 'booking',
+                'booking_type' => 'equipment',
+                'status' => $row['status'],
+                'equipment_status' => $row['equipment_status'],
+                'approved_at' => $approvedDate,
+                'due_date' => $toDate,
+                'is_due_date' => true
+            ];
+        }
     }
     $bookingStmt->close();
 }
 
-// Facility bookings
+// Facility bookings - Current and future only (exclude past bookings)
 $facilityStmt = $conn->prepare("
     SELECT 
         b.id,
@@ -189,29 +241,57 @@ $facilityStmt = $conn->prepare("
         b.start_time,
         b.end_time,
         b.status,
+        b.approved_at,
         'facility' AS type
     FROM facility_bookings b
     JOIN facilities f ON b.facility_id = f.id
     JOIN users u ON b.user_id = u.id
     WHERE u.username = ? 
-      AND b.status IN ('Approved', 'Pending')
-      AND b.from_date >= CURDATE()
-    ORDER BY b.from_date ASC
+      AND b.status NOT IN ('Cancelled', 'Rejected')
+      AND (
+        b.to_date >= CURDATE() 
+        OR (b.to_date IS NULL OR b.to_date = '0000-00-00' AND b.from_date >= CURDATE())
+      )
+    ORDER BY b.from_date ASC, b.created_at DESC
 ");
 if ($facilityStmt) {
     $facilityStmt->bind_param("s", $username);
     $facilityStmt->execute();
     $facilityRes = $facilityStmt->get_result();
     while ($row = $facilityRes->fetch_assoc()) {
+        $fromDate = $row['from_date'];
+        $toDate = $row['to_date'] && $row['to_date'] !== '0000-00-00' ? $row['to_date'] : $row['from_date'];
+        $approvedDate = $row['approved_at'] ? date('Y-m-d', strtotime($row['approved_at'])) : null;
+        
         $userBookings[] = [
             'id' => (int)$row['id'],
             'name' => $row['name'] . ' (Facility)',
-            'date_from' => $row['from_date'],
-            'date_to' => $row['to_date'] ?: $row['from_date'],
+            'date_from' => $fromDate,
+            'date_to' => $toDate,
             'start_time' => $row['start_time'] ? date('g:i A', strtotime($row['start_time'])) : '',
             'type' => 'booking',
-            'booking_type' => 'facility'
+            'booking_type' => 'facility',
+            'status' => $row['status'],
+            'approved_at' => $approvedDate,
+            'due_date' => $toDate
         ];
+        
+        // Add approved date if different
+        if ($approvedDate && $approvedDate !== $fromDate && $approvedDate !== $toDate) {
+            $userBookings[] = [
+                'id' => (int)$row['id'],
+                'name' => $row['name'] . ' (Approved)',
+                'date_from' => $approvedDate,
+                'date_to' => $approvedDate,
+                'start_time' => '',
+                'type' => 'booking',
+                'booking_type' => 'facility',
+                'status' => 'Approved',
+                'approved_at' => $approvedDate,
+                'due_date' => $toDate,
+                'is_approved_date' => true
+            ];
+        }
     }
     $facilityStmt->close();
 }
@@ -374,10 +454,10 @@ $returnStmt->close();
           </table>
         </div>
         <div>
-          <h6 class="font-semibold mb-2 text-gray-700">Events & Bookings on Selected Date</h6>
-          <ul class="list-none space-y-2" id="dashboardCalendarEvents">
-            <li class="text-gray-500 text-sm">Click a date to view events and bookings.</li>
-          </ul>
+          <h6 class="font-semibold mb-3 text-gray-700">Events & Bookings on Selected Date</h6>
+          <div id="dashboardCalendarEvents" class="space-y-3" style="max-height: 500px; overflow-y: auto;">
+            <p class="text-gray-500 text-sm">Click a date to view events and bookings.</p>
+          </div>
         </div>
       </div>
     </div>
@@ -709,23 +789,57 @@ $returnStmt->close();
       const items = byDate[dateStr] || [];
       listEl.innerHTML = '';
       if (!items.length){
-        const li = document.createElement('li');
-        li.className = 'text-gray-500 text-sm';
-        li.textContent = 'No events or bookings on this date.';
-        listEl.appendChild(li);
+        const p = document.createElement('p');
+        p.className = 'text-gray-500 text-sm';
+        p.textContent = 'No events or bookings on this date.';
+        listEl.appendChild(p);
         return;
       }
+      
+      // Group items by type and remove duplicates
+      const uniqueItems = [];
+      const seen = new Set();
       items.forEach(ev => {
-        const li = document.createElement('li');
-        li.className = 'bg-gray-50 p-2 rounded border border-gray-200 mb-2';
+        const key = `${ev.id}-${ev.type}-${ev.date_from}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniqueItems.push(ev);
+        }
+      });
+      
+      uniqueItems.forEach(ev => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-lg border border-gray-200 p-4 shadow-sm hover:shadow-md transition-shadow';
+        card.style.borderLeft = `4px solid ${ev.color}`;
+        
         const typeLabel = ev.type === 'booking' ? (ev.booking_type === 'equipment' ? 'Equipment Booking' : 'Facility Booking') : 'Event';
-        li.innerHTML = `
-          <div style="border-left: 4px solid ${ev.color}; padding-left: 8px;">
-            <span class="font-semibold text-gray-800 d-block">${escapeHtml(ev.name)}</span>
-            <span class="text-gray-500 text-xs">${typeLabel} • ${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}${ev.start_time ? ' • ' + escapeHtml(ev.start_time) : ''}</span>
+        const statusBadge = ev.status ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${ev.status === 'Approved' ? 'bg-green-100 text-green-700' : ev.status === 'Pending' ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-700'}">${escapeHtml(ev.status)}</span>` : '';
+        const equipmentStatusBadge = ev.equipment_status && ev.equipment_status !== 'Returned' ? `<span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-semibold ${ev.equipment_status === 'Borrowed' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}">${escapeHtml(ev.equipment_status)}</span>` : '';
+        
+        let dateInfo = '';
+        if (ev.is_approved_date) {
+          dateInfo = `Approved: ${ev.date_from}`;
+        } else if (ev.is_due_date) {
+          dateInfo = `Due Date: ${ev.date_from}`;
+        } else {
+          dateInfo = `${ev.date_from}${ev.date_to && ev.date_to!==ev.date_from ? ' - '+ev.date_to : ''}`;
+        }
+        
+        card.innerHTML = `
+          <div class="flex justify-between items-start mb-2">
+            <h4 class="font-semibold text-gray-800 text-sm">${escapeHtml(ev.name)}</h4>
+            ${statusBadge}
+          </div>
+          <div class="space-y-1">
+            <p class="text-xs text-gray-600"><span class="font-medium">Type:</span> ${typeLabel}</p>
+            <p class="text-xs text-gray-600"><span class="font-medium">Date:</span> ${dateInfo}</p>
+            ${ev.start_time ? `<p class="text-xs text-gray-600"><span class="font-medium">Time:</span> ${escapeHtml(ev.start_time)}</p>` : ''}
+            ${ev.approved_at && !ev.is_approved_date ? `<p class="text-xs text-gray-600"><span class="font-medium">Approved:</span> ${ev.approved_at}</p>` : ''}
+            ${ev.due_date && ev.due_date !== ev.date_from && !ev.is_due_date ? `<p class="text-xs text-gray-600"><span class="font-medium">Due Date:</span> ${ev.due_date}</p>` : ''}
+            ${equipmentStatusBadge ? `<div class="mt-2">${equipmentStatusBadge}</div>` : ''}
           </div>
         `;
-        listEl.appendChild(li);
+        listEl.appendChild(card);
       });
     }
 
