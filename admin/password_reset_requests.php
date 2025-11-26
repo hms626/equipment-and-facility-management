@@ -79,11 +79,20 @@ if ($filter === 'pending') {
 }
 
 // Get counts
-$pendingCount = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'pending'")->fetch_assoc()['count'];
-$compromisedCount = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'compromised'")->fetch_assoc()['count'];
-$approvedCount = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'approved'")->fetch_assoc()['count'];
-$rejectedCount = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'rejected'")->fetch_assoc()['count'];
-$allCount = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests")->fetch_assoc()['count'];
+$pendingResult = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'pending'");
+$pendingCount = $pendingResult ? $pendingResult->fetch_assoc()['count'] : 0;
+
+$compromisedResult = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'compromised'");
+$compromisedCount = $compromisedResult ? $compromisedResult->fetch_assoc()['count'] : 0;
+
+$approvedResult = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'approved'");
+$approvedCount = $approvedResult ? $approvedResult->fetch_assoc()['count'] : 0;
+
+$rejectedResult = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests WHERE status = 'rejected'");
+$rejectedCount = $rejectedResult ? $rejectedResult->fetch_assoc()['count'] : 0;
+
+$allResult = $conn->query("SELECT COUNT(*) as count FROM password_reset_requests");
+$allCount = $allResult ? $allResult->fetch_assoc()['count'] : 0;
 
 // Get requests
 $query = "SELECT prr.*, 
@@ -97,6 +106,10 @@ $query = "SELECT prr.*,
           $statusFilter
           ORDER BY prr.created_at DESC";
 $requests = $conn->query($query);
+if (!$requests) {
+    error_log("Error fetching password reset requests: " . $conn->error);
+    $requests = false;
+}
 ?>
 
 <!DOCTYPE html>
@@ -185,7 +198,7 @@ $requests = $conn->query($query);
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200">
-                    <?php if ($requests && $requests->num_rows > 0): ?>
+                    <?php if ($requests !== false && $requests->num_rows > 0): ?>
                         <?php while ($request = $requests->fetch_assoc()): ?>
                             <tr class="hover:bg-gray-50">
                                 <td class="px-6 py-4 text-sm font-medium text-gray-900">#<?= $request['id'] ?></td>
