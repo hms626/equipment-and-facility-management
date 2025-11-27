@@ -561,12 +561,18 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
     
     /* Add top padding to content to account for fixed header */
     .bg-white.rounded-xl {
-        padding-top: 90px !important;
+        padding-top: 100px !important;
         margin-top: 0 !important;
     }
     
+    /* Ensure Executive Summary starts properly on first page */
+    .bg-white.rounded-xl > section:first-child {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+        page-break-before: auto;
+    }
+    
     /* Remove any blank space at start of content */
-    .bg-white.rounded-xl > section:first-child,
     .bg-white.rounded-xl > *:first-child {
         margin-top: 0 !important;
         padding-top: 0 !important;
@@ -575,6 +581,12 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
     /* Ensure no blank page at start */
     body > main > div.bg-white.rounded-xl {
         page-break-before: auto;
+    }
+    
+    /* Make sure first section header is visible */
+    section h2:first-of-type {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
     }
     
     /* Chart styles for print */
@@ -669,7 +681,7 @@ main {
 </div>
 
     <!-- Report Container -->
-    <div class="bg-white rounded-xl shadow-lg p-10 space-y-10">
+    <div class="bg-white rounded-xl shadow-lg p-10 space-y-10" style="padding-top: 100px;">
 
     <!-- Print Header - Logo Image (appears on every page) -->
     <div class="print-header hidden print:block">
@@ -678,8 +690,8 @@ main {
     </div>
 
     <!-- Executive Summary Section -->
-    <section>
-        <h2 class="text-xl font-bold mb-4 border-b-2 border-gray-800 pb-2 uppercase tracking-wide">1. EXECUTIVE SUMMARY</h2>
+    <section style="margin-top: 0; padding-top: 0;">
+        <h2 class="text-xl font-bold mb-4 border-b-2 border-gray-800 pb-2 uppercase tracking-wide" style="margin-top: 0; padding-top: 0;">1. EXECUTIVE SUMMARY</h2>
         
         <div class="mt-4 space-y-4 text-gray-800">
             <p class="text-gray-700 leading-relaxed text-sm">
