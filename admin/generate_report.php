@@ -63,6 +63,8 @@ $equipmentTop = $facilityTop = [];
 $equipPercent = $facPercent = 0;
 $equipmentStatusBreakdown = [];
 $facilityStatusBreakdown = [];
+$from_date = '';
+$to_date = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
     $from_date = $selected_month . '-01';
@@ -388,6 +390,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== '') {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EFMS | Generate Report</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 body, html { height: 100%; }
 body { display: flex; overflow: hidden; }
@@ -524,6 +527,35 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
     .overflow-x-auto table tbody tr {
         page-break-inside: avoid;
     }
+    
+    /* Chart styles for print */
+    .chart-container {
+        page-break-inside: avoid;
+        margin: 1.5rem 0;
+        padding: 1rem;
+        background: white;
+    }
+    
+    canvas {
+        max-width: 100% !important;
+        height: auto !important;
+        display: block !important;
+    }
+    
+    /* Ensure charts are visible in print */
+    .chart-wrapper {
+        display: block !important;
+        width: 100% !important;
+        height: auto !important;
+        margin: 0 auto;
+    }
+    
+    /* Chart container styling */
+    .chart-container h3 {
+        margin-bottom: 1rem;
+        font-size: 14px;
+        font-weight: 600;
+    }
 }
 /* Ensure full height and width layout */
 html, body {
@@ -624,6 +656,16 @@ main {
             <?php endif; ?>
         </div>
         
+        <!-- Booking Distribution Chart -->
+        <?php if ($totalAll > 0): ?>
+        <div class="mt-6 chart-container">
+            <h3 class="font-semibold mb-3 text-gray-800">Booking Distribution Visualization</h3>
+            <div class="chart-wrapper" style="max-width: 500px; margin: 0 auto;">
+                <canvas id="bookingDistributionChart"></canvas>
+            </div>
+        </div>
+        <?php endif; ?>
+        
         <!-- Status Breakdown -->
         <?php if (!empty($equipmentStatusBreakdown) || !empty($facilityStatusBreakdown)): ?>
         <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -635,6 +677,12 @@ main {
                         <li><?= htmlspecialchars($status) ?>: <?= $count ?> (<?= $totalEquipment ? round(($count / $totalEquipment) * 100, 1) : 0 ?>%)</li>
                     <?php endforeach; ?>
                 </ul>
+                <!-- Equipment Status Chart -->
+                <div class="mt-4 chart-container">
+                    <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
+                        <canvas id="equipmentStatusChart"></canvas>
+                    </div>
+                </div>
             </div>
             <?php endif; ?>
             <?php if (!empty($facilityStatusBreakdown)): ?>
@@ -645,6 +693,12 @@ main {
                         <li><?= htmlspecialchars($status) ?>: <?= $count ?> (<?= $totalFacility ? round(($count / $totalFacility) * 100, 1) : 0 ?>%)</li>
                     <?php endforeach; ?>
                 </ul>
+                <!-- Facility Status Chart -->
+                <div class="mt-4 chart-container">
+                    <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
+                        <canvas id="facilityStatusChart"></canvas>
+                    </div>
+                </div>
             </div>
             <?php endif; ?>
         </div>
@@ -675,6 +729,12 @@ main {
         <?php if (empty($equipmentReport)): ?>
             <p class="text-gray-600 italic">No equipment bookings found for this period.</p>
         <?php else: ?>
+        <!-- Equipment Utilization Chart -->
+        <div class="mb-6 chart-container">
+            <div class="chart-wrapper" style="max-width: 100%; height: 400px;">
+                <canvas id="equipmentUtilizationChart"></canvas>
+            </div>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full border text-sm">
                 <thead class="bg-gray-100">
@@ -720,6 +780,12 @@ main {
         <?php if (empty($facilityReport)): ?>
             <p class="text-gray-600 italic">No facility bookings found for this period.</p>
         <?php else: ?>
+        <!-- Facility Utilization Chart -->
+        <div class="mb-6 chart-container">
+            <div class="chart-wrapper" style="max-width: 100%; height: 400px;">
+                <canvas id="facilityUtilizationChart"></canvas>
+            </div>
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full border text-sm">
                 <thead class="bg-gray-100">
@@ -781,6 +847,310 @@ main {
         <p><strong>Date:</strong> <?= date("F d, Y") ?></p>
     </footer>
 </div>
+<?php endif; ?>
+
+<?php if ($_SERVER['REQUEST_METHOD'] === 'POST' && $selected_month !== ''): ?>
+<script>
+// Wait for page to load before creating charts
+document.addEventListener('DOMContentLoaded', function() {
+    // Configure Chart.js defaults for print
+    Chart.defaults.font.family = 'Arial, sans-serif';
+    Chart.defaults.font.size = 11;
+    Chart.defaults.color = '#374151';
+    Chart.defaults.plugins.legend.display = true;
+    Chart.defaults.plugins.legend.position = 'bottom';
+    Chart.defaults.responsive = true;
+    Chart.defaults.maintainAspectRatio = true;
+    
+    // Booking Distribution Chart (Pie Chart)
+    <?php if ($totalAll > 0): ?>
+    const bookingDistributionCtx = document.getElementById('bookingDistributionChart');
+    if (bookingDistributionCtx) {
+        new Chart(bookingDistributionCtx, {
+            type: 'pie',
+            data: {
+                labels: ['Equipment Bookings', 'Facility Bookings'],
+                datasets: [{
+                    data: [<?= $totalEquipment ?>, <?= $totalFacility ?>],
+                    backgroundColor: ['#10B981', '#3B82F6'],
+                    borderWidth: 2,
+                    borderColor: '#fff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            padding: 15,
+                            font: { size: 12 }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.label || '';
+                                let value = context.parsed || 0;
+                                let total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                let percentage = ((value / total) * 100).toFixed(1);
+                                return label + ': ' + value + ' (' + percentage + '%)';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    <?php endif; ?>
+    
+    // Equipment Status Breakdown Chart
+    <?php if (!empty($equipmentStatusBreakdown)): ?>
+    const equipmentStatusCtx = document.getElementById('equipmentStatusChart');
+    if (equipmentStatusCtx) {
+        const equipStatusLabels = <?= json_encode(array_keys($equipmentStatusBreakdown)) ?>;
+        const equipStatusData = <?= json_encode(array_values($equipmentStatusBreakdown)) ?>;
+        const equipStatusColors = ['#F59E0B', '#10B981', '#EF4444', '#3B82F6', '#059669', '#9CA3AF', '#06B6D4', '#8B5CF6'];
+        
+        new Chart(equipmentStatusCtx, {
+            type: 'doughnut',
+            data: {
+                labels: equipStatusLabels,
+                datasets: [{
+                    data: equipStatusData,
+                    backgroundColor: equipStatusColors.slice(0, equipStatusLabels.length),
+                    borderWidth: 2,
+                    borderColor: '#fff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            padding: 10,
+                            font: { size: 10 },
+                            boxWidth: 12
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.label || '';
+                                let value = context.parsed || 0;
+                                let total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                let percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                return label + ': ' + value + ' (' + percentage + '%)';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    <?php endif; ?>
+    
+    // Facility Status Breakdown Chart
+    <?php if (!empty($facilityStatusBreakdown)): ?>
+    const facilityStatusCtx = document.getElementById('facilityStatusChart');
+    if (facilityStatusCtx) {
+        const facStatusLabels = <?= json_encode(array_keys($facilityStatusBreakdown)) ?>;
+        const facStatusData = <?= json_encode(array_values($facilityStatusBreakdown)) ?>;
+        const facStatusColors = ['#F59E0B', '#10B981', '#EF4444', '#3B82F6', '#059669', '#9CA3AF', '#06B6D4', '#8B5CF6'];
+        
+        new Chart(facilityStatusCtx, {
+            type: 'doughnut',
+            data: {
+                labels: facStatusLabels,
+                datasets: [{
+                    data: facStatusData,
+                    backgroundColor: facStatusColors.slice(0, facStatusLabels.length),
+                    borderWidth: 2,
+                    borderColor: '#fff'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            padding: 10,
+                            font: { size: 10 },
+                            boxWidth: 12
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.label || '';
+                                let value = context.parsed || 0;
+                                let total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                let percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                return label + ': ' + value + ' (' + percentage + '%)';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    <?php endif; ?>
+    
+    // Equipment Utilization Bar Chart
+    <?php if (!empty($equipmentTop)): ?>
+    const equipmentUtilCtx = document.getElementById('equipmentUtilizationChart');
+    if (equipmentUtilCtx) {
+        <?php 
+        $equipLabels = array_column($equipmentTop, 'name');
+        $equipData = array_column($equipmentTop, 'total_booked');
+        ?>
+        const equipLabels = <?= json_encode($equipLabels) ?>;
+        const equipData = <?= json_encode($equipData) ?>;
+        
+        new Chart(equipmentUtilCtx, {
+            type: 'bar',
+            data: {
+                labels: equipLabels,
+                datasets: [{
+                    label: 'Number of Bookings',
+                    data: equipData,
+                    backgroundColor: '#10B981',
+                    borderColor: '#059669',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                indexAxis: 'y',
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return 'Bookings: ' + context.parsed.x;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: {
+                            stepSize: 1
+                        },
+                        title: {
+                            display: true,
+                            text: 'Number of Bookings',
+                            font: { size: 12 }
+                        }
+                    },
+                    y: {
+                        ticks: {
+                            font: { size: 10 }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Equipment',
+                            font: { size: 12 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    <?php endif; ?>
+    
+    // Facility Utilization Bar Chart
+    <?php if (!empty($facilityTop)): ?>
+    const facilityUtilCtx = document.getElementById('facilityUtilizationChart');
+    if (facilityUtilCtx) {
+        <?php 
+        $facLabels = array_column($facilityTop, 'name');
+        $facData = array_column($facilityTop, 'total_booked');
+        ?>
+        const facLabels = <?= json_encode($facLabels) ?>;
+        const facData = <?= json_encode($facData) ?>;
+        
+        new Chart(facilityUtilCtx, {
+            type: 'bar',
+            data: {
+                labels: facLabels,
+                datasets: [{
+                    label: 'Number of Bookings',
+                    data: facData,
+                    backgroundColor: '#3B82F6',
+                    borderColor: '#2563EB',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                indexAxis: 'y',
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return 'Bookings: ' + context.parsed.x;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: {
+                            stepSize: 1
+                        },
+                        title: {
+                            display: true,
+                            text: 'Number of Bookings',
+                            font: { size: 12 }
+                        }
+                    },
+                    y: {
+                        ticks: {
+                            font: { size: 10 }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Facility',
+                            font: { size: 12 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    <?php endif; ?>
+    
+    // Ensure charts are ready before print
+    window.addEventListener('beforeprint', function() {
+        // Force chart resize for print
+        Chart.helpers.each(Chart.instances, function(instance) {
+            instance.resize();
+        });
+    });
+    
+    // Also handle after print to restore
+    window.addEventListener('afterprint', function() {
+        Chart.helpers.each(Chart.instances, function(instance) {
+            instance.resize();
+        });
+    });
+});
+</script>
 <?php endif; ?>
 
 </main>

@@ -30,24 +30,22 @@ if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     exit();
 }
 
-// Get user_id from session or fetch it
+// Get user_id from session or fetch it when needed
 $user_id = $_SESSION['user_id'] ?? null;
 if (!$user_id && isset($_SESSION['username'])) {
     $stmt = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
-    $stmt->bind_param("s", $_SESSION['username']);
-    $stmt->execute();
-    $stmt->bind_result($user_id);
-    $stmt->fetch();
-    $stmt->close();
-    if ($user_id) {
-        $_SESSION['user_id'] = $user_id;
+    if ($stmt) {
+        $stmt->bind_param("s", $_SESSION['username']);
+        $stmt->execute();
+        $stmt->bind_result($user_id);
+        $stmt->fetch();
+        $stmt->close();
+        if ($user_id) {
+            $_SESSION['user_id'] = $user_id;
+        }
     }
 }
 
-if (!$user_id) {
-    header("Location: ../login.php");
-    exit();
-}
 $alert = null;
 
 // Handle form submission
@@ -55,31 +53,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'password') {
-        $current_password = $_POST['current_password'] ?? '';
-        $new_password = $_POST['new_password'] ?? '';
-        $confirm_password = $_POST['confirm_password'] ?? '';
-
-        if ($new_password !== $confirm_password) {
-            $alert = ['type' => 'error', 'message' => 'New password and confirm password do not match.'];
-        } elseif (!validatePasswordComplexity($new_password)) {
-            $alert = ['type' => 'error', 'message' => 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character (!@#$%^&*).'];
-        } else {
-            $stmt = $conn->prepare("SELECT password FROM users WHERE id=? LIMIT 1");
-            $stmt->bind_param("i", $user_id);
+        // Ensure we have user_id for password change
+        $pwd_user_id = $user_id;
+        if (!$pwd_user_id && isset($_SESSION['username'])) {
+            $stmt = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+            $stmt->bind_param("s", $_SESSION['username']);
             $stmt->execute();
-            $stmt->bind_result($hashed_password);
+            $stmt->bind_result($pwd_user_id);
             $stmt->fetch();
             $stmt->close();
+        }
+        
+        if (!$pwd_user_id) {
+            $alert = ['type' => 'error', 'message' => 'Unable to verify user. Please try logging in again.'];
+        } else {
+            $current_password = $_POST['current_password'] ?? '';
+            $new_password = $_POST['new_password'] ?? '';
+            $confirm_password = $_POST['confirm_password'] ?? '';
 
-            if (!$hashed_password || !password_verify($current_password, $hashed_password)) {
-                $alert = ['type' => 'error', 'message' => 'Current password is incorrect.'];
+            if ($new_password !== $confirm_password) {
+                $alert = ['type' => 'error', 'message' => 'New password and confirm password do not match.'];
+            } elseif (!validatePasswordComplexity($new_password)) {
+                $alert = ['type' => 'error', 'message' => 'Password must be at least 8 characters and include uppercase, lowercase, number, and special character (!@#$%^&*).'];
             } else {
-                $hashed_new = password_hash($new_password, PASSWORD_DEFAULT);
-                $stmt = $conn->prepare("UPDATE users SET password=?, password_changed_at = NOW() WHERE id=?");
-                $stmt->bind_param("si", $hashed_new, $user_id);
-                $ok = $stmt->execute();
+                $stmt = $conn->prepare("SELECT password FROM users WHERE id=? LIMIT 1");
+                $stmt->bind_param("i", $pwd_user_id);
+                $stmt->execute();
+                $stmt->bind_result($hashed_password);
+                $stmt->fetch();
                 $stmt->close();
-                $alert = $ok ? ['type' => 'success', 'message' => 'Password updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update password.'];
+
+                if (!$hashed_password || !password_verify($current_password, $hashed_password)) {
+                    $alert = ['type' => 'error', 'message' => 'Current password is incorrect.'];
+                } else {
+                    $hashed_new = password_hash($new_password, PASSWORD_DEFAULT);
+                    $stmt = $conn->prepare("UPDATE users SET password=?, password_changed_at = NOW() WHERE id=?");
+                    $stmt->bind_param("si", $hashed_new, $pwd_user_id);
+                    $ok = $stmt->execute();
+                    $stmt->close();
+                    $alert = $ok ? ['type' => 'success', 'message' => 'Password updated successfully!'] : ['type' => 'error', 'message' => 'Failed to update password.'];
+                }
             }
         }
     }
