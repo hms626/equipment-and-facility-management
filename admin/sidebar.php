@@ -194,6 +194,8 @@ if (strpos($currentDir, '/bookings') !== false) {
             
             // Build proper URL for main menu items
             $menuUrl = $basePath . $file;
+            // Clean up URL (remove double slashes)
+            $menuUrl = str_replace('//', '/', $menuUrl);
             
             echo '<li>
               <a href="'.$menuUrl.'" class="flex items-center gap-4 px-4 py-4 rounded-2xl '.$activeClass.' relative group transition-all duration-300 backdrop-blur-sm">

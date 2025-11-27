@@ -24,12 +24,29 @@ function validatePasswordComplexity($password) {
 }
 
 // Check if user is logged in and is admin
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     header("Location: ../login.php");
     exit();
 }
 
-$user_id = $_SESSION['user_id'];
+// Get user_id from session or fetch it
+$user_id = $_SESSION['user_id'] ?? null;
+if (!$user_id && isset($_SESSION['username'])) {
+    $stmt = $conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+    $stmt->bind_param("s", $_SESSION['username']);
+    $stmt->execute();
+    $stmt->bind_result($user_id);
+    $stmt->fetch();
+    $stmt->close();
+    if ($user_id) {
+        $_SESSION['user_id'] = $user_id;
+    }
+}
+
+if (!$user_id) {
+    header("Location: ../login.php");
+    exit();
+}
 $alert = null;
 
 // Handle form submission
@@ -144,7 +161,7 @@ main {
                             <h2 class="text-xl font-semibold text-gray-800">Profile Information</h2>
                         </div>
                         
-                        <form method="POST" class="space-y-4">
+                        <form method="POST" action="<?= $_SERVER['PHP_SELF'] ?>" class="space-y-4">
                             <div>
                                 <label class="block text-gray-500 font-semibold mb-1">Full Name</label>
                                 <div class="text-gray-800 font-medium"><?= htmlspecialchars($user['fname'] . ' ' . ($user['mname'] ? $user['mname'] . ' ' : '') . $user['lname']) ?></div>
@@ -174,7 +191,7 @@ main {
                             <h2 class="text-xl font-semibold text-gray-800">Change Password</h2>
                         </div>
                         
-                        <form method="POST" id="passwordForm" class="space-y-4">
+                        <form method="POST" action="<?= $_SERVER['PHP_SELF'] ?>" id="passwordForm" class="space-y-4">
                             <div>
                                 <label class="block text-gray-500 font-semibold mb-1">Current Password</label>
                                 <div class="relative">
