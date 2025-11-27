@@ -400,7 +400,7 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
 @media print {
     @page { 
         size: A4; 
-        margin: 20mm;
+        margin: 25mm 20mm 20mm 20mm;
     }
     
     * {
@@ -528,6 +528,39 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         page-break-inside: avoid;
     }
     
+    /* Print header styling */
+    .print-header {
+        width: 100%;
+        background: white;
+        padding-bottom: 8px;
+        border-bottom: 2px solid #333;
+        margin-bottom: 15px;
+        page-break-after: avoid;
+    }
+    
+    .print-header img {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        width: 100%;
+    }
+    
+    /* Repeat header on each page using thead-like behavior */
+    .report-page-break {
+        page-break-before: always;
+    }
+    
+    .report-page-break::before {
+        content: "";
+        display: block;
+        margin-bottom: 15px;
+    }
+    
+    /* Ensure header image is visible */
+    .print-header {
+        display: block !important;
+    }
+    
     /* Chart styles for print */
     .chart-container {
         page-break-inside: avoid;
@@ -622,18 +655,15 @@ main {
     <!-- Report Container -->
     <div class="bg-white rounded-xl shadow-lg p-10 space-y-10">
 
-    <!-- Print Header -->
-    <div class="border-b-2 border-gray-800 pb-4 mb-6 print:block hidden">
-        <div class="flex justify-start mb-4">
-            <img src="../assets/header.png" alt="Report Header" 
-                class="mb-2 w-80 h-auto">
-        </div>
-        
-        <!-- Divider line -->
-        <hr class="my-3 border-t-2 border-gray-600">
+    <!-- Print Header - Logo Image -->
+    <div class="print-header hidden print:block">
+        <img src="../assets/header.png" alt="FEU Roosevelt Header" 
+            style="width: 100%; max-width: 100%; height: auto; display: block;">
+    </div>
 
-        <div class="text-left text-gray-900">
-            <h1 class="text-2xl font-bold mb-2 uppercase tracking-wide">FEU ROOSEVELT COLLEGE MARIKINA</h1>
+    <!-- Report Information - First page only -->
+    <div class="border-b-2 border-gray-800 pb-4 mb-6 print:block hidden">
+        <div class="text-left text-gray-900 mt-4">
             <h2 class="text-xl font-semibold mb-4 uppercase tracking-wide">Facilities and Equipment Utilization Report</h2>
             
             <table class="text-sm border-collapse w-full max-w-2xl">
