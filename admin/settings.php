@@ -237,6 +237,7 @@ main {
                 </div>
         </div>
         </main>
+</div> <!-- Close admin-main div from sidebar -->
 
 <script>
   // Initialize Lucide icons - ensure it runs after script is loaded

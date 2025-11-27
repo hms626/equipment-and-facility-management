@@ -22,11 +22,11 @@ if (!isset($_SESSION['fname'])) {
     $stmt->close();
 }
 
-// Fetch user ID, fullname, email, password_changed_at
-$stmt = $conn->prepare("SELECT id, CONCAT(fname, ' ', mname, ' ', lname) AS fullname, email, password_changed_at FROM users WHERE username = ? LIMIT 1");
+// Fetch user ID, fullname, email, password_changed_at, created_at
+$stmt = $conn->prepare("SELECT id, CONCAT(fname, ' ', mname, ' ', lname) AS fullname, email, password_changed_at, created_at FROM users WHERE username = ? LIMIT 1");
 $stmt->bind_param("s", $username);
 $stmt->execute();
-$stmt->bind_result($user_id, $fullname, $email, $password_changed_at);
+$stmt->bind_result($user_id, $fullname, $email, $password_changed_at, $created_at);
 $stmt->fetch();
 $_SESSION['user_id'] = $user_id ?? null;
 $_SESSION['fullname'] = $fullname ?? '';
@@ -34,7 +34,26 @@ $_SESSION['email'] = $email ?? '';
 $stmt->close();
 
 // Check if user must change password
-$must_change_password = ($password_changed_at === null);
+// Only show message if password_changed_at is NULL AND:
+// 1. Account was created recently (within 7 days) - new accounts need to set password, OR
+// 2. There's a recent approved password reset request for this user
+$must_change_password = false;
+if ($password_changed_at === null && $user_id) {
+    // Check if account was created recently (within 7 days)
+    $accountAge = (time() - strtotime($created_at)) / (60 * 60 * 24); // days
+    if ($accountAge <= 7) {
+        $must_change_password = true;
+    } else {
+        // Check if there's a recent approved password reset request (within last 30 days)
+        $checkStmt = $conn->prepare("SELECT COUNT(*) FROM password_reset_requests WHERE user_id = ? AND status = 'approved' AND processed_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
+        $checkStmt->bind_param("i", $user_id);
+        $checkStmt->execute();
+        $checkStmt->bind_result($resetCount);
+        $checkStmt->fetch();
+        $checkStmt->close();
+        $must_change_password = ($resetCount > 0);
+    }
+}
 
 // Fetch upcoming academic events
 $today = date('Y-m-d');
