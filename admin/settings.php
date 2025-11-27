@@ -24,6 +24,7 @@ function validatePasswordComplexity($password) {
 }
 
 // Check if user is logged in and is admin
+// Use exact same logic as dashboard.php
 if (!isset($_SESSION['username']) || $_SESSION['role'] !== 'admin') {
     header("Location: ../login.php");
     exit();
