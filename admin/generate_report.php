@@ -640,26 +640,41 @@ main {
 </p>
 </div>
 
-    <!-- Executive Summary -->
+    <!-- Overview Section -->
     <section>
-        <h2 class="text-xl font-bold mb-3 border-b pb-1">EXECUTIVE SUMMARY</h2>
-        <p class="text-gray-700 leading-relaxed">
-            This report presents a comprehensive analysis of facilities and equipment utilization at 
-            FEU Roosevelt College Marikina based on booking system data for the selected period.
-        </p>
-        <div class="mt-3 space-y-1 text-gray-800">
-            <p><strong>Total Bookings Recorded:</strong> <?= $totalAll ?> transactions</p>
-            <p><strong>Equipment Bookings:</strong> <?= $totalEquipment ?> (<?= $equipPercent ?>%)</p>
-            <p><strong>Facility Bookings:</strong> <?= $totalFacility ?> (<?= $facPercent ?>%)</p>
-            <?php if ($totalWalkin > 0): ?>
-                <p><strong>Walk-in Bookings:</strong> <?= $totalWalkin ?> (<?= $totalAll ? round(($totalWalkin / $totalAll) * 100, 1) : 0 ?>%)</p>
-            <?php endif; ?>
+        <h2 class="text-xl font-bold mb-3 border-b pb-1">OVERVIEW</h2>
+        
+        <div class="mt-4 space-y-3 text-gray-800">
+            <p class="text-gray-700">
+                During the reporting period from <?= date("F d", strtotime($from_date)) ?> to <?= date("F d, Y", strtotime($to_date)) ?>, 
+                the booking system recorded a total of <strong><?= $totalAll ?></strong> booking transactions.
+            </p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                <div class="bg-gray-50 p-4 rounded border">
+                    <p class="text-sm text-gray-600 mb-1">Equipment Bookings</p>
+                    <p class="text-2xl font-bold text-green-700"><?= $totalEquipment ?></p>
+                    <p class="text-xs text-gray-500 mt-1"><?= $equipPercent ?>% of total</p>
+                </div>
+                <div class="bg-gray-50 p-4 rounded border">
+                    <p class="text-sm text-gray-600 mb-1">Facility Bookings</p>
+                    <p class="text-2xl font-bold text-blue-700"><?= $totalFacility ?></p>
+                    <p class="text-xs text-gray-500 mt-1"><?= $facPercent ?>% of total</p>
+                </div>
+                <?php if ($totalWalkin > 0): ?>
+                <div class="bg-gray-50 p-4 rounded border">
+                    <p class="text-sm text-gray-600 mb-1">Walk-in Bookings</p>
+                    <p class="text-2xl font-bold text-purple-700"><?= $totalWalkin ?></p>
+                    <p class="text-xs text-gray-500 mt-1"><?= $totalAll ? round(($totalWalkin / $totalAll) * 100, 1) : 0 ?>% of total</p>
+                </div>
+                <?php endif; ?>
+            </div>
         </div>
         
         <!-- Booking Distribution Chart -->
         <?php if ($totalAll > 0): ?>
         <div class="mt-6 chart-container">
-            <h3 class="font-semibold mb-3 text-gray-800">Booking Distribution Visualization</h3>
+            <h3 class="font-semibold mb-3 text-gray-800">Booking Distribution</h3>
             <div class="chart-wrapper" style="max-width: 500px; margin: 0 auto;">
                 <canvas id="bookingDistributionChart"></canvas>
             </div>
@@ -668,58 +683,54 @@ main {
         
         <!-- Status Breakdown -->
         <?php if (!empty($equipmentStatusBreakdown) || !empty($facilityStatusBreakdown)): ?>
-        <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <?php if (!empty($equipmentStatusBreakdown)): ?>
-            <div class="border rounded p-3">
-                <p class="font-semibold mb-2">Equipment Booking Status:</p>
-                <ul class="text-sm space-y-1">
-                    <?php foreach ($equipmentStatusBreakdown as $status => $count): ?>
-                        <li><?= htmlspecialchars($status) ?>: <?= $count ?> (<?= $totalEquipment ? round(($count / $totalEquipment) * 100, 1) : 0 ?>%)</li>
-                    <?php endforeach; ?>
-                </ul>
-                <!-- Equipment Status Chart -->
-                <div class="mt-4 chart-container">
-                    <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
-                        <canvas id="equipmentStatusChart"></canvas>
+        <div class="mt-6">
+            <h3 class="font-semibold mb-3 text-gray-800">Booking Status Breakdown</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <?php if (!empty($equipmentStatusBreakdown)): ?>
+                <div class="border rounded p-4 bg-white">
+                    <p class="font-semibold mb-3 text-gray-800">Equipment Status Distribution</p>
+                    <div class="mb-4">
+                        <ul class="text-sm space-y-2">
+                            <?php foreach ($equipmentStatusBreakdown as $status => $count): ?>
+                                <li class="flex justify-between items-center">
+                                    <span><?= htmlspecialchars(ucfirst($status)) ?></span>
+                                    <span class="font-medium"><?= $count ?> (<?= $totalEquipment ? round(($count / $totalEquipment) * 100, 1) : 0 ?>%)</span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                    <!-- Equipment Status Chart -->
+                    <div class="chart-container">
+                        <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
+                            <canvas id="equipmentStatusChart"></canvas>
+                        </div>
                     </div>
                 </div>
-            </div>
-            <?php endif; ?>
-            <?php if (!empty($facilityStatusBreakdown)): ?>
-            <div class="border rounded p-3">
-                <p class="font-semibold mb-2">Facility Booking Status:</p>
-                <ul class="text-sm space-y-1">
-                    <?php foreach ($facilityStatusBreakdown as $status => $count): ?>
-                        <li><?= htmlspecialchars($status) ?>: <?= $count ?> (<?= $totalFacility ? round(($count / $totalFacility) * 100, 1) : 0 ?>%)</li>
-                    <?php endforeach; ?>
-                </ul>
-                <!-- Facility Status Chart -->
-                <div class="mt-4 chart-container">
-                    <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
-                        <canvas id="facilityStatusChart"></canvas>
+                <?php endif; ?>
+                <?php if (!empty($facilityStatusBreakdown)): ?>
+                <div class="border rounded p-4 bg-white">
+                    <p class="font-semibold mb-3 text-gray-800">Facility Status Distribution</p>
+                    <div class="mb-4">
+                        <ul class="text-sm space-y-2">
+                            <?php foreach ($facilityStatusBreakdown as $status => $count): ?>
+                                <li class="flex justify-between items-center">
+                                    <span><?= htmlspecialchars(ucfirst($status)) ?></span>
+                                    <span class="font-medium"><?= $count ?> (<?= $totalFacility ? round(($count / $totalFacility) * 100, 1) : 0 ?>%)</span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                    <!-- Facility Status Chart -->
+                    <div class="chart-container">
+                        <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
+                            <canvas id="facilityStatusChart"></canvas>
+                        </div>
                     </div>
                 </div>
+                <?php endif; ?>
             </div>
-            <?php endif; ?>
         </div>
         <?php endif; ?>
-        
-        <div class="mt-3">
-            <p class="font-semibold">Key Findings</p>
-            <ul class="list-disc ml-6 text-gray-700">
-                <?php if ($facPercent > $equipPercent): ?>
-                    <li>Facilities are utilized more than equipment (<?= $facPercent ?>% vs <?= $equipPercent ?>%).</li>
-                <?php elseif ($equipPercent > $facPercent): ?>
-                    <li>Equipment is utilized more than facilities (<?= $equipPercent ?>% vs <?= $facPercent ?>%).</li>
-                <?php else: ?>
-                    <li>Facilities and equipment are equally utilized (<?= $equipPercent ?>%).</li>
-                <?php endif; ?>
-                <?php if ($totalWalkin > 0): ?>
-                    <li>Walk-in bookings account for <?= $totalAll ? round(($totalWalkin / $totalAll) * 100, 1) : 0 ?>% of total bookings, indicating significant on-demand usage.</li>
-                <?php endif; ?>
-                <li>These insights highlight where resources should be prioritized for improvement.</li>
-            </ul>
-        </div>
     </section>
 
     <!-- Equipment Utilization -->
