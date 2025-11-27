@@ -98,7 +98,7 @@ if (strpos($currentDir, '/bookings') !== false) {
           'reports.php' => ['icon' => 'file-text', 'label' => 'Reports', 'color' => 'orange', 'badge' => null, 'desc' => 'Analytics & Reports'],
           'incidents.php' => ['icon' => 'alert-triangle', 'label' => 'Incidents', 'color' => 'pink', 'badge' => null, 'desc' => 'Damage/Loss & Restrictions'],
           'logs.php' => ['icon' => 'history', 'label' => 'Logs', 'color' => 'pink', 'badge' => null, 'desc' => 'Activity History'],
-          'settings.php' => ['icon' => 'settings-2', 'label' => 'Settings', 'color' => 'slate', 'badge' => null, 'desc' => 'System Configuration'],
+          'settings.php' => ['icon' => 'settings-2', 'label' => 'Settings', 'color' => 'pink', 'badge' => null, 'desc' => 'System Configuration'],
         ];
 
         foreach ($navItems as $file => $item) {
@@ -180,8 +180,11 @@ if (strpos($currentDir, '/bookings') !== false) {
             // Handle regular menu items
             $isActive = false;
             
-            // Check if we're in main admin directory
-            if (strpos($currentDir, '/bookings') === false && strpos($currentDir, '/admin') !== false) {
+            // Check if current page matches the file
+            // Only check if we're not in bookings subdirectory
+            $isInBookings = strpos($currentDir, '/bookings') !== false;
+            
+            if (!$isInBookings) {
               $isActive = ($currentPage === $file);
             }
             
