@@ -623,58 +623,94 @@ main {
     <div class="bg-white rounded-xl shadow-lg p-10 space-y-10">
 
     <!-- Print Header -->
-    <div class="border-b pb-4 print:block hidden">
-    <div class="flex justify-start">
-        <img src="../assets/header.png" alt="Report Header" 
-            class="mb-2 w-80 h-auto">
-    </div>
-    
-    <!-- Divider line -->
-    <hr class="my-2 border-t-2 border-gray-600">
-
-   <p class="mt-2 text-left text-gray-700 text-sm whitespace-pre-line">
-    <b>FEU ROOSEVELT COLLEGE MARIKINA</b><br>
-    <b>FACILITIES AND EQUIPMENT UTILIZATION ANALYTICS REPORT</b><br>
-    <b>Report Period:</b> <?= date("F d, Y", strtotime($from_date)) ?> - <?= date("F d, Y", strtotime($to_date)) ?><br>
-    <b>Generated Date:</b> <?= date("F d, Y") ?>
-</p>
-</div>
-
-    <!-- Overview Section -->
-    <section>
-        <h2 class="text-xl font-bold mb-3 border-b pb-1">OVERVIEW</h2>
+    <div class="border-b-2 border-gray-800 pb-4 mb-6 print:block hidden">
+        <div class="flex justify-start mb-4">
+            <img src="../assets/header.png" alt="Report Header" 
+                class="mb-2 w-80 h-auto">
+        </div>
         
-        <div class="mt-4 space-y-3 text-gray-800">
-            <p class="text-gray-700">
-                During the reporting period from <?= date("F d", strtotime($from_date)) ?> to <?= date("F d, Y", strtotime($to_date)) ?>, 
-                the booking system recorded a total of <strong><?= $totalAll ?></strong> booking transactions.
+        <!-- Divider line -->
+        <hr class="my-3 border-t-2 border-gray-600">
+
+        <div class="text-left text-gray-900">
+            <h1 class="text-2xl font-bold mb-2 uppercase tracking-wide">FEU ROOSEVELT COLLEGE MARIKINA</h1>
+            <h2 class="text-xl font-semibold mb-4 uppercase tracking-wide">Facilities and Equipment Utilization Report</h2>
+            
+            <table class="text-sm border-collapse w-full max-w-2xl">
+                <tr class="border-b border-gray-300">
+                    <td class="py-1 pr-4 font-semibold text-gray-700">Report Period:</td>
+                    <td class="py-1 text-gray-900"><?= date("F d, Y", strtotime($from_date)) ?> to <?= date("F d, Y", strtotime($to_date)) ?></td>
+                </tr>
+                <tr class="border-b border-gray-300">
+                    <td class="py-1 pr-4 font-semibold text-gray-700">Report Generated:</td>
+                    <td class="py-1 text-gray-900"><?= date("F d, Y") ?> at <?= date("g:i A") ?></td>
+                </tr>
+                <tr class="border-b border-gray-300">
+                    <td class="py-1 pr-4 font-semibold text-gray-700">Report Type:</td>
+                    <td class="py-1 text-gray-900">Monthly Utilization Analysis</td>
+                </tr>
+                <tr>
+                    <td class="py-1 pr-4 font-semibold text-gray-700">Prepared By:</td>
+                    <td class="py-1 text-gray-900"><?= htmlspecialchars($fullname) ?></td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <!-- Executive Summary Section -->
+    <section>
+        <h2 class="text-xl font-bold mb-4 border-b-2 border-gray-800 pb-2 uppercase tracking-wide">1. EXECUTIVE SUMMARY</h2>
+        
+        <div class="mt-4 space-y-4 text-gray-800">
+            <p class="text-gray-700 leading-relaxed text-sm">
+                This report documents the utilization of facilities and equipment at FEU Roosevelt College Marikina 
+                for the period covering <?= date("F d", strtotime($from_date)) ?> through <?= date("F d, Y", strtotime($to_date)) ?>. 
+                The data presented herein is derived from the institution's booking management system and reflects 
+                all recorded transactions during the specified timeframe.
             </p>
             
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                <div class="bg-gray-50 p-4 rounded border">
-                    <p class="text-sm text-gray-600 mb-1">Equipment Bookings</p>
-                    <p class="text-2xl font-bold text-green-700"><?= $totalEquipment ?></p>
-                    <p class="text-xs text-gray-500 mt-1"><?= $equipPercent ?>% of total</p>
-                </div>
-                <div class="bg-gray-50 p-4 rounded border">
-                    <p class="text-sm text-gray-600 mb-1">Facility Bookings</p>
-                    <p class="text-2xl font-bold text-blue-700"><?= $totalFacility ?></p>
-                    <p class="text-xs text-gray-500 mt-1"><?= $facPercent ?>% of total</p>
-                </div>
-                <?php if ($totalWalkin > 0): ?>
-                <div class="bg-gray-50 p-4 rounded border">
-                    <p class="text-sm text-gray-600 mb-1">Walk-in Bookings</p>
-                    <p class="text-2xl font-bold text-purple-700"><?= $totalWalkin ?></p>
-                    <p class="text-xs text-gray-500 mt-1"><?= $totalAll ? round(($totalWalkin / $totalAll) * 100, 1) : 0 ?>% of total</p>
-                </div>
-                <?php endif; ?>
+            <div class="bg-gray-50 border-2 border-gray-300 p-5 mt-5">
+                <h3 class="font-bold text-gray-900 mb-4 text-sm uppercase">Summary Statistics</h3>
+                <table class="w-full text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200 border-b-2 border-gray-400">
+                            <th class="text-left py-2 px-3 font-semibold text-gray-900">Category</th>
+                            <th class="text-right py-2 px-3 font-semibold text-gray-900">Total Bookings</th>
+                            <th class="text-right py-2 px-3 font-semibold text-gray-900">Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-b border-gray-300">
+                            <td class="py-2 px-3 text-gray-800">Equipment Bookings</td>
+                            <td class="py-2 px-3 text-right font-semibold text-gray-900"><?= number_format($totalEquipment) ?></td>
+                            <td class="py-2 px-3 text-right font-semibold text-gray-900"><?= number_format($equipPercent, 1) ?>%</td>
+                        </tr>
+                        <tr class="border-b border-gray-300">
+                            <td class="py-2 px-3 text-gray-800">Facility Bookings</td>
+                            <td class="py-2 px-3 text-right font-semibold text-gray-900"><?= number_format($totalFacility) ?></td>
+                            <td class="py-2 px-3 text-right font-semibold text-gray-900"><?= number_format($facPercent, 1) ?>%</td>
+                        </tr>
+                        <?php if ($totalWalkin > 0): ?>
+                        <tr class="border-b border-gray-300">
+                            <td class="py-2 px-3 text-gray-800">Walk-in Bookings</td>
+                            <td class="py-2 px-3 text-right font-semibold text-gray-900"><?= number_format($totalWalkin) ?></td>
+                            <td class="py-2 px-3 text-right font-semibold text-gray-900"><?= $totalAll ? number_format(round(($totalWalkin / $totalAll) * 100, 1), 1) : 0 ?>%</td>
+                        </tr>
+                        <?php endif; ?>
+                        <tr class="bg-gray-200 font-bold">
+                            <td class="py-2 px-3 text-gray-900">TOTAL</td>
+                            <td class="py-2 px-3 text-right text-gray-900"><?= number_format($totalAll) ?></td>
+                            <td class="py-2 px-3 text-right text-gray-900">100.0%</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
         
         <!-- Booking Distribution Chart -->
         <?php if ($totalAll > 0): ?>
         <div class="mt-6 chart-container">
-            <h3 class="font-semibold mb-3 text-gray-800">Booking Distribution</h3>
+            <h3 class="font-semibold mb-3 text-gray-800 text-sm uppercase">Figure 1: Booking Distribution by Category</h3>
             <div class="chart-wrapper" style="max-width: 500px; margin: 0 auto;">
                 <canvas id="bookingDistributionChart"></canvas>
             </div>
@@ -684,23 +720,32 @@ main {
         <!-- Status Breakdown -->
         <?php if (!empty($equipmentStatusBreakdown) || !empty($facilityStatusBreakdown)): ?>
         <div class="mt-6">
-            <h3 class="font-semibold mb-3 text-gray-800">Booking Status Breakdown</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <h3 class="font-semibold mb-4 text-gray-800 text-sm uppercase">Status Distribution Analysis</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <?php if (!empty($equipmentStatusBreakdown)): ?>
-                <div class="border rounded p-4 bg-white">
-                    <p class="font-semibold mb-3 text-gray-800">Equipment Status Distribution</p>
-                    <div class="mb-4">
-                        <ul class="text-sm space-y-2">
+                <div class="border-2 border-gray-300 p-5 bg-white">
+                    <p class="font-semibold mb-4 text-gray-900 text-sm uppercase border-b border-gray-400 pb-2">Equipment Booking Status</p>
+                    <table class="w-full text-xs border-collapse mb-4">
+                        <thead>
+                            <tr class="bg-gray-100 border-b border-gray-300">
+                                <th class="text-left py-1.5 px-2 font-semibold text-gray-900">Status</th>
+                                <th class="text-right py-1.5 px-2 font-semibold text-gray-900">Count</th>
+                                <th class="text-right py-1.5 px-2 font-semibold text-gray-900">%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
                             <?php foreach ($equipmentStatusBreakdown as $status => $count): ?>
-                                <li class="flex justify-between items-center">
-                                    <span><?= htmlspecialchars(ucfirst($status)) ?></span>
-                                    <span class="font-medium"><?= $count ?> (<?= $totalEquipment ? round(($count / $totalEquipment) * 100, 1) : 0 ?>%)</span>
-                                </li>
+                                <tr class="border-b border-gray-200">
+                                    <td class="py-1.5 px-2 text-gray-800"><?= htmlspecialchars(ucfirst($status)) ?></td>
+                                    <td class="py-1.5 px-2 text-right text-gray-900"><?= number_format($count) ?></td>
+                                    <td class="py-1.5 px-2 text-right text-gray-900"><?= $totalEquipment ? number_format(round(($count / $totalEquipment) * 100, 1), 1) : 0 ?>%</td>
+                                </tr>
                             <?php endforeach; ?>
-                        </ul>
-                    </div>
+                        </tbody>
+                    </table>
                     <!-- Equipment Status Chart -->
                     <div class="chart-container">
+                        <p class="text-xs text-gray-600 mb-2 text-center">Figure 2A: Equipment Status Distribution</p>
                         <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
                             <canvas id="equipmentStatusChart"></canvas>
                         </div>
@@ -708,20 +753,29 @@ main {
                 </div>
                 <?php endif; ?>
                 <?php if (!empty($facilityStatusBreakdown)): ?>
-                <div class="border rounded p-4 bg-white">
-                    <p class="font-semibold mb-3 text-gray-800">Facility Status Distribution</p>
-                    <div class="mb-4">
-                        <ul class="text-sm space-y-2">
+                <div class="border-2 border-gray-300 p-5 bg-white">
+                    <p class="font-semibold mb-4 text-gray-900 text-sm uppercase border-b border-gray-400 pb-2">Facility Booking Status</p>
+                    <table class="w-full text-xs border-collapse mb-4">
+                        <thead>
+                            <tr class="bg-gray-100 border-b border-gray-300">
+                                <th class="text-left py-1.5 px-2 font-semibold text-gray-900">Status</th>
+                                <th class="text-right py-1.5 px-2 font-semibold text-gray-900">Count</th>
+                                <th class="text-right py-1.5 px-2 font-semibold text-gray-900">%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
                             <?php foreach ($facilityStatusBreakdown as $status => $count): ?>
-                                <li class="flex justify-between items-center">
-                                    <span><?= htmlspecialchars(ucfirst($status)) ?></span>
-                                    <span class="font-medium"><?= $count ?> (<?= $totalFacility ? round(($count / $totalFacility) * 100, 1) : 0 ?>%)</span>
-                                </li>
+                                <tr class="border-b border-gray-200">
+                                    <td class="py-1.5 px-2 text-gray-800"><?= htmlspecialchars(ucfirst($status)) ?></td>
+                                    <td class="py-1.5 px-2 text-right text-gray-900"><?= number_format($count) ?></td>
+                                    <td class="py-1.5 px-2 text-right text-gray-900"><?= $totalFacility ? number_format(round(($count / $totalFacility) * 100, 1), 1) : 0 ?>%</td>
+                                </tr>
                             <?php endforeach; ?>
-                        </ul>
-                    </div>
+                        </tbody>
+                    </table>
                     <!-- Facility Status Chart -->
                     <div class="chart-container">
+                        <p class="text-xs text-gray-600 mb-2 text-center">Figure 2B: Facility Status Distribution</p>
                         <div class="chart-wrapper" style="max-width: 300px; margin: 0 auto;">
                             <canvas id="facilityStatusChart"></canvas>
                         </div>
@@ -735,26 +789,32 @@ main {
 
     <!-- Equipment Utilization -->
     <section>
-        <h2 class="text-xl font-bold mb-3 border-b pb-1">2. EQUIPMENT UTILIZATION REPORT</h2>
-        <h3 class="font-semibold mb-2">Equipment Booking Analysis (All Equipment)</h3>
+        <h2 class="text-xl font-bold mb-4 border-b-2 border-gray-800 pb-2 uppercase tracking-wide">2. EQUIPMENT UTILIZATION ANALYSIS</h2>
+        <p class="text-sm text-gray-700 mb-4 leading-relaxed">
+            This section provides a detailed breakdown of equipment utilization, including all equipment items 
+            that recorded bookings during the reporting period. The data is sorted by total booking count in descending order.
+        </p>
+        <h3 class="font-semibold mb-3 text-gray-900 text-base">2.1 Equipment Booking Summary</h3>
         <?php if (empty($equipmentReport)): ?>
             <p class="text-gray-600 italic">No equipment bookings found for this period.</p>
         <?php else: ?>
         <!-- Equipment Utilization Chart -->
         <div class="mb-6 chart-container">
+            <p class="text-xs text-gray-600 mb-2 text-center">Figure 3: Top Equipment Utilization (Top 10 Items)</p>
             <div class="chart-wrapper" style="max-width: 100%; height: 400px;">
                 <canvas id="equipmentUtilizationChart"></canvas>
             </div>
         </div>
+        
         <div class="overflow-x-auto">
-            <table class="w-full border text-sm">
-                <thead class="bg-gray-100">
-                    <tr>
-                        <th class="border px-3 py-2 text-left">#</th>
-                        <th class="border px-3 py-2 text-left">Equipment Name</th>
-                        <th class="border px-3 py-2 text-center">Type</th>
-                        <th class="border px-3 py-2 text-center">Total Bookings</th>
-                        <th class="border px-3 py-2 text-center">Utilization Rate</th>
+            <table class="w-full border-2 border-gray-800 text-xs">
+                <thead>
+                    <tr class="bg-gray-800 text-white">
+                        <th class="border border-gray-600 px-3 py-2 text-left font-semibold">Rank</th>
+                        <th class="border border-gray-600 px-3 py-2 text-left font-semibold">Equipment Name</th>
+                        <th class="border border-gray-600 px-3 py-2 text-center font-semibold">Type</th>
+                        <th class="border border-gray-600 px-3 py-2 text-center font-semibold">Total Bookings</th>
+                        <th class="border border-gray-600 px-3 py-2 text-center font-semibold">Utilization Rate (%)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -763,20 +823,20 @@ main {
                     foreach($equipmentReport as $row): 
                         $percent = $totalEquipment ? round(($row['total_booked']/$totalEquipment)*100,1) : 0;
                     ?>
-                    <tr class="odd:bg-white even:bg-gray-50">
-                        <td class="border px-3 py-2 text-center"><?= $rank++ ?></td>
-                        <td class="border px-3 py-2"><?= htmlspecialchars($row['name']) ?></td>
-                        <td class="border px-3 py-2 text-center"><?= htmlspecialchars($row['equipment_type'] ?? 'N/A') ?></td>
-                        <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
-                        <td class="border px-3 py-2 text-center"><?= $percent ?>%</td>
+                    <tr class="border-b border-gray-300 <?= $rank % 2 == 0 ? 'bg-gray-50' : 'bg-white' ?>">
+                        <td class="border border-gray-300 px-3 py-2 text-center font-medium text-gray-900"><?= $rank++ ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-gray-800"><?= htmlspecialchars($row['name']) ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center text-gray-700"><?= htmlspecialchars($row['equipment_type'] ?? 'N/A') ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-semibold text-gray-900"><?= number_format($row['total_booked']) ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-semibold text-gray-900"><?= number_format($percent, 1) ?>%</td>
                     </tr>
                     <?php endforeach; ?>
                 </tbody>
-                <tfoot class="bg-gray-100 font-semibold">
+                <tfoot class="bg-gray-200 border-t-2 border-gray-800">
                     <tr>
-                        <td class="border px-3 py-2" colspan="3">Total</td>
-                        <td class="border px-3 py-2 text-center"><?= $totalEquipment ?></td>
-                        <td class="border px-3 py-2 text-center">100%</td>
+                        <td class="border border-gray-300 px-3 py-2 font-bold text-gray-900" colspan="3">TOTAL</td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-bold text-gray-900"><?= number_format($totalEquipment) ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-bold text-gray-900">100.0%</td>
                     </tr>
                 </tfoot>
             </table>
@@ -786,26 +846,34 @@ main {
 
     <!-- Facility Utilization -->
     <section>
-        <h2 class="text-xl font-bold mb-3 border-b pb-1">3. FACILITY UTILIZATION REPORT</h2>
-        <h3 class="font-semibold mb-2">Facility Booking Analysis (All Facilities)</h3>
+        <h2 class="text-xl font-bold mb-4 border-b-2 border-gray-800 pb-2 uppercase tracking-wide">3. FACILITY UTILIZATION ANALYSIS</h2>
+        <p class="text-sm text-gray-700 mb-4 leading-relaxed">
+            This section provides a detailed breakdown of facility utilization, including all facilities 
+            that recorded bookings during the reporting period. The data is sorted by total booking count in descending order.
+        </p>
+        <h3 class="font-semibold mb-3 text-gray-900 text-base">3.1 Facility Booking Summary</h3>
         <?php if (empty($facilityReport)): ?>
-            <p class="text-gray-600 italic">No facility bookings found for this period.</p>
+            <div class="bg-yellow-50 border-2 border-yellow-200 p-4 rounded">
+                <p class="text-gray-700 text-sm"><strong>Note:</strong> No facility bookings were recorded for this reporting period.</p>
+            </div>
         <?php else: ?>
         <!-- Facility Utilization Chart -->
         <div class="mb-6 chart-container">
+            <p class="text-xs text-gray-600 mb-2 text-center">Figure 4: Top Facility Utilization (Top 10 Facilities)</p>
             <div class="chart-wrapper" style="max-width: 100%; height: 400px;">
                 <canvas id="facilityUtilizationChart"></canvas>
             </div>
         </div>
+        
         <div class="overflow-x-auto">
-            <table class="w-full border text-sm">
-                <thead class="bg-gray-100">
-                    <tr>
-                        <th class="border px-3 py-2 text-left">#</th>
-                        <th class="border px-3 py-2 text-left">Facility Name</th>
-                        <th class="border px-3 py-2 text-center">Floor</th>
-                        <th class="border px-3 py-2 text-center">Total Bookings</th>
-                        <th class="border px-3 py-2 text-center">Utilization %</th>
+            <table class="w-full border-2 border-gray-800 text-xs">
+                <thead>
+                    <tr class="bg-gray-800 text-white">
+                        <th class="border border-gray-600 px-3 py-2 text-left font-semibold">Rank</th>
+                        <th class="border border-gray-600 px-3 py-2 text-left font-semibold">Facility Name</th>
+                        <th class="border border-gray-600 px-3 py-2 text-center font-semibold">Floor</th>
+                        <th class="border border-gray-600 px-3 py-2 text-center font-semibold">Total Bookings</th>
+                        <th class="border border-gray-600 px-3 py-2 text-center font-semibold">Utilization Rate (%)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -814,20 +882,20 @@ main {
                     foreach($facilityReport as $row): 
                         $percent = $totalFacility ? round(($row['total_booked']/$totalFacility)*100,1) : 0;
                     ?>
-                    <tr class="odd:bg-white even:bg-gray-50">
-                        <td class="border px-3 py-2 text-center"><?= $rank++ ?></td>
-                        <td class="border px-3 py-2"><?= htmlspecialchars($row['name']) ?></td>
-                        <td class="border px-3 py-2 text-center"><?= htmlspecialchars($row['floor'] ?? 'N/A') ?></td>
-                        <td class="border px-3 py-2 text-center"><?= $row['total_booked'] ?></td>
-                        <td class="border px-3 py-2 text-center"><?= $percent ?>%</td>
+                    <tr class="border-b border-gray-300 <?= $rank % 2 == 0 ? 'bg-gray-50' : 'bg-white' ?>">
+                        <td class="border border-gray-300 px-3 py-2 text-center font-medium text-gray-900"><?= $rank++ ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-gray-800"><?= htmlspecialchars($row['name']) ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center text-gray-700"><?= htmlspecialchars($row['floor'] ?? 'N/A') ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-semibold text-gray-900"><?= number_format($row['total_booked']) ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-semibold text-gray-900"><?= number_format($percent, 1) ?>%</td>
                     </tr>
                     <?php endforeach; ?>
                 </tbody>
-                <tfoot class="bg-gray-100 font-semibold">
+                <tfoot class="bg-gray-200 border-t-2 border-gray-800">
                     <tr>
-                        <td class="border px-3 py-2" colspan="3">Total</td>
-                        <td class="border px-3 py-2 text-center"><?= $totalFacility ?></td>
-                        <td class="border px-3 py-2 text-center">100%</td>
+                        <td class="border border-gray-300 px-3 py-2 font-bold text-gray-900" colspan="3">TOTAL</td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-bold text-gray-900"><?= number_format($totalFacility) ?></td>
+                        <td class="border border-gray-300 px-3 py-2 text-center font-bold text-gray-900">100.0%</td>
                     </tr>
                 </tfoot>
             </table>
@@ -837,25 +905,63 @@ main {
 
     <!-- Recommendations -->
     <section>
-        <h2 class="text-xl font-bold mb-3 border-b pb-1">4. RECOMMENDATIONS</h2>
-        <p class="font-semibold">Immediate Actions</p>
-        <ul class="list-disc ml-6 text-gray-700">
-            <li>Increase inventory for high-demand equipment.</li>
-            <li>Optimize scheduling for heavily used facilities.</li>
-            <li>Monitor A/V equipment for event readiness.</li>
-        </ul>
-        <p class="font-semibold mt-3">Long-term Strategies</p>
-        <ul class="list-disc ml-6 text-gray-700">
-            <li>Conduct regular utilization analysis to identify trends.</li>
-            <li>Expand resources based on demand patterns.</li>
-            <li>Gather user feedback for continuous improvement.</li>
-        </ul>
+        <h2 class="text-xl font-bold mb-4 border-b-2 border-gray-800 pb-2 uppercase tracking-wide">4. OBSERVATIONS AND RECOMMENDATIONS</h2>
+        
+        <div class="mt-4 space-y-4">
+            <div class="bg-blue-50 border-l-4 border-blue-500 p-4">
+                <h3 class="font-semibold text-gray-900 mb-2 text-sm uppercase">Key Observations</h3>
+                <ul class="list-disc ml-6 text-gray-700 text-sm space-y-1">
+                    <?php if ($totalAll > 0): ?>
+                    <li>Total booking activity during the reporting period: <?= number_format($totalAll) ?> transactions</li>
+                    <?php if ($equipPercent > $facPercent): ?>
+                    <li>Equipment bookings represent <?= number_format($equipPercent, 1) ?>% of total bookings, indicating higher demand for equipment resources</li>
+                    <?php elseif ($facPercent > $equipPercent): ?>
+                    <li>Facility bookings represent <?= number_format($facPercent, 1) ?>% of total bookings, indicating higher demand for facility spaces</li>
+                    <?php else: ?>
+                    <li>Equipment and facility bookings are evenly distributed at <?= number_format($equipPercent, 1) ?>% each</li>
+                    <?php endif; ?>
+                    <?php if ($totalWalkin > 0): ?>
+                    <li>Walk-in bookings account for <?= $totalAll ? number_format(round(($totalWalkin / $totalAll) * 100, 1), 1) : 0 ?>% of total bookings, demonstrating on-demand usage patterns</li>
+                    <?php endif; ?>
+                    <?php else: ?>
+                    <li>No booking activity was recorded during this reporting period</li>
+                    <?php endif; ?>
+                </ul>
+            </div>
+            
+            <div class="bg-gray-50 border-l-4 border-gray-600 p-4">
+                <h3 class="font-semibold text-gray-900 mb-2 text-sm uppercase">Recommendations</h3>
+                <ul class="list-disc ml-6 text-gray-700 text-sm space-y-2">
+                    <li>Review high-utilization items identified in this report to ensure adequate inventory levels are maintained</li>
+                    <li>Consider capacity planning for facilities showing consistent high booking rates</li>
+                    <li>Monitor booking trends over multiple reporting periods to identify seasonal patterns</li>
+                    <li>Evaluate the effectiveness of current booking policies and procedures based on status distribution data</li>
+                </ul>
+            </div>
+        </div>
     </section>
 
     <!-- Footer -->
-    <footer class="pt-6 border-t text-sm text-gray-700">
-        <p><strong>Prepared by:</strong> <?= htmlspecialchars($fullname) ?></p>
-        <p><strong>Date:</strong> <?= date("F d, Y") ?></p>
+    <footer class="pt-8 mt-8 border-t-2 border-gray-800">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">
+            <div>
+                <p class="font-semibold text-gray-900 mb-2">Report Prepared By:</p>
+                <div class="border-b-2 border-gray-400 pb-1 mb-6" style="min-height: 40px;">
+                    <p class="text-gray-800"><?= htmlspecialchars($fullname) ?></p>
+                </div>
+                <p class="text-gray-600 text-xs">Signature</p>
+            </div>
+            <div>
+                <p class="font-semibold text-gray-900 mb-2">Date:</p>
+                <div class="border-b-2 border-gray-400 pb-1 mb-6" style="min-height: 40px;">
+                    <p class="text-gray-800"><?= date("F d, Y") ?></p>
+                </div>
+            </div>
+        </div>
+        <div class="mt-6 pt-4 border-t border-gray-300 text-xs text-gray-600 text-center">
+            <p>This report was generated automatically by the Facilities and Equipment Management System (EFMS)</p>
+            <p class="mt-1">Report ID: <?= strtoupper(substr(md5($from_date . $to_date . date('Y-m-d')), 0, 8)) ?> | Generated: <?= date("Y-m-d H:i:s") ?></p>
+        </div>
     </footer>
 </div>
 <?php endif; ?>
