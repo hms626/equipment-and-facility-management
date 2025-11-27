@@ -400,7 +400,7 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
 @media print {
     @page { 
         size: A4; 
-        margin: 25mm 20mm 20mm 20mm;
+        margin: 20mm 20mm 20mm 20mm;
     }
     
     * {
@@ -528,7 +528,7 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         page-break-inside: avoid;
     }
     
-    /* Print header - appears on every page */
+    /* Print header - appears on every page using fixed positioning */
     .print-header {
         position: fixed;
         top: 0;
@@ -540,6 +540,8 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         padding: 0;
         margin: 0;
         border-bottom: 2px solid #333;
+        height: auto;
+        max-height: 80px;
     }
     
     .print-header img {
@@ -547,12 +549,9 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         height: auto;
         display: block;
         width: 100%;
-    }
-    
-    /* Add top margin to content to account for fixed header */
-    .bg-white.rounded-xl {
-        margin-top: 120px !important;
-        padding-top: 20px !important;
+        max-height: 80px;
+        object-fit: contain;
+        object-position: top;
     }
     
     /* Ensure header appears on all pages */
@@ -560,9 +559,22 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         display: block !important;
     }
     
-    /* Adjust page margins to accommodate header */
-    @page {
-        margin-top: 120px;
+    /* Add top padding to content to account for fixed header */
+    .bg-white.rounded-xl {
+        padding-top: 90px !important;
+        margin-top: 0 !important;
+    }
+    
+    /* Remove any blank space at start of content */
+    .bg-white.rounded-xl > section:first-child,
+    .bg-white.rounded-xl > *:first-child {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+    }
+    
+    /* Ensure no blank page at start */
+    body > main > div.bg-white.rounded-xl {
+        page-break-before: auto;
     }
     
     /* Chart styles for print */
@@ -662,7 +674,7 @@ main {
     <!-- Print Header - Logo Image (appears on every page) -->
     <div class="print-header hidden print:block">
         <img src="../assets/header.png" alt="FEU Roosevelt Header" 
-            style="width: 100%; max-width: 100%; height: auto; display: block;">
+            style="width: 100%; max-width: 100%; height: auto; display: block; max-height: 80px; object-fit: contain;">
     </div>
 
     <!-- Executive Summary Section -->
