@@ -528,14 +528,18 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         page-break-inside: avoid;
     }
     
-    /* Print header styling */
+    /* Print header - appears on every page */
     .print-header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
         width: 100%;
         background: white;
-        padding-bottom: 8px;
+        z-index: 1000;
+        padding: 0;
+        margin: 0;
         border-bottom: 2px solid #333;
-        margin-bottom: 15px;
-        page-break-after: avoid;
     }
     
     .print-header img {
@@ -545,20 +549,20 @@ main { flex: 1; overflow-y: auto; padding: 1.5rem; }
         width: 100%;
     }
     
-    /* Repeat header on each page using thead-like behavior */
-    .report-page-break {
-        page-break-before: always;
+    /* Add top margin to content to account for fixed header */
+    .bg-white.rounded-xl {
+        margin-top: 120px !important;
+        padding-top: 20px !important;
     }
     
-    .report-page-break::before {
-        content: "";
-        display: block;
-        margin-bottom: 15px;
-    }
-    
-    /* Ensure header image is visible */
+    /* Ensure header appears on all pages */
     .print-header {
         display: block !important;
+    }
+    
+    /* Adjust page margins to accommodate header */
+    @page {
+        margin-top: 120px;
     }
     
     /* Chart styles for print */
@@ -655,36 +659,10 @@ main {
     <!-- Report Container -->
     <div class="bg-white rounded-xl shadow-lg p-10 space-y-10">
 
-    <!-- Print Header - Logo Image -->
+    <!-- Print Header - Logo Image (appears on every page) -->
     <div class="print-header hidden print:block">
         <img src="../assets/header.png" alt="FEU Roosevelt Header" 
             style="width: 100%; max-width: 100%; height: auto; display: block;">
-    </div>
-
-    <!-- Report Information - First page only -->
-    <div class="border-b-2 border-gray-800 pb-4 mb-6 print:block hidden">
-        <div class="text-left text-gray-900 mt-4">
-            <h2 class="text-xl font-semibold mb-4 uppercase tracking-wide">Facilities and Equipment Utilization Report</h2>
-            
-            <table class="text-sm border-collapse w-full max-w-2xl">
-                <tr class="border-b border-gray-300">
-                    <td class="py-1 pr-4 font-semibold text-gray-700">Report Period:</td>
-                    <td class="py-1 text-gray-900"><?= date("F d, Y", strtotime($from_date)) ?> to <?= date("F d, Y", strtotime($to_date)) ?></td>
-                </tr>
-                <tr class="border-b border-gray-300">
-                    <td class="py-1 pr-4 font-semibold text-gray-700">Report Generated:</td>
-                    <td class="py-1 text-gray-900"><?= date("F d, Y") ?> at <?= date("g:i A") ?></td>
-                </tr>
-                <tr class="border-b border-gray-300">
-                    <td class="py-1 pr-4 font-semibold text-gray-700">Report Type:</td>
-                    <td class="py-1 text-gray-900">Monthly Utilization Analysis</td>
-                </tr>
-                <tr>
-                    <td class="py-1 pr-4 font-semibold text-gray-700">Prepared By:</td>
-                    <td class="py-1 text-gray-900"><?= htmlspecialchars($fullname) ?></td>
-                </tr>
-            </table>
-        </div>
     </div>
 
     <!-- Executive Summary Section -->
