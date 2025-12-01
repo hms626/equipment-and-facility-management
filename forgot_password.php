@@ -212,6 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         // Token for "YES, I requested this" confirmation path
                         $confirmToken = base64_encode($request_id . '|' . hash('sha256', $user['email'] . $request_id . 'EFMS_RESET_CONFIRM_2025'));
                         $confirmUrl = $baseUrl . $basePath . "/auth/confirm_password_reset.php?token=" . urlencode($confirmToken);
+                        logForgotPassword("Generated confirm URL: " . $confirmUrl);
                         
                             // Send email to user with "did you request" confirmation (confirm or ignore)
                             logForgotPassword("Loading email functions...");
