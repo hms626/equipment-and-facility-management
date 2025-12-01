@@ -206,12 +206,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $insertStmt->close();
                             logForgotPassword("SUCCESS: Password reset request saved with ID: {$request_id} for user ID: {$user['id']}");
                         
-                        // Create confirmation URL with secure token
+                        // Create confirmation URL with secure token.
+                        // NOTE: We embed the token in the PATH instead of query string to avoid environments that strip ?token=.
                         $baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" . $_SERVER['HTTP_HOST'];
                         $basePath = dirname(dirname($_SERVER['PHP_SELF']));
+                        $baseUrlWithPath = rtrim($baseUrl . $basePath, '/');
                         // Token for "YES, I requested this" confirmation path
                         $confirmToken = base64_encode($request_id . '|' . hash('sha256', $user['email'] . $request_id . 'EFMS_RESET_CONFIRM_2025'));
-                        $confirmUrl = $baseUrl . $basePath . "/auth/confirm_password_reset.php?token=" . urlencode($confirmToken);
+                        // URL like: https://feurconnect.org/auth/confirm_password_reset.php/{token}
+                        $confirmUrl = $baseUrlWithPath . "/auth/confirm_password_reset.php/" . rawurlencode($confirmToken);
                         logForgotPassword("Generated confirm URL: " . $confirmUrl);
                         
                             // Send email to user with "did you request" confirmation (confirm or ignore)
