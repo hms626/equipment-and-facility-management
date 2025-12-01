@@ -535,9 +535,9 @@ function getForgotPasswordAdminEmailBody($fullName, $username, $email, $reason =
 }
 
 /**
- * Email template for forgot password security check (to user) - "Did you request?"
+ * Email template for forgot password security check (to user) - simple "confirm or ignore"
  */
-function getForgotPasswordSecurityCheckEmailBody($fullName, $username, $notifyAdminUrl) {
+function getForgotPasswordSecurityCheckEmailBody($fullName, $username, $confirmUrl) {
     return "
     <html>
     <head>
@@ -545,61 +545,78 @@ function getForgotPasswordSecurityCheckEmailBody($fullName, $username, $notifyAd
             body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
             .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 4px; }
             .header { background: #1f2937; color: white; padding: 20px; border-radius: 4px 4px 0 0; margin: -20px -20px 20px -20px; }
-            .security-box { background: #f9fafb; border: 1px solid #d1d5db; border-left: 4px solid #dc2626; border-radius: 4px; padding: 20px; margin: 20px 0; }
-            .alert-box { background: #f9fafb; border-left: 4px solid #6b7280; padding: 15px; margin: 15px 0; }
-            .alert-box-warning { background: #fffbeb; border-left: 4px solid #f59e0b; }
-            .alert-box-danger { background: #fef2f2; border-left: 4px solid #dc2626; }
-            .button { display: inline-block; background: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 10px 5px 10px 0; font-weight: bold; }
-            .button:hover { background: #b91c1c; }
-            .button-secondary { background: #059669; }
-            .button-secondary:hover { background: #047857; }
+            .security-box { background: #f9fafb; border: 1px solid #d1d5db; border-left: 4px solid #2563eb; border-radius: 4px; padding: 20px; margin: 20px 0; }
+            .button { display: inline-block; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 10px 5px 10px 0; font-weight: bold; }
+            .button-confirm { background: #16a34a; }
+            .button-confirm:hover { background: #15803d; }
             .footer { font-size: 12px; color: #6b7280; border-top: 1px solid #e5e7eb; padding-top: 15px; margin-top: 20px; }
         </style>
     </head>
     <body>
         <div class='container'>
             <div class='header'>
-                <h1 style='margin: 0; font-size: 24px;'>Password Reset Request</h1>
-                <p style='margin: 5px 0 0 0; opacity: 0.9;'>EFMS System Security Alert</p>
+                <h1 style='margin: 0; font-size: 24px;'>Password Reset Request for Your EFMS Account</h1>
+                <p style='margin: 5px 0 0 0; opacity: 0.9;'>Security verification</p>
             </div>
             
             <p>Dear " . htmlspecialchars($fullName) . ",</p>
             
             <div class='security-box'>
-                <h2 style='margin-top: 0; color: #1f2937; font-size: 18px;'>Security Verification Required</h2>
-                <p><strong>Did you request a password reset for your account?</strong></p>
+                <h2 style='margin-top: 0; color: #1f2937; font-size: 18px;'>Password Reset Request Details</h2>
+                <p>We received a request to reset the password for your EFMS account.</p>
                 <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
+                <p><strong>Request Time:</strong> " . date('M d, Y H:i') . " (system time)</p>
             </div>
             
-            <div class='alert-box alert-box-warning'>
-                <p><strong>If YES:</strong> You can safely ignore this email. An administrator will review your request and reset your password if approved. You will receive another email with your temporary password once processed.</p>
-            </div>
+            <p><strong>If you made this request:</strong></p>
+            <p>Click the button below to confirm. This link expires in 24 hours.</p>
+            <p style='margin-top: 12px;'>
+                <a href='" . htmlspecialchars($confirmUrl) . "' class='button button-confirm'>Confirm Password Reset Request</a>
+            </p>
             
-            <div class='alert-box alert-box-danger'>
-                <p><strong>If NO:</strong> Your account may be compromised. Please click the button below immediately to notify the administrator:</p>
-                <a href='" . htmlspecialchars($notifyAdminUrl) . "' class='button'>Notify Administrator - Email Compromised</a>
-            </div>
+            <hr style='border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;'/>
             
-            <p><strong>What happens next?</strong></p>
-            <ol style='margin: 15px 0; padding-left: 20px;'>
-                <li>An administrator will review your password reset request</li>
-                <li>If approved, your password will be reset</li>
-                <li>You will receive another email with your new temporary password</li>
-                <li>You must change your password immediately after logging in</li>
-            </ol>
-            
-            <p><strong>Security Tips:</strong></p>
-            <ul style='margin: 15px 0; padding-left: 20px;'>
-                <li>Never share your password with anyone</li>
-                <li>If you didn't request this, your email account may be compromised</li>
-                <li>Contact the administrator immediately if you notice any suspicious activity</li>
+            <p><strong>If you did NOT make this request:</strong></p>
+            <ul style='margin: 10px 0 15px 20px;'>
+                <li>You can safely ignore this email.</li>
+                <li>Your current password will remain unchanged.</li>
+                <li>No further action is needed.</li>
             </ul>
+            
+            <p style='margin-top: 10px;'><strong>Security note:</strong> Password resets require access to this email account and administrator approval. Your account remains secure.</p>
             
             <div class='footer'>
                 <p><strong>FEU Roosevelt College Marikina</strong></p>
                 <p>This is an automated email from the EFMS System. Please do not reply to this email.</p>
                 <p>For support, please contact your system administrator.</p>
             </div>
+        </div>
+    </body>
+    </html>";
+}
+
+/**
+ * Email template for password reset request REJECTED
+ */
+function getPasswordResetRejectedEmailBody($fullName, $username, $reason = '') {
+    $reasonText = $reason
+        ? "<p><strong>Reason provided by administrator:</strong><br>" . nl2br(htmlspecialchars($reason)) . "</p>"
+        : "<p>No specific reason was provided.</p>";
+    
+    return "
+    <html>
+    <body style='font-family: Arial, sans-serif; line-height: 1.6; color: #333;'>
+        <div style='max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 4px;'>
+            <h2 style='color: #b91c1c; font-size: 20px; margin-top: 0;'>Password Reset Request Update</h2>
+            <p>Dear " . htmlspecialchars($fullName) . ",</p>
+            <p>Your recent password reset request for your EFMS account has been <strong>rejected</strong>.</p>
+            <div style='background: #fef2f2; padding: 15px; border-radius: 4px; margin: 15px 0; border-left: 4px solid #dc2626;'>
+                <p><strong>Username:</strong> " . htmlspecialchars($username) . "</p>
+                {$reasonText}
+            </div>
+            <p>If you still need help accessing your account, please contact the administrator or IT support.</p>
+            <hr style='border: none; border-top: 1px solid #ddd; margin: 20px 0;'>
+            <p style='font-size: 12px; color: #666;'>This is an automated email from the EFMS System. Please do not reply to this email.</p>
         </div>
     </body>
     </html>";

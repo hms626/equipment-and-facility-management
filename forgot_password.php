@@ -25,18 +25,18 @@ logForgotPassword("Database connection established");
 
 // Rate limiting function for forgot password requests
 function checkForgotPasswordRateLimit($conn, $ip, $email = null, $username = null) {
-    // Limits: 3 requests per hour per IP, 5 requests per day per email/username
-    $maxPerHourIP = 3;
-    $maxPerDayEmail = 5;
-    $windowHour = 3600; // 1 hour in seconds
-    $windowDay = 86400; // 24 hours in seconds
-    
-    // Check IP-based rate limit
+    // New limits:
+    // - Max 3 requests per username per hour
+    // - Max 5 requests per IP address per hour
+    $maxPerHourPerUser = 3;
+    $maxPerHourPerIP = 5;
+
+    // Check IP-based rate limit (last 1 hour)
     $ipStmt = $conn->prepare("
         SELECT COUNT(*) as count 
         FROM password_reset_requests 
         WHERE ip_address = ? 
-        AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
+          AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
     ");
     if ($ipStmt) {
         $ipStmt->bind_param("s", $ip);
@@ -44,48 +44,23 @@ function checkForgotPasswordRateLimit($conn, $ip, $email = null, $username = nul
         $ipResult = $ipStmt->get_result();
         $ipRow = $ipResult->fetch_assoc();
         $ipStmt->close();
-        
-        if ($ipRow['count'] >= $maxPerHourIP) {
+
+        if (($ipRow['count'] ?? 0) >= $maxPerHourPerIP) {
             return [
                 'allowed' => false,
-                'reason' => "Too many requests from your IP address. Please wait before submitting another request.",
+                'reason' => "Too many password reset requests from your IP address. Please wait an hour before trying again.",
                 'retry_after' => '1 hour'
             ];
         }
     }
-    
-    // Check email-based rate limit (if email provided)
-    if (!empty($email)) {
-        $emailStmt = $conn->prepare("
-            SELECT COUNT(*) as count 
-            FROM password_reset_requests 
-            WHERE email = ? 
-            AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
-        ");
-        if ($emailStmt) {
-            $emailStmt->bind_param("s", $email);
-            $emailStmt->execute();
-            $emailResult = $emailStmt->get_result();
-            $emailRow = $emailResult->fetch_assoc();
-            $emailStmt->close();
-            
-            if ($emailRow['count'] >= $maxPerDayEmail) {
-                return [
-                    'allowed' => false,
-                    'reason' => "Too many password reset requests for this email address. Please wait 24 hours before submitting another request.",
-                    'retry_after' => '24 hours'
-                ];
-            }
-        }
-    }
-    
-    // Check username-based rate limit (if username provided)
+
+    // Check username-based rate limit (last 1 hour)
     if (!empty($username)) {
         $userStmt = $conn->prepare("
             SELECT COUNT(*) as count 
             FROM password_reset_requests 
             WHERE username = ? 
-            AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+              AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)
         ");
         if ($userStmt) {
             $userStmt->bind_param("s", $username);
@@ -93,17 +68,17 @@ function checkForgotPasswordRateLimit($conn, $ip, $email = null, $username = nul
             $userResult = $userStmt->get_result();
             $userRow = $userResult->fetch_assoc();
             $userStmt->close();
-            
-            if ($userRow['count'] >= $maxPerDayEmail) {
+
+            if (($userRow['count'] ?? 0) >= $maxPerHourPerUser) {
                 return [
                     'allowed' => false,
-                    'reason' => "Too many password reset requests for this username. Please wait 24 hours before submitting another request.",
-                    'retry_after' => '24 hours'
+                    'reason' => "Too many password reset requests for this account. Please wait an hour before trying again.",
+                    'retry_after' => '1 hour'
                 ];
             }
         }
     }
-    
+
     return ['allowed' => true];
 }
 
@@ -231,35 +206,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $insertStmt->close();
                             logForgotPassword("SUCCESS: Password reset request saved with ID: {$request_id} for user ID: {$user['id']}");
                         
-                        // Create admin notification for password reset request
-                        require_once __DIR__ . '/includes/notification_functions.php';
-                        
-                        // Get all admin user IDs
-                        $adminStmt = $conn->prepare("SELECT id FROM users WHERE role = 'admin'");
-                        $adminStmt->execute();
-                        $adminResult = $adminStmt->get_result();
-                        
-                        $notificationCount = 0;
-                        $reasonText = !empty($reason) ? htmlspecialchars($reason) : 'Not provided';
-                        while ($admin = $adminResult->fetch_assoc()) {
-                            $title = "Password Reset Request";
-                            $message = "User {$user['fullname']} ({$user['username']}) has requested a password reset. Reason: {$reasonText}";
-                            
-                            // Use 'incident_created' type as workaround since password_reset_request may not be in enum
-                            // The admin will see it in their notifications
-                            if (createUserNotification($conn, $admin['id'], 'incident_created', $title, $message, $user['id'], 'user')) {
-                                $notificationCount++;
-                            }
-                        }
-                        $adminStmt->close();
-                        
-                        // Create notify admin URL with secure token
+                        // Create confirmation URL with secure token
                         $baseUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" . $_SERVER['HTTP_HOST'];
                         $basePath = dirname(dirname($_SERVER['PHP_SELF']));
-                        $token = base64_encode($request_id . '|' . hash('sha256', $user['email'] . $request_id . 'EFMS_SECRET_2025'));
-                        $notifyUrl = $baseUrl . $basePath . "/auth/notify_admin_compromised.php?token=" . urlencode($token);
+                        // Token for "YES, I requested this" confirmation path
+                        $confirmToken = base64_encode($request_id . '|' . hash('sha256', $user['email'] . $request_id . 'EFMS_RESET_CONFIRM_2025'));
+                        $confirmUrl = $baseUrl . $basePath . "/auth/confirm_password_reset.php?token=" . urlencode($confirmToken);
                         
-                            // Send email to user with "did you request" confirmation and notify admin option
+                            // Send email to user with "did you request" confirmation (confirm or ignore)
                             logForgotPassword("Loading email functions...");
                             if (!function_exists('getForgotPasswordSecurityCheckEmailBody')) {
                                 require_once __DIR__ . '/includes/email_functions.php';
@@ -270,8 +224,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $error = 'Email functions not available. Please contact administrator.';
                             } else {
                                 logForgotPassword("Email functions loaded successfully");
-                                logForgotPassword("Generating notify URL...");
-                                $emailBody = getForgotPasswordSecurityCheckEmailBody($user['fullname'], $user['username'], $notifyUrl);
+                                logForgotPassword("Generating confirm URL...");
+                                $emailBody = getForgotPasswordSecurityCheckEmailBody($user['fullname'], $user['username'], $confirmUrl);
                                 logForgotPassword("Sending email to user: {$user['email']}");
                                 $emailSent = sendEmailNotification($user['email'], $user['fullname'], "Did You Request a Password Reset?", $emailBody);
                                 
@@ -282,18 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     logForgotPassword("SUCCESS: Email sent to user: {$user['email']} for request #{$request_id}");
                                 }
                                 
-                                // Send email to all admins
-                                logForgotPassword("Sending admin notification emails...");
-                                $adminEmailBody = getForgotPasswordAdminEmailBody($user['fullname'], $user['username'], $user['email'], $reason);
-                                $adminEmailsSent = sendEmailToAdmins($conn, "Password Reset Request - {$user['fullname']}", $adminEmailBody);
-                                
-                                if ($adminEmailsSent === 0) {
-                                    logForgotPassword("ERROR: Failed to send admin notification emails for request #{$request_id}");
-                                } else {
-                                    logForgotPassword("SUCCESS: Sent admin notification emails ({$adminEmailsSent} admins) for request #{$request_id}");
-                                }
-                                
-                                $success = 'Your password reset request has been submitted. Please check your email - if you did NOT request this, please notify us immediately using the link in the email. An administrator will review your request and reset your password if approved.';
+                                $success = 'Your password reset request has been submitted. Please check your email and click the confirmation button if you requested this reset. If you did NOT request this, you can ignore the email and your password will remain unchanged.';
                                 logForgotPassword("Process completed successfully");
                             }
                         }

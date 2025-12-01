@@ -52,13 +52,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'reject' && $request_id > 0) {
         $admin_notes = trim($_POST['admin_notes'] ?? '');
         $admin_id = $_SESSION['user_id'] ?? null;
-        
-        $updateStmt = $conn->prepare("UPDATE password_reset_requests SET status = 'rejected', processed_by = ?, processed_at = NOW(), admin_notes = ? WHERE id = ? AND status = 'pending'");
-        $updateStmt->bind_param("isi", $admin_id, $admin_notes, $request_id);
-        $updateStmt->execute();
-        $updateStmt->close();
-        
-        $_SESSION['success'] = "Password reset request rejected.";
+
+        // Get request details so we can email the user about the rejection
+        $stmt = $conn->prepare("SELECT prr.*, u.fname, u.mname, u.lname, u.email 
+                                FROM password_reset_requests prr 
+                                INNER JOIN users u ON prr.user_id = u.id 
+                                WHERE prr.id = ? AND prr.status = 'pending' 
+                                LIMIT 1");
+        $stmt->bind_param("i", $request_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+
+        if ($result->num_rows > 0) {
+            $request = $result->fetch_assoc();
+            $stmt->close();
+
+            $updateStmt = $conn->prepare("UPDATE password_reset_requests 
+                                          SET status = 'rejected', processed_by = ?, processed_at = NOW(), admin_notes = ? 
+                                          WHERE id = ? AND status = 'pending'");
+            $updateStmt->bind_param("isi", $admin_id, $admin_notes, $request_id);
+            $updateStmt->execute();
+            $updateStmt->close();
+
+            // Send rejection email notification to user
+            require_once __DIR__ . '/../includes/email_functions.php';
+            $fullName = trim($request['fname'] . ' ' . ($request['mname'] ?? '') . ' ' . $request['lname']);
+            $emailBody = getPasswordResetRejectedEmailBody($fullName, $request['username'], $admin_notes);
+            if (!empty($request['email'])) {
+                sendEmailNotification($request['email'], $fullName, "Your Password Reset Request Was Not Approved", $emailBody);
+            }
+
+            $_SESSION['success'] = "Password reset request rejected and user notified via email.";
+        } else {
+            $stmt->close();
+            $_SESSION['error'] = "Request not found or already processed.";
+        }
     }
     
     header("Location: password_reset_requests.php");
@@ -227,21 +255,41 @@ if (!$requests) {
                                     <span class="px-2 py-1 rounded-full text-xs font-semibold <?= $statusColor ?>">
                                         <?= ucfirst($request['status']) ?>
                                     </span>
+                                    <?php if (!empty($request['user_confirmed'])): ?>
+                                        <div class="mt-1 text-[11px] inline-flex items-center px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200">
+                                            <span class="w-3 h-3 inline-flex items-center justify-center mr-1">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                                                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.707a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293A1 1 0 006.293 10.707l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                                                </svg>
+                                            </span>
+                                            User confirmed via email
+                                        </div>
+                                    <?php else: ?>
+                                        <div class="mt-1 text-[11px] text-yellow-700 bg-yellow-50 border border-yellow-200 px-2 py-0.5 rounded-full inline-block">
+                                            Awaiting user email confirmation
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-gray-600">
                                     <?= date('M d, Y H:i', strtotime($request['created_at'])) ?>
                                 </td>
                                 <td class="px-6 py-4 text-sm">
-                                    <?php if ($request['status'] === 'pending' || $request['status'] === 'compromised'): ?>
+                                    <?php if ($request['status'] === 'pending'): ?>
                                         <div class="flex gap-2">
-                                            <button onclick="approveRequest(<?= $request['id'] ?>)" 
-                                                    class="px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700 text-xs">
-                                                Approve
-                                            </button>
+                                            <?php if (!empty($request['user_confirmed'])): ?>
+                                                <button onclick="approveRequest(<?= $request['id'] ?>)" 
+                                                        class="px-3 py-1 bg-green-600 text-white rounded hover:bg-green-700 text-xs">
+                                                    Approve
+                                                </button>
+                                            <?php endif; ?>
                                             <button onclick="rejectRequest(<?= $request['id'] ?>)" 
                                                     class="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700 text-xs">
                                                 Reject
                                             </button>
+                                        </div>
+                                    <?php elseif ($request['status'] === 'compromised'): ?>
+                                        <div class="text-xs text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded">
+                                            User reported their email as compromised. Do NOT reset the password unless you have independently verified the user’s identity.
                                         </div>
                                     <?php else: ?>
                                         <?php if ($request['processed_by_name']): ?>
