@@ -49,10 +49,11 @@
         </div>
 
         <div class="text-center mt-6 space-y-3">
-            <a href="../login.php" class="block w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors">
+            <!-- Use site-root paths so this works correctly when hosted under /auth/ -->
+            <a href="/login.php" class="block w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition-colors">
                 Go to Login
             </a>
-            <a href="../forgot_password.php" class="block text-gray-600 hover:text-gray-800 text-sm">
+            <a href="/forgot_password.php" class="block text-gray-600 hover:text-gray-800 text-sm">
                 Need to submit another request?
             </a>
         </div>
