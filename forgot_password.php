@@ -225,9 +225,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             } else {
                                 logForgotPassword("Email functions loaded successfully");
                                 logForgotPassword("Generating confirm URL...");
+
+                                // Send confirmation email to the user
                                 $emailBody = getForgotPasswordSecurityCheckEmailBody($user['fullname'], $user['username'], $confirmUrl);
                                 logForgotPassword("Sending email to user: {$user['email']}");
-                                $emailSent = sendEmailNotification($user['email'], $user['fullname'], "Did You Request a Password Reset?", $emailBody);
+                                $emailSent = sendEmailNotification($user['email'], $user['fullname'], "Password Reset Request for Your EFMS Account", $emailBody);
                                 
                                 if (!$emailSent) {
                                     logForgotPassword("ERROR: Failed to send email to user: {$user['email']} for request #{$request_id}");
@@ -235,6 +237,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 } else {
                                     logForgotPassword("SUCCESS: Email sent to user: {$user['email']} for request #{$request_id}");
                                 }
+
+                                // Also notify all admins that a forgot password request was submitted
+                                logForgotPassword("Sending admin notification emails for forgot password request...");
+                                $adminEmailBody = getForgotPasswordAdminEmailBody($user['fullname'], $user['username'], $user['email'], $reason);
+                                $adminEmailsSent = sendEmailToAdmins($conn, "Password Reset Request Submitted - {$user['fullname']}", $adminEmailBody);
+                                logForgotPassword("Admin notification emails sent: {$adminEmailsSent}");
                                 
                                 $success = 'Your password reset request has been submitted. Please check your email and click the confirmation button if you requested this reset. If you did NOT request this, you can ignore the email and your password will remain unchanged.';
                                 logForgotPassword("Process completed successfully");

@@ -11,9 +11,14 @@ header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: DENY");
 header("X-XSS-Protection: 1; mode=block");
 
-// Only handle GET with token
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['token'])) {
+// Only handle GET with token (support both query string and /token path style)
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $token = $_GET['token'] ?? '';
+
+    // Fallback: if token is not in query string, try to read from PATH_INFO like /confirm_password_reset.php/{token}
+    if (empty($token) && !empty($_SERVER['PATH_INFO'])) {
+        $token = ltrim($_SERVER['PATH_INFO'], '/');
+    }
 
     if (empty($token)) {
         http_response_code(400);
